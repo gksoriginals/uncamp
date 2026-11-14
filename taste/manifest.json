@@ -9,7 +9,7 @@
     "minimumUsableEvidence": "source_reviewed"
   },
   "setupScope": {
-    "description": "Owner-approved unified activity Home preserving the existing design language",
+    "description": "Owner-approved component dashboard and collapsed activity accordion",
     "selection": "user_confirmed",
     "repositoryApps": [
       "Trace"
@@ -21,7 +21,7 @@
       "Other surfaces",
       "Outdated Pencil design"
     ],
-    "coverageTarget": "Source-reviewed unified activity Home and preserved chrome",
+    "coverageTarget": "My Activity dashboard components, accordion interactions and preserved design language",
     "requiredCoverage": [
       "home-layout"
     ]
@@ -53,16 +53,33 @@
           "reference": "docs/activity-home-plan.md",
           "checkedAt": "2026-11-14",
           "note": "Installed Release: empty and populated Home, Settings, inline decision fixture and contextual review/Ask observed through computer use."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0017-dashboard-components.md",
+          "checkedAt": "2026-11-14"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "app/Trace/Views/ActivityAccordionTable.swift",
+          "checkedAt": "2026-11-14"
+        },
+        {
+          "type": "rendered",
+          "reference": "docs/dashboard-components-plan.md",
+          "checkedAt": "2026-11-14",
+          "note": "Installed Release: collapsed/default header, table open/close, row expansion/collapse and one-row-at-a-time behavior, checklist selection and bulk Keep/Defer, guarded local Review, Settings and rail order."
         }
       ],
       "guidanceFiles": [
         "skills/product-design/references/home-layout.md"
       ],
-      "gap": "Destructive Execute/Restore not exercised in the UI pass. Activity detail expansion removed after reproducing a SwiftUI accessibility recursion; outcomes and contextual Ask remain inline.",
+      "gap": "Destructive Execute and Restore not exercised in this UI pass.",
       "statesObserved": [
         "empty",
         "populated"
-      ]
+      ],
+      "journey": "Dashboard metrics, checklist, activity accordion and rail"
     }
   ]
 }

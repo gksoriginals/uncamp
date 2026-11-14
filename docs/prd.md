@@ -54,7 +54,7 @@ Owner revision, 14 November 2026 ([ADR-0015](adr/0015-unified-activity-home.md))
 
 ### Desktop layout
 
-Preserve the Prism / Ink palette, SF type scale, compact rounded cards, native controls and narrow right icon rail. Rail: Home, Settings, then deeper review and Ask. No tooltip text; retain accessibility labels. Summary cards use only the space their content needs. Empty decisions and activity use plain inline messages, not full-width boxes. Activity cards use an adaptive grid. Do not invent activity to fill sparse records. This supersedes ADR-0013's project-grid hierarchy while retaining its visual language.
+Preserve the Prism / Ink palette, SF type scale, compact rounded cards, native controls and narrow right icon rail. Rail: Home, deeper review and Ask at the top; Settings at the bottom. No tooltip text; retain accessibility labels. Equal-height metric cards use the available width. Decisions use a compact checklist; selecting a row never authorizes cleanup. What Trace did is collapsed by default. Clicking its header opens a scrollable native table; row clicks expand full outcome text, one at a time. Aligned fields and a selected-row Ask/Restore toolbar remain. Empty components show a single compact status row. See [ADR-0017](adr/0017-dashboard-components.md). Do not invent activity to fill sparse records. This supersedes ADR-0013's project-grid hierarchy while retaining its visual language.
 
 ### Skill records feeding Home
 

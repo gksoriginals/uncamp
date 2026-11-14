@@ -23,3 +23,4 @@ Firm rules, and the rule that everything else is a current guess, live in [engin
 - [ADR-0013: Preserve the existing layout; fix spacing](0013-preserve-layout-fix-spacing.md) (information hierarchy superseded by ADR-0015)
 - [ADR-0015: One activity Home](0015-unified-activity-home.md)
 - [ADR-0016: Memory-led storage review and structured outcomes](0016-storage-lifecycle-records.md)
+- [ADR-0017: Dashboard components](0017-dashboard-components.md)

@@ -274,7 +274,6 @@ private struct ActionCardRow: View {
             .disabled(card.safety == .protected)
             .labelsHidden()
             .frame(width: TraceSpace.hit, height: TraceSpace.hit)
-            .accessibilityHint(card.safety == .protected ? "Protected — cannot select" : "Toggles selection only")
 
             CategoryLeadingMark(category: category(for: card))
 

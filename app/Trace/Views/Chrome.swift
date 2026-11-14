@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Content + narrow right icon rail. Destinations first, then actions, Ask at the bottom.
+/// Home, Run and Ask at the top of the right rail; Settings at the bottom.
 struct AppChrome: View {
     @ObservedObject var model: AppModel
     let content: AnyView
@@ -47,22 +47,9 @@ struct AppChrome: View {
                 .frame(height: TraceSpace.md)
                 .accessibilityHidden(true)
 
-            // Destinations — project memory/history live on Home cards, not a separate rail icon.
             railIcon(title: "Home", symbol: TraceSymbol.home, selected: isHomeSelected) {
                 model.destination = .home
             }
-            railIcon(title: "Settings", symbol: TraceSymbol.settings, selected: isSettingsSelected) {
-                model.destination = .settings
-            }
-
-            Spacer(minLength: TraceSpace.md)
-
-            if supervisor.isBusy {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel(supervisor.pendingPermission != nil ? "Needs your answer" : "Agent working")
-            }
-
             // Actions
             Button {
                 Task { await model.runInPlace(.allPermitted) }
@@ -88,6 +75,14 @@ struct AppChrome: View {
             .accessibilityLabel("Run")
 
             askChatButton
+            if supervisor.isBusy {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel(supervisor.pendingPermission != nil ? "Needs your answer" : "Agent working")
+            }
+            Spacer(minLength: TraceSpace.md)
+            railIcon(title: "Settings", symbol: TraceSymbol.settings, selected: isSettingsSelected) {
+                model.destination = .settings
+            }
         }
         .padding(.vertical, TraceSpace.md)
         .frame(maxWidth: .infinity)

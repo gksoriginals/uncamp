@@ -30,7 +30,7 @@ open Trace.xcodeproj    # Run (⌘R) on My Mac
 ## Surfaces
 
 - **Setup:** initial agents/skills and project selection, guardrails, Save & first review.
-- **My Activity:** cross-project cleanup totals, inline decisions and meaningful outcomes; reads local records with no model call.
+- **My Activity:** equal metric tiles, a decision checklist and a collapsed outcome accordion with an expandable-row native table; reads local records with no model call.
 - **Ask Trace:** contextual floating memory-first Ask (`⌘K`), explicit agent escalation.
 - **Review sheet:** Reviewing → Actions → Execute with Stop, permissions, exact cleanup consent and temporary results.
 - **Restore:** beside the exact journaled activity, with confirmation and no overwrite.

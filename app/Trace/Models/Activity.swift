@@ -1,8 +1,8 @@
 import Foundation
 
 /// Local presentation only. A run receipt, proposed size or plain-text note is never reclaimed space.
-struct TraceActivity: Identifiable {
-    enum Kind { case cleaned, restored, cleanupUpdate, reviewed, setup, decision, attention }
+struct TraceActivity: Identifiable, Equatable {
+    enum Kind: Equatable { case cleaned, restored, cleanupUpdate, reviewed, setup, decision, attention }
     let id: String
     let kind: Kind
     let title: String
