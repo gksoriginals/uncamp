@@ -32,15 +32,15 @@ These are interpretations of public materials, not claims that a cited product i
 
 The app has one appearance, independent of macOS Light/Dark/System settings. No appearance picker. [ADR-0019](adr/0019-forest-steel-and-activity-preview.md) defines the Doom green/steel direction; [ADR-0020](adr/0020-ambient-green-glow.md) adds CleanMyMac-inspired luminous depth. The official [Disney/Marvel profile](https://lumiere-a.akamaihd.net/v1/documents/avengers_doomsday_final_project_profile_de56a7a8.pdf) and [D23 reveal](https://d23.com/marvel-studios-announces-the-return-of-robert-downey-jr-in-avengers-doomsday-among-other-san-diego-comic-con-highlights/) inform the green/silver direction. Exact UI colors are Trace's interpretation, not official Marvel brand tokens.
 
-Use static diffuse green radial lighting over charcoal, softly illuminated panel rims and restrained primary-control bloom. Text-bearing surfaces remain mostly opaque. Respect Reduce Transparency; no animated wallpaper, periodic glow timers, heavy live blur, purple, character artwork or extra decorative icons. The right rail remains borderless. Apply tokens to native table rows and selection as well as SwiftUI.
+Use static diffuse green radial lighting over charcoal, softly illuminated panel rims and restrained primary-control bloom. Text-bearing surfaces remain mostly opaque. Respect Reduce Transparency; no animated wallpaper, periodic glow timers, heavy live blur, purple, character artwork or extra decorative icons. Window controls float on the canvas without a rail container. Apply tokens to native table rows and selection as well as SwiftUI.
 
 | Token | Fixed value |
 | --- | --- |
 | `canvas` | `#101413` |
 | `surface` | `#191F1C` |
 | `elevated` | `#232C26` |
-| `textPrimary` | `#E6ECE7` |
-| `textSecondary` | `#B0BCB3` |
+| `textPrimary` | `#F5F7F5` |
+| `textSecondary` | `#D1D7D3` |
 | `line` | `#58645C` |
 | `brand` | `#83A981` |
 | `onBrand` | `#10180F` |
@@ -75,9 +75,9 @@ No all-caps micro-labels below 12 pt. Respect larger text/accessibility preferen
 
 ### Layout, spacing and components
 
-**Proposed:** 4 pt base rhythm; gaps 4/8/12/16/24/32; window padding 24; content inset 16; 8 pt control radius, 12 pt sheet/inspector radius, 4 pt code-block radius. Functional table/control dividers are quiet; the right rail has no separator. No shadow stacks. Default window 1080 × 740 pt; support 840 × 600 pt and larger text. Inspector is about 320 pt when there is room; on narrow windows it replaces the report body with a breadcrumb back, preserving selection/scroll.
+**Proposed:** 4 pt base rhythm; gaps 4/8/12/16/24/32; window padding 24; content inset 16; 8 pt control radius, 12 pt sheet/inspector radius, 4 pt code-block radius. Functional table/control dividers are quiet; window controls have no rail container or separator. No shadow stacks. Default window 1080 × 740 pt; support 840 × 600 pt and larger text. Inspector is about 320 pt when there is room; on narrow windows it replaces the report body with a breadcrumb back, preserving selection/scroll.
 
-- **Chrome:** preserve the unified title bar, Forest / Steel tokens and narrow right icon rail. Home → deeper review → Ask at the top; Settings at the bottom (`⌘K`). No tooltip text; accessible names remain. Ask opens the existing floating mini-chat. No History or project destinations.
+- **Chrome:** preserve the unified title bar, Forest / Steel tokens and transparent window controls. Home → Run → Settings sit horizontally at top-right, aligned with traffic lights; Ask sits bottom-right (`⌘K`). No tooltip text; accessible names remain. Ask opens the existing floating mini-chat. No History or project destinations.
 - **Home:** equal metric tiles, a collapsed Decisions checklist and visible recent activity. Activity initially shows five outcomes; Show more adds five to the scrollable native table. Clicking a row or its chevron expands the full explanation, one row at a time. Empty sections show only heading/count. Projects are managed in Setup/Settings; no project pages or History. Pagination is local and never starts an agent.
 - **Components:** use actual controls, concise labels and meaningful data. No duplicate empty messages, decorative icons repeating labels, instructional greetings or tooltip/help text. Keep functional disclosure/navigation/checklist controls and explicit consent. Send lives inside the composer's bottom-right corner with reserved text space and one-line minimum height.
 - **Run Reviewing:** a restrained live activity canvas, stable project/agent identity, stage nodes, factual tool milestones, reported usage and a persistent Stop control. There is no allowance to display. Do not animate invented agent thought or false percent-complete. Completed evidence cards remain stable as later events arrive.
@@ -104,7 +104,7 @@ flowchart TD
     C --> D[Guardrails, access and lifecycle]
     D --> E[Save summary and opted-in install]
     E --> F{Agent adapter ready?}
-    F -- No / save only --> H[My Activity: decisions and cross-project outcomes]
+    F -- No / save only --> H[Trace: decisions and cross-project outcomes]
     F -- Save and first run --> R[Reviewing: read-only first baseline]
     R --> G[Persist evidence, receipts and partial status]
     G --> H
@@ -156,7 +156,7 @@ At most one filled **commit/next-step** action per surface. Back/Skip/Stop/Ask/e
 | S2 Projects & scope | Suggested directories with evidence, selected roots, discovered projects and all-on category checkboxes | Continue | Add/select folder, deselect roots/categories, Back | Discovering within roots, no projects, denied, overlapping roots, ready |
 | S3 Guardrails | Never-touch, narrow access, which coding agent an app run uses, recovery/memory retention, notifications and optional schedule. No budget fields. No menu bar companion. | Continue | Expand advanced controls, repair one permission, Back | Ready, denied/partial, unsupported schedule |
 | S4 Save & first run | Exact install/config scope summary and diff, roots/categories, per-project opt-outs, provider boundary; no cleanup consent and no run allowance | Save & first run | Save without running, Back | Saving/installing, conflict, trust/session restart needed, partially installed, saved |
-| S5 My Activity | Recorded cleanup, pending decisions and meaningful outcomes across projects | Review a doubtful item | Ask, deeper review, Restore beside cleanup; project management in Settings | Loading, compact empty states, pending choices, partial/unknown evidence |
+| S5 Trace | Recorded cleanup, pending decisions and meaningful outcomes across projects | Review a doubtful item | Ask, deeper review, Restore beside cleanup; project management in Settings | Loading, compact empty states, pending choices, partial/unknown evidence |
 | S6 Inline decision | Why doubtful, known size, project label and what resolves uncertainty | Review cleanup; Keep | Defer, Ask, expand details | Open, planned, deferred, kept, resolved |
 | S7 Run Reviewing | Scope, the agent the user picked, session status, memory and skill coverage, factual live activity and reported usage | Stop while working; Continue to Actions when review completes | Reply to clarification/access request, install suggestion, diagnostics | Connecting, reviewing, waiting for user, stopping, partial, reconnectable |
 | S8 Run Actions | Short selectable cards, exact effects/recovery, evidence, safety, totals and coverage | Move N selected items to Trash, naming actual selection | Expand, Ask this action, Keep/defer, filter, Back | Checking, ready, none eligible, partial/stale, changed selection, journal unavailable |
@@ -195,7 +195,7 @@ Back preserves form state; Save commits it. No tour slides, forcing FDA or manda
 
 ### B. Home, insights and Decide later
 
-Home reads local evidence into one My Activity surface. Compact summaries distinguish recorded bytes moved to Trash from physical free-space recovery. Decisions expand inline; Keep and Defer are local, Ask is contextual, and Review cleanup opens the existing action flow in a sheet. Project names label outcomes; there are no project pages. Select projects in Setup, then manage them in Settings.
+Home reads local evidence into one Trace surface. Compact summaries distinguish recorded bytes moved to Trash from physical free-space recovery. Decisions expand inline; Keep and Defer are local, Ask is contextual, and Review cleanup opens the existing action flow in a sheet. Project names label outcomes; there are no project pages. Select projects in Setup, then manage them in Settings.
 
 Decisions open as a checklist accordion. What Trace did is visible by default with five recent outcomes and local Show more pagination. Rows toggle their full outcome text one at a time. Do not show runs, log tails, internal facts/inference labels, artifact inventories or raw memory. Restore sits beside the exact journaled cleanup with explicit consent and no overwrite. Empty sections use their heading and count only. Unknown coverage is not "nothing to clean"; the latter requires a completed scoped skill inspection. Notifications point to the inline decisions and never execute cleanup.
 
@@ -277,7 +277,7 @@ Memory is product infrastructure, not a user-facing destination. Use it to expla
 
 ### I. Settings and optional schedule
 
-Settings retain their existing grouped form: agents and per-agent skills, Add agent, selected project roots/categories and per-project opt-outs, protected paths, retention, notifications and optional review-only schedule. The fixed theme has no appearance controls. Setup owns initial project selection; Settings owns later changes. No History, memory-browser or queue destination, no manual-refresh rail control, no Freed sound setting and no tooltip text. Keep accessibility labels, Apply for staged changes and essential safety/provider disclosures. Usage appears with the review or answer that produced it. The right rail keeps the established visual language: Home, Run and Ask at the top, Settings at the bottom.
+Settings retain their existing grouped form: agents and per-agent skills, Add agent, selected project roots/categories and per-project opt-outs, protected paths, retention, notifications and optional review-only schedule. The fixed theme has no appearance controls. Setup owns initial project selection; Settings owns later changes. No History, memory-browser or queue destination, no manual-refresh rail control, no Freed sound setting and no tooltip text. Keep accessibility labels, Apply for staged changes and essential safety/provider disclosures. Usage appears with the review or answer that produced it. Home, Run and Settings share a top-right horizontal row; Chat sits bottom-right. All controls use the same size, white symbols and selected treatment, with no rail container.
 
 Schedule is off by default and only reviews selected projects with the coding agent the user picked and a quiet notification preference. It runs only while the Trace app process is running. Quit stops it. There is no menu bar companion, no helper afterwards, and a missed slot is not replayed by a daemon. Never scheduled Execute. Show next intended review, last actual outcome, paused/missed/blocked state, per-project scope and disable. Suspend on agent unavailability or competing work. Do not add a login item or status-item keep-alive.
 
@@ -420,3 +420,7 @@ Use approved **official**, unmodified assets with product names, adequate clear 
 Design assumptions to dogfood: card density and grouping, all four Ask entry points feeling like one surface, memory answer sufficiency, per-project versus global scoping, single-flight follow-ups, readable evidence on narrow screens, exact consent clarity and window/background lifecycle. Test real capability/auth drift, waiting/cancel/reconnect with partial evidence and citation corrections—not just a happy-path animation. Confirm current installed agent versions before claiming support.
 
 No hard UI tests or rigid architecture/scan benchmarks locked up front. Prototype with disposable artifacts, keyboard/VoiceOver, larger text, light/dark/contrast and slow/disconnected agents; add focused regression checks once behavior stabilizes. Safety boundaries and demonstrated recovery remain mandatory before cleanup ships. The Laws-of-UX mappings, visual tokens and component suggestions guide iteration; they are not invented usability evidence or a requirement to implement every optional setting before learning.
+
+### Trace mark
+
+The app icon and setup mark show three shortening storage blocks with a reclaim path, in white and green over a forest tile. No faceted crystal. Source: `scripts/generate-app-icon.swift`; regenerate all catalog sizes together. The Home heading is Trace, not My Activity. See ADR-0021.

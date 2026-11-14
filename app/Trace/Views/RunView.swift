@@ -367,7 +367,7 @@ struct ResultPanel: View {
                 Button {
                     model.reviewPresentation = nil
                 } label: {
-                    Label("View cleanup in My Activity", systemImage: TraceSymbol.undo)
+                    Label("View cleanup in Trace", systemImage: TraceSymbol.undo)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(TraceColor.brand)

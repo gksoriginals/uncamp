@@ -17,7 +17,7 @@ struct HomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TraceSpace.lg) {
             HStack {
-                Text("My Activity").font(TraceType.screen)
+                Text("Trace").font(TraceType.screen)
                 Spacer()
                 Text("\(store.projects.count) projects")
                     .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
@@ -49,14 +49,14 @@ struct HomeView: View {
     private var summary: some View {
         HStack(spacing: TraceSpace.md) {
             DashboardMetric(title: "Moved to Trash",
-                            value: "\(store.activity.movedCount)", detail: "items", accent: TraceColor.freed)
+                            value: "\(store.activity.movedCount)", detail: "items", accent: TraceColor.textPrimary)
             DashboardMetric(title: "Recorded size",
                             value: movedBytesLabel,
                             detail: store.activity.unknownSizeCount > 0 ? "\(store.activity.unknownSizeCount) unknown" : "",
-                            accent: TraceColor.freed)
+                            accent: TraceColor.textPrimary)
             DashboardMetric(title: "Setup changes",
                             value: "\(store.activity.items.filter { $0.kind == .setup }.count)",
-                            detail: "", accent: TraceColor.brand)
+                            detail: "", accent: TraceColor.textPrimary)
         }
         .frame(height: 96)
     }

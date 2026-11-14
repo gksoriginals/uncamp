@@ -9,7 +9,7 @@
     "minimumUsableEvidence": "source_reviewed"
   },
   "setupScope": {
-    "description": "Owner-approved fixed Forest / Steel glow dashboard",
+    "description": "Fixed forest glow with transparent window controls and storage mark",
     "selection": "user_confirmed",
     "repositoryApps": [
       "Trace"
@@ -75,6 +75,11 @@
           "reference": "docs/adr/0020-ambient-green-glow.md",
           "checkedAt": "2026-11-14",
           "note": "Installed Release: populated Home with five activity rows and Show more; Settings without Appearance section; empty composer without global scope picker. Screenshot capture was distorted; full visual finish remains unverified."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0021-brand-and-transparent-chrome.md",
+          "checkedAt": "2026-11-14"
         }
       ],
       "guidanceFiles": [
@@ -85,7 +90,7 @@
         "empty",
         "populated"
       ],
-      "journey": "Dashboard metrics, checklist, activity accordion and rail"
+      "journey": "Trace dashboard, decisions, visible activity preview and transparent window controls"
     }
   ]
 }

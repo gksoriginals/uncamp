@@ -27,3 +27,5 @@ Firm rules, and the rule that everything else is a current guess, live in [engin
 - [ADR-0018: Show each UI fact once](0018-remove-redundant-ui-signals.md)
 - [ADR-0019: Forest / Steel and activity-first Home](0019-forest-steel-and-activity-preview.md) — current UI and palette
 - [ADR-0020: Luminous green atmosphere](0020-ambient-green-glow.md) — current visual treatment
+
+- [0021: Brand and transparent chrome](0021-brand-and-transparent-chrome.md)
