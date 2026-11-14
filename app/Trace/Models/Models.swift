@@ -251,7 +251,6 @@ struct ActionCard: Identifiable, Hashable {
     var safety: SafetyState
     var projectId: String
     var agent: String
-    var reversible: Bool
     var selected: Bool
     var fingerprints: [String: String]
 

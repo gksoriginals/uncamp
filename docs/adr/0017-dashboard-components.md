@@ -7,6 +7,6 @@ The owner rejected heading/body blocks, helper copy, inconsistent card sizes and
 
 ## Decision
 
-Use equal-height metric tiles across available width, a compact decision checklist with selection and explicit Keep/Defer/actions, and a native activity table with aligned outcome, project, date, size and a selected-row action toolbar. What Trace did is collapsed by default; clicking its header reveals the table. Clicking a row expands its full outcome text, one row at a time. Checklist selection never executes cleanup. Preserve guarded Review, explicit Trash consent, Restore and contextual Ask. Empty components use one compact status row. Remove app-authored hover tips, accessibility hints that can appear as help, and instructional filler. Retain accessible names and necessary consent/safety disclosures.
+This accepted dashboard direction was superseded by [ADR-0025](0025-home-rectangle-cards.md), which defines the current Actions cards. Its lasting guidance is to keep checklist selection separate from execution, require explicit Trash consent, retain contextual Ask, and avoid redundant instructional UI. The owner later removed the in-app Restore action in [ADR-0026](0026-no-in-app-restore.md).
 
-Prism / Ink colors, SF typography, compact spacing, card borders and the right rail remain. Native table rows replace variable-height activity cards and use the remaining viewport. Sparse data is not padded with invented content. This supersedes ADR-0015's activity-card presentation and earlier Pack guidance permitting irregular card sizes or long outcome prose on Home. The underlying data, sessions, safety and journal contracts are unchanged.
+The underlying data, sessions, safety and journal contracts are unchanged by this presentation decision.

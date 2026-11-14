@@ -13,6 +13,7 @@ struct AskFloatingPanel: View {
                 compact: true,
                 onClose: { model.closeAskPanel() }
             )
+            .id(AskPanelIdentity(projectId: model.askProjectId, itemId: model.askItemId))
         }
         .frame(width: 380, height: 520)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -21,4 +22,9 @@ struct AskFloatingPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ask Trace")
     }
+}
+
+private struct AskPanelIdentity: Hashable {
+    let projectId: String?
+    let itemId: String?
 }

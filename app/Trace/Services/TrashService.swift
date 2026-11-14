@@ -124,25 +124,4 @@ enum TrashService {
         }
     }
 
-    static func undo(entry: JournalEntry) -> String? {
-        guard entry.outcome == Outcome.moved.rawValue,
-              let trashPath = entry.trashDestination else {
-            return "Nothing to restore for this journal row."
-        }
-        let trashURL = URL(fileURLWithPath: trashPath)
-        let dest = URL(fileURLWithPath: entry.path)
-        if FileManager.default.fileExists(atPath: dest.path) {
-            return "Restore refused: destination already exists."
-        }
-        do {
-            try FileManager.default.createDirectory(
-                at: dest.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try FileManager.default.moveItem(at: trashURL, to: dest)
-            return nil
-        } catch {
-            return error.localizedDescription
-        }
-    }
 }

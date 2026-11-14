@@ -1,6 +1,5 @@
-"""Shared Trace skill helpers: schemas, markdown IO, memory, queue, index, compose."""
+"""Shared Trace skill helpers."""
 
-from .compose import compose_from_repo, compose_prompt
 from .index import default_index_path, upsert_project
 from .memory import append_events, default_memory_dir, default_memory_log, validate_event, write_events_markdown
 from .queue import default_queue_path, upsert_items, write_queue
@@ -11,8 +10,6 @@ from .trash import TrashError, move_to_trash
 __all__ = [
     "TrashError",
     "append_events",
-    "compose_from_repo",
-    "compose_prompt",
     "default_index_path",
     "default_memory_dir",
     "default_memory_log",

@@ -165,7 +165,6 @@ final class RunConductor: ObservableObject {
                 safety: safety,
                 projectId: project.id,
                 agent: agent.rawValue,
-                reversible: true,
                 selected: false, // conservative: nothing preselected
                 fingerprints: [location: fp]
             ))

@@ -30,13 +30,13 @@ open Trace.xcodeproj    # Run (⌘R) on My Mac
 ## Surfaces
 
 - **Setup:** initial agents/skills and project selection, guardrails, Save & first review.
-- **Trace:** Actions table first (proposals + outcomes), equal metric tiles, Decide-later via chrome bell; reads local records with no model call.
+- **Trace:** session-grouped Actions cards, status dock, Decide-later via chrome bell; reads local records with no model call.
 - **Ask Trace:** contextual floating memory-first Ask (`⌘K`), Send inside the composer, no global scope dropdown, explicit project choice before agent escalation.
 - **Review sheet:** Reviewing → Actions → Execute with Stop, permissions, exact cleanup consent and temporary results.
-- **Restore:** beside the exact journaled activity, with confirmation and no overwrite.
+- Cleanup actions move selected items to macOS Trash after explicit consent. Trace has no in-app Restore action; recovery is managed through macOS Trash.
 - **Settings:** project selection/removal/opt-outs, agents/skills, protected paths, retention and essential preferences; no Light/Dark/System switch.
 
-No History, project-detail, raw-memory or separate queue/result/recovery destinations. Preserve the single fixed Forest / Steel glow theme and transparent window controls; no tooltips. [ADR-0015](../docs/adr/0015-unified-activity-home.md).
+No History, project-detail, raw-memory or separate queue/result/recovery destinations. Preserve the single fixed Forest / Steel glow theme and transparent window controls; no tooltips. Current Actions layout: [ADR-0025](../docs/adr/0025-home-rectangle-cards.md).
 
 Focused activity contract checks:
 

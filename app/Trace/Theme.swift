@@ -201,7 +201,6 @@ enum TraceSymbol {
     static let models = "cube.transparent"
     static let data = "externaldrive"
     static let trash = "trash"
-    static let undo = "arrow.uturn.backward"
     static let stop = "stop.circle"
 }
 

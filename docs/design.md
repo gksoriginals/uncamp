@@ -117,7 +117,7 @@ flowchart TD
     Q -- Plan action --> X
     X -- One exact Move-to-Trash consent --> V[Execute: fresh checks and per-card journal]
     V --> W[Review sheet result: selected / moved / measured free-space delta]
-    W -- Explicit Undo via Trash --> U[Activity Restore: exact item, no overwrite]
+    W -- User manages recovery --> U[macOS Trash]
     U --> L
     W --> L
     H -- Global Ask, Cmd-K --> K[Ask Trace: explicit scope and memory retrieval]
@@ -156,13 +156,12 @@ At most one filled **commit/next-step** action per surface. Back/Skip/Stop/Ask/e
 | S2 Projects & scope | Suggested directories with evidence, selected roots, discovered projects and all-on category checkboxes | Continue | Add/select folder, deselect roots/categories, Back | Discovering within roots, no projects, denied, overlapping roots, ready |
 | S3 Guardrails | Never-touch, narrow access, which coding agent an app run uses, recovery/memory retention, notifications and optional schedule. No budget fields. No menu bar companion. | Continue | Expand advanced controls, repair one permission, Back | Ready, denied/partial, unsupported schedule |
 | S4 Save & first run | Exact install/config scope summary and diff, roots/categories, per-project opt-outs, provider boundary; no cleanup consent and no run allowance | Save & first run | Save without running, Back | Saving/installing, conflict, trust/session restart needed, partially installed, saved |
-| S5 Trace | Recorded cleanup, pending decisions and meaningful outcomes across projects | Review a doubtful item | Ask, deeper review, Restore beside cleanup; project management in Settings | Loading, compact empty states, pending choices, partial/unknown evidence |
+| S5 Trace | Recorded cleanup, pending decisions and meaningful outcomes across projects | Review a doubtful item | Ask, deeper review; project management in Settings | Loading, compact empty states, pending choices, partial/unknown evidence |
 | S6 Inline decision | Why doubtful, known size, project label and what resolves uncertainty | Review cleanup; Keep | Defer, Ask, expand details | Open, planned, deferred, kept, resolved |
 | S7 Run Reviewing | Scope, the agent the user picked, session status, memory and skill coverage, factual live activity and reported usage | Stop while working; Continue to Actions when review completes | Reply to clarification/access request, install suggestion, diagnostics | Connecting, reviewing, waiting for user, stopping, partial, reconnectable |
 | S8 Run Actions | Short selectable cards, exact effects/recovery, evidence, safety, totals and coverage | Move N selected items to Trash, naming actual selection | Expand, Ask this action, Keep/defer, filter, Back | Checking, ready, none eligible, partial/stale, changed selection, journal unavailable |
 | S9 Execute | Per-card and per-artifact outcomes for a frozen set | Stop after current safe item boundary | Expand completed entries | Checking, moving, skipped/failed, stopping, interrupted, post-checks |
 | S10 Review-sheet completion | Selected/moved/skipped and measured free-space delta, kept separate | Done | View activity, Ask | Complete, partial, failed/incomplete |
-| S11 Activity Restore | Exact journaled cleanup in context | Confirm Restore for this item | Show in Trash | Ready, conflict, missing source, restored |
 | S12 Internal memory | Evidence feeds insights and cited Ask; no standalone browser | None | Contextual explanations through Ask | Missing/stale/conflicting evidence remains qualified |
 | S13 Ask Trace — unified | Scope chips, question and tier, concise answer/unknowns, inline citations and reported usage | Ask memory; Ask agent replaces it only after the user accepts the scope | Edit scope, source detail, follow-up, Stop during agent work, close | Empty, retrieving, cited local answer, insufficient/stale/conflict, awaiting escalation, streaming/waiting, stopped, partial, resumed, failed |
 | S14 Settings / Setup return | Agents/skills/scope (per-agent skill opt-in + Add agent — not a re-open of the first-run wizard), project opt-out, lifecycle and privacy controls. No budget settings. | Apply only for staged config changes | Add agent / re-detect, managed uninstall, local export/reset preview | Connected, denied, config drift, install conflict, capability changed |
@@ -197,7 +196,7 @@ Back preserves form state; Save commits it. No tour slides, forcing FDA or manda
 
 Home reads local evidence into one Trace surface. Compact summaries distinguish recorded bytes moved to Trash from physical free-space recovery. Decisions expand inline; Keep and Defer are local, Ask is contextual, and Review cleanup opens the existing action flow in a sheet. Project names label outcomes; there are no project pages. Select projects in Setup, then manage them in Settings.
 
-Decisions open as a checklist accordion. What Trace did is visible by default with five recent outcomes and local Show more pagination. Rows toggle their full outcome text one at a time. Do not show runs, log tails, internal facts/inference labels, artifact inventories or raw memory. Restore sits beside the exact journaled cleanup with explicit consent and no overwrite. Empty sections use their heading and count only. Unknown coverage is not "nothing to clean"; the latter requires a completed scoped skill inspection. Notifications point to the inline decisions and never execute cleanup.
+Decisions open as a checklist accordion. Actions use session-grouped cards with the story and footer metadata on the left, a complete checklist on the right, and consent actions beneath when needed. The latest card is shown by default; Show more expands the stack. Do not show runs, log tails, internal facts/inference labels, artifact inventories or raw memory. Cleanup moves selected items to macOS Trash after explicit consent; Trace has no in-app Restore action. Empty sections use their heading and count only. Unknown coverage is not "nothing to clean"; the latter requires a completed scoped skill inspection. Notifications point to the inline decisions and never execute cleanup.
 
 Hooks only enqueue; they are not coverage receipts and never clean up. Reuse versioned skill receipts; an old date alone does not establish a missed session. No automatic destructive replay.
 
@@ -253,7 +252,7 @@ Result appears directly, no success modal or confetti:
 - Post-checks are **Passed / Failed / Couldn't verify**, with exact scope. A failed build without a passing baseline is not proof cleanup caused it. Stopping a check never auto-restores or cleans more.
 - One quiet optional Freed sound, no replay when an unread/background result is opened. Settings can disable it. The visual facts remain honest whether sound plays or not.
 
-**Undo via Trash** opens S11 for the exact journaled subset. User selects and chooses Restore once; no auto-restore or overwriting. Conflicts/missing Trash entries remain explicit, with reveal/alternate destination where supported. Record regret immediately even when restoration is impossible; success at restoring still counts as regret. **Report a problem** stays available in history, not only a transient toast. Keep/regret can make policy more conservative; new aggressive rules require preview and explicit confirmation. Provisional checkbox changes or a dismissed informational card are not policy feedback.
+Users manage recovery through macOS Trash; Trace does not provide an in-app Restore action ([ADR-0026](adr/0026-no-in-app-restore.md)). A restore request still counts as a regret even when recovery succeeds. **Report a problem** stays available in activity, not only a transient toast. Keep/regret can make policy more conservative; new aggressive rules require preview and explicit confirmation. Provisional checkbox changes or a dismissed informational card are not policy feedback.
 
 ### G. Ask Trace, end to end
 
@@ -301,7 +300,6 @@ Schedule is off by default and only reviews selected projects with the coding ag
 | Ask network/auth unavailable | Agent tier unavailable; memory-only still usable | Supported sign-in/adapter repair. No credential-file scraping or provider switch. |
 | Interrupted Execute/checks | Journaled completed/missing work and selected/moved/measured differences | Result/recovery, never auto-resume mutation or automatic rollback. |
 | Verification failed/incomplete | Exact check and baseline limits | Investigate/explicit restore, no unsupported causal claim. |
-| Restore conflict/missing Trash | Exact destination/source problem | Reveal/alternate destination, never overwrite or promise full recovery. |
 | Note edit conflict/moved source | Diff/unknown link with original preserved | Merge/locate by stable identity. Never overwrite or rebind by filename alone. |
 | Scheduled review missed/blocked | Last actual review and why next work did not happen | Pause/change explicit schedule, no retroactive Execute or unbounded catch-up. |
 
@@ -331,7 +329,7 @@ Inline errors offer one specific repair action and selectable concise explanatio
 | [Flow](https://lawsofux.com/flow/) | Skills, S5/S7/S13 | Skills work in-session; paid Run is fallback; contextual Ask returns to the same card instead of breaking into another chat app. |
 | [Goal-Gradient Effect](https://lawsofux.com/goal-gradient-effect/) | S1–S4/S7/S9 | Honest step/stage completion and known-item progress; no manufactured 99% or urgency to clean. |
 | [Hick's Law](https://lawsofux.com/hicks-law/) | S1–S4/S6/S8/S13 | Progressive choices and one next action; memory-first Ask hides agent-specific complexity until needed. No checkbox automatically grants destructive scope. |
-| [Jakob's Law](https://lawsofux.com/jakobs-law/) | S1–S4/S11/S13/S14 | Familiar macOS steppers, folder picker, settings and ⌘K question pattern; keep native keyboard/restore expectations, not copied competitor chrome. |
+| [Jakob's Law](https://lawsofux.com/jakobs-law/) | S1–S4/S13/S14 | Familiar macOS steppers, folder picker, settings and ⌘K question pattern; keep native keyboard expectations, not copied competitor chrome. |
 | [Law of Common Region](https://lawsofux.com/law-of-common-region/) | S5/S6/S8/S13 | Card boundary contains operation, identity, reason and size; an answer's sources/tier live in the same region. |
 | [Law of Proximity](https://lawsofux.com/law-of-proximity/) | S8/S10/S13 | Safety reason adjacent to selection; selected/moved/measured labels beside values; citation beside the claim it supports. |
 | [Law of Prägnanz](https://lawsofux.com/law-of-pr%C3%A4gnanz/) | S5/S7/S8 | Simple original line/shape vocabulary and three run stages; never simplify different recovery operations into one misleading icon. |
@@ -343,7 +341,7 @@ Inline errors offer one specific repair action and selectable concise explanatio
 | [Paradox of the Active User](https://lawsofux.com/paradox-of-the-active-user/) | S1–S4/S6/S13 | Just-in-time install/gap/safety help instead of a long tutorial; optional question examples use the actual item. |
 | [Pareto Principle](https://lawsofux.com/pareto-principle/) | S5/S6/S8 | Prioritize doubtful queue and useful project insights/large eligible operations; it is not a claim that 20% always drives 80%, nor permission to hide rare serious risks. |
 | [Parkinson's Law](https://lawsofux.com/parkinsons-law/) | S7/S13 | Stop and finish-partial stay available; no artificial user countdown, no token cap, and no rushing consent. |
-| [Peak–End Rule](https://lawsofux.com/peak-end-rule/) | S9–S11/S13 | Clear, honest completion/partial answer and reachable recovery/sources; no celebratory false savings. |
+| [Peak–End Rule](https://lawsofux.com/peak-end-rule/) | S9–S10/S13 | Clear, honest completion/partial answer and accessible sources; no celebratory false savings. |
 | [Postel's Law](https://lawsofux.com/postels-law/) | S2/S12/S13/session adapters | Tolerate harmless question/path formatting and compatible unknown event fields; be strict about scope, IDs, schema safety and citation provenance. Never liberally accept executable agent text. |
 | [Selective Attention](https://lawsofux.com/selective-attention/) | S5/S7/S8/S13 | One attention request at a time, quiet metadata, visible Stop/tier/unsafe state. No animated decoration competing with an approval. |
 | [Serial Position Effect](https://lawsofux.com/serial-position-effect/) | S4/S5/S8/S13 | Queue and scope early; exact effects/consent at footer; Ask opens with answer and ends with unknowns/sources, not buried cost. |
@@ -362,7 +360,7 @@ These are researched implementation candidates, not a mandate to install every l
 | S5/S6 Home and queue | `ScrollView` + `LazyVStack`, small `Grid`, reusable `TraceInsightCard`/`DecideLaterCard`, `Label`, `Button`, disclosure/inspector | Stable IDs, lazy bounded records; card artwork is original. No thousands of rendered raw ledger entries. |
 | S7 Reviewing | `ProgressView`, stage `Label`s, bounded lazy activity cards, async/native process isolation | Indeterminate exploration, factual milestones and status; UI never blocks on a pipe or model process. |
 | S8/S9 Actions/Execute | Reusable `TraceActionCard`, checkbox `Toggle`, `DisclosureGroup`, sticky `safeAreaInset` footer, determinate `ProgressView` only for frozen item sets | Specific native hit/focus regions; no generic whole-card delete click or default Return commit. |
-| S10 Result / S11 Recovery | `Grid` for aligned honest quantities, `Label`, selectable lazy items, `NSWorkspace` reveal / `FileManager` Trash APIs behind guarded native service | These APIs are primitives, not the safety design; durable identity/journal/restore checks still required. |
+| S10 Result | `Grid` for aligned honest quantities, `Label`, selectable lazy items, `FileManager` Trash API behind guarded native service | These APIs are primitives, not the safety design; durable identity and journal checks still required. |
 | S12 Memory | Native text selection, `TextEditor`, adjacent evidence, structured diff/merge choice | Markdown text optional; edit corrections preserve original events and source IDs. |
 | S13 Ask Trace | `.sheet`/popover or in-window panel selected after focus prototype, `TextField`/`TextEditor`, contextual project label, explicit project picker before agent escalation, tier `Label`, selectable `Text`/`AttributedString`, source Buttons and `ProgressView` | One shared surface, accessible citations, no `WKWebView` requirement. Render untrusted Markdown without active HTML/scripts/remote images; no hidden data fetch. |
 | S14 Settings | SwiftUI `Settings` scene, `Form` only for suitable native groups, `Toggle`/`Picker` and explicit config diff | Keep designed hierarchy and explicit Apply for staged configuration changes. |

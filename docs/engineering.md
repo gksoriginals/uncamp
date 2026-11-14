@@ -99,7 +99,7 @@ These names are the vocabulary for spikes and ADRs. The grouping is a current gu
 | Coverage receipts | Per project, per agent, per skill version: completed, partial, or failed, and which session range. |
 | Action journal | What was confirmed, the fingerprint at confirm time, what reached Trash, what was skipped. |
 | Session checkpoint | Ids needed to resume one Trace conversation. Not a filesystem snapshot. |
-| Home reader | Renders the decision accordion, metrics and paginated activity table from local records. |
+| Home reader | Renders the decision accordion, metrics and session-grouped Actions cards from local records. |
 | Ask Trace | Retrieval over the log and notes, then an optional agent tier. |
 | Run conductor | Reviewing, action cards, the consent boundary, Execute. |
 | Trash service | The only component that moves files to Trash. Native. The agent talks to it through the action boundary, or not at all. |
@@ -197,7 +197,7 @@ A signed-in CLI is recorded as a status the adapter reports (`ready`, `unknown`,
 
 **Coverage receipt.** Project, agent, skill name, skill version, start, end, state (`completed`, `partial`, `failed`), and the session or event range covered. An old timestamp by itself is not a gap. A known session with no completed receipt is a gap. Unknown is labelled unknown.
 
-**Action journal.** Selection id, each path or tool id, fingerprint at confirm time, fingerprint immediately before the move, Trash destination, outcome (`moved`, `skipped`, `failed`), and why. Execute is disabled when the journal cannot be written. Undo restores only journaled Trash items, and never overwrites a destination that now exists.
+**Action journal.** Selection id, each path or tool id, fingerprint at confirm time, fingerprint immediately before the move, Trash destination, outcome (`moved`, `skipped`, `failed`), and why. Execute is disabled when the journal cannot be written. Journal entries support accurate activity reporting; Trace does not provide an in-app restore control ([ADR-0026](adr/0026-no-in-app-restore.md)).
 
 **Session checkpoint.** Project, agent, the model the user or the skill pinned, protocol version, session or thread or turn ids, last handled event cursor, scope and policy hash, pending request ids, and the usage reported so far. Resume uses this. Resume does not replay Execute or a previous approval, and it does not consult a remaining allowance, because there is none.
 
@@ -232,7 +232,7 @@ A current guess at the boundaries a spike is allowed to cross differently:
 - **Action boundary.** The only path from "the user approved this exact id" to the Trash service. Skills and Execute both call it. Ask does not.
 - **Retrieval.** Given a question and a project id, return memory events and notes with ids and timestamps. No generation.
 - **Adapters.** The interface below, one process model. Cursor and Codex are the first two implementations. Claude and Gemini come after those two hold the contract.
-- **App UI.** Setup, Home, Ask, Run. The dogfood app is in `app/Trace`: SwiftUI chrome/forms/composer and a native AppKit activity table for variable-height rows. It targets macOS 14+. This is current implementation, not an added firm architectural rule.
+- **App UI.** Setup, Home, Ask, Run. The dogfood app is in `app/Trace` and uses SwiftUI. It targets macOS 14+. This is current implementation, not an added firm architectural rule.
 
 Throwaway spike code does not graduate into these modules by being left in the tree. A spike is deleted or rewritten once the lesson is recorded.
 
@@ -443,7 +443,7 @@ The process dies without a terminal event. On next open, Trace reads the session
 
 ### A partial Trash
 
-Stop takes effect at an item boundary. Items already journaled as moved stay in the Trash. Items not yet started stay put. The result screen shows selected bytes, moved bytes, and skipped or failed items as separate lines. Undo via Trash offers the journaled subset. Restore never overwrites a path that exists. A missing Trash entry is reported. A restore the user asks for still counts as a regret in the success metric, even when the file comes back.
+Stop takes effect at an item boundary. Items already journaled as moved stay in the Trash. Items not yet started stay put. The result screen shows selected bytes, moved bytes, and skipped or failed items as separate lines. A user can manage recovery through macOS Trash. A restore request still counts as a regret in the success metric, even when recovery succeeds.
 
 If the journal write fails before a move, that move does not start. If the disk fills during a move, the service stops at the boundary and the result says the journal may be incomplete. It does not delete more to free space.
 

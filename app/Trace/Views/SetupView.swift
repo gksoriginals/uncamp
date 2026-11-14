@@ -142,7 +142,23 @@ struct SetupView: View {
             set: { draft.wrappedValue.skillsByAgent[kind] = $0 }
         )
         return VStack(alignment: .leading, spacing: 10) {
-            AgentBadge(kind: kind)
+            Button {
+                draft.wrappedValue.preferredAgent = kind
+            } label: {
+                HStack {
+                    AgentBadge(kind: kind)
+                    Spacer(minLength: TraceSpace.sm)
+                    if draft.wrappedValue.preferredAgent == kind {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(TraceColor.brand)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(kind.title), app run agent")
+            .accessibilityValue(draft.wrappedValue.preferredAgent == kind ? "Selected" : "Not selected")
+
             statusPill(draft.wrappedValue.status(for: kind))
             Text(draft.wrappedValue.version(for: kind).map { "CLI \($0)" } ?? "Version unknown")
                 .font(.caption.monospaced())
@@ -157,7 +173,6 @@ struct SetupView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .traceCard(selected: draft.wrappedValue.preferredAgent == kind)
-        .onTapGesture { draft.wrappedValue.preferredAgent = kind }
     }
 
     private func statusPill(_ status: AgentAuthStatus) -> some View {

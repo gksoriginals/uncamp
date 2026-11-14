@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Transparent window controls share one treatment; Chat remains at bottom-right.
-struct AppChrome: View {
+struct AppChrome<Content: View>: View {
     @ObservedObject var model: AppModel
-    let content: AnyView
+    let content: Content
 
     private var store: TraceStore { model.store }
     private var decisionCount: Int { store.decideLater.count }

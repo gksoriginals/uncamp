@@ -177,7 +177,7 @@ struct RunView: View {
                         .font(TraceType.bodyMedium)
                         .foregroundStyle(TraceColor.textPrimary)
                     Text(bytes > 0
-                          ? "\(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) selected · reversible via Trash"
+                          ? "\(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) selected · moved to macOS Trash"
                           : "Exact selection is consent. Protected cards stay locked.")
                         .font(TraceType.meta)
                         .foregroundStyle(TraceColor.textSecondary)
@@ -276,11 +276,6 @@ private struct ActionCardRow: View {
                             .font(TraceType.path)
                             .foregroundStyle(TraceColor.freed)
                             .monospacedDigit()
-                    }
-                    if card.reversible {
-                        Label("Trash-reversible", systemImage: TraceSymbol.trash)
-                            .font(TraceType.caption)
-                            .foregroundStyle(TraceColor.textSecondary)
                     }
                 }
             }

@@ -7,9 +7,9 @@ struct RootView: View {
         Group {
             if !model.store.hasCompletedSetup || model.destination == .setup {
                 // Full Setup without chrome so the 4-step wizard owns the window.
-                SetupView(model: model)
+                destinationView
             } else {
-                AppChrome(model: model, content: AnyView(destinationView))
+                AppChrome(model: model, content: destinationView)
             }
         }
         .frame(minWidth: 460, minHeight: 460)

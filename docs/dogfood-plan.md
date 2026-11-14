@@ -16,7 +16,7 @@ Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, `decide-later.md`
 | Phase | Loop |
 | --- | --- |
 | Setup | 4-step stepper; install skills; no budgets |
-| Home | Local metrics, collapsed decision checklist, visible five-outcome activity table + Show more; row expansion; fixed Forest / Steel glow theme |
+| Home | Local metrics, collapsed decision checklist, session-grouped Actions cards with Show more, fixed Forest / Steel glow theme |
 | Ask | Memory-first chat with integrated Send and no global scope dropdown; explicit project choice and consent before agent requests |
 | Run | Per-project or all permitted; Reviewing → Actions → Execute (Trash + journal) |
 | Background | Optional; only while Trace app running; never Execute; no menu bar |

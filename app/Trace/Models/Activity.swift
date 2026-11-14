@@ -12,7 +12,6 @@ struct ActivityStep: Identifiable, Equatable {
     let bytes: Int?
     let journal: JournalEntry?
     let showsCleanupActions: Bool
-    let canRestore: Bool
 }
 
 /// Grouped Home Actions card. One Run/session becomes one card with ordered steps.
@@ -28,8 +27,7 @@ struct ActivityCard: Identifiable, Equatable {
     let kind: TraceActivity.Kind
 
     var showsCleanupActions: Bool { steps.contains(where: \.showsCleanupActions) }
-    var canRestore: Bool { steps.contains(where: \.canRestore) }
-    var actionableSteps: [ActivityStep] { steps.filter { $0.showsCleanupActions || $0.canRestore } }
+    var actionableSteps: [ActivityStep] { steps.filter(\.showsCleanupActions) }
 }
 
 /// Local presentation only. A run receipt, proposed size or plain-text note is never reclaimed space.
@@ -54,10 +52,6 @@ struct TraceActivity: Identifiable, Equatable {
         }
     }
 
-    var canRestore: Bool {
-        guard let entry = journal else { return false }
-        return entry.outcome == "moved" && entry.restoredAt == nil && entry.trashDestination != nil
-    }
 }
 
 struct ActivitySummary {
@@ -356,7 +350,6 @@ struct ActivitySummary {
                 detail: item.detail, path: item.path, bytes: item.bytes,
                 journal: item.journal,
                 showsCleanupActions: item.showsCleanupActions,
-                canRestore: item.canRestore
             )
         }
         let headline = cardTitle(for: members)

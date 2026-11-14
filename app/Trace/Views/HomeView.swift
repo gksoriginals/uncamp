@@ -142,14 +142,13 @@ private struct ActionSessionCard: View {
     let card: ActivityCard
 
     @State private var confirmTrashPath: String?
-    @State private var confirmRestoreStep: ActivityStep?
     @State private var statusMessage: String?
 
     /// Pencil checklist column width on the 520pt Home artboard.
     private static let checklistWidth: CGFloat = 168
 
     private var hasActions: Bool {
-        card.showsCleanupActions || card.canRestore
+        card.showsCleanupActions
     }
 
     private var primaryProposal: ActivityStep? {
@@ -219,17 +218,6 @@ private struct ActionSessionCard: View {
         } message: {
             Text(confirmTrashPath ?? "This item")
         }
-        .confirmationDialog("Restore this item?", isPresented: Binding(
-            get: { confirmRestoreStep != nil },
-            set: { if !$0 { confirmRestoreStep = nil } }
-        ), titleVisibility: .visible) {
-            Button("Restore") {
-                if let step = confirmRestoreStep { restore(step) }
-                confirmRestoreStep = nil
-            }
-        } message: {
-            Text("Restore to \(confirmRestoreStep?.path ?? "its original location"). An existing destination will never be overwritten.")
-        }
         .alert("Trace", isPresented: Binding(get: { statusMessage != nil }, set: { if !$0 { statusMessage = nil } })) {
             Button("OK") { statusMessage = nil }
         } message: { Text(statusMessage ?? "") }
@@ -279,10 +267,6 @@ private struct ActionSessionCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Ask about this cleanup")
             }
-        } else if let restoreStep = card.actionableSteps.first(where: \.canRestore) {
-            Button("Restore") { confirmRestoreStep = restoreStep }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
         }
     }
 
@@ -291,20 +275,6 @@ private struct ActionSessionCard: View {
         if !message.isEmpty { statusMessage = message }
     }
 
-    private func restore(_ step: ActivityStep) {
-        guard let entry = step.journal else { return }
-        if let error = TrashService.undo(entry: entry) {
-            statusMessage = error
-            return
-        }
-        do {
-            try model.store.database.recordRestore(id: entry.id)
-            statusMessage = "Restored to its original location."
-        } catch {
-            statusMessage = "Restored, but the local receipt could not be updated: \(error.localizedDescription)"
-        }
-        model.store.refresh(reloadSettings: false)
-    }
 }
 
 /// Full session checklist — 12pt check + label; fixed column supplies width.
