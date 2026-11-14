@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 /// Cross-project outcomes and decisions. Projects are managed in Setup and Settings.
-/// Face matches the 23:43 dogfood binary / Pencil “Home — two-col cards”.
+/// Layout matches the confirmed dogfood binary + Pencil “Home — two-col cards”.
 struct HomeView: View {
     @ObservedObject var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -23,7 +23,7 @@ struct HomeView: View {
                 agentBanner
                 actionsSection
             }
-            .padding(.horizontal, TraceSpace.lg)
+            .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 8)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -54,7 +54,6 @@ struct HomeView: View {
     }
 
     private var actionsSection: some View {
-        let projectNames = Dictionary(uniqueKeysWithValues: store.projects.map { ($0.id, $0.displayName) })
         let cards = store.activity.cards
         let visible = visibleCards
         return VStack(alignment: .leading, spacing: 8) {
@@ -67,12 +66,9 @@ struct HomeView: View {
                     .foregroundStyle(TraceColor.textSecondary)
             } else {
                 VStack(spacing: 8) {
+                    // Binary: ForEach(card) -> ActionSessionCard(model, card) only.
                     ForEach(visible) { card in
-                        ActionSessionCard(
-                            model: model,
-                            card: card,
-                            projectName: card.projectId.flatMap { projectNames[$0] ?? $0 } ?? "—"
-                        )
+                        ActionSessionCard(model: model, card: card)
                     }
                 }
                 if cards.count > 1 {
@@ -140,15 +136,17 @@ private extension String {
     }
 }
 
-/// Two-column glass card — symbols match the 23:43 dogfood binary (`footerMeta`, `ActionStepChecklist`).
+/// Two-column glass card — matches dogfood binary members (`footerMeta`, `wrapWords`, fixed checklist width).
 private struct ActionSessionCard: View {
     @ObservedObject var model: AppModel
     let card: ActivityCard
-    let projectName: String
 
     @State private var confirmTrashPath: String?
     @State private var confirmRestoreStep: ActivityStep?
     @State private var statusMessage: String?
+
+    /// Pencil checklist column width on the 520pt Home artboard.
+    private static let checklistWidth: CGFloat = 168
 
     private var hasActions: Bool {
         card.showsCleanupActions || card.canRestore
@@ -158,29 +156,38 @@ private struct ActionSessionCard: View {
         card.actionableSteps.first { $0.showsCleanupActions && $0.kind == .proposal }
     }
 
-    /// Bottom-leading cluster: `14 Nov · 140.5 MB · trace` (date · size · project).
+    private var dateLabel: String {
+        ActivitySummary.date(card.at)?.formatted(.dateTime.day().month()) ?? "—"
+    }
+
+    private var projectName: String {
+        guard let id = card.projectId else { return "" }
+        return model.store.projects.first(where: { $0.id == id })?.displayName ?? id
+    }
+
+    /// Bottom-leading: `14 Nov · 140.5 MB · trace`.
     private var footerMeta: String {
-        let date = ActivitySummary.date(card.at)?.formatted(.dateTime.day().month()) ?? "—"
-        var parts = [date]
+        var parts = [dateLabel]
         if let bytes = card.bytes, bytes >= 0 {
             parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
         }
-        if projectName != "—", !projectName.isEmpty {
+        if !projectName.isEmpty {
             parts.append(projectName)
         }
         return parts.joined(separator: " · ")
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            // Story column — no status titles.
+        HStack(alignment: .top, spacing: 16) {
+            // Story column (fills remaining width).
             VStack(alignment: .leading, spacing: 0) {
-                Text(card.summary)
+                Text(Self.wrapWords(card.summary, maxPerLine: 7))
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textPrimary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(card.summary)
                 Spacer(minLength: 8)
                 Text(footerMeta)
                     .font(TraceType.caption)
@@ -188,16 +195,17 @@ private struct ActionSessionCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            // Checklist + trailing actions.
+            // Checklist column — fixed 168pt (Pencil + binary frame(width:)).
             VStack(alignment: .leading, spacing: 8) {
                 ActionStepChecklist(steps: card.steps)
                 if hasActions {
                     cardButtons
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: Self.checklistWidth, alignment: .leading)
         }
-        .padding(12)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(TraceGlassCard())
         .confirmationDialog("Move to Trash?", isPresented: Binding(
             get: { confirmTrashPath != nil },
@@ -226,10 +234,27 @@ private struct ActionSessionCard: View {
         } message: { Text(statusMessage ?? "") }
     }
 
+    /// Soft line breaks so the story column stays dense (present in the dogfood binary).
+    static func wrapWords(_ text: String, maxPerLine: Int) -> String {
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty, maxPerLine > 0 else { return text }
+        var lines: [String] = []
+        var line: [String] = []
+        for word in words {
+            line.append(word)
+            if line.count >= maxPerLine {
+                lines.append(line.joined(separator: " "))
+                line = []
+            }
+        }
+        if !line.isEmpty { lines.append(line.joined(separator: " ")) }
+        return lines.joined(separator: "\n")
+    }
+
     @ViewBuilder
     private var cardButtons: some View {
         if let proposal = primaryProposal {
-            HStack(spacing: TraceSpace.sm) {
+            HStack(spacing: 6) {
                 if proposal.path != nil {
                     Button("Move to Trash") { confirmTrashPath = proposal.path }
                         .buttonStyle(.borderedProminent)
@@ -281,7 +306,7 @@ private struct ActionSessionCard: View {
     }
 }
 
-/// Full session checklist — every step, no +N more (matches binary type name).
+/// Full session checklist — 12pt check + label; fixed column supplies width.
 private struct ActionStepChecklist: View {
     let steps: [ActivityStep]
 
@@ -290,12 +315,15 @@ private struct ActionStepChecklist: View {
             ForEach(steps) { step in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(TraceColor.brand)
+                        .frame(width: 12, height: 12)
+                        .padding(.top, 1)
                     Text(label(for: step))
                         .font(TraceType.meta)
                         .foregroundStyle(TraceColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
