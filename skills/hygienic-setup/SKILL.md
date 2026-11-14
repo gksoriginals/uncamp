@@ -1,6 +1,6 @@
 ---
 name: trace-hygienic-setup
-description: Before storage-producing setup or work, consult memory, inspect existing resources, resolve redundant or superseded items with the user, and reuse healthy resources.
+description: Use without being asked before installs (npm, pnpm, pip), environment setup, containers, model weights, dataset copies, or rebuilding outputs. Consult memory, reuse existing resources and ask about redundant or superseded items; new installs and removals need consent.
 ---
 
 # Trace — hygienic setup
