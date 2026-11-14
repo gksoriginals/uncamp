@@ -182,15 +182,16 @@ private struct ActionSessionCard: View {
             // Story column (fills remaining width).
             VStack(alignment: .leading, spacing: 0) {
                 Text(Self.wrapWords(card.summary, maxPerLine: 7))
-                    .font(TraceType.body)
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(TraceColor.textPrimary)
+                    .lineSpacing(4)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(card.summary)
                 Spacer(minLength: 8)
                 Text(footerMeta)
-                    .font(TraceType.caption)
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(TraceColor.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -315,12 +316,12 @@ private struct ActionStepChecklist: View {
             ForEach(steps) { step in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 12))
+                        .font(.system(size: 14))
                         .foregroundStyle(TraceColor.brand)
-                        .frame(width: 12, height: 12)
+                        .frame(width: 14, height: 14)
                         .padding(.top, 1)
                     Text(label(for: step))
-                        .font(TraceType.meta)
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(TraceColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
