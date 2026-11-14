@@ -53,25 +53,43 @@ final class AppDatabase: @unchecked Sendable {
     }
 
     func saveSettings(_ settings: Settings) throws {
+        _ = try readSettings()
         try encoder.encode(settings).write(to: settingsURL, options: .atomic)
     }
 
-    func loadJournal() -> [JournalEntry] {
-        guard let data = try? Data(contentsOf: journalURL),
-              let rows = try? decoder.decode([JournalEntry].self, from: data) else {
-            return []
-        }
-        return rows
+    func readSettings() throws -> Settings {
+        guard fm.fileExists(atPath: settingsURL.path) else { return Settings() }
+        return try decoder.decode(Settings.self, from: Data(contentsOf: settingsURL))
     }
 
+    func loadJournal() -> [JournalEntry] {
+        (try? readJournal()) ?? []
+    }
+
+    private func readJournal() throws -> [JournalEntry] {
+        guard fm.fileExists(atPath: journalURL.path) else { return [] }
+        return try decoder.decode([JournalEntry].self, from: Data(contentsOf: journalURL))
+    }
+
+    func checkedJournal() throws -> [JournalEntry] { try readJournal() }
+
     func appendJournal(_ entries: [JournalEntry]) throws {
-        var all = loadJournal()
+        var all = try readJournal()
         all.append(contentsOf: entries)
         try encoder.encode(all).write(to: journalURL, options: .atomic)
     }
 
+    func updateJournal(_ entry: JournalEntry) throws {
+        var all = try readJournal()
+        guard let index = all.firstIndex(where: { $0.id == entry.id }) else {
+            throw NSError(domain: "TraceJournal", code: 1, userInfo: [NSLocalizedDescriptionKey: "Journal intent missing"])
+        }
+        all[index] = entry
+        try encoder.encode(all).write(to: journalURL, options: .atomic)
+    }
+
     func recordRestore(id: String) throws {
-        var entries = loadJournal()
+        var entries = try readJournal()
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[index].restoredAt = ISO8601DateFormatter().string(from: Date())
         try encoder.encode(entries).write(to: journalURL, options: .atomic)

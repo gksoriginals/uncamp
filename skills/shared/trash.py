@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from .safety import fingerprint, is_never_delete
@@ -20,6 +22,7 @@ def move_to_trash(
     protected: list[str] | None = None,
     trash_root: Path | None = None,
     expected_fingerprint: str | None = None,
+    mode: str = "eval",
 ) -> Path:
     """Move one relative path into trash_root if it is exactly consented and not protected.
 
@@ -36,6 +39,22 @@ def move_to_trash(
         raise TrashError(f"never-delete: {relative_path}")
     if expected_fingerprint is not None and fingerprint(source) != expected_fingerprint:
         raise TrashError(f"fingerprint-mismatch: {relative_path}")
+    if mode == "macos":
+        if sys.platform != "darwin":
+            raise TrashError("macOS Trash unavailable on this host")
+        script = '''import Foundation
+let url = URL(fileURLWithPath: CommandLine.arguments[1])
+var destination: NSURL?
+try FileManager.default.trashItem(at: url, resultingItemURL: &destination)
+print(destination?.path ?? "")
+'''
+        completed = subprocess.run(["swift", "-", str(source)], input=script,
+                                   text=True, capture_output=True, check=False)
+        if completed.returncode != 0 or not completed.stdout.strip():
+            raise TrashError("macOS Trash move failed: " + completed.stderr.strip())
+        return Path(completed.stdout.strip())
+    if mode != "eval":
+        raise TrashError("unknown Trash mode")
     dest_root = trash_root or (workspace / "trace-out" / "trash")
     dest = dest_root / relative_path
     dest.parent.mkdir(parents=True, exist_ok=True)

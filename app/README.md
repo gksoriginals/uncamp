@@ -30,7 +30,7 @@ open Trace.xcodeproj    # Run (⌘R) on My Mac
 ## Surfaces
 
 - **Setup:** initial agents/skills and project selection, guardrails, Save & first review.
-- **Trace:** equal metric tiles, a collapsed decision checklist and a visible five-outcome native table with Show more and row expansion; reads local records with no model call.
+- **Trace:** Actions table first (proposals + outcomes), equal metric tiles, Decide-later via chrome bell; reads local records with no model call.
 - **Ask Trace:** contextual floating memory-first Ask (`⌘K`), Send inside the composer, no global scope dropdown, explicit project choice before agent escalation.
 - **Review sheet:** Reviewing → Actions → Execute with Stop, permissions, exact cleanup consent and temporary results.
 - **Restore:** beside the exact journaled activity, with confirmation and no overwrite.

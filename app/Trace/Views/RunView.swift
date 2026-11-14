@@ -9,8 +9,6 @@ struct RunView: View {
 
     @State private var agent: AgentKind = .cursor
     @State private var useAgent = true
-    @State private var freeBefore: Int64?
-    @State private var freeAfter: Int64?
 
     private var store: TraceStore { model.store }
     private var supervisor: SessionSupervisor { model.supervisor }
@@ -28,7 +26,6 @@ struct RunView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: TraceSpace.lg) {
                     header
-                    stageRail
                     if supervisor.isFailed {
                         TraceStatusBanner(
                             kind: .error,
@@ -40,24 +37,28 @@ struct RunView: View {
                             secondaryAction: { supervisor.dismissStatus() }
                         )
                     } else if supervisor.isBusy {
+                        let needsAnswer = supervisor.pendingPermission != nil
                         TraceStatusBanner(
                             kind: .working,
-                            title: "Reviewing with \(agent.title)…",
+                            title: needsAnswer ? "Needs your answer" : "Reviewing with \(agent.title)…",
                             detail: supervisor.pendingPermission?.message ?? supervisor.lastMessage,
-                            primaryTitle: "Stop",
-                            primaryAction: { Task { await supervisor.cancel() } }
+                            primaryTitle: needsAnswer ? "Allow once" : "Stop",
+                            primaryAction: {
+                                if needsAnswer {
+                                    Task { await supervisor.replyToPermission(allow: true) }
+                                } else {
+                                    Task { await supervisor.cancel() }
+                                }
+                            },
+                            secondaryTitle: needsAnswer ? "Reject" : nil,
+                            secondaryAction: needsAnswer ? { Task { await supervisor.replyToPermission(allow: false) } } : nil,
+                            tertiaryTitle: needsAnswer ? "Stop" : nil,
+                            tertiaryAction: needsAnswer ? { Task { await supervisor.cancel() } } : nil
                         )
-                    }
-                    if supervisor.pendingPermission != nil {
-                        HStack {
-                            Button("Allow once") { Task { await supervisor.replyToPermission(allow: true) } }
-                            Button("Reject") { Task { await supervisor.replyToPermission(allow: false) } }
-                        }
                     }
                     switch conductor.stage {
                     case .reviewing: reviewingBody
-                    case .actions: actionsList
-                    case .execute, .done: ResultPanel(model: model, freeBefore: freeBefore, freeAfter: freeAfter)
+                    case .actions, .execute, .done: actionsList
                     }
                 }
                 .tracePageColumn(maxWidth: .infinity)
@@ -69,9 +70,17 @@ struct RunView: View {
         .background(TraceAmbientBackground())
         .task {
             agent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
-            freeBefore = volumeFreeBytes()
+            // Local consent sheet: show Actions cards immediately (no Reviewing stage theatre).
+            if conductor.stage == .actions || (!conductor.cards.isEmpty && !supervisor.isBusy) {
+                return
+            }
             if conductor.stage == .reviewing && conductor.cards.isEmpty && !supervisor.isBusy {
-                await startReview()
+                conductor.buildLocalOnly(store: store, projects: projects, agent: agent)
+            }
+        }
+        .onChange(of: conductor.stage) { _, stage in
+            if stage == .done || stage == .execute {
+                model.finishCleanupReview()
             }
         }
     }
@@ -79,7 +88,7 @@ struct RunView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: TraceSpace.md) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Run")
+                Text("Review cleanup")
                     .font(TraceType.screen)
                     .foregroundStyle(TraceColor.textPrimary)
                 Text(scopeSubtitle)
@@ -87,12 +96,6 @@ struct RunView: View {
                     .foregroundStyle(TraceColor.textSecondary)
             }
             Spacer()
-            Picker("Agent", selection: $agent) {
-                ForEach(AgentKind.allCases) { Text($0.title).tag($0) }
-            }
-            .labelsHidden()
-            .frame(width: 110)
-            .accessibilityLabel("Coding agent")
             Button("Close") {
                 supervisor.dismissStatus()
                 dismiss()
@@ -105,26 +108,10 @@ struct RunView: View {
     private var scopeSubtitle: String {
         switch scope {
         case .project(let p):
-            return "\(p.displayName) · Reviewing → Actions → Execute"
+            return "\(p.displayName) · select items, then Move to Trash"
         case .allPermitted:
-            return "\(projects.count) projects · never whole-disk"
+            return "\(projects.count) projects · select items, then Move to Trash"
         }
-    }
-
-    private var stageRail: some View {
-        HStack(spacing: TraceSpace.md) {
-            stageChip("1 Reviewing", active: conductor.stage == .reviewing, done: conductor.stage != .reviewing)
-            stageChip("2 Actions", active: conductor.stage == .actions, done: conductor.stage == .execute || conductor.stage == .done)
-            stageChip("3 Execute", active: conductor.stage == .execute || conductor.stage == .done, done: false)
-            Spacer(minLength: 0)
-        }
-        .font(TraceType.meta)
-    }
-
-    private func stageChip(_ title: String, active: Bool, done: Bool) -> some View {
-        Text(title)
-            .font(.system(size: 12, weight: active ? .semibold : .regular))
-            .foregroundStyle(active || done ? TraceColor.brand : TraceColor.textSecondary)
     }
 
     private var reviewingBody: some View {
@@ -196,14 +183,8 @@ struct RunView: View {
                         .foregroundStyle(TraceColor.textSecondary)
                 }
                 Spacer()
-                Button("Back to Reviewing") {
-                    Task { await startReview() }
-                }
-                .buttonStyle(.bordered)
                 Button {
-                    freeBefore = volumeFreeBytes()
                     conductor.execute(store: store)
-                    freeAfter = volumeFreeBytes()
                 } label: {
                     Label("Move \(selected.count) to Trash", systemImage: TraceSymbol.trash)
                 }
@@ -238,7 +219,7 @@ struct RunView: View {
                 "Opening \(agent.title) session…",
             ]
             await supervisor.start(kind: agent, projectRoot: root, resumeId: nil, prompt: prompt)
-            conductor.usage = supervisor.usage
+            conductor.usage = .unavailable
             store.refresh()
 
             // Stay on Reviewing when the agent never ran — do not fake an Actions pass.
@@ -253,12 +234,6 @@ struct RunView: View {
         }
     }
 
-    private func volumeFreeBytes() -> Int64? {
-        guard let first = projects.first else { return nil }
-        let root = store.projectRoot(for: first)
-        let values = try? URL(fileURLWithPath: root).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage
-    }
 }
 
 private struct ActionCardRow: View {
@@ -324,84 +299,3 @@ private struct ActionCardRow: View {
     }
 }
 
-struct ResultPanel: View {
-    @ObservedObject var model: AppModel
-    var freeBefore: Int64?
-    var freeAfter: Int64?
-
-    private var conductor: RunConductor { model.conductor }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Result")
-                .font(.system(size: 18, weight: .semibold))
-
-            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 8) {
-                GridRow {
-                    metric("Selected", "\(conductor.cards.filter(\.selected).count) cards")
-                    metric("Moved", "\(conductor.results.filter { $0.outcome == .moved }.count)")
-                    metric("Skipped / blocked", "\(conductor.results.filter { $0.outcome != .moved }.count)")
-                }
-                GridRow {
-                    metric("Measured free Δ", deltaLabel)
-                    metric("Before", bytes(freeBefore))
-                    metric("After", bytes(freeAfter))
-                }
-            }
-            .traceCard(elevated: true)
-
-            ForEach(Array(conductor.results.enumerated()), id: \.offset) { _, result in
-                HStack {
-                    Image(systemName: result.outcome == .moved ? TraceSymbol.safe : TraceSymbol.review)
-                        .foregroundStyle(result.outcome == .moved ? TraceColor.safe : TraceColor.review)
-                    VStack(alignment: .leading) {
-                        Text(result.path).font(.caption.monospaced())
-                        Text("\(result.outcome.rawValue)\(result.reason.map { " · \($0)" } ?? "")")
-                            .font(.caption2)
-                            .foregroundStyle(TraceColor.textSecondary)
-                    }
-                }
-            }
-
-            HStack {
-                Button {
-                    model.reviewPresentation = nil
-                } label: {
-                    Label("View cleanup in Trace", systemImage: TraceSymbol.undo)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(TraceColor.brand)
-                .disabled(!conductor.results.contains(where: { $0.outcome == .moved }))
-
-                Button("Ask project") {
-                    model.openAsk(projectId: conductor.cards.first?.projectId, itemId: nil)
-                }
-                Button("Done") { model.reviewPresentation = nil }
-            }
-
-            Text("Trash ≠ free bytes. Measured delta can lag or be unavailable.")
-                .font(.caption)
-                .foregroundStyle(TraceColor.textSecondary)
-        }
-        .traceCard()
-    }
-
-    private var deltaLabel: String {
-        guard let before = freeBefore, let after = freeAfter else { return "unavailable" }
-        let delta = after - before
-        let sign = delta >= 0 ? "+" : ""
-        return "\(sign)\(ByteCountFormatter.string(fromByteCount: delta, countStyle: .file))"
-    }
-
-    private func bytes(_ value: Int64?) -> String {
-        guard let value else { return "unavailable" }
-        return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
-    }
-
-    private func metric(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(TraceColor.textSecondary)
-            Text(value).font(.system(size: 14, weight: .semibold)).foregroundStyle(TraceColor.freed)
-        }
-    }
-}

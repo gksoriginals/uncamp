@@ -12,11 +12,11 @@ struct RootView: View {
                 AppChrome(model: model, content: AnyView(destinationView))
             }
         }
-        .frame(minWidth: 980, minHeight: 680)
+        .frame(minWidth: 460, minHeight: 460)
         .preferredColorScheme(.dark)
         .sheet(item: $model.reviewPresentation) { presentation in
             RunView(model: model, scope: presentation.scope)
-                .frame(minWidth: 880, minHeight: 620)
+                .frame(minWidth: 520, minHeight: 520)
                 .interactiveDismissDisabled(model.supervisor.isBusy)
         }
         .onChange(of: model.store.settings.backgroundReviewEnabled) { _, _ in

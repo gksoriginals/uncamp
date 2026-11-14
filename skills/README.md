@@ -39,3 +39,7 @@ Shared core: `shared/` (schemas, markdown frontmatter, safety, Trash, compose).
 ```bash
 python3 evals/run.py --agent skill
 ```
+
+## Review-first lifecycle
+
+The harness interprets project-work storage events in context. Ordinary work reviews the resource that surfaced and records coverage gaps without waiting for a full scan. App Run requests a comprehensive review for selected projects. Project memory contains local facts; abstract local skills may generalize a procedure across projects. A `coverage_receipt` may carry `review` with status, inspected and unreviewed scopes. A `cleanup_proposal` must be verified and carry an explicit `proposal` action and reason. Neither memory nor a proposal authorizes a Trash move. See [ADR-0022](../docs/adr/0022-review-first-agent-lifecycle.md).

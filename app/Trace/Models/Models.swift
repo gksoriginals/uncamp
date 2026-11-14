@@ -58,6 +58,19 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
     var correction_of: String?
     var attribution: AttributionRef?
     var cleanup: CleanupRef? = nil
+    var proposal: ProposalRef? = nil
+    var review: ReviewRef? = nil
+
+    struct ReviewRef: Codable, Hashable {
+        var status: String
+        var inspected: [String]
+        var unreviewed: [String]
+    }
+
+    struct ProposalRef: Codable, Hashable {
+        var action: String
+        var reason: String
+    }
 
     struct CleanupRef: Codable, Hashable {
         var outcome: String
@@ -301,18 +314,66 @@ struct SessionCheckpoint: Codable, Hashable {
 struct UsageReport: Codable, Hashable {
     var inputTokens: Int?
     var outputTokens: Int?
+    var totalTokens: Int?
     var cost: Double?
     var available: Bool
 
-    static let unavailable = UsageReport(inputTokens: nil, outputTokens: nil, cost: nil, available: false)
+    static let unavailable = UsageReport(
+        inputTokens: nil, outputTokens: nil, totalTokens: nil, cost: nil, available: false
+    )
+
+    var resolvedTotal: Int? {
+        if let totalTokens { return totalTokens }
+        switch (inputTokens, outputTokens) {
+        case let (i?, o?): return i + o
+        case let (i?, nil): return i
+        case let (nil, o?): return o
+        default: return nil
+        }
+    }
 
     var display: String {
         guard available else { return "unavailable" }
         var parts: [String] = []
         if let inputTokens { parts.append("in \(inputTokens)") }
         if let outputTokens { parts.append("out \(outputTokens)") }
+        if let resolvedTotal, inputTokens == nil || outputTokens == nil {
+            parts.append("\(resolvedTotal) tokens")
+        } else if let resolvedTotal, parts.isEmpty {
+            parts.append("\(resolvedTotal) tokens")
+        }
         if let cost { parts.append(String(format: "$%.4f", cost)) }
         return parts.isEmpty ? "unavailable" : parts.joined(separator: " · ")
+    }
+
+    func merged(with other: UsageReport) -> UsageReport {
+        guard other.available else { return self }
+        guard available else { return other }
+        return UsageReport(
+            inputTokens: sum(inputTokens, other.inputTokens),
+            outputTokens: sum(outputTokens, other.outputTokens),
+            totalTokens: sum(resolvedTotal, other.resolvedTotal),
+            cost: sum(cost, other.cost),
+            available: true
+        )
+    }
+
+    private func sum(_ a: Int?, _ b: Int?) -> Int? {
+        switch (a, b) {
+        case let (x?, y?): return x + y
+        case let (x?, nil): return x
+        case let (nil, y?): return y
+        default: return nil
+        }
+    }
+
+    private func sum(_ a: Double?, _ b: Double?) -> Double? {
+        switch (a, b) {
+        case let (x?, y?): return x + y
+        case let (x?, nil): return x
+        case let (nil, y?): return y
+        default: return nil
+        }
     }
 }
 

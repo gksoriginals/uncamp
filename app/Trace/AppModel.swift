@@ -42,6 +42,10 @@ final class AppModel: ObservableObject {
     @Published var activeRunLabel: String?
     /// Filled after a finished in-place run so Home can show proposal / empty outcome.
     @Published var lastRunOutcome: String?
+    /// Home expands this Actions row after a finished Run (proposal preferred).
+    @Published var pendingExpandActivityId: String?
+    /// Decisions checklist lives in the chrome bell popover.
+    @Published var showDecisionsPopover = false
 
     let store: TraceStore
     let supervisor: SessionSupervisor
@@ -162,22 +166,52 @@ final class AppModel: ObservableObject {
             return
         }
         let agent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
-        // Prefer the shallowest selected root as cwd so nested roots stay in scope.
-        let rootProject = projects.min(by: {
-            store.projectRoot(for: $0).count < store.projectRoot(for: $1).count
-        }) ?? projects[0]
-        let root = store.projectRoot(for: rootProject)
+        let root = store.projectRoot(for: projects[0])
         let scopeLabel = activeRunLabel ?? scope.title
         let startedAt = ISO8601DateFormatter().string(from: Date())
-        let payload = SkillComposer.reviewingPayload(projects: projects, store: store)
-        await supervisor.start(
-            kind: agent,
-            projectRoot: root,
-            resumeId: nil,
-            prompt: SkillComposer.compose(payload)
-        )
+        let runId = UUID().uuidString
+        supervisor.beginRunLogging(runId: runId)
+        supervisor.autoAllowToolPermissions = true
+        defer { supervisor.autoAllowToolPermissions = false }
+        var completed: [String] = []
+        var incomplete: [String] = []
+        var milestones: [String] = []
+        for project in projects {
+            let projectRoot = store.projectRoot(for: project)
+            store.ensureProjectTraceFiles(at: projectRoot)
+            milestones.append("Reviewing \(project.displayName)")
+            RunLogStore.append(runId: runId, kind: "milestone", message: "Reviewing \(project.displayName)", projectId: project.id)
+            let payload = SkillComposer.reviewingPayload(project: project, store: store)
+            await supervisor.start(
+                kind: agent,
+                projectRoot: projectRoot,
+                resumeId: nil,
+                prompt: SkillComposer.compose(payload)
+            )
+            store.refresh()
+            if supervisor.isCancelled {
+                incomplete.append(project.displayName)
+                milestones.append("\(project.displayName): stopped")
+                break
+            }
+            if supervisor.isFailed {
+                incomplete.append(project.displayName)
+                milestones.append("\(project.displayName): failed")
+            } else {
+                let hasCoverage = store.hasCoverageReceipt(for: project)
+                if hasCoverage {
+                    completed.append(project.displayName)
+                    milestones.append("\(project.displayName): coverage recorded")
+                } else {
+                    incomplete.append(project.displayName)
+                    milestones.append("\(project.displayName): no coverage receipt yet")
+                }
+            }
+        }
         store.refresh()
-        let open = store.decideLater.count
+        let projectIds = Set(projects.map(\.id))
+        let open = store.decideLater.filter { projectIds.contains($0.project_id ?? "") }.count
+        let proposals = store.activity.items.filter { $0.kind == .proposal && projectIds.contains($0.projectId ?? "") }
         let agentTitle = agent.title
         let status: String
         if supervisor.isFailed {
@@ -186,15 +220,26 @@ final class AppModel: ObservableObject {
         } else if supervisor.isCancelled {
             status = "cancelled"
             lastRunOutcome = "Stopped before proposals were ready."
+        } else if !incomplete.isEmpty {
+            status = "partial"
+            lastRunOutcome = "\(agentTitle) finished \(completed.count) of \(projects.count) projects with recorded coverage; \(incomplete.count) still need a receipt."
+        } else if !proposals.isEmpty {
+            status = "completed"
+            lastRunOutcome = "\(agentTitle) found \(proposals.count) cleanup proposal\(proposals.count == 1 ? "" : "s"). Review them under Actions."
         } else {
             status = "completed"
-            lastRunOutcome = open == 0
-                ? "\(agentTitle) finished. No disposable proposals in this pass."
-                : "\(agentTitle) finished. \(open) item\(open == 1 ? "" : "s") ready in Decide later."
+            lastRunOutcome = "\(agentTitle) recorded coverage for \(completed.count) project\(completed.count == 1 ? "" : "s")."
         }
-        let logTail = CodexSession.meaningfulLogLines(Array(supervisor.log.suffix(24))).suffix(8).map { $0 }
+        if let focus = proposals.first {
+            pendingExpandActivityId = store.activity.cardID(matching: focus.id, preferring: .proposal)
+        } else {
+            pendingExpandActivityId = store.activity.cards.first?.id
+        }
+        if open > 0 {
+            showDecisionsPopover = true
+        }
         let entry = RunHistoryEntry(
-            id: UUID().uuidString,
+            id: runId,
             startedAt: startedAt,
             finishedAt: ISO8601DateFormatter().string(from: Date()),
             status: status,
@@ -204,12 +249,11 @@ final class AppModel: ObservableObject {
             rootPath: root,
             summary: lastRunOutcome ?? status,
             openDecideLaterCount: open,
-            logTail: logTail,
-            usage: supervisor.usage.available ? supervisor.usage : nil
+            logTail: milestones + ["log_file: \(RunLogStore.logURL(runId: runId).path)"],
+            usage: nil
         )
         store.recordRun(entry)
-        // Always leave a project-visible receipt, even when nothing was proposed for Trash.
-        store.writeRunReceipts(projects: projects, entry: entry)
+        RunLogStore.append(runId: runId, kind: "summary", message: lastRunOutcome ?? status)
     }
 
     /// Add project folders after setup (Settings). Seeds the index immediately.
@@ -237,14 +281,83 @@ final class AppModel: ObservableObject {
         lastRunOutcome = nil
     }
 
+    /// Move one consented absolute path to Trash, record the journal, refresh Home. No Result sheet.
+    @discardableResult
+    func trashExactPath(_ path: String, projectId: String?) -> String {
+        guard store.loadError == nil else { return "Local safety state is unreadable." }
+        guard path.hasPrefix("/") else { return "Path must be absolute." }
+        let project = store.projects.first(where: { $0.id == projectId }) ?? store.projects.first
+        guard let project else { return "Add a project folder first." }
+        let root = store.projectRoot(for: project)
+        let expected = Fingerprint.of(path: path)
+        let now = ISO8601DateFormatter().string(from: Date())
+        var entry = JournalEntry(
+            id: UUID().uuidString, selectionId: UUID().uuidString, path: path,
+            fingerprintAtConfirm: expected, fingerprintBeforeMove: nil,
+            trashDestination: nil, outcome: "intent", reason: nil, at: now,
+            bytes: nil, projectId: project.id
+        )
+        do { try store.database.appendJournal([entry]) }
+        catch { return "Recovery journal unavailable: \(error.localizedDescription)" }
+        let result = TrashService.moveToTrash(
+            path: path,
+            expectedFingerprint: expected,
+            neverTouch: store.settings.neverTouch,
+            selectedRoot: root
+        )
+        entry.fingerprintBeforeMove = result.fingerprintBefore
+        entry.trashDestination = result.trashURL?.path
+        entry.outcome = result.outcome.rawValue
+        entry.reason = result.reason
+        do {
+            try store.database.updateJournal(entry)
+        } catch {
+            store.refresh(reloadSettings: false)
+            return "Moved, but the local receipt could not be updated: \(error.localizedDescription)"
+        }
+        store.refresh(reloadSettings: false)
+        switch result.outcome {
+        case .moved:
+            // Drop any live proposal for this path so Actions buttons clear immediately.
+            lastRunOutcome = "Moved \(URL(fileURLWithPath: path).lastPathComponent) to Trash."
+            pendingExpandActivityId = store.activity.cardID(matching: nil, path: path, preferring: .cleaned)
+            return ""
+        case .skipped:
+            return result.reason.map { "Skipped: \($0)" } ?? "Skipped."
+        case .failed:
+            return result.reason.map { "Failed: \($0)" } ?? "Failed."
+        }
+    }
+
+    /// After multi-select Execute, close the review sheet and return to Home Actions.
+    func finishCleanupReview() {
+        let moved = conductor.results.filter { $0.outcome == .moved }.count
+        let skipped = conductor.results.filter { $0.outcome != .moved }.count
+        store.refresh(reloadSettings: false)
+        if moved > 0 {
+            lastRunOutcome = skipped == 0
+                ? "Moved \(moved) item\(moved == 1 ? "" : "s") to Trash."
+                : "Moved \(moved) to Trash; \(skipped) skipped."
+            pendingExpandActivityId = store.activity.cardID(matching: nil, preferring: .cleaned)
+        } else if skipped > 0 {
+            lastRunOutcome = "Nothing moved — \(skipped) item\(skipped == 1 ? "" : "s") skipped."
+        }
+        reviewPresentation = nil
+        destination = .home
+    }
+
     func finishSetup(runFirstPass: Bool) async {
         applySetupDraft()
         do {
-            let project = setupDraft.optedOutProjects.contains(setupDraft.projectPaths.first ?? "")
-                ? nil
-                : setupDraft.projectPaths.first
             let enabled = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
-            _ = try SkillInstaller.install(optIn: store.skillsOptIn, enabledAgents: enabled, projectPath: project)
+            let projectsToWire = setupDraft.projectPaths.filter { !setupDraft.optedOutProjects.contains($0) }
+            if projectsToWire.isEmpty {
+                _ = try SkillInstaller.install(optIn: store.skillsOptIn, enabledAgents: enabled, projectPath: nil)
+            } else {
+                for project in projectsToWire {
+                    _ = try SkillInstaller.install(optIn: store.skillsOptIn, enabledAgents: enabled, projectPath: project)
+                }
+            }
         } catch {
             setupDraft.lastMessage = error.localizedDescription
         }

@@ -15,17 +15,18 @@ Trace keeps one short record per pivot. The current plan that is not a firm rule
 - [ADR-0010: Report-only items use `trace-out/report.json`](0010-report-only-channel.md)
 - [ADR-0011: Top nav chrome and per-agent skill opt-in](0011-top-nav-and-per-agent-skills.md)
 - [ADR-0012: No menu bar companion](0012-no-menu-bar-companion.md)
-- [ADR-0013: Preserve the existing layout; fix spacing](0013-preserve-layout-fix-spacing.md)
-- [ADR-0014: v1 install is skills, rule, hooks, and a plugin bundle](0014-v1-install-unit.md)
-
-Firm rules, and the rule that everything else is a current guess, live in [engineering.md](../engineering.md). Coding agents start at [AGENTS.md](../../AGENTS.md). The testing policy is [agent-policy.md](../agent-policy.md), and it is not copied into those files.
-
 - [ADR-0013: Preserve the existing layout; fix spacing](0013-preserve-layout-fix-spacing.md) (information hierarchy superseded by ADR-0015)
+- [ADR-0014: v1 install is skills, rule, hooks, and a plugin bundle](0014-v1-install-unit.md)
 - [ADR-0015: One activity Home](0015-unified-activity-home.md)
 - [ADR-0016: Memory-led storage review and structured outcomes](0016-storage-lifecycle-records.md)
 - [ADR-0017: Dashboard components](0017-dashboard-components.md)
 - [ADR-0018: Show each UI fact once](0018-remove-redundant-ui-signals.md)
 - [ADR-0019: Forest / Steel and activity-first Home](0019-forest-steel-and-activity-preview.md) — current UI and palette
 - [ADR-0020: Luminous green atmosphere](0020-ambient-green-glow.md) — current visual treatment
+- [ADR-0021: Brand and transparent chrome](0021-brand-and-transparent-chrome.md)
+- [ADR-0022: Agent-led review and evidence-backed proposals](0022-review-first-agent-lifecycle.md)
+- [ADR-0023: Home Actions, decision bell, and Run tool access](0023-home-actions-and-run-permissions.md) — bell, Run auto-allow; table face superseded by ADR-0025
+- [ADR-0024: Actions session cards, latest-open, plain copy](0024-actions-session-cards.md) — session grouping + plain copy; table face superseded by ADR-0025
+- [ADR-0025: Two-column Actions cards, status dock, squarish window](0025-home-rectangle-cards.md) — **current Actions / Home presentation**
 
-- [0021: Brand and transparent chrome](0021-brand-and-transparent-chrome.md)
+Firm rules, and the rule that everything else is a current guess, live in [engineering.md](../engineering.md). Coding agents start at [AGENTS.md](../../AGENTS.md). The testing policy is [agent-policy.md](../agent-policy.md), and it is not copied into those files.

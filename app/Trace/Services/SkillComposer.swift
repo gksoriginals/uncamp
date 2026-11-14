@@ -20,7 +20,7 @@ enum SkillComposer {
         }
         let candidates = [
             URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("skills"),
-            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("projects/trace-1/skills"),
+            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("projects/trace/skills"),
         ]
         return candidates.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("install.sh").path) }
     }
@@ -104,8 +104,23 @@ enum SkillComposer {
         let insights = projects.map {
             URL(fileURLWithPath: store.projectRoot(for: $0)).appendingPathComponent(".trace/insights.md").path
         }
+        let recentSignals: [[String: Any]] = projects.map { project in
+            let root = store.projectRoot(for: project)
+            let url = URL(fileURLWithPath: root).appendingPathComponent(".trace/hook-queue.jsonl")
+            guard let handle = try? FileHandle(forReadingFrom: url) else { return [:] }
+            defer { try? handle.close() }
+            let size = (try? handle.seekToEnd()) ?? 0
+            try? handle.seek(toOffset: size > 65_536 ? size - 65_536 : 0)
+            let tail = (try? handle.readToEnd()) ?? Data()
+            let lines = (String(data: tail, encoding: .utf8) ?? "").split(separator: "\n").suffix(12)
+            return ["project_id": project.id,
+                    "events": lines.compactMap { line -> [String: Any]? in
+                        guard let data = line.data(using: .utf8) else { return nil }
+                        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                    }]
+        }
         return Payload(
-            skillIds: ["prepare-home", "memory-writer"],
+            skillIds: ["hygienic-setup", "session-end-cleanup", "memory-writer"],
             params: [
                 "project_ids": projects.map(\.id),
                 "roots": roots,
@@ -118,13 +133,20 @@ enum SkillComposer {
                 "memory_dirs": memoryDirs,
                 "decide_later_paths": queues,
                 "insights_paths": insights,
+                "recent_hook_signals": recentSignals,
             ],
             task: """
-            Trace Reviewing (read-only / proposal mode). Scope is the listed project roots only — never whole disk. \
-            Inspect coverage gaps using memory. Update insights and Decide-later. \
-            Propose disposable leftovers as suggestions only. Do not Trash or permanently delete. \
-            Do not repeat installs already recorded.
-            """
+            Trace Run (review and proposal mode). Cover every listed project root, never the whole disk. \
+            For each project, assess recorded review coverage, current project-work resources, consumers, and changed evidence. Recent hook signals are hints, not coverage receipts; look for missed changes too. \
+            Reuse sound project memory and the installed Trace skills named above; choose the relevant checks and research unfamiliar management practice when needed. \
+            Required: before you finish this project, append a coverage_receipt memory note via the memory writer into the listed memory_dir. Include review {status: completed|partial|failed, inspected: [...], unreviewed: [...]}. \
+            A clean result with nothing to remove is valid and must still get a completed coverage_receipt. A partial inspection must use status partial with unreviewed filled in. \
+            For a cleanup candidate supported by current checks, also record a verified cleanup_proposal with absolute path, evidence IDs, and proposal {action: move_to_trash, reason: ...}. An artifact note alone is never an executable proposal. \
+            Record consequential decisions in project memory and Decide-later. Do not invent Execute targets. \
+            Never claim completion from missing notes, do not repeat installs already recorded, and do not Trash or permanently delete in this proposal run. Keep chat replies short; durable facts belong in memory notes.
+            """,
+            // Do not paste full SKILL.md bodies into every Run — that burns tokens. Host-installed skills apply.
+            inlineSkillBodies: false
         )
     }
 

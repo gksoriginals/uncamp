@@ -13,6 +13,7 @@ import os
 import select
 import sys
 import stat
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -67,9 +68,19 @@ def main(argv: list[str] | None = None) -> int:
         if not shared.is_file():
             print("[]")
             return 0
-        lines = shared.read_text(encoding="utf-8").splitlines()
-        shared.unlink()
+        rotated = shared.with_name(shared.name + ".drain-" + uuid.uuid4().hex)
+        try:
+            shared.rename(rotated)
+        except FileNotFoundError:
+            print("[]")
+            return 0
+        lines = rotated.read_text(encoding="utf-8").splitlines()
+        rotated.unlink()
         print(json.dumps(lines))
+        return 0
+
+    # Stop hooks must not create Trace state in an unrelated working folder.
+    if not (project / ".trace").is_dir():
         return 0
 
     meta = _read_stdin()

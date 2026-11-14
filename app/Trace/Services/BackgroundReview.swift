@@ -38,14 +38,22 @@ final class BackgroundReview: ObservableObject {
             note = "Skipped (agent busy)"
             return
         }
-        guard let project = store.projects.first else {
+        guard !store.projects.isEmpty else {
             note = "No projects"
             return
         }
         let agent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
-        let payload = SkillComposer.prepareHomePayload(project: project, store: store)
-        let prompt = SkillComposer.compose(payload)
-        await supervisor.start(kind: agent, projectRoot: store.projectRoot(for: project), resumeId: nil, prompt: prompt)
+        for project in store.projects {
+            guard store.settings.backgroundReviewEnabled, !supervisor.isBusy else { break }
+            let payload = SkillComposer.reviewingPayload(project: project, store: store)
+            await supervisor.start(
+                kind: agent,
+                projectRoot: store.projectRoot(for: project),
+                resumeId: nil,
+                prompt: SkillComposer.compose(payload)
+            )
+            if supervisor.isCancelled || supervisor.isFailed { break }
+        }
         lastRunAt = Date()
         note = "Last review \(lastRunAt?.description ?? "")"
         store.refresh()

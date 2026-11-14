@@ -69,6 +69,29 @@ struct TracePanelSurface: View {
     }
 }
 
+/// Translucent Actions card so ambient glow shows through; text stays opaque for contrast.
+struct TraceGlassCard: View {
+    var radius: CGFloat = 12
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(TraceColor.surface.opacity(reduceTransparency ? 0.88 : 0.28))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .stroke(LinearGradient(colors: [TraceColor.brand.opacity(0.42), TraceColor.line.opacity(0.2),
+                                                    TraceColor.brand.opacity(0.18)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Design.md type scale — SF Pro + SF Mono.
 enum TraceType {
     static let outcome = Font.system(size: 28, weight: .semibold).monospacedDigit()
@@ -164,8 +187,9 @@ enum TraceSymbol {
     static let memory = "books.vertical"
     static let history = "clock.arrow.circlepath"
     static let settings = "gearshape"
-    /// Uncertain leftovers waiting for a decision — not a system notification bell.
-    static let decideLater = "questionmark.diamond"
+    /// Uncertain leftovers waiting for a decision.
+    static let decideLater = "bell"
+    static let decideLaterFill = "bell.fill"
     static let addFolder = "plus"
     static let protected = "lock.fill"
     static let safe = "checkmark.circle"
@@ -211,6 +235,8 @@ struct TraceStatusBanner: View {
     var primaryAction: (() -> Void)? = nil
     var secondaryTitle: String? = nil
     var secondaryAction: (() -> Void)? = nil
+    var tertiaryTitle: String? = nil
+    var tertiaryAction: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: TraceSpace.sm) {
@@ -232,7 +258,7 @@ struct TraceStatusBanner: View {
                 }
                 Spacer(minLength: 0)
             }
-            if primaryTitle != nil || secondaryTitle != nil {
+            if primaryTitle != nil || secondaryTitle != nil || tertiaryTitle != nil {
                 HStack(spacing: TraceSpace.sm) {
                     if let primaryTitle, let primaryAction {
                         Button(primaryTitle, action: primaryAction)
@@ -243,6 +269,11 @@ struct TraceStatusBanner: View {
                         Button(secondaryTitle, action: secondaryAction)
                             .buttonStyle(.bordered)
                     }
+                    if let tertiaryTitle, let tertiaryAction {
+                        Button(tertiaryTitle, action: tertiaryAction)
+                            .buttonStyle(.bordered)
+                    }
+                    Spacer(minLength: 0)
                 }
             }
         }

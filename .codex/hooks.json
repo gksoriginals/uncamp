@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /Users/gopikrishnansasikumar/projects/trace/.trace/hooks/enqueue.py",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /Users/gopikrishnansasikumar/projects/trace/.trace/hooks/enqueue.py",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

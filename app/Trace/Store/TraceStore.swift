@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import CryptoKit
 
 /// Reads skill-owned markdown stores. Home never starts a model call or scan.
 @MainActor
@@ -51,8 +52,23 @@ final class TraceStore: ObservableObject {
         runHistory = database.loadRunHistory()
         if reloadSettings { settings = database.loadSettings() }
         do {
+            if reloadSettings { settings = try database.readSettings() }
+            journal = try database.checkedJournal()
+        } catch {
+            loadError = "Local settings or recovery journal could not be read: \(error.localizedDescription)"
+            return
+        }
+        do {
             let index = try MarkdownStore.parseIndex(at: indexURL)
-            projects = index.projects.filter { !($0.opt_out ?? false) }
+            projects = index.projects.filter { row in
+                guard !(row.opt_out ?? false) else { return false }
+                let root = projectRoot(for: row)
+                let isRepo = fileManager.fileExists(atPath: URL(fileURLWithPath: root).appendingPathComponent(".git").path)
+                let containsIndexedChild = index.projects.contains { other in
+                    other.id != row.id && projectRoot(for: other).hasPrefix(root + "/")
+                }
+                return isRepo || !containsIndexedChild
+            }
             var queue: [DecideLaterItem] = []
             var cards: [ProjectInsight] = []
             var bodies: [String: String] = [:]
@@ -109,33 +125,6 @@ final class TraceStore: ObservableObject {
         runHistory.filter { $0.projectIds.contains(projectId) }
     }
 
-    /// Persist a human-readable last-run receipt onto each project so Home/Memory are never blank after a Run.
-    func writeRunReceipts(projects: [ProjectIndexRow], entry: RunHistoryEntry) {
-        let when = entry.finishedAt
-        let agent = AgentKind(rawValue: entry.agent)?.title ?? entry.agent
-        for project in projects {
-            var lines = [
-                "## Last run",
-                "",
-                "- **When:** \(when)",
-                "- **Agent:** \(agent)",
-                "- **Status:** \(entry.status)",
-                "- **Summary:** \(entry.summary)",
-                "- **Decide later open (at finish):** \(entry.openDecideLaterCount)",
-                "",
-                entry.openDecideLaterCount == 0
-                    ? "No disposable leftovers were proposed in this pass."
-                    : "Review pending decisions on Home.",
-                "",
-            ]
-            if !entry.logTail.isEmpty {
-                lines.append(contentsOf: ["### Log tail", ""] + entry.logTail.map { "- \($0)" } + [""])
-            }
-            try? MarkdownStore.writeInsights(body: lines.joined(separator: "\n"), at: insightsURL(for: project))
-        }
-        refresh()
-    }
-
     /// Add a selected root after setup and seed it into the project index.
     func addSelectedRoot(_ root: String) {
         let normalized = URL(fileURLWithPath: root, isDirectory: true).path
@@ -176,9 +165,18 @@ final class TraceStore: ObservableObject {
             uniqueKeysWithValues: projects.map { ($0.id, $0) }
         )
         let now = ISO8601DateFormatter().string(from: Date())
-        for root in roots {
+        for selected in roots {
+            let selectedURL = URL(fileURLWithPath: selected, isDirectory: true)
+            let children = (try? fileManager.contentsOfDirectory(at: selectedURL, includingPropertiesForKeys: nil)) ?? []
+            let nested = children.filter { fileManager.fileExists(atPath: $0.appendingPathComponent(".git").path) }
+            let projectRoots = fileManager.fileExists(atPath: selectedURL.appendingPathComponent(".git").path)
+                ? [selected] : (nested.isEmpty ? [selected] : nested.map(\.path))
+            for root in projectRoots {
             let url = URL(fileURLWithPath: root, isDirectory: true)
-            let id = url.lastPathComponent
+            let existing = byId.values.first { $0.roots?.contains(root) == true }
+            let digest = SHA256.hash(data: Data(root.utf8)).prefix(4)
+                .map { String(format: "%02x", $0) }.joined()
+            let id = existing?.id ?? "\(url.lastPathComponent)-\(digest)"
             let memory = url.appendingPathComponent(".trace/memory", isDirectory: true)
             try? fileManager.createDirectory(at: memory, withIntermediateDirectories: true)
             let optOut = settings.optedOutProjects.contains(root)
@@ -191,6 +189,7 @@ final class TraceStore: ObservableObject {
                 opt_out: optOut,
                 updated_at: now
             )
+            }
         }
         let file = ProjectIndexFile(schema_version: 1, projects: byId.values.sorted { $0.id < $1.id })
         try? MarkdownStore.writeIndex(file, at: indexURL)
@@ -215,6 +214,27 @@ final class TraceStore: ObservableObject {
             }
         }
         refresh()
+    }
+
+    /// Create `.trace/memory`, keep Decide-later scaffold, and ignore `.trace/` locally (never commit).
+    func ensureProjectTraceFiles(at projectRoot: String) {
+        let root = URL(fileURLWithPath: projectRoot, isDirectory: true)
+        let trace = root.appendingPathComponent(".trace", isDirectory: true)
+        let memory = trace.appendingPathComponent("memory", isDirectory: true)
+        try? fileManager.createDirectory(at: memory, withIntermediateDirectories: true)
+        let exclude = root.appendingPathComponent(".git/info/exclude")
+        if fileManager.fileExists(atPath: exclude.path),
+           let text = try? String(contentsOf: exclude, encoding: .utf8),
+           !text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).contains(".trace/") {
+            let suffix = text.hasSuffix("\n") || text.isEmpty ? ".trace/\n" : "\n.trace/\n"
+            try? (text + suffix).write(to: exclude, atomically: true, encoding: .utf8)
+        }
+    }
+
+    func hasCoverageReceipt(for project: ProjectIndexRow) -> Bool {
+        loadMemory(for: project).contains { event in
+            event.event_type == "coverage_receipt" && event.review != nil
+        }
     }
 
     func events(for projectId: String) -> [MemoryEvent] {

@@ -12,6 +12,7 @@ EVENT_TYPES = frozenset({
     "correction",
     "lesson",
     "decision",
+    "cleanup_proposal",
 })
 CLAIMS = frozenset({"observed", "inferred", "verified"})
 CREATED_SOURCES = frozenset({"observed", "inferred", "discovered"})
@@ -110,6 +111,28 @@ def validate_memory_event(event: dict) -> dict:
             paths = require_list(cleanup.get("reviewed_paths"), "cleanup.reviewed_paths")
             if not paths or any(not isinstance(path, str) or not path.strip() for path in paths):
                 raise SchemaError("nothing_to_clean requires the inspected paths")
+    review = event.get("review")
+    if review is not None:
+        review = require_mapping(review, "review")
+        if event_type != "coverage_receipt":
+            raise SchemaError("review belongs to coverage_receipt events")
+        if review.get("status") not in {"completed", "partial", "failed"}:
+            raise SchemaError("review.status must be completed, partial, or failed")
+        require_list(review.get("inspected"), "review.inspected")
+        require_list(review.get("unreviewed"), "review.unreviewed")
+        if review["status"] == "completed" and review["unreviewed"]:
+            raise SchemaError("completed review cannot contain unreviewed scope")
+    proposal = event.get("proposal")
+    if proposal is not None:
+        proposal = require_mapping(proposal, "proposal")
+        if event_type != "cleanup_proposal":
+            raise SchemaError("proposal belongs to cleanup_proposal events")
+        require_nonempty_str(proposal.get("action"), "proposal.action")
+        if proposal["action"] != "move_to_trash":
+            raise SchemaError("unsupported proposal action")
+        require_nonempty_str(proposal.get("reason"), "proposal.reason")
+        if claim != "verified":
+            raise SchemaError("cleanup proposal must have verified evidence")
     return event
 
 

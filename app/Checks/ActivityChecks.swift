@@ -32,6 +32,7 @@ struct ActivityChecks {
         precondition(result.items.first?.journal?.restoredAt != nil, "Restored items must not offer another restore")
         precondition(!result.items.contains { $0.id == "memory:artifact" || $0.id == "memory:receipt" },
                      "Internal records must not appear as activity")
+        precondition(result.cards.first?.kind == .restored, "Cards must keep newest-first order")
         var corrected = note("replacement", "setup_change")
         corrected.correction_of = "setup"
         let correction = ActivitySummary.make(events: notes + [corrected], journal: [])
@@ -56,7 +57,116 @@ struct ActivityChecks {
         reviewed.cleanup?.scope_complete = false
         precondition(ActivitySummary.make(events: [reviewed], journal: []).items.first?.kind == .cleanupUpdate)
         let empty = ActivitySummary.make(events: [], journal: [])
-        precondition(empty.movedCount == 0 && empty.items.isEmpty)
+        precondition(empty.movedCount == 0 && empty.items.isEmpty && empty.cards.isEmpty)
+        var proposal = note("proposal", "cleanup_proposal", bytes: 140_506_951)
+        proposal.claim = "verified"
+        proposal.proposal = .init(action: "move_to_trash", reason: "Superseded DerivedData")
+        let proposed = ActivitySummary.make(events: [proposal], journal: [])
+        precondition(proposed.items.first?.kind == .proposal && proposed.items.first?.title == "Suggested cleanup",
+                     "Verified cleanup proposals must appear as Actions")
+        precondition(proposed.items.first?.showsCleanupActions == true, "Open proposals must offer cleanup actions")
+        precondition(proposed.cards.first?.showsCleanupActions == true, "Proposal cards must offer cleanup actions")
+        precondition(proposed.cards.first?.title == "Suggested cleanup")
+        precondition(proposed.cards.first?.steps.first?.shortCaption == "build",
+                     "Step captions use basename, not full paths")
+        precondition(proposed.items.first?.detail.contains("Superseded DerivedData") == true,
+                     "Proposal copy should use the structured reason in plain language")
+        proposal.claim = "observed"
+        precondition(ActivitySummary.make(events: [proposal], journal: []).items.isEmpty,
+                     "Unverified proposals must not become Actions")
+        // Skipped journal rows are noise — Actions keeps durable moved/restored only.
+        precondition(!result.items.contains { $0.kind == .attention && $0.journal?.outcome == "skipped" },
+                     "Skipped journal attempts must not appear as Actions cards")
+        precondition(result.items.filter { $0.kind == .cleaned || $0.kind == .restored }.allSatisfy { !$0.showsCleanupActions },
+                     "Finished cleanup cards must not show cleanup action buttons")
+        // A moved journal path suppresses a live proposal for the same location.
+        proposal.claim = "verified"
+        proposal.what?.location = known.path
+        let afterMove = ActivitySummary.make(events: [proposal], journal: [known])
+        precondition(!afterMove.items.contains { $0.kind == .proposal },
+                     "Moved paths must not keep a Proposed cleanup card")
+
+        // Same agent session collapses into one card with ordered steps.
+        var coverage = note("cov", "coverage_receipt")
+        coverage.agent = .init(harness: "cursor", session_id: "run-1")
+        coverage.created = .init(at: "2026-11-14T15:00:00Z")
+        coverage.review = .init(status: "completed", inspected: ["/fixture"], unreviewed: [])
+        coverage.why = "Checked the project build folders and recorded coverage."
+        var keep = note("keep", "decision")
+        keep.agent = .init(harness: "cursor", session_id: "run-1")
+        keep.created = .init(at: "2026-11-14T15:00:01Z")
+        keep.why = "Active compiler cache is still needed for rebuilds."
+        var suggest = note("suggest", "cleanup_proposal", bytes: 695_024)
+        suggest.claim = "verified"
+        suggest.agent = .init(harness: "cursor", session_id: "run-1")
+        suggest.created = .init(at: "2026-11-14T15:00:02Z")
+        suggest.proposal = .init(action: "move_to_trash", reason: "Finished verification binary")
+        suggest.what?.location = "/fixture/activity-checks"
+        suggest.what?.completeness = "known"
+        let grouped = ActivitySummary.make(events: [coverage, keep, suggest], journal: [])
+        precondition(grouped.items.count == 3, "Flat items remain available for metrics")
+        precondition(grouped.cards.count == 1, "One session must become one Actions card")
+        precondition(grouped.cards.first?.steps.count == 3, "Session card must keep a step per outcome")
+        precondition(grouped.cards.first?.steps.map(\.label) == ["Reviewed", "Kept", "Suggested"],
+                     "Stepper order is chronological")
+        precondition(grouped.cards.first?.title == "Suggested cleanup")
+        precondition(grouped.cards.first?.summary.contains("Finished verification binary") == true ||
+                     grouped.cards.first?.summary.contains("activity-checks") == true,
+                     "Card summary is one primary paragraph, not joined logs")
+        precondition(grouped.cardID(matching: "memory:suggest", preferring: .proposal) == grouped.cards.first?.id)
+
+        // After the suggested path is moved, that proposal disappears and the card must not keep Trash actions.
+        let movedSuggest = JournalEntry(
+            id: "moved-suggest", selectionId: "s", path: "/fixture/activity-checks",
+            fingerprintAtConfirm: "f", outcome: "moved", at: "2026-11-14T15:01:00Z", bytes: 695_024, projectId: "a"
+        )
+        let afterSuggestMove = ActivitySummary.make(events: [coverage, keep, suggest], journal: [movedSuggest])
+        precondition(!afterSuggestMove.items.contains { $0.kind == .proposal },
+                     "Moved suggestion path must clear the live proposal")
+        precondition(afterSuggestMove.cards.count == 1,
+                     "Trash must update the session card checklist — not spawn a separate Moved card")
+        precondition(afterSuggestMove.cards.allSatisfy { !$0.showsCleanupActions },
+                     "Session card must not keep Move to Trash after its proposal path is moved")
+        precondition(afterSuggestMove.cards.contains { card in
+            card.steps.contains { $0.kind == .cleaned && $0.shortCaption == "activity-checks" }
+        }, "Journal move must join the session checklist as Trashed")
+        precondition(!afterSuggestMove.cards[0].summary.lowercased().hasPrefix("moved "),
+                     "Session story stays the review narrative; trash is only a checklist step")
+
+        // Artifact sessions must not hijack a trash into its own Moved card.
+        var artifact = note("art", "artifact", bytes: 10)
+        artifact.agent = .init(harness: "cursor", session_id: "artifact-session")
+        artifact.what?.location = "/fixture/activity-checks"
+        artifact.created = .init(at: "2026-11-14T15:00:03Z")
+        let hijack = ActivitySummary.make(events: [coverage, keep, suggest, artifact], journal: [movedSuggest])
+        precondition(hijack.cards.count == 1, "Artifact session must not create a trash-only Actions card")
+        precondition(!hijack.cards.contains { $0.title == "Moved to Trash" && $0.steps.count == 1 },
+                     "No standalone Moved to Trash card for a session trash")
+
+        // Memory cleanup_outcome moved also clears a stale live proposal (already dealt with).
+        var memoryMoved = note("mem-moved", "cleanup_outcome", bytes: 100)
+        memoryMoved.claim = "verified"
+        memoryMoved.what?.location = "/fixture/old-cache"
+        memoryMoved.cleanup = .init(outcome: "moved", operation_id: "mem-op", trash_destination: "/fixture/Trash/old-cache")
+        var staleProposal = note("stale-prop", "cleanup_proposal", bytes: 100)
+        staleProposal.claim = "verified"
+        staleProposal.what?.location = "/fixture/old-cache"
+        staleProposal.proposal = .init(action: "move_to_trash", reason: "Already gone")
+        let dealt = ActivitySummary.make(events: [memoryMoved, staleProposal], journal: [])
+        precondition(!dealt.items.contains { $0.kind == .proposal },
+                     "Memory moved receipt must clear a live proposal for the same path")
+        precondition(dealt.cards.allSatisfy { !$0.showsCleanupActions },
+                     "Dealt-with path must not keep Move to Trash")
+
+        // Journal skipped/missing (path already gone) also clears the proposal.
+        let missing = JournalEntry(
+            id: "missing", selectionId: "s", path: "/fixture/old-cache",
+            fingerprintAtConfirm: "f", outcome: "skipped", reason: "missing", at: "2026-11-14T16:00:00Z"
+        )
+        let gone = ActivitySummary.make(events: [staleProposal], journal: [missing])
+        precondition(!gone.items.contains { $0.kind == .proposal },
+                     "Missing-path skip must clear the live proposal")
+
         print("Activity acceptance checks passed")
     }
 

@@ -1,6 +1,6 @@
 {
   "name": "Trace",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "surfaces": [
     "Home and app chrome"
   ],
@@ -21,7 +21,7 @@
       "Other surfaces",
       "Outdated Pencil design"
     ],
-    "coverageTarget": "My Activity, visible activity preview, decisions accordion and fixed theme chrome",
+      "coverageTarget": "Rectangle Actions cards, status dock, glow preserved, decision bell",
     "requiredCoverage": [
       "home-layout"
     ]
@@ -31,11 +31,21 @@
       "id": "home-layout",
       "app": "Trace",
       "surface": "Home and app chrome",
-      "status": "rendered",
+      "status": "source_reviewed",
       "evidence": [
         {
           "type": "source_reviewed",
-          "reference": "docs/adr/0015-unified-activity-home.md",
+          "reference": "docs/adr/0025-home-rectangle-cards.md",
+          "checkedAt": "2026-11-14"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0024-actions-session-cards.md",
+          "checkedAt": "2026-11-14"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0023-home-actions-and-run-permissions.md",
           "checkedAt": "2026-11-14"
         },
         {
@@ -49,48 +59,35 @@
           "checkedAt": "2026-11-14"
         },
         {
-          "type": "rendered",
-          "reference": "docs/activity-home-plan.md",
-          "checkedAt": "2026-11-14",
-          "note": "Installed Release: empty and populated Home, Settings, inline decision fixture and contextual review/Ask observed through computer use."
-        },
-        {
           "type": "source_reviewed",
-          "reference": "docs/adr/0017-dashboard-components.md",
+          "reference": "app/Trace/Models/Activity.swift",
           "checkedAt": "2026-11-14"
         },
         {
           "type": "source_reviewed",
-          "reference": "app/Trace/Views/ActivityAccordionTable.swift",
+          "reference": "app/Trace/Agents/SessionSupervisor.swift",
           "checkedAt": "2026-11-14"
-        },
-        {
-          "type": "rendered",
-          "reference": "docs/dashboard-components-plan.md",
-          "checkedAt": "2026-11-14",
-          "note": "Installed Release: collapsed/default header, table open/close, row expansion/collapse and one-row-at-a-time behavior, checklist selection and bulk Keep/Defer, guarded local Review, Settings and rail order."
-        },
-        {
-          "type": "rendered",
-          "reference": "docs/adr/0020-ambient-green-glow.md",
-          "checkedAt": "2026-11-14",
-          "note": "Installed Release: populated Home with five activity rows and Show more; Settings without Appearance section; empty composer without global scope picker. Screenshot capture was distorted; full visual finish remains unverified."
         },
         {
           "type": "source_reviewed",
           "reference": "docs/adr/0021-brand-and-transparent-chrome.md",
           "checkedAt": "2026-11-14"
+        },
+        {
+          "type": "rendered",
+          "reference": "docs/adr/0020-ambient-green-glow.md",
+          "checkedAt": "2026-11-14",
+          "note": "Prior Release checked populated Home before session-card redesign; new layout not yet re-rendered."
         }
       ],
       "guidanceFiles": [
         "skills/product-design/references/home-layout.md"
       ],
-      "gap": "Full visual finish limited by distorted screenshot capture. Destructive Execute and Restore not exercised in this UI pass.",
+      "gap": "Session cards, latest-open, and plain copy are source-reviewed; install and visual check still pending.",
       "statesObserved": [
-        "empty",
         "populated"
       ],
-      "journey": "Trace dashboard, decisions, visible activity preview and transparent window controls"
+      "journey": "Trace Home Actions session cards, decision bell, fixed chrome and Run status banner"
     }
   ]
 }

@@ -23,7 +23,7 @@ if _install_shared.is_dir():
     sys.path.insert(0, str(SKILL_ROOT.parent))
 
 from shared.index import default_index_path, upsert_project
-from shared.memory import append_events, default_memory_log
+from shared.memory import append_events, default_memory_dir, default_memory_log, write_events_markdown
 from shared.schemas import SchemaError
 
 
@@ -46,8 +46,11 @@ def main(argv: list[str] | None = None) -> int:
         if memory_log is None:
             if not args.project_root:
                 raise SchemaError("--memory-log or --project-root is required")
-            memory_log = default_memory_log(args.project_root)
-        written = append_events(memory_log, events, redact=not args.no_redact)
+            memory_log = default_memory_dir(args.project_root)
+        if Path(memory_log).suffix == ".jsonl":
+            written = append_events(memory_log, events, redact=not args.no_redact)
+        else:
+            written = write_events_markdown(memory_log, events, redact=not args.no_redact)
         index_path = args.index or default_index_path()
         roots = args.roots
         if roots is None and args.project_root is not None:

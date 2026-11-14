@@ -11,11 +11,11 @@ final class CursorACPAdapter: AgentAdapter {
         return (nil, .unknown, ["stream", "multi-turn", "permission", "interrupt", "resume", "terminal"])
     }
 
-    func open(scope: String, resumeId: String?) async throws -> AgentSession {
+    func open(scope: String, resumeId: String?, readOnly: Bool) async throws -> AgentSession {
         guard let binary = Self.binaryName() else { throw AdapterError.binaryMissing("agent") }
         let cwd = URL(fileURLWithPath: scope, isDirectory: true)
         let rpc = try JSONRPCProcess(command: [binary, "acp"], cwd: cwd, jsonrpcHeader: true)
-        let session = CursorSession(rpc: rpc, cwd: cwd)
+        let session = CursorSession(rpc: rpc, cwd: cwd, readOnly: readOnly)
         try await session.handshake(resumeId: resumeId)
         return session
     }
@@ -31,13 +31,15 @@ final class CursorACPAdapter: AgentAdapter {
 final class CursorSession: AgentSession {
     private let rpc: JSONRPCProcess
     private let cwd: URL
+    private let readOnly: Bool
     private(set) var sessionId: String?
     private var eventContinuation: AsyncStream<AgentEvent>.Continuation?
     private var lastUsage = UsageReport.unavailable
 
-    init(rpc: JSONRPCProcess, cwd: URL) {
+    init(rpc: JSONRPCProcess, cwd: URL, readOnly: Bool) {
         self.rpc = rpc
         self.cwd = cwd
+        self.readOnly = readOnly
         rpc.setNotificationHandler { [weak self] method, params in
             self?.handleNotification(method, params)
         }
@@ -47,7 +49,7 @@ final class CursorSession: AgentSession {
         _ = try await rpc.request("initialize", params: [
             "protocolVersion": 1,
             "clientCapabilities": [
-                "fs": ["readTextFile": true, "writeTextFile": false],
+                "fs": ["readTextFile": true, "writeTextFile": !readOnly],
                 "terminal": false,
             ],
         ])
@@ -75,7 +77,7 @@ final class CursorSession: AgentSession {
                 _ = try await rpc.request("session/prompt", params: [
                     "sessionId": sessionId,
                     "prompt": [["type": "text", "text": message]],
-                ], timeout: 300)
+                ], timeout: nil)
                 eventContinuation?.yield(.completed)
                 eventContinuation?.finish()
             } catch {
@@ -87,10 +89,8 @@ final class CursorSession: AgentSession {
     }
 
     func reply(requestId: String, decision: String) async throws {
-        // Cursor permission reply: allow-once / reject-once (never allow-always for delete)
         let optionId = decision == "allow" ? "allow-once" : "reject-once"
-        try rpc.notify("session/request_permission_response", params: [
-            "requestId": requestId,
+        try rpc.respond(requestId: requestId, result: [
             "outcome": ["outcome": "selected", "optionId": optionId],
         ])
     }
@@ -123,24 +123,86 @@ final class CursorSession: AgentSession {
     private func handleNotification(_ method: String, _ params: [String: Any]) {
         switch method {
         case "session/update":
-            if let update = params["update"] as? [String: Any] {
-                if let text = update["text"] as? String {
+            guard let update = params["update"] as? [String: Any] else { return }
+            if let usage = Self.parseUsage(update) ?? Self.parseUsage(params) {
+                lastUsage = usage
+            }
+            let kind = (update["sessionUpdate"] as? String) ?? ""
+            switch kind {
+            case "agent_message_chunk", "agent_thought_chunk":
+                if let text = update["text"] as? String, !text.isEmpty {
                     eventContinuation?.yield(.assistant(text))
-                } else if let message = update["message"] as? String {
-                    eventContinuation?.yield(.assistant(message))
-                } else {
-                    eventContinuation?.yield(.status(String(describing: update["sessionUpdate"] ?? "update")))
                 }
+            case "tool_call":
+                let title = (update["title"] as? String)
+                    ?? (update["toolName"] as? String)
+                    ?? (update["name"] as? String)
+                    ?? "tool"
+                eventContinuation?.yield(.tool(title))
+            case "tool_call_update", "available_commands_update", "current_mode_update", "plan":
+                break
+            default:
+                break
             }
         case "session/request_permission":
             let requestId = (params["requestId"] as? String) ?? UUID().uuidString
-            let message = String(describing: params["toolCall"] ?? params)
+            let message = Self.permissionSummary(params)
             eventContinuation?.yield(.permission(requestId: requestId, message: message))
         case "cursor/ask_question", "cursor/create_plan":
             let requestId = (params["requestId"] as? String) ?? UUID().uuidString
             eventContinuation?.yield(.question(requestId: requestId, message: method))
         default:
-            eventContinuation?.yield(.status(method))
+            break
         }
+    }
+
+    private static func permissionSummary(_ params: [String: Any]) -> String {
+        if let toolCall = params["toolCall"] as? [String: Any] {
+            if let title = toolCall["title"] as? String, !title.isEmpty { return title }
+            if let raw = toolCall["rawInput"] as? [String: Any] {
+                if let command = raw["command"] as? String { return "Not in allowlist: \(command)" }
+            }
+            if let kind = toolCall["kind"] as? String { return kind }
+        }
+        return "Agent needs permission"
+    }
+
+    private static func parseUsage(_ obj: [String: Any]) -> UsageReport? {
+        let candidates: [[String: Any]] = [
+            obj,
+            (obj["usage"] as? [String: Any]) ?? [:],
+            (obj["tokenUsage"] as? [String: Any]) ?? [:],
+            ((obj["update"] as? [String: Any])?["usage"] as? [String: Any]) ?? [:],
+        ].filter { !$0.isEmpty }
+        for usage in candidates {
+            let input = intValue(usage["inputTokens"] ?? usage["input_tokens"] ?? usage["promptTokens"])
+            let output = intValue(usage["outputTokens"] ?? usage["output_tokens"] ?? usage["completionTokens"])
+            let total = intValue(usage["totalTokens"] ?? usage["total_tokens"] ?? usage["tokens"])
+            let cost = doubleValue(usage["cost"] ?? usage["totalCost"])
+            if input != nil || output != nil || total != nil || cost != nil {
+                return UsageReport(
+                    inputTokens: input,
+                    outputTokens: output,
+                    totalTokens: total,
+                    cost: cost,
+                    available: true
+                )
+            }
+        }
+        return nil
+    }
+
+    private static func intValue(_ any: Any?) -> Int? {
+        if let v = any as? Int { return v }
+        if let v = any as? Double { return Int(v) }
+        if let v = any as? String { return Int(v) }
+        return nil
+    }
+
+    private static func doubleValue(_ any: Any?) -> Double? {
+        if let v = any as? Double { return v }
+        if let v = any as? Int { return Double(v) }
+        if let v = any as? String { return Double(v) }
+        return nil
     }
 }

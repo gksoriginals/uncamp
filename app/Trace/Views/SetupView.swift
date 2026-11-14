@@ -33,33 +33,47 @@ struct SetupView: View {
         )
     }
 
+    private static let checklistTitles = ["Agents & skills", "Projects & scope", "Guardrails", "Save & first run"]
+
+    /// Vertical checklist instead of a horizontal numbered strip.
     private var stepRail: some View {
-        HStack(spacing: 12) {
-            ForEach(Array(["Agents & skills", "Projects & scope", "Guardrails", "Save & first run"].enumerated()), id: \.offset) { i, title in
-                HStack(spacing: 8) {
-                    ZStack {
-                        Circle()
-                            .fill(i <= draft.wrappedValue.step ? TraceColor.brand : TraceColor.elevated)
-                            .frame(width: 24, height: 24)
-                        if i < draft.wrappedValue.step {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(TraceColor.onBrand)
-                        } else {
-                            Text("\(i + 1)")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(i == draft.wrappedValue.step ? TraceColor.onBrand : TraceColor.textSecondary)
-                        }
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(Self.checklistTitles.enumerated()), id: \.offset) { i, title in
+                Button {
+                    draft.wrappedValue.step = i
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: checklistSymbol(for: i))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(checklistTint(for: i))
+                            .frame(width: 18, alignment: .center)
+                        Text(title)
+                            .font(.system(size: 13, weight: i == draft.wrappedValue.step ? .semibold : .regular))
+                            .foregroundStyle(i == draft.wrappedValue.step ? TraceColor.textPrimary : TraceColor.textSecondary)
+                        Spacer(minLength: 0)
                     }
-                    Text(title)
-                        .font(.system(size: 12, weight: i == draft.wrappedValue.step ? .semibold : .regular))
-                        .foregroundStyle(i == draft.wrappedValue.step ? TraceColor.textPrimary : TraceColor.textSecondary)
+                    .contentShape(Rectangle())
                 }
-                if i < 3 {
-                    Rectangle().fill(TraceColor.line.opacity(0.4)).frame(height: 1).frame(maxWidth: 40)
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityValue(i < draft.wrappedValue.step ? "Done" : i == draft.wrappedValue.step ? "Current" : "Upcoming")
             }
         }
+        .padding(.vertical, TraceSpace.sm)
+        .padding(.horizontal, TraceSpace.md)
+        .background(TraceGlassCard(radius: 10))
+    }
+
+    private func checklistSymbol(for index: Int) -> String {
+        if index < draft.wrappedValue.step { return "checkmark.circle.fill" }
+        if index == draft.wrappedValue.step { return "circle.inset.filled" }
+        return "circle"
+    }
+
+    private func checklistTint(for index: Int) -> Color {
+        if index < draft.wrappedValue.step { return TraceColor.brand }
+        if index == draft.wrappedValue.step { return TraceColor.brand.opacity(0.85) }
+        return TraceColor.textSecondary.opacity(0.55)
     }
 
     @ViewBuilder

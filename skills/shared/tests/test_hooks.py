@@ -35,6 +35,7 @@ class HookTests(unittest.TestCase):
     def test_open_stdin_does_not_hold_stop_hook(self):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
+            (project / ".trace").mkdir()
             elapsed = self.invoke(project, b'{"session_id":"s","reason":"private prompt"}')
             record = json.loads((project / "home/hook-queue.jsonl").read_text())
             self.assertEqual(record["meta"], {"session_id": "s"})
@@ -49,9 +50,17 @@ class HookTests(unittest.TestCase):
             self.assertFalse((project / "home").exists())
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
+            (project / ".trace").mkdir()
             (project / "home").write_text("not a directory")
             self.invoke(project)
             self.assertTrue((project / ".trace/hook-queue.jsonl").exists())
+
+    def test_unmanaged_folder_does_not_get_trace_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            self.invoke(project)
+            self.assertFalse((project / ".trace").exists())
+            self.assertFalse((project / "home").exists())
 
     def test_plugin_copies_match_the_canonical_hook(self):
         repo = SCRIPT.parents[2]

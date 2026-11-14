@@ -125,20 +125,13 @@ struct AskTraceView: View {
             if message.role == .user { Spacer(minLength: 48) }
             VStack(alignment: .leading, spacing: 8) {
                 if message.role == .assistant, let tier = message.tier {
-                    HStack {
-                        Text(tier.uppercased())
-                            .font(.system(size: 10, weight: .bold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(TraceColor.elevated)
-                            .foregroundStyle(TraceColor.brand)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                        if let usage = message.usage {
-                            Text("Usage: \(usage.display)")
-                                .font(.caption)
-                                .foregroundStyle(TraceColor.textSecondary)
-                        }
-                    }
+                    Text(tier.uppercased())
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(TraceColor.elevated)
+                        .foregroundStyle(TraceColor.brand)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 Text(message.text)
                     .textSelection(.enabled)
@@ -279,23 +272,16 @@ struct AskTraceView: View {
     }
 
     private var agentPanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                AgentBadge(kind: selectedAgent, compact: true)
-                Text(supervisor.status)
-                    .font(.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-            }
-            Text(supervisor.log.suffix(10).joined(separator: "\n"))
-                .font(.system(.caption, design: .monospaced))
-            if supervisor.pendingPermission != nil {
-                HStack {
-                    Button("Allow once") { Task { await supervisor.replyToPermission(allow: true) } }
-                    Button("Reject") { Task { await supervisor.replyToPermission(allow: false) } }
-                }
-            }
-        }
-        .traceCard(elevated: true)
+        let needsAnswer = supervisor.pendingPermission != nil
+        return TraceStatusBanner(
+            kind: .working,
+            title: needsAnswer ? "Needs your answer" : "\(selectedAgent.title) · \(supervisor.status)",
+            detail: supervisor.pendingPermission?.message ?? supervisor.statusDetail.ifEmpty(supervisor.status),
+            primaryTitle: needsAnswer ? "Allow once" : nil,
+            primaryAction: needsAnswer ? { Task { await supervisor.replyToPermission(allow: true) } } : nil,
+            secondaryTitle: needsAnswer ? "Reject" : nil,
+            secondaryAction: needsAnswer ? { Task { await supervisor.replyToPermission(allow: false) } } : nil
+        )
     }
 
     private func runMemory() {
@@ -354,15 +340,25 @@ struct AskTraceView: View {
             kind: selectedAgent,
             projectRoot: root,
             resumeId: nil,
-            prompt: SkillComposer.compose(payload)
+            prompt: SkillComposer.compose(payload),
+            readOnly: true
+        )
+        let answer = supervisor.statusDetail.ifEmpty(
+            supervisor.isFailed ? (supervisor.lastMessage ?? "Agent failed.") : "Agent finished. Check project memory for recorded facts."
         )
         messages.append(ChatMessage(
             role: .assistant,
-            text: supervisor.log.suffix(12).joined(separator: "\n"),
+            text: answer,
             tier: "agent",
             citations: messages.last(where: { !$0.citations.isEmpty })?.citations ?? [],
-            usage: supervisor.usage
+            usage: nil
         ))
         phase = .answered
+    }
+}
+
+private extension String {
+    func ifEmpty(_ fallback: String) -> String {
+        trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallback : self
     }
 }

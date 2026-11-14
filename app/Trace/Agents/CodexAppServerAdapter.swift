@@ -10,7 +10,7 @@ final class CodexAppServerAdapter: AgentAdapter {
         return (nil, .unknown, ["stream", "multi-turn", "permission", "interrupt", "resume", "terminal"])
     }
 
-    func open(scope: String, resumeId: String?) async throws -> AgentSession {
+    func open(scope: String, resumeId: String?, readOnly: Bool) async throws -> AgentSession {
         let cwd = URL(fileURLWithPath: scope, isDirectory: true)
         // Codex app-server omits jsonrpc header per engineering.md
         let rpc = try JSONRPCProcess(
@@ -18,7 +18,7 @@ final class CodexAppServerAdapter: AgentAdapter {
             cwd: cwd,
             jsonrpcHeader: false
         )
-        let session = CodexSession(rpc: rpc, cwd: cwd)
+        let session = CodexSession(rpc: rpc, cwd: cwd, readOnly: readOnly)
         try await session.handshake(resumeId: resumeId)
         return session
     }
@@ -27,15 +27,17 @@ final class CodexAppServerAdapter: AgentAdapter {
 final class CodexSession: AgentSession {
     private let rpc: JSONRPCProcess
     private let cwd: URL
+    private let readOnly: Bool
     private(set) var sessionId: String?
     private var turnId: String?
     private var selectedModel: String?
     private var eventContinuation: AsyncStream<AgentEvent>.Continuation?
     private var lastUsage = UsageReport.unavailable
 
-    init(rpc: JSONRPCProcess, cwd: URL) {
+    init(rpc: JSONRPCProcess, cwd: URL, readOnly: Bool) {
         self.rpc = rpc
         self.cwd = cwd
+        self.readOnly = readOnly
         rpc.setNotificationHandler { [weak self] method, params in
             self?.handleNotification(method, params)
         }
@@ -62,7 +64,9 @@ final class CodexSession: AgentSession {
             let result = try await rpc.request("thread/resume", params: ["threadId": resumeId])
             sessionId = Self.threadId(from: result) ?? resumeId
         } else {
-            var params: [String: Any] = ["cwd": cwd.path]
+            var params: [String: Any] = ["cwd": cwd.path,
+                                         "approvalPolicy": "on-request",
+                                         "sandbox": readOnly ? "read-only" : "workspace-write"]
             if let selectedModel {
                 params["model"] = selectedModel
             }
@@ -99,10 +103,7 @@ final class CodexSession: AgentSession {
 
     func reply(requestId: String, decision: String) async throws {
         let approved = decision == "allow"
-        _ = try await rpc.request("turn/respond", params: [
-            "requestId": requestId,
-            "decision": approved ? "accept" : "decline",
-        ])
+        try rpc.respond(requestId: requestId, result: ["decision": approved ? "accept" : "decline"])
     }
 
     func interrupt() async throws {

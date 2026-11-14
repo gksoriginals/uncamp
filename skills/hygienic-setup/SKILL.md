@@ -1,6 +1,6 @@
 ---
 name: trace-hygienic-setup
-description: Use without being asked before npm install, pnpm install, pip install, a python venv, a container image, model weights, a dataset copy, or rebuilding outputs. Consult memory, reuse existing resources and ask about redundant or superseded items; new installs and removals need consent.
+description: Use when project work first surfaces or materially changes a storage resource such as a build, environment, cache, container, worktree, model, or dataset. Review project memory and current dependencies, prevent avoidable copies, and record the decision without delaying normal coding work.
 ---
 
 # Trace — hygienic setup
@@ -9,21 +9,15 @@ Prevent avoidable storage before it lands.
 
 ## When to use
 
-- Before `npm`/`pnpm`/`pip`/venv/toolchain installs
-- Before containers, model weights, or dataset materialization
-- Before rebuilding project outputs
-- When a shared store already holds what you need
+Use during normal coding when a storage resource first surfaces or its role changes, and when an explicit Trace Run asks for a comprehensive project review. Examples are signals, not a fixed resource taxonomy or automatic cleanup triggers.
 
-## Steps
+## Approach
 
-1. Consult project memory and inspect relevant existing resources before storage-producing work: builds, containers, caches, environments, models and data. Identify reusable, redundant or superseded items and their consumers. Keep project-specific paths, tool choices and lifecycle decisions in memory, not in this skill.
-2. Ask what to do with exact redundant or superseded items, unless those items already have explicit consent. Inspection is read-only; do not silently remove anything. For work already necessary to the requested task, do not ask a redundant question merely to create its normal outputs. Prefer an existing suitable location or resource over another copy; explain when a separate copy is needed.
-3. Ask before a new install, environment, container, model or dataset materialization, unless that exact setup was already approved. Task approval does not authorize deleting old builds.
-4. Look up the current healthy practice for that tool version; add steps to this agent's own checklist.
-5. Prefer project-local installs when appropriate. If a shared store already has the dependency, **record that store and do not copy** it into the project.
-6. Never install under protected trees (Mail, Photos, system paths). Queue Decide-later instead.
-7. Record the decision and change with the memory writer: what, why, where, how to recreate/reverse, which project depends on it.
-8. Next time, follow a recorded decision for that exact item. For actual cleanup or a completed review with nothing to clean, read `../trace-shared/cleanup-records.md` in an installed host, or `../shared/cleanup-records.md` in the source repository.
+1. Read relevant project memory and inspect the resource, its consumers and the current task. During ordinary coding, review the item that surfaced; do not block the task on a full-project scan. If coverage is incomplete, record the gap. An explicit app Run may investigate all selected project-work surfaces.
+2. Let the harness choose what to inspect and whether a management practice needs fresh research. Use current authoritative sources where the answer can change. Do not repeat a search for unchanged, well-supported guidance. A resource may be worth keeping even when it looks disposable.
+3. Prefer a suitable existing resource when that serves the project. Discuss redundant or superseded items and necessary new setup with the user, respecting prior approval for the exact item. Do not treat project memory as cleanup consent.
+4. Record project paths, consumers, decisions, evidence and actual review coverage in project memory using the memory writer. A completed review with nothing to clean is a valid result; a partial review cannot claim completion. If a general procedure is supported by evidence, propose an abstract local cross-project skill for review. Never copy project-specific facts into that skill.
+5. For cleanup, use the session-end skill and its action-time checks. Do not make cleanup decisions from folder names, age, size, or a universal recipe.
 
 ## Safety
 
@@ -33,4 +27,4 @@ Prevent avoidable storage before it lands.
 
 ## Keep routine work light
 
-Reuse the last relevant memory and inspect only storage affected by the current task or changed evidence. Do not repeat a full project sweep, research unchanged tool setup, or start another agent just because a turn ended. A broader catch-up pass belongs to an explicit deeper review or a concrete coverage gap. This is scope control, not a token or time cap.
+Use observed resource events and project context. Leave broad catch-up for an explicit Run or requested review. Do not install a timer or per-command hook to force inspection. This is scope control, not a token or time cap.

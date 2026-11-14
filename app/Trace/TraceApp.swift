@@ -14,7 +14,7 @@ struct TraceApp: App {
                 }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1080, height: 740)
+        .defaultSize(width: 520, height: 520)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Trace") {

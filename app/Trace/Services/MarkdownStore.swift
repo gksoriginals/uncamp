@@ -64,7 +64,9 @@ enum MarkdownStore {
                 why: body.trimmingCharacters(in: .whitespacesAndNewlines),
                 claim: meta["claim"],
                 agent: .init(harness: meta["agent.harness"], session_id: meta["agent.session_id"]),
-                project: .init(id: meta["project.id"], consumers: nil),
+                project: .init(id: meta["project.id"], consumers: meta["project.consumers"].flatMap { raw in
+                    (try? JSONDecoder().decode([String].self, from: Data(raw.utf8)))
+                }),
                 created: .init(at: meta["created.at"], source: meta["created.source"]),
                 can_go_when: meta["can_go_when"],
                 evidence_ids: nil,
@@ -72,6 +74,12 @@ enum MarkdownStore {
                 attribution: nil,
                 cleanup: meta["cleanup"].flatMap { value in
                     try? JSONDecoder().decode(MemoryEvent.CleanupRef.self, from: Data(value.utf8))
+                },
+                proposal: meta["proposal"].flatMap { value in
+                    try? JSONDecoder().decode(MemoryEvent.ProposalRef.self, from: Data(value.utf8))
+                },
+                review: meta["review"].flatMap { value in
+                    try? JSONDecoder().decode(MemoryEvent.ReviewRef.self, from: Data(value.utf8))
                 }
             ))
         }

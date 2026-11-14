@@ -3,142 +3,214 @@ import Foundation
 /// Owns live agent work: spawn, stream, deadlines, interrupt, drain, checkpoint.
 @MainActor
 final class SessionSupervisor: ObservableObject {
+    /// Concise line for banners only — never raw tool transcripts.
     @Published var status: String = "idle"
-    @Published var log: [String] = []
-    @Published var usage: UsageReport = .unavailable
+    @Published var statusDetail: String = ""
     @Published var pendingPermission: (requestId: String, message: String)?
     @Published var isBusy = false
+    /// When true, tool permission prompts are answered allow for this session without UI.
+    /// Agent questions still surface for an explicit answer. Cleared when the run ends.
+    var autoAllowToolPermissions = false
 
+    /// File-backed raw events for this run; not observed by SwiftUI.
+    private(set) var runId: String = ""
     private var session: AgentSession?
     private var kind: AgentKind = .cursor
+    private var projectIdForLog: String?
     /// Bumped on every start/cancel so a superseded `for await` stream stops mutating UI.
     private var runGeneration = 0
+    private var lastPublishedDetail = ""
 
     func probe(_ kind: AgentKind) async -> (version: String?, auth: AgentAuthStatus, capabilities: [String]) {
         await AgentRegistry.adapter(for: kind).probe()
     }
 
-    func start(kind: AgentKind, projectRoot: String, resumeId: String?, prompt: String) async {
-        await replaceSession(clearLog: true)
+    func beginRunLogging(runId: String) {
+        self.runId = runId
+    }
+
+    func start(kind: AgentKind, projectRoot: String, resumeId: String?, prompt: String, readOnly: Bool = false) async {
+        await replaceSession(clearStatus: true)
         let generation = runGeneration
         self.kind = kind
+        projectIdForLog = projectRoot
         isBusy = true
         status = "handshake"
-        log.append("Opening \(kind.title) session…")
+        publishDetail("Opening \(kind.title)…")
+        fileLog(kind: "status", "Opening \(kind.title) session")
+        defer {
+            // Only the active generation may clear busy; a cancel/replace already owns the flag.
+            if isCurrent(generation) {
+                isBusy = false
+            }
+        }
         do {
             let adapter = AgentRegistry.adapter(for: kind)
-            let opened = try await adapter.open(scope: projectRoot, resumeId: resumeId)
+            let opened = try await adapter.open(scope: projectRoot, resumeId: resumeId, readOnly: readOnly)
             guard isCurrent(generation) else {
                 await reap(opened)
                 return
             }
             self.session = opened
             status = "running"
-            log.append("Session \(opened.sessionId ?? "unknown")")
+            publishDetail("Reviewing with \(kind.title)")
+            fileLog(kind: "status", "Session \(opened.sessionId ?? "unknown")")
             let stream = try await opened.send(prompt)
             for await event in stream {
                 guard isCurrent(generation) else { return }
                 handle(event)
             }
             guard isCurrent(generation) else { return }
-            // Never overwrite a real terminal failure/cancel with a synthetic "completed".
             if status != "error" && status != "cancelled" && status != "completed" {
                 status = "completed"
-                if log.last != "Completed" { log.append("Completed") }
+                publishDetail("Finished")
+                fileLog(kind: "status", "Completed")
             }
         } catch {
             guard isCurrent(generation) else { return }
             status = "error"
-            log.append(error.localizedDescription)
+            publishDetail(Self.conciseError(error.localizedDescription))
+            fileLog(kind: "error", error.localizedDescription)
         }
         guard isCurrent(generation) else { return }
-        isBusy = false
         persistCheckpoint(projectId: projectRoot, scopeHash: projectRoot)
+        if let opened = session {
+            session = nil
+            await reap(opened)
+        }
     }
 
     func replyToPermission(allow: Bool) async {
         guard let pending = pendingPermission, let session else { return }
-        // Never allow-always for delete / wider root
         do {
             try await session.reply(requestId: pending.requestId, decision: allow ? "allow" : "reject")
-            log.append(allow ? "Allowed once" : "Rejected")
+            publishDetail(allow ? "Allowed once" : "Rejected")
+            fileLog(kind: "permission", allow ? "Allowed once" : "Rejected")
         } catch {
-            log.append(error.localizedDescription)
+            publishDetail(Self.conciseError(error.localizedDescription))
+            fileLog(kind: "error", error.localizedDescription)
         }
         pendingPermission = nil
+        if isBusy && status == "needs_answer" { status = "running" }
     }
 
     func cancel() async {
-        // Idempotent: Stop on an already-dead session must clear the banner, not append more noise.
         guard isBusy || session != nil else {
             dismissStatus()
             return
         }
         runGeneration += 1
         status = "cancelling"
+        publishDetail("Stopping…")
         do {
             try await session?.cancel()
         } catch {
-            log.append(error.localizedDescription)
+            fileLog(kind: "error", error.localizedDescription)
         }
         session = nil
         pendingPermission = nil
+        autoAllowToolPermissions = false
         isBusy = false
         status = "cancelled"
-        log.append("Cancelled")
+        publishDetail("Stopped")
+        fileLog(kind: "status", "Cancelled")
     }
 
-    /// Latest useful line for banners (skip empty / duplicate cancel noise).
     var lastMessage: String? {
-        for line in log.reversed() {
-            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { continue }
-            if trimmed == "Cancelled" || trimmed.hasPrefix("Cancelled;") { continue }
-            return trimmed
-        }
-        return log.last
+        let trimmed = statusDetail.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     var isFailed: Bool { status == "error" }
     var isCancelled: Bool { status == "cancelled" }
     var isCompleted: Bool { status == "completed" }
-    /// Home always shows live work and the last finished outcome until the user dismisses it.
     var showsHomeBanner: Bool { isBusy || isFailed || isCancelled || isCompleted }
 
-    /// Clear a finished/failed session so Home/Run stop showing the banner.
     func dismissStatus() {
         guard !isBusy else { return }
         status = "idle"
-        log = []
-        usage = .unavailable
+        statusDetail = ""
+        lastPublishedDetail = ""
         pendingPermission = nil
+        autoAllowToolPermissions = false
         session = nil
+        runId = ""
+    }
+
+    private func autoAllow(requestId: String, generation: Int) async {
+        guard isCurrent(generation), let session else { return }
+        do {
+            try await session.reply(requestId: requestId, decision: "allow")
+            fileLog(kind: "permission", "Auto-allowed for this review")
+        } catch {
+            publishDetail(Self.conciseError(error.localizedDescription))
+            fileLog(kind: "error", error.localizedDescription)
+        }
     }
 
     private func handle(_ event: AgentEvent) {
         switch event {
         case .status(let s):
-            log.append(s)
+            fileLog(kind: "status", s)
+            if let concise = Self.conciseProgress(s) {
+                publishDetail(concise)
+            }
         case .assistant(let text):
-            log.append(text)
+            fileLog(kind: "assistant", text)
         case .tool(let name):
-            log.append("tool: \(name)")
+            fileLog(kind: "tool", name)
+            publishDetail("Checking \(Self.shortTool(name))…")
         case .permission(let id, let message):
-            pendingPermission = (id, message)
-            status = "needs_answer"
-            log.append("Permission: \(message)")
+            fileLog(kind: "permission", message)
+            if autoAllowToolPermissions {
+                pendingPermission = nil
+                if status != "error" && status != "cancelled" && status != "completed" {
+                    status = "running"
+                }
+                publishDetail("Using project tools…")
+                let generation = runGeneration
+                Task { await self.autoAllow(requestId: id, generation: generation) }
+            } else {
+                let short = Self.concisePermission(message)
+                pendingPermission = (id, short)
+                status = "needs_answer"
+                publishDetail(short)
+            }
         case .question(let id, let message):
-            pendingPermission = (id, message)
+            let short = Self.concisePermission(message)
+            pendingPermission = (id, short)
             status = "needs_answer"
-            log.append("Question: \(message)")
-        case .usage(let report):
-            usage = report
+            publishDetail(short)
+            fileLog(kind: "question", message)
+        case .usage:
+            // Usage is not shown in the product UI.
+            break
         case .completed:
             status = "completed"
-            log.append("Completed")
+            publishDetail("Finished")
+            fileLog(kind: "status", "Completed")
         case .error(let message):
             status = "error"
-            log.append(message)
+            publishDetail(Self.conciseError(message))
+            fileLog(kind: "error", message)
+        }
+    }
+
+    private func publishDetail(_ text: String) {
+        let clipped = String(text.prefix(160))
+        guard clipped != lastPublishedDetail else { return }
+        lastPublishedDetail = clipped
+        statusDetail = clipped
+    }
+
+    private func fileLog(kind: String, _ message: String) {
+        let id = runId
+        guard !id.isEmpty else { return }
+        let project = projectIdForLog
+        let kindCopy = kind
+        let messageCopy = message
+        DispatchQueue.global(qos: .utility).async {
+            RunLogStore.append(runId: id, kind: kindCopy, message: messageCopy, projectId: project)
         }
     }
 
@@ -152,30 +224,69 @@ final class SessionSupervisor: ObservableObject {
         generation == runGeneration
     }
 
-    /// Cancel a session that never became `self.session` (superseded during `open`).
     private func reap(_ session: AgentSession) async {
         do {
             try await session.cancel()
         } catch {
-            log.append(error.localizedDescription)
+            fileLog(kind: "error", error.localizedDescription)
         }
     }
 
-    /// Invalidate any in-flight start and cancel the owned process group before opening another.
-    private func replaceSession(clearLog: Bool) async {
+    private func replaceSession(clearStatus: Bool) async {
         runGeneration += 1
         let previous = session
         session = nil
         pendingPermission = nil
-        if clearLog {
-            log = []
-            usage = .unavailable
+        if clearStatus {
+            statusDetail = ""
+            lastPublishedDetail = ""
         }
         guard let previous else { return }
         do {
             try await previous.cancel()
         } catch {
-            log.append(error.localizedDescription)
+            fileLog(kind: "error", error.localizedDescription)
         }
+    }
+
+    private static func concisePermission(_ raw: String) -> String {
+        let lower = raw.lowercased()
+        if lower.contains("git ") { return "Needs permission to inspect git status" }
+        if lower.contains("find ") || lower.contains("ls ") { return "Needs permission to list project files" }
+        if lower.contains("head ") || lower.contains("cat ") || lower.contains("rg ") || lower.contains("grep ")
+            || lower.contains(".trace/memory") {
+            return "Needs permission to read project files"
+        }
+        if lower.contains("python") || lower.contains("record.py") || lower.contains("memory-writer") {
+            return "Needs permission to write project memory"
+        }
+        if lower.contains("write") || lower.contains("edit") {
+            return "Needs permission to write project memory"
+        }
+        if lower.contains("not in allowlist") || lower.contains("`") {
+            return "Needs permission for a project shell command"
+        }
+        if raw.count <= 120 { return raw }
+        return String(raw.prefix(100)) + "…"
+    }
+
+    private static func conciseProgress(_ raw: String) -> String? {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return nil }
+        if t.contains("/") && !t.contains(" ") { return nil }
+        if t.hasPrefix("{") || t.hasPrefix("[") { return nil }
+        if t.count > 120 { return String(t.prefix(100)) + "…" }
+        return t
+    }
+
+    private static func conciseError(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.count <= 140 { return t }
+        return String(t.prefix(120)) + "…"
+    }
+
+    private static func shortTool(_ name: String) -> String {
+        let base = name.split(separator: "/").last.map(String.init) ?? name
+        return base.isEmpty ? "tools" : base
     }
 }

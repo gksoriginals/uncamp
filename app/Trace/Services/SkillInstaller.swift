@@ -73,7 +73,6 @@ enum SkillInstaller {
                 .appendingPathComponent("skills"),
             URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("skills"),
             URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("projects/trace/skills"),
-            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("projects/trace-1/skills"),
         ]
         return candidates.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("install.sh").path) }
     }

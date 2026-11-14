@@ -32,8 +32,10 @@ final class RunConductor: ObservableObject {
         let root = projects.first.map { store.projectRoot(for: $0) } ?? FileManager.default.homeDirectoryForCurrentUser.path
         let payload = SkillComposer.reviewingPayload(projects: projects, store: store)
         let prompt = SkillComposer.compose(payload)
+        supervisor.autoAllowToolPermissions = true
+        defer { supervisor.autoAllowToolPermissions = false }
         await supervisor.start(kind: agent, projectRoot: root, resumeId: nil, prompt: prompt)
-        usage = supervisor.usage
+        usage = .unavailable
         milestones.append("Agent stage: \(supervisor.status)")
         stage = .actions
     }
@@ -74,9 +76,13 @@ final class RunConductor: ObservableObject {
     }
 
     func execute(store: TraceStore) {
+        guard store.loadError == nil else {
+            results = [.init(path: "", outcome: .failed, reason: "Local safety state is unreadable", trashURL: nil, fingerprintBefore: nil)]
+            stage = .done
+            return
+        }
         stage = .execute
         let selected = cards.filter(\.selected)
-        var journal: [JournalEntry] = []
         var moved: [TrashService.Result] = []
         let neverTouch = store.settings.neverTouch
         let now = ISO8601DateFormatter().string(from: Date())
@@ -84,28 +90,46 @@ final class RunConductor: ObservableObject {
         for card in selected {
             for path in card.paths {
                 let expected = card.fingerprints[path] ?? Fingerprint.of(path: path)
+                var entry = JournalEntry(
+                    id: UUID().uuidString, selectionId: selectionId, path: path,
+                    fingerprintAtConfirm: expected, fingerprintBeforeMove: nil,
+                    trashDestination: nil, outcome: "intent", reason: nil, at: now,
+                    bytes: card.paths.count == 1 ? card.bytes : nil, projectId: card.projectId
+                )
+                do {
+                    try store.database.appendJournal([entry])
+                } catch {
+                    moved.append(.init(path: path, outcome: .failed,
+                                       reason: "Recovery journal unavailable: \(error.localizedDescription)",
+                                       trashURL: nil, fingerprintBefore: nil))
+                    results = moved
+                    stage = .done
+                    return
+                }
+                let projectRoot = store.projects.first(where: { $0.id == card.projectId })
+                    .map { store.projectRoot(for: $0) } ?? ""
                 let result = TrashService.moveToTrash(
                     path: path,
                     expectedFingerprint: expected,
-                    neverTouch: neverTouch
+                    neverTouch: neverTouch,
+                    selectedRoot: projectRoot
                 )
                 moved.append(result)
-                journal.append(JournalEntry(
-                    id: UUID().uuidString,
-                    selectionId: selectionId,
-                    path: path,
-                    fingerprintAtConfirm: expected,
-                    fingerprintBeforeMove: result.fingerprintBefore,
-                    trashDestination: result.trashURL?.path,
-                    outcome: result.outcome.rawValue,
-                    reason: result.reason,
-                    at: now,
-                    bytes: card.paths.count == 1 ? card.bytes : nil,
-                    projectId: card.projectId
-                ))
+                entry.fingerprintBeforeMove = result.fingerprintBefore
+                entry.trashDestination = result.trashURL?.path
+                entry.outcome = result.outcome.rawValue
+                entry.reason = result.reason
+                do { try store.database.updateJournal(entry) }
+                catch {
+                    moved.append(.init(path: path, outcome: .failed,
+                                       reason: "Moved item may need recovery; journal update failed: \(error.localizedDescription)",
+                                       trashURL: result.trashURL, fingerprintBefore: result.fingerprintBefore))
+                    results = moved
+                    stage = .done
+                    return
+                }
             }
         }
-        try? store.database.appendJournal(journal)
         store.refresh()
         results = moved
         stage = .done
@@ -113,32 +137,29 @@ final class RunConductor: ObservableObject {
 
     private func buildCards(from events: [MemoryEvent], project: ProjectIndexRow, agent: AgentKind) -> [ActionCard] {
         var cards: [ActionCard] = []
-        for event in events where event.event_type == "artifact" || event.event_type == nil {
-            guard let location = event.what?.location, !location.isEmpty else { continue }
-            let kind = (event.what?.kind ?? "").lowercased()
-            let why = (event.why ?? "").lowercased()
+        for event in events where event.event_type == "cleanup_proposal" && event.proposal?.action == "move_to_trash" && event.claim == "verified" {
+            guard let location = event.what?.location, location.hasPrefix("/") else { continue }
+            let root = project.roots?.first ?? ""
+            let canonical = URL(fileURLWithPath: location).resolvingSymlinksInPath().standardizedFileURL.path
+            let canonicalRoot = URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.path
+            guard canonical.hasPrefix(canonicalRoot + "/") else { continue }
             let consumers = event.project?.consumers ?? []
             let shared = consumers.count > 1 || consumers.contains(where: { $0.lowercased().contains("unknown") })
             let protected = TrashService.isNeverDelete(location, neverTouch: [])
-                || why.contains("original") || why.contains("source of truth") || kind.contains("dataset")
-            let disposableHint = ["cache", "build", "dist", "target", "tmp", "temp"].contains { kind.contains($0) || location.contains($0) }
+                || FileManager.default.fileExists(atPath: location) == false
 
             let safety: ActionCard.SafetyState
             if protected {
                 safety = .protected
             } else if shared {
                 safety = .shared
-            } else if disposableHint {
-                safety = .needsReview
-            } else {
-                safety = .unknown
-            }
+            } else { safety = .needsReview }
 
             let fp = FileManager.default.fileExists(atPath: location) ? Fingerprint.of(path: location) : "missing"
             cards.append(ActionCard(
                 id: event.event_id,
-                title: disposableHint ? "Remove \(event.what?.kind ?? "artifact")" : "Review \(event.what?.kind ?? "artifact")",
-                summary: event.why ?? location,
+                title: "Review \(event.what?.kind ?? "item")",
+                summary: event.proposal?.reason ?? event.why ?? location,
                 paths: [location],
                 bytes: event.what?.completeness == "known" ? event.what?.bytes : nil,
                 safety: safety,

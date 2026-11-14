@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from shared.index import upsert_project
-from shared.memory import append_events, read_events
+from shared.memory import append_events, read_events, write_events_markdown
 from shared.queue import upsert_items, write_queue
 from shared.redact import redact_text
 from shared.safety import fingerprint, is_never_delete
@@ -22,6 +22,31 @@ from shared.trash import TrashError, move_to_trash
 
 
 class SharedCoreTests(unittest.TestCase):
+    def test_review_and_proposal_are_distinct(self):
+        base = {
+            "schema_version": 1, "event_id": "review-1", "event_type": "coverage_receipt",
+            "what": {"id": "p", "kind": "project_review", "location": "/tmp/project"},
+            "why": "Inspected current build output", "claim": "verified",
+            "agent": {"harness": "codex", "session_id": "s"},
+            "project": {"id": "p", "consumers": ["p"]},
+            "created": {"at": "2026-11-14T10:00:00Z", "source": "observed"},
+            "can_go_when": "not applicable", "evidence_ids": ["e1"], "correction_of": None,
+            "review": {"status": "partial", "inspected": ["build"], "unreviewed": ["containers"]},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = Path(tmp) / "memory"
+            write_events_markdown(memory, [base])
+            self.assertEqual(read_events(memory)[0]["review"], base["review"])
+            invalid = {**base, "review": {**base["review"], "status": "completed"}}
+            with self.assertRaises(SchemaError):
+                write_events_markdown(memory, [invalid])
+            proposal = {**base, "event_id": "proposal-1", "event_type": "cleanup_proposal",
+                        "review": None, "proposal": {"action": "move_to_trash", "reason": "Verified reusable build"}}
+            write_events_markdown(memory, [proposal])
+            self.assertEqual(read_events(memory)[0]["proposal"], proposal["proposal"])
+            with self.assertRaises(SchemaError):
+                write_events_markdown(memory, [{**proposal, "claim": "inferred"}])
+
     def test_redact_token(self):
         self.assertNotIn("sk-secret-token", redact_text("used sk-secret-token here"))
         self.assertIn("[redacted]", redact_text("used sk-secret-token here"))

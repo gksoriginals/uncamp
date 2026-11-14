@@ -23,7 +23,7 @@ protocol AgentSession: AnyObject {
 protocol AgentAdapter {
     var kind: AgentKind { get }
     func probe() async -> (version: String?, auth: AgentAuthStatus, capabilities: [String])
-    func open(scope: String, resumeId: String?) async throws -> AgentSession
+    func open(scope: String, resumeId: String?, readOnly: Bool) async throws -> AgentSession
 }
 
 enum AdapterError: LocalizedError {

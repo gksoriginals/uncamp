@@ -171,17 +171,17 @@ def install_hooks(project: Path, script_src: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(script_src.read_text(encoding="utf-8"), encoding="utf-8")
     dest.chmod(0o755)
-    command = f"python3 {ENQUEUE}"
+    command = f"python3 {dest.resolve()}"
     cursor = project / ".cursor" / "hooks.json"
     _atomic_write(cursor, json.dumps(_cursor_hooks(_load_json(cursor), command), indent=2) + "\n")
     codex = project / ".codex" / "hooks.json"
     _atomic_write(codex, json.dumps(_claude_or_codex_hooks(_load_json(codex), command), indent=2) + "\n")
-    claude = project / ".claude" / "settings.json"
+    claude = project / ".claude" / "settings.local.json"
     _atomic_write(claude, json.dumps(_claude_or_codex_hooks(_load_json(claude), command), indent=2) + "\n")
 
 
 def remove_hooks(project: Path) -> None:
-    for rel in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json"):
+    for rel in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.local.json"):
         path = project / rel
         if not path.is_file():
             continue
@@ -206,6 +206,10 @@ def wire(project: Path, script_src: Path) -> str:
         return f"opt-out present at {project}/.trace/opt-out; left rules and hooks off"
     install_rules(project)
     install_hooks(project, script_src)
+    exclude = project / ".git" / "info" / "exclude"
+    if exclude.is_file() and ".trace/" not in exclude.read_text(encoding="utf-8").splitlines():
+        with exclude.open("a", encoding="utf-8") as handle:
+            handle.write("\n.trace/\n")
     return f"wired rules and hooks in {project}"
 
 

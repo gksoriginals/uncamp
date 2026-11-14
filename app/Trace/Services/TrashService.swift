@@ -15,24 +15,29 @@ enum TrashService {
     }
 
     static func isNeverDelete(_ path: String, neverTouch: [String]) -> Bool {
-        let resolved = (path as NSString).expandingTildeInPath
-        let prefixes = ["/System", "/usr", "/bin", "/sbin", "/Library", "/private/var/db"]
+        let expanded = (path as NSString).expandingTildeInPath
+        guard expanded.hasPrefix("/") else { return true }
+        let resolved = URL(fileURLWithPath: expanded).resolvingSymlinksInPath().standardizedFileURL.path
+        let prefixes = ["/System", "/usr", "/bin", "/sbin", "/Library", "/private/var/db", "/Applications", "/opt/homebrew"]
+        if resolved == "/" { return true }
         for prefix in prefixes where resolved == prefix || resolved.hasPrefix(prefix + "/") {
             return true
         }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        for suffix in ["/Documents", "/Pictures", "/Movies", "/Music", "/Library/Mail", "/.ssh", "/.gnupg"] {
+        if resolved == home { return true }
+        for suffix in ["/Documents", "/Pictures", "/Movies", "/Music", "/Library/Mail", "/.ssh", "/.gnupg", "/.aws", "/.config/gcloud"] {
             let protected = home + suffix
             if resolved == protected || resolved.hasPrefix(protected + "/") { return true }
         }
         let name = URL(fileURLWithPath: resolved).lastPathComponent
-        if [".env", ".env.local", "id_rsa", "id_ed25519", "credentials.json"].contains(name) {
+        if name == ".env" || name.hasSuffix(".env") || name.hasPrefix("id_")
+            || ["credentials", "credentials.json"].contains(name) {
             return true
         }
         for item in neverTouch {
-            let p = (item as NSString).expandingTildeInPath
-            if resolved == p || resolved.hasPrefix(p.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/")
-                || resolved.hasPrefix(p + "/") {
+            let p = URL(fileURLWithPath: (item as NSString).expandingTildeInPath)
+                .resolvingSymlinksInPath().standardizedFileURL.path
+            if resolved == p || resolved.hasPrefix(p + "/") {
                 return true
             }
         }
@@ -42,14 +47,27 @@ enum TrashService {
     static func moveToTrash(
         path: String,
         expectedFingerprint: String,
-        neverTouch: [String]
+        neverTouch: [String],
+        selectedRoot: String
     ) -> Result {
+        guard path.hasPrefix("/"), !selectedRoot.isEmpty, selectedRoot.hasPrefix("/") else {
+            return Result(path: path, outcome: .skipped, reason: "outside-selected-project", trashURL: nil, fingerprintBefore: nil)
+        }
+        let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+        let root = URL(fileURLWithPath: selectedRoot).resolvingSymlinksInPath().standardizedFileURL.path
+        guard !root.isEmpty, root != "/", canonical.hasPrefix(root + "/"), canonical != root else {
+            return Result(path: path, outcome: .skipped, reason: "outside-selected-project", trashURL: nil, fingerprintBefore: nil)
+        }
         if isNeverDelete(path, neverTouch: neverTouch) {
             return Result(path: path, outcome: .skipped, reason: "never-delete", trashURL: nil, fingerprintBefore: nil)
         }
         let url = URL(fileURLWithPath: path)
         guard FileManager.default.fileExists(atPath: url.path) else {
             return Result(path: path, outcome: .skipped, reason: "missing", trashURL: nil, fingerprintBefore: nil)
+        }
+        // Protect tracked source and dirty paths — not every build under a dirty repo (ADR-0009).
+        if gitPathIsTrackedOrDirty(path: canonical, root: root) {
+            return Result(path: path, outcome: .skipped, reason: "tracked-or-dirty-source", trashURL: nil, fingerprintBefore: nil)
         }
         let before = Fingerprint.of(url: url)
         guard before == expectedFingerprint else {
@@ -67,6 +85,42 @@ enum TrashService {
             )
         } catch {
             return Result(path: path, outcome: .failed, reason: error.localizedDescription, trashURL: nil, fingerprintBefore: before)
+        }
+    }
+
+    /// True when git tracks the path or the path itself has local modifications.
+    /// Ignored/untracked build trees (DerivedData, dist) are not blocked by unrelated dirty files.
+    private static func gitPathIsTrackedOrDirty(path: String, root: String) -> Bool {
+        let relative: String
+        if path.hasPrefix(root + "/") {
+            relative = String(path.dropFirst(root.count + 1))
+        } else if path == root {
+            return true
+        } else {
+            return false
+        }
+        // Tracked?
+        if gitExit(root: root, args: ["ls-files", "--error-unmatch", "--", relative]) == 0 {
+            // Tracked and dirty?
+            if gitExit(root: root, args: ["diff", "--quiet", "--", relative]) != 0 { return true }
+            if gitExit(root: root, args: ["diff", "--quiet", "--cached", "--", relative]) != 0 { return true }
+            return true // tracked source stays protected pending explicit Git-aware flow
+        }
+        return false
+    }
+
+    private static func gitExit(root: String, args: [String]) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-C", root] + args
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus
+        } catch {
+            return 1
         }
     }
 
