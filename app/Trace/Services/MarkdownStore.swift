@@ -69,7 +69,10 @@ enum MarkdownStore {
                 can_go_when: meta["can_go_when"],
                 evidence_ids: nil,
                 correction_of: (correction == nil || correction == "null") ? nil : correction,
-                attribution: nil
+                attribution: nil,
+                cleanup: meta["cleanup"].flatMap { value in
+                    try? JSONDecoder().decode(MemoryEvent.CleanupRef.self, from: Data(value.utf8))
+                }
             ))
         }
         return events.sorted { $0.event_id < $1.event_id }

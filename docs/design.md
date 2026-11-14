@@ -84,8 +84,8 @@ No all-caps micro-labels below 12 pt. Respect larger text/accessibility preferen
 
 **Proposed:** 4 pt base rhythm; gaps 4/8/12/16/24/32; window padding 24; content inset 16; 8 pt control radius, 12 pt sheet/inspector radius, 4 pt code-block radius. Dividers are 1 pt, no shadow stacks. Default window 1080 × 740 pt; support 840 × 600 pt and larger text. Inspector is about 320 pt when there is room; on narrow windows it replaces the report body with a breadcrumb back, preserving selection/scroll.
 
-- **Chrome:** unified title bar (no separate black strip). **No in-app logo/wordmark.** Primary chrome is a **narrow right icon rail**, ordered **Home → Decide later → History → Settings**, then **Refresh → Run → Ask** (`⌘K`). Per-project memory/insights live on the **project card surface**, not a separate Memory rail icon. **Ask** opens a **floating mini-chat** over the current surface. Decide later uses a **question-diamond** with open-count badge. Hover tooltips label every icon.
-- **Home:** a **responsive grid of compact project tiles** plus a dashed **Add folder** tile (large plus). Card body opens the **project surface** (insights, this project’s run history, Decide later, memory events, Ask) — not a folder picker. **History** on the rail remains the global runs ledger. Run stays on the card and on the project surface. No model call or filesystem scan to render Home.
+- **Chrome:** preserve the unified title bar, Prism / Ink tokens and narrow right icon rail. Home → Settings, then deeper review → Ask (`⌘K`). No tooltip text; accessible names remain. Ask opens the existing floating mini-chat. No History or project destinations.
+- **Home:** cross-project **My Activity** with compact recorded-cleanup/decision summaries, inline decisions and meaningful activity cards. Project identity is context, not a separate page. Project selection lives in Setup and Settings. Empty states are plain inline text; card width and height follow useful content. No model call or filesystem scan to render Home. This owner revision supersedes the earlier project-grid hierarchy; see [ADR-0015](adr/0015-unified-activity-home.md).
 - **Cards, not giant text lists:** a short title plus 1–3 clear sentences; identity and meaningful size/state are visible at rest. Use drawings/category marks for recognition, not stock photography. The clickable disclosure area opens evidence; the checkbox changes only selection; **Ask** opens the shared contextual question surface. These controls have separate hit regions and VoiceOver labels.
 - **Run Reviewing:** a restrained live activity canvas, stable project/agent identity, stage nodes, factual tool milestones, reported usage and a persistent Stop control. There is no allowance to display. Do not animate invented agent thought or false percent-complete. Completed evidence cards remain stable as later events arrive.
 - **Run Actions:** selectable operation cards, not one row per file. Each has a title such as “Remove stale build output”, a short explanation, measured/estimated allocation, labelled safety state, recovery type and project/agent identity. Expand for the exact affected-resource manifest, consumers, recreation and evidence. A sticky footer names the exact selected effects and supplies the single explicit execution consent.
@@ -98,7 +98,7 @@ No all-caps micro-labels below 12 pt. Respect larger text/accessibility preferen
 
 - Use restrained 16 pt, consistent-stroke SF Symbols or original equivalents: branch, hammer, stack, shipping box, layered model; check, diamond, lock and warning have distinct shapes. Trace's original app/menu mark should evoke a routed line with an endpoint, not a broom, shield or copied brand glyph. Icon-only controls have labels for VoiceOver and tooltips; pointer hit areas are at least 28 pt, larger where practical.
 - **Motion — proposed:** immediate checkbox/filter/keyboard state; 120–180 ms opacity/position for inspector or Ask panel; at most a gentle 4 pt transition. No spring bounce, confetti, animated lists, fake streamed typing or spinning brand mark. Reduce Motion removes positional movement. Indeterminate progress remains a neutral activity indicator; determinate progress is only for a known frozen item set.
-- **Sound:** one short, quiet system-style completion tone on a successful result, at most once per run. Settings calls it **Freed sound** and defaults it on as a proposed choice. Obey system alert volume/mute preferences; never speak or play on error/cancel. Do not imply free space was reclaimed: if items only reached Trash, the visual outcome must say that; the tone means completed action, not verified physical savings. An unread/background result must not replay the sound when opened.
+- **Sound:** no completion sound or sound preference in the current simplified UI.
 - **Voice:** terse, specific, developer-native, no alarm or “junk”. Say “Rebuildable from package-lock.json”, “Shared by 3 projects”, “In use — kept”, “Couldn’t verify 2 items”. Prefer “Move 6 items to Trash” over “Optimize now”. Never claim “Everything works” when only one check passed.
 - **Bytes:** decimal GB/MB, labelled as allocated/estimated where appropriate; exact bytes available in details. Use “8.4 GB selected”, “8.1 GB moved to Trash”, “Free space change: +0.1 GB”. Negative free-space change is possible during concurrent activity and must not be hidden. Do not invent a “Freed 8 GB” hero from the selected total. Dates use the user's local timezone; full evidence timestamps show the zone.
 
@@ -111,7 +111,7 @@ flowchart TD
     C --> D[Guardrails, access and lifecycle]
     D --> E[Save summary and opted-in install]
     E --> F{Agent adapter ready?}
-    F -- No / save only --> H[Home: Decide later above project insights]
+    F -- No / save only --> H[My Activity: decisions and cross-project outcomes]
     F -- Save and first run --> R[Reviewing: read-only first baseline]
     R --> G[Persist evidence, receipts and partial status]
     G --> H
@@ -123,14 +123,14 @@ flowchart TD
     R2 --> X[Actions: selectable operation cards]
     Q -- Plan action --> X
     X -- One exact Move-to-Trash consent --> V[Execute: fresh checks and per-card journal]
-    V --> W[Result: selected / moved / measured free-space delta]
-    W -- Explicit Undo via Trash --> U[Recovery: exact items, no overwrite]
+    V --> W[Review sheet result: selected / moved / measured free-space delta]
+    W -- Explicit Undo via Trash --> U[Activity Restore: exact item, no overwrite]
     U --> L
     W --> L
     H -- Global Ask, Cmd-K --> K[Ask Trace: explicit scope and memory retrieval]
     Q -- Ask this item --> K
     X -- Ask this action --> K
-    H -- Project Ask --> K
+    H -- Ask about an outcome --> K
     K --> M{Memory sufficient and evidence usable?}
     M -- Yes --> N[Cited answer: Memory only, no hosted tokens]
     M -- No / stale / conflict --> O[Show known facts and gap; offer Ask agent]
@@ -163,14 +163,14 @@ At most one filled **commit/next-step** action per surface. Back/Skip/Stop/Ask/e
 | S2 Projects & scope | Suggested directories with evidence, selected roots, discovered projects and all-on category checkboxes | Continue | Add/select folder, deselect roots/categories, Back | Discovering within roots, no projects, denied, overlapping roots, ready |
 | S3 Guardrails | Never-touch, narrow access, which coding agent an app run uses, recovery/memory retention, notifications and optional schedule. No budget fields. No menu bar companion. | Continue | Expand advanced controls, repair one permission, Back | Ready, denied/partial, unsupported schedule |
 | S4 Save & first run | Exact install/config scope summary and diff, roots/categories, per-project opt-outs, provider boundary; no cleanup consent and no run allowance | Save & first run | Save without running, Back | Saving/installing, conflict, trust/session restart needed, partially installed, saved |
-| S5 Home | Decide-later queue first; project insight cards, skill/app attribution, important setup changes, coverage and actual outcomes; durable last-run status (busy / failed / finished, including empty proposals) | Review next doubtful item when present; otherwise none | Project Ask, global Ask, **Run project**, **Run all projects** (permitted Trace scope, not whole-disk), **Add folder**, memory. Setup is first-run only — further edits live in Settings | Local loading, empty, queue open, run status, unknown/stale coverage, unavailable root, recovery attention |
-| S6 Decide-later detail | Why doubtful, known size/consumers, evidence and resolution criteria; stable status | Plan action when evidence supports it; otherwise Keep this time | Defer, Ask, refresh, evidence | Open, planned, deferred, kept, resolved, stale, conflicting |
+| S5 My Activity | Recorded cleanup, pending decisions and meaningful outcomes across projects | Review a doubtful item | Ask, deeper review, Restore beside cleanup; project management in Settings | Loading, compact empty states, pending choices, partial/unknown evidence |
+| S6 Inline decision | Why doubtful, known size, project label and what resolves uncertainty | Review cleanup; Keep | Defer, Ask, expand details | Open, planned, deferred, kept, resolved |
 | S7 Run Reviewing | Scope, the agent the user picked, session status, memory and skill coverage, factual live activity and reported usage | Stop while working; Continue to Actions when review completes | Reply to clarification/access request, install suggestion, diagnostics | Connecting, reviewing, waiting for user, stopping, partial, reconnectable |
 | S8 Run Actions | Short selectable cards, exact effects/recovery, evidence, safety, totals and coverage | Move N selected items to Trash, naming actual selection | Expand, Ask this action, Keep/defer, filter, Back | Checking, ready, none eligible, partial/stale, changed selection, journal unavailable |
 | S9 Execute | Per-card and per-artifact outcomes for a frozen set | Stop after current safe item boundary | Expand completed entries | Checking, moving, skipped/failed, stopping, interrupted, post-checks |
-| S10 Result | Selected allocation, moved bytes, measured free-space change and verification outcomes | Done; Review recovery when needed | Undo via Trash, report a problem, evidence, Ask project | Complete, partial, cancelled, measurement unavailable, failed/incomplete checks |
-| S11 Recovery | Exact journaled Trash items and destinations, selection and conflicts | Restore N selected items | Back, reveal conflict, select alternate destination | Ready, occupied destination, missing Trash source, partial, restored |
-| S12 Memory / Learnings | Index, facts versus inferred claims, sources/timestamps, setup history, preferences and corrections | Save changes only during editing | Edit/cancel, Ask with project context, inspect evidence, toggle rule | Read/edit, no memory, stale/broken source, conflict, write error |
+| S10 Review-sheet completion | Selected/moved/skipped and measured free-space delta, kept separate | Done | View activity, Ask | Complete, partial, failed/incomplete |
+| S11 Activity Restore | Exact journaled cleanup in context | Confirm Restore for this item | Show in Trash | Ready, conflict, missing source, restored |
+| S12 Internal memory | Evidence feeds insights and cited Ask; no standalone browser | None | Contextual explanations through Ask | Missing/stale/conflicting evidence remains qualified |
 | S13 Ask Trace — unified | Scope chips, question and tier, concise answer/unknowns, inline citations and reported usage | Ask memory; Ask agent replaces it only after the user accepts the scope | Edit scope, source detail, follow-up, Stop during agent work, close | Empty, retrieving, cited local answer, insufficient/stale/conflict, awaiting escalation, streaming/waiting, stopped, partial, resumed, failed |
 | S14 Settings / Setup return | Agents/skills/scope (per-agent skill opt-in + Add agent — not a re-open of the first-run wizard), project opt-out, lifecycle, appearance and privacy controls. No budget settings. | Apply only for staged config changes | Add agent / re-detect, managed uninstall, local export/reset preview | Connected, denied, config drift, install conflict, capability changed |
 Read-only M1 does not display an enabled Move-to-Trash button. A simple Settings surface or Home without pending decisions needs no invented primary button. **S15 (menu bar companion) was removed** — see [ADR-0012](adr/0012-no-menu-bar-companion.md).
@@ -202,13 +202,9 @@ Back preserves form state; Save commits it. No tour slides, forcing FDA or manda
 
 ### B. Home, insights and Decide later
 
-Home opens instantly from local evidence, not from a deep Run. At the top: a calm queue of doubtful decisions with project/agent, short uncertainty reason, known bytes/completeness and a clear next choice. Below: compact project insight cards for skill cleanup outcomes, significant setup changes, kept/deferred decisions and coverage. The visual system is colourful but curated, not a chronological dump of every command.
+Home reads local evidence into one My Activity surface. Compact summaries distinguish recorded bytes moved to Trash from physical free-space recovery. Decisions expand inline; Keep and Defer are local, Ask is contextual, and Review cleanup opens the existing action flow in a sheet. Project names label outcomes; there are no project pages. Select projects in Setup, then manage them in Settings.
 
-Distinguish **Skill**, **App run** and **You** on origin badges. A cleanup outcome reports moved/observed quantities honestly. Setup-change insight says what changed and why/reversal in a short paragraph; evidence expands. Receipts show per-agent/per-skill version and completed/partial/failed coverage; unknown is unknown. An old date alone cannot prove a missing session. A known session with no receipt can suggest catch-up, including when an opted-in hook did not run. A hook is not required for the receipt. No automatic destructive replay.
-
-S6 explains why an item is doubtful, what is already known and what would resolve it. Keep/defer are local and free of agent calls. Ask opens S13 with item/project scope. A removal proposal becomes an S8 action card; clicking “Plan action” is not consent to clean. Deduplicate repeated reports by stable queue ID; update evidence instead of sending another notification. Resolved outcomes remain in history. Deferral is not permission to delete when a timer expires.
-
-Notifications are opt-in, quiet and deduplicated; point to the existing item. No notification-based clean action. Queue age never becomes a false urgency score. Empty queue says “Nothing waiting for a decision”; lack of evidence says “Coverage unknown”, not “Everything is clean”.
+Actual cleanup/setup/decision outcomes form the activity grid. Do not show runs, log tails, internal facts/inference labels, artifact inventories or raw memory. Restore sits beside the exact journaled cleanup with explicit consent and no overwrite. Empty sections use brief text rather than oversized boxes. Unknown coverage is not "nothing to clean"; the latter requires a completed scoped skill inspection. Notifications point to the inline decisions and never execute cleanup.
 
 ### C. First and steady-state Reviewing
 
@@ -280,15 +276,13 @@ Result appears directly, no success modal or confetti:
 
 **Errors/partials:** no matching memories, ambiguous project, stale/conflicting evidence, source moved/removed, local index failure, unsupported adapter, signed out, waiting for reply, disconnected/resumable, Stop pending, stopped with partial answer and citation validation failure. There is no budget-exhausted state. Keep source-backed partial facts usable; never convert them into a complete safety answer. No network/auth still permits memory-only Ask. Closing the panel preserves its draft/checkpoint but does not silently continue an agent turn: by default stop it cleanly or move it to an explicitly visible active-run surface. Concrete multi-question history/retention remains a dogfood choice, not a reason to add a chat sidebar.
 
-### H. Memory / Learnings and feedback
+### H. Memory and evidence
 
-Project memory separates evidence-linked purpose/lifecycle/consumers/setup changes from editable preferences. Index first, details on demand; no raw transcript ingestion/viewer as the primary UI. Notes display observed/inferred/verified status and last verification. A missing source is unknown, not deleted history.
-
-Edit beside evidence; Save commits a user-authored correction event, not erasure of original provenance. Concurrent edits show a diff and explicit merge choice, no last-writer-wins loss. Newly aggressive rules show **Suggested — not active**. Keep this time is distinct from Always keep this exact pattern; preview its scope. Note removal never removes its artifact. Retention/privacy actions preview exact affected records and preserve necessary recovery/open-decision evidence unless the user explicitly accepts the consequence. Ask citations remain resolvable or visibly unavailable after retention, never rebound to a different entry.
+Memory is product infrastructure, not a user-facing destination. Use it to explain actual outcomes and answer contextual questions with sources. Preserve correction provenance and uncertainty internally. Never expose a raw event list merely because it exists in storage. Legacy unstructured cleanup notes remain reported activity, not measured totals. Structured cleanup events and completed inspections follow [the shared contract](../skills/shared/cleanup-records.md).
 
 ### I. Settings and optional schedule
 
-Settings reuse Setup components: Agents & skills (adapter readiness, **per-agent skill opt-in**, **Add agent** to detect another CLI — do not re-open the first-run Setup wizard — whole-agent install, per-project opt-out and managed uninstall preserving user changes); Projects & categories/access/never-touch; retention/privacy; appearance/sound; Decide-later notifications and optional review-only schedule. Primary chrome is a **right icon rail** (Home → Decide later → Memory → History → Settings; then Refresh → Run → Ask — no app logo; Decide later opens a queue surface with a badge); Setup is first-run only and editable from Settings. **History** lists previous Reviewing runs (status, scope, agent, summary, log tail) from the local app database — not a raw agent transcript. There is no Run or Ask cost setting. Usage is shown on the Run or the answer that produced it. Use native controls with designed grouping, not an endless generic form. Apply exists only for staged config, not immediately applied appearance choices. Ask is a **chat-style** memory-first surface with optional agent escalation after scope accept.
+Settings retain their existing grouped form: agents and per-agent skills, Add agent, selected project roots/categories and per-project opt-outs, protected paths, retention, notifications, optional review-only schedule and appearance. Setup owns initial project selection; Settings owns later changes. No History, memory-browser or queue destination, no manual-refresh rail control, no Freed sound setting and no tooltip text. Keep accessibility labels, Apply for staged changes and essential safety/provider disclosures. Usage appears with the review or answer that produced it. The right rail keeps the established visual language while offering Home, Settings, deeper review and Ask.
 
 Schedule is off by default and only reviews selected projects with the coding agent the user picked and a quiet notification preference. It runs only while the Trace app process is running. Quit stops it. There is no menu bar companion, no helper afterwards, and a missed slot is not replayed by a daemon. Never scheduled Execute. Show next intended review, last actual outcome, paused/missed/blocked state, per-project scope and disable. Suspend on agent unavailability or competing work. Do not add a login item or status-item keep-alive.
 

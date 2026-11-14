@@ -276,7 +276,6 @@ struct PathLabel: View {
             .lineLimit(lineLimit)
             .truncationMode(.middle)
             .textSelection(.enabled)
-            .help(path)
             .accessibilityLabel(path)
     }
 

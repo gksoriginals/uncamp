@@ -69,6 +69,8 @@ def event_to_frontmatter(event: dict) -> tuple[dict[str, Any], str]:
         "evidence_ids": event.get("evidence_ids") or [],
         "correction_of": event.get("correction_of"),
     }
+    if event.get("cleanup") is not None:
+        meta["cleanup"] = event["cleanup"]
     if attribution:
         meta["attribution"] = attribution
     body = (event.get("why") or "").strip() + "\n"
@@ -107,6 +109,8 @@ def frontmatter_to_event(meta: dict[str, Any], body: str) -> dict:
         "evidence_ids": meta.get("evidence_ids") or [],
         "correction_of": meta.get("correction_of"),
     }
+    if meta.get("cleanup") is not None:
+        event["cleanup"] = meta["cleanup"]
     if meta.get("attribution"):
         event["attribution"] = meta["attribution"]
     return event

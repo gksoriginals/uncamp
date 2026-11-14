@@ -1,8 +1,11 @@
 import SwiftUI
+import AppKit
 
-/// S5 Home — project insight tiles. Decide later lives in the top-nav bell.
+/// Cross-project outcomes and decisions. Projects are managed in Setup and Settings.
 struct HomeView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var visibleActivityCount = 24
 
     private var store: TraceStore { model.store }
     private var supervisor: SessionSupervisor { model.supervisor }
@@ -10,19 +13,109 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: TraceSpace.lg) {
-                agentBanner
+                TraceScreenHeader(title: "My Activity", subtitle: "Storage hygiene across your projects")
                 if let error = store.loadError {
-                    TraceStatusBanner(
-                        kind: .error,
-                        title: "Could not load local files",
-                        detail: error
-                    )
+                    TraceStatusBanner(kind: .error, title: "Could not load local files", detail: error,
+                                      primaryTitle: "Try again", primaryAction: { store.refresh(reloadSettings: false) })
                 }
-                insightsLane
+                agentBanner
+                summary
+                decisions
+                activity
             }
             .tracePageColumn()
         }
         .background(TraceColor.canvas)
+        .task {
+            // Reload local records without spending agent quota or replacing staged Settings edits.
+            while !Task.isCancelled {
+                if scenePhase == .active { store.refresh(reloadSettings: false) }
+                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+            }
+        }
+    }
+
+    private var summary: some View {
+        HStack(alignment: .top, spacing: TraceSpace.md) {
+            VStack(alignment: .leading, spacing: TraceSpace.sm) {
+                Label("Moved to Trash", systemImage: TraceSymbol.trash).font(TraceType.caption)
+                Text(movedBytesLabel).font(TraceType.outcome).foregroundStyle(TraceColor.freed)
+                Text(movedDetail).font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+            }
+            .traceCard()
+            VStack(alignment: .leading, spacing: TraceSpace.sm) {
+                Label("Needs your decision", systemImage: TraceSymbol.decideLater).font(TraceType.caption)
+                Text("\(store.decideLater.count)").font(TraceType.outcome).foregroundStyle(TraceColor.review)
+                Text(store.decideLater.isEmpty ? "Nothing waiting for you" : "Review the items below")
+                    .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+            }
+            .traceCard()
+        }
+        .frame(maxWidth: 680, alignment: .leading)
+        .foregroundStyle(TraceColor.textPrimary)
+    }
+
+    private var movedBytesLabel: String {
+        let activity = store.activity
+        if activity.movedCount == 0 { return "—" }
+        if activity.unknownSizeCount == activity.movedCount { return "—" }
+        return ByteCountFormatter.string(fromByteCount: activity.recordedMovedBytes, countStyle: .file)
+    }
+
+    private var movedDetail: String {
+        let activity = store.activity
+        if activity.movedCount == 0 { return "No cleanup totals recorded yet. Skill updates appear below." }
+        let unknown = activity.unknownSizeCount > 0 ? " · \(activity.unknownSizeCount) without a recorded size" : ""
+        return "\(activity.movedCount) recorded moves\(unknown). Includes restored items; disk space recovered is separate."
+    }
+
+    private var decisions: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.sm) {
+            TraceSectionLabel(title: "Needs your decision")
+            if store.decideLater.isEmpty {
+                Text("Nothing waiting. Trace will bring doubtful storage choices here.")
+                    .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+
+            } else {
+                LazyVStack(spacing: TraceSpace.md) {
+                    ForEach(store.decideLater) { item in
+                        ActivityDecisionCard(model: model, item: item)
+                    }
+                }
+            }
+        }
+    }
+
+    private var activity: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.sm) {
+            TraceSectionLabel(title: "What Trace did")
+            if store.activity.items.isEmpty {
+                VStack(alignment: .leading, spacing: TraceSpace.sm) {
+                    Text("No activity recorded yet")
+                        .font(TraceType.bodyMedium).foregroundStyle(TraceColor.textPrimary)
+                    Text(store.projects.isEmpty
+                         ? "Choose the projects Trace can manage in Settings."
+                         : "Skills record the outcome after reviewing your project, including when nothing needs cleanup.")
+                        .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                    if store.projects.isEmpty {
+                        Button("Choose projects in Settings") { model.destination = .settings }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                .padding(.vertical, TraceSpace.xs)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: TraceSpace.md)],
+                          alignment: .leading, spacing: TraceSpace.md) {
+                    ForEach(store.activity.items.prefix(visibleActivityCount)) { item in
+                        ActivityOutcomeCard(model: model, item: item)
+                    }
+                }
+                if visibleActivityCount < store.activity.items.count {
+                    Button("Show more activity") { visibleActivityCount += 24 }
+                        .buttonStyle(.bordered)
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -30,249 +123,195 @@ struct HomeView: View {
         if supervisor.isBusy {
             TraceStatusBanner(
                 kind: .working,
-                title: supervisor.pendingPermission != nil
-                    ? "Needs your answer"
-                    : "Running\(model.activeRunLabel.map { " · \($0)" } ?? "")…",
-                detail: supervisor.lastMessage ?? "Opening agent session…",
-                primaryTitle: "Stop",
-                primaryAction: { Task { await supervisor.cancel() } },
-                secondaryTitle: supervisor.pendingPermission != nil ? "Allow once" : nil,
-                secondaryAction: supervisor.pendingPermission != nil
-                    ? { Task { await supervisor.replyToPermission(allow: true) } }
-                    : nil
+                title: supervisor.pendingPermission != nil ? "Needs your answer" : "Reviewing · \(model.activeRunLabel ?? "your projects")",
+                detail: supervisor.pendingPermission?.message ?? supervisor.lastMessage ?? "Opening agent session…",
+                primaryTitle: "Stop", primaryAction: { Task { await supervisor.cancel() } }
             )
-        } else if supervisor.isFailed || supervisor.isCancelled {
+            if supervisor.pendingPermission != nil {
+                HStack {
+                    Button("Allow once") { Task { await supervisor.replyToPermission(allow: true) } }
+                    Button("Reject") { Task { await supervisor.replyToPermission(allow: false) } }
+                }
+            }
+        } else if supervisor.isFailed || supervisor.isCancelled || model.lastRunOutcome != nil {
             TraceStatusBanner(
-                kind: .error,
-                title: supervisor.isCancelled
-                    ? "Run cancelled\(model.activeRunLabel.map { " · \($0)" } ?? "")"
-                    : "Run failed\(model.activeRunLabel.map { " · \($0)" } ?? "")",
-                detail: model.lastRunOutcome
-                    ?? supervisor.lastMessage
-                    ?? (supervisor.isCancelled ? "Stopped." : "Unknown error"),
-                primaryTitle: "Run again",
+                kind: supervisor.isFailed ? .error : .info,
+                title: supervisor.isFailed ? "Review needs attention" : supervisor.isCancelled ? "Review stopped" : "Review finished",
+                detail: model.lastRunOutcome ?? supervisor.lastMessage,
+                primaryTitle: supervisor.isFailed || supervisor.isCancelled ? "Try again" : "Review cleanup",
                 primaryAction: {
-                    Task {
-                        if let id = model.activeRunProjectId,
-                           let project = store.projects.first(where: { $0.id == id }) {
-                            await model.runInPlace(.project(project))
-                        } else {
-                            await model.runInPlace(.allPermitted)
-                        }
-                    }
-                },
-                secondaryTitle: "Dismiss",
-                secondaryAction: { model.clearRunBanner() }
-            )
-        } else if supervisor.isCompleted || model.lastRunOutcome != nil {
-            TraceStatusBanner(
-                kind: .info,
-                title: "Run finished\(model.activeRunLabel.map { " · \($0)" } ?? "")",
-                detail: model.lastRunOutcome
-                    ?? "Agent finished. \(store.decideLater.count) open decide-later item\(store.decideLater.count == 1 ? "" : "s").",
-                primaryTitle: store.decideLater.isEmpty ? "Run again" : "Review items",
-                primaryAction: {
-                    if store.decideLater.isEmpty {
+                    if supervisor.isFailed || supervisor.isCancelled {
                         Task { await model.runInPlace(.allPermitted) }
                     } else {
-                        model.destination = .decideLaterQueue
+                        model.openCleanupReview(.allPermitted)
                     }
                 },
-                secondaryTitle: "Dismiss",
-                secondaryAction: { model.clearRunBanner() }
+                secondaryTitle: "Dismiss", secondaryAction: { model.clearRunBanner() }
             )
-        }
-    }
-
-    private var insightsLane: some View {
-        VStack(alignment: .leading, spacing: TraceSpace.sm) {
-            TraceSectionLabel(title: "Projects")
-
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 260), spacing: TraceSpace.md)],
-                alignment: .leading,
-                spacing: TraceSpace.md
-            ) {
-                AddProjectCard {
-                    model.addProjectFolders()
-                }
-                ForEach(store.insights) { insight in
-                    ProjectInsightCard(model: model, insight: insight)
-                }
-            }
+            Text("Usage: \(supervisor.usage.display)")
+                .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
         }
     }
 }
 
-/// Empty tile with a large plus — primary way to add project folders.
-private struct AddProjectCard: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: TraceSpace.sm) {
-                Image(systemName: TraceSymbol.addFolder)
-                    .font(.system(size: 36, weight: .light))
-                    .foregroundStyle(TraceColor.brand)
-                Text("Add folder")
-                    .font(TraceType.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 118)
-            .background(
-                RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
-                    .strokeBorder(TraceColor.brand.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                    .background(
-                        RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
-                            .fill(TraceColor.surface.opacity(0.55))
-                    )
-            )
-            .contentShape(RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .help("Add project folder")
-        .accessibilityLabel("Add folder")
-    }
-}
-
-/// Compact project tile for the Home grid — dense so many projects fit on screen.
-private struct ProjectInsightCard: View {
+private struct ActivityDecisionCard: View {
     @ObservedObject var model: AppModel
-    let insight: ProjectInsight
-
-    private var store: TraceStore { model.store }
-    private var isThisRunning: Bool {
-        model.supervisor.isBusy && model.activeRunProjectId == insight.project.id
-    }
+    let item: DecideLaterItem
+    @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: TraceSpace.sm) {
-            Button {
-                model.destination = .memory(insight.project.id)
-            } label: {
+            HStack(alignment: .firstTextBaseline, spacing: TraceSpace.sm) {
+                Image(systemName: TraceSymbol.decideLater).foregroundStyle(TraceColor.review)
+                Text(item.action ?? item.artifact_id ?? "Storage decision")
+                    .font(TraceType.bodyMedium).foregroundStyle(TraceColor.textPrimary)
+                Spacer(minLength: 0)
+                if let bytes = item.bytes, bytes >= 0 {
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+                        .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+                }
+            }
+            if let reason = item.why_doubtful {
+                Text(reason).font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                    .lineLimit(expanded ? nil : 3)
+            }
+            HStack(spacing: TraceSpace.sm) {
+                if let projectId = item.project_id {
+                    Text(model.store.projects.first { $0.id == projectId }?.displayName ?? projectId)
+                }
+                if item.status == "deferred" { Text("Deferred") }
+                if item.status == "planned" { Text("Planned") }
+            }
+            .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+
+            DisclosureGroup("Details", isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: TraceSpace.sm) {
-                    HStack(alignment: .center, spacing: TraceSpace.sm) {
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(StorageCategory.caches.accent)
-                            .frame(width: 3, height: 16)
-                        Text(insight.project.displayName)
-                            .font(TraceType.bodyMedium)
-                            .foregroundStyle(TraceColor.textPrimary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        if insight.openQueueCount > 0 {
-                            Text("\(insight.openQueueCount)")
-                                .font(TraceType.caption)
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Capsule().fill(TraceColor.review))
-                                .accessibilityLabel("\(insight.openQueueCount) decide later")
+                    if let resolution = item.would_resolve {
+                        Text(resolution).font(TraceType.body).foregroundStyle(TraceColor.textPrimary)
+                    }
+                    if item.completeness != "known" {
+                        Text("The size or supporting evidence may be incomplete.")
+                            .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+                    }
+                    Text("Review cleanup checks candidates before you select and confirm an exact move to Trash.")
+                        .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+                }
+                .padding(.top, TraceSpace.sm)
+            }
+            .font(TraceType.meta)
+
+            HStack(spacing: TraceSpace.sm) {
+                Button("Keep") { model.store.updateQueueStatus(id: item.id, status: "kept") }
+                Button("Defer") { model.store.updateQueueStatus(id: item.id, status: "deferred") }
+                    .disabled(item.status == "deferred")
+                Button("Ask") { model.openAsk(projectId: item.project_id, itemId: item.id) }
+                Spacer(minLength: 0)
+                Button("Review cleanup") {
+                    if let project = model.store.projects.first(where: { $0.id == item.project_id }) {
+                        model.openCleanupReview(.project(project))
+                    } else {
+                        model.openCleanupReview(.allPermitted)
+                    }
+                }
+                .disabled(model.supervisor.isBusy || model.store.projects.isEmpty)
+            }
+            .buttonStyle(.bordered)
+        }
+        .traceCard(compact: true)
+    }
+}
+
+private struct ActivityOutcomeCard: View {
+    @ObservedObject var model: AppModel
+    let item: TraceActivity
+    @State private var confirmRestore = false
+    @State private var restoreMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Label(item.title, systemImage: symbol).font(TraceType.bodyMedium)
+                    .foregroundStyle(item.kind == .attention ? TraceColor.review : TraceColor.textPrimary)
+                Spacer(minLength: 0)
+                if let bytes = item.bytes, bytes >= 0 {
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+                        .font(TraceType.meta).foregroundStyle(TraceColor.freed)
+                }
+            }
+            Text(item.detail).font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                .lineLimit(4).textSelection(.enabled)
+            HStack(spacing: TraceSpace.sm) {
+                if let id = item.projectId {
+                    Text(model.store.projects.first { $0.id == id }?.displayName ?? id)
+                }
+                if let date = ActivitySummary.date(item.at) {
+                    Text(date, format: .dateTime.day().month().year())
+                }
+            }
+            .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+            DisclosureGroup("Details") {
+                VStack(alignment: .leading, spacing: TraceSpace.sm) {
+                    Text(item.detail).font(TraceType.body).textSelection(.enabled)
+                    if let path = item.path { PathLabel(path: path) }
+                    if let reason = item.journal?.reason {
+                        Text(reason).font(TraceType.meta).foregroundStyle(TraceColor.review)
+                    }
+                    if item.kind == .cleanupUpdate {
+                        Text("Reported by a skill. This note is not counted as measured cleanup.")
+                            .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+                    }
+                    Button("Ask about this") { model.openAsk(projectId: item.projectId, itemId: nil) }
+                        .buttonStyle(.bordered)
+                }
+                .padding(.top, TraceSpace.sm)
+            }
+            .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+            if let entry = item.journal, entry.outcome == "moved", entry.restoredAt == nil {
+                HStack {
+                    Button("Restore…") { confirmRestore = true }
+                        .disabled(entry.trashDestination == nil)
+                    if let trash = entry.trashDestination {
+                        Button("Show in Trash") {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: trash)])
                         }
                     }
-
-                    if let roots = insight.project.roots, let first = roots.first {
-                        Text(Self.shortPath(first))
-                            .font(TraceType.path)
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .lineLimit(1)
-                            .help(first)
-                    }
-
-                    insightBody
-                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .topLeading)
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.plain)
-            .help("Open memory for \(insight.project.displayName)")
-
-            if isThisRunning {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini)
-                    Text(model.supervisor.lastMessage ?? "Running…")
-                        .font(TraceType.caption)
-                        .foregroundStyle(TraceColor.review)
-                        .lineLimit(1)
-                }
-            }
-
-            HStack {
-                Spacer(minLength: 0)
-                Button {
-                    Task { await model.runInPlace(.project(insight.project)) }
-                } label: {
-                    if isThisRunning {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: TraceSymbol.run)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(TraceColor.brand)
-                .controlSize(.small)
-                .disabled(model.supervisor.isBusy)
-                .help("Run \(insight.project.displayName)")
-                .accessibilityLabel("Run \(insight.project.displayName)")
+            if let restoreMessage {
+                Text(restoreMessage).font(TraceType.meta).foregroundStyle(TraceColor.review)
             }
         }
-        .padding(TraceSpace.md)
-        .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
-                .fill(TraceColor.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
-                .stroke(isThisRunning ? TraceColor.brand : TraceColor.line.opacity(0.35), lineWidth: isThisRunning ? 1.5 : 1)
-        )
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Project \(insight.project.displayName)")
-    }
-
-    @ViewBuilder
-    private var insightBody: some View {
-        // Prefer last-run receipt / insights; fall back to skill memory; never “No memory yet”.
-        let body = store.insightBodies[insight.project.id] ?? ""
-        if !body.isEmpty {
-            Text(.init(cardSummary(from: body)))
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-                .lineLimit(2)
-        } else if let run = store.runs(for: insight.project.id).first {
-            Text(run.summary)
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-                .lineLimit(2)
-        } else if let event = insight.recentEvents.first {
-            Text(event.why ?? event.what?.location ?? event.event_type ?? "Recent activity")
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-                .lineLimit(2)
-        } else {
-            Text("Open for insights, history, and Ask — or Run.")
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-                .lineLimit(2)
+        .traceCard()
+        .confirmationDialog("Restore this item?", isPresented: $confirmRestore, titleVisibility: .visible) {
+            Button("Restore") { restore() }
+        } message: {
+            Text("Restore to \(item.path ?? "its original location"). An existing destination will never be overwritten.")
         }
     }
 
-    private func cardSummary(from insights: String) -> String {
-        let lines = insights
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("- **When") }
-        if let summary = lines.first(where: { $0.hasPrefix("- **Summary:**") }) {
-            return summary.replacingOccurrences(of: "- **Summary:**", with: "").trimmingCharacters(in: .whitespaces)
+    private var symbol: String {
+        switch item.kind {
+        case .cleaned, .cleanupUpdate: return TraceSymbol.trash
+        case .restored: return TraceSymbol.undo
+        case .reviewed: return TraceSymbol.safe
+        case .setup: return TraceSymbol.setup
+        case .decision, .attention: return TraceSymbol.review
         }
-        return lines.first { !$0.hasPrefix("-") } ?? lines.first ?? insights
     }
 
-    private static func shortPath(_ path: String) -> String {
-        let url = URL(fileURLWithPath: path)
-        let tail = url.lastPathComponent
-        let parent = url.deletingLastPathComponent().lastPathComponent
-        if parent.isEmpty { return tail }
-        return "…/\(parent)/\(tail)"
+    private func restore() {
+        guard let entry = item.journal else { return }
+        if let error = TrashService.undo(entry: entry) {
+            restoreMessage = error
+            return
+        }
+        do {
+            try model.store.database.recordRestore(id: entry.id)
+            restoreMessage = "Restored to its original location."
+        } catch {
+            restoreMessage = "Restored, but the local receipt could not be updated: \(error.localizedDescription)"
+        }
+        model.store.refresh(reloadSettings: false)
     }
 }

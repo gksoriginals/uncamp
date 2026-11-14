@@ -89,6 +89,27 @@ def validate_memory_event(event: dict) -> dict:
     correction = event.get("correction_of")
     if correction is not None and (not isinstance(correction, str) or not correction.strip()):
         raise SchemaError("correction_of must be a non-empty string or null")
+    cleanup = event.get("cleanup")
+    if cleanup is not None:
+        require_mapping(cleanup, "cleanup")
+        if event_type != "cleanup_outcome":
+            raise SchemaError("cleanup belongs to cleanup_outcome events")
+        outcome = cleanup.get("outcome")
+        if outcome not in {"moved", "restored", "kept", "skipped", "failed", "nothing_to_clean"}:
+            raise SchemaError("invalid cleanup.outcome")
+        require_nonempty_str(cleanup.get("operation_id"), "cleanup.operation_id")
+        if outcome == "moved":
+            require_nonempty_str(cleanup.get("trash_destination"), "cleanup.trash_destination")
+        if what.get("bytes") is not None and what["bytes"] < 0:
+            raise SchemaError("cleanup bytes must be nonnegative")
+        if outcome == "nothing_to_clean":
+            if what.get("bytes") not in (None, 0):
+                raise SchemaError("nothing_to_clean cannot claim cleaned bytes")
+            if cleanup.get("scope_complete") is not True:
+                raise SchemaError("nothing_to_clean requires a completed inspection")
+            paths = require_list(cleanup.get("reviewed_paths"), "cleanup.reviewed_paths")
+            if not paths or any(not isinstance(path, str) or not path.strip() for path in paths):
+                raise SchemaError("nothing_to_clean requires the inspected paths")
     return event
 
 

@@ -104,7 +104,6 @@ struct AskTraceView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Close Ask")
                 .accessibilityLabel("Close Ask")
             }
         }
@@ -211,7 +210,6 @@ struct AskTraceView: View {
                     .buttonStyle(.plain)
                     .keyboardShortcut(.defaultAction)
                     .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || phase == .retrieving)
-                    .help(phase == .retrieving ? "Retrieving…" : "Ask memory")
                     .accessibilityLabel(phase == .retrieving ? "Retrieving" : "Ask memory")
                 } else {
                     Button {

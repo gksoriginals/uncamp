@@ -27,19 +27,23 @@ xcodegen generate
 open Trace.xcodeproj    # Run (⌘R) on My Mac
 ```
 
-## Surfaces (design S1–S14)
+## Surfaces
 
-| Surface | Where | Behavior |
-| --- | --- | --- |
-| Setup S1–S4 | Main window | Agents & skills (per-agent opt-in), projects & categories, guardrails, Save & first run |
-| Home S5 | Main window | Decide-later lane + project insights; local only on open |
-| Decide later S6 | Main window | Why doubtful, Keep/Defer (local), Ask, Plan action ≠ Execute |
-| Ask Trace S13 | Main window / ⌘K | Chat-style memory-first; optional agent escalation; read-only |
-| Run S7–S9 | Main window | Per-project or **Run all projects**; Reviewing → Actions → Execute; selection is consent |
-| Result S10 | Main window | Selected / moved / measured free-space Δ |
-| Recovery S11 | Main window | Exact journaled Trash restore; no overwrite |
-| Memory S12 | Main window | Index + detail; facts vs inferred claims, sources |
-| Settings S14 | Main window / Settings scene | Per-agent skills, Add agent (not re-open wizard), retention, appearance; no budgets |
+- **Setup:** initial agents/skills and project selection, guardrails, Save & first review.
+- **My Activity:** cross-project cleanup totals, inline decisions and meaningful outcomes; reads local records with no model call.
+- **Ask Trace:** contextual floating memory-first Ask (`⌘K`), explicit agent escalation.
+- **Review sheet:** Reviewing → Actions → Execute with Stop, permissions, exact cleanup consent and temporary results.
+- **Restore:** beside the exact journaled activity, with confirmation and no overwrite.
+- **Settings:** project selection/removal/opt-outs, agents/skills, protected paths, retention and essential preferences.
+
+No History, project-detail, raw-memory or separate queue/result/recovery destinations. Preserve the Prism / Ink theme and right rail; no tooltips. [ADR-0015](../docs/adr/0015-unified-activity-home.md).
+
+Focused activity contract checks:
+
+```bash
+swiftc app/Trace/Models/Models.swift app/Trace/Models/Activity.swift app/Checks/ActivityChecks.swift -o build/activity-checks
+./build/activity-checks
+```
 
 Quit ends owned agent work and any optional background review. Skills still work with the app closed.
 

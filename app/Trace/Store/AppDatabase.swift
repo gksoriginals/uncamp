@@ -69,6 +69,13 @@ final class AppDatabase: @unchecked Sendable {
         try encoder.encode(all).write(to: journalURL, options: .atomic)
     }
 
+    func recordRestore(id: String) throws {
+        var entries = loadJournal()
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        entries[index].restoredAt = ISO8601DateFormatter().string(from: Date())
+        try encoder.encode(entries).write(to: journalURL, options: .atomic)
+    }
+
     func loadCheckpoints() -> [SessionCheckpoint] {
         guard let data = try? Data(contentsOf: checkpointsURL),
               let rows = try? decoder.decode([SessionCheckpoint].self, from: data) else {

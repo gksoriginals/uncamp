@@ -14,6 +14,11 @@ struct RootView: View {
         }
         .frame(minWidth: 980, minHeight: 680)
         .preferredColorScheme(colorScheme)
+        .sheet(item: $model.reviewPresentation) { presentation in
+            RunView(model: model, scope: presentation.scope)
+                .frame(minWidth: 880, minHeight: 620)
+                .interactiveDismissDisabled(model.supervisor.isBusy)
+        }
         .onChange(of: model.store.settings.backgroundReviewEnabled) { _, _ in
             model.background.restart()
         }
@@ -26,27 +31,6 @@ struct RootView: View {
             SetupView(model: model)
         case .home:
             HomeView(model: model)
-        case .decideLaterQueue:
-            DecideLaterQueueView(model: model)
-        case .decideLaterItem(let id):
-            DecideLaterView(model: model, itemId: id)
-        case .ask(let projectId, let itemId):
-            // Legacy destination — open floating Ask and stay on Home.
-            Color.clear
-                .onAppear {
-                    model.openAsk(projectId: projectId, itemId: itemId)
-                    model.destination = .home
-                }
-        case .run(let scope):
-            RunView(model: model, scope: scope)
-        case .result:
-            ResultView(model: model)
-        case .recovery:
-            RecoveryView(model: model)
-        case .memory(let projectId):
-            MemoryView(model: model, projectId: projectId)
-        case .history:
-            HistoryView(model: model)
         case .settings:
             SettingsView(model: model)
         }

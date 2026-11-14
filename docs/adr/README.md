@@ -17,3 +17,7 @@ Trace keeps one short record per pivot. The current plan that is not a firm rule
 - [ADR-0012: No menu bar companion](0012-no-menu-bar-companion.md)
 
 Firm rules, and the rule that everything else is a current guess, live in [engineering.md](../engineering.md). Coding agents start at [AGENTS.md](../../AGENTS.md). The testing policy is [agent-policy.md](../agent-policy.md), and it is not copied into those files.
+
+- [ADR-0013: Preserve the existing layout; fix spacing](0013-preserve-layout-fix-spacing.md) (information hierarchy superseded by ADR-0015)
+- [ADR-0015: One activity Home](0015-unified-activity-home.md)
+- [ADR-0016: Memory-led storage review and structured outcomes](0016-storage-lifecycle-records.md)

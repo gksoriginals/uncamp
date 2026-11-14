@@ -51,10 +51,6 @@ struct AppChrome: View {
             railIcon(title: "Home", symbol: TraceSymbol.home, selected: isHomeSelected) {
                 model.destination = .home
             }
-            decideLaterButton
-            railIcon(title: "History", symbol: TraceSymbol.history, selected: isHistorySelected) {
-                model.destination = .history
-            }
             railIcon(title: "Settings", symbol: TraceSymbol.settings, selected: isSettingsSelected) {
                 model.destination = .settings
             }
@@ -64,15 +60,10 @@ struct AppChrome: View {
             if supervisor.isBusy {
                 ProgressView()
                     .controlSize(.small)
-                    .help(supervisor.pendingPermission != nil ? "Needs your answer" : "Agent working")
                     .accessibilityLabel(supervisor.pendingPermission != nil ? "Needs your answer" : "Agent working")
             }
 
             // Actions
-            railIcon(title: "Refresh", symbol: "arrow.clockwise", selected: false) {
-                store.refresh()
-            }
-
             Button {
                 Task { await model.runInPlace(.allPermitted) }
             } label: {
@@ -94,7 +85,6 @@ struct AppChrome: View {
             }
             .buttonStyle(.plain)
             .disabled(store.projects.isEmpty || supervisor.isBusy)
-            .help("Run — review permitted projects")
             .accessibilityLabel("Run")
 
             askChatButton
@@ -127,7 +117,6 @@ struct AppChrome: View {
         }
         .buttonStyle(.plain)
         .keyboardShortcut("k", modifiers: .command)
-        .help(model.showAskPanel ? "Close Ask" : "Ask Trace")
         .accessibilityLabel(model.showAskPanel ? "Close Ask" : "Ask Trace")
         .accessibilityAddTraits(model.showAskPanel ? .isSelected : [])
         .padding(.top, TraceSpace.xs)
@@ -146,75 +135,10 @@ struct AppChrome: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var openDecideLaterCount: Int { model.store.decideLater.count }
-
-    private var isDecideLaterSelected: Bool {
-        switch model.destination {
-        case .decideLaterQueue, .decideLaterItem: return true
-        default: return false
-        }
-    }
-
-    /// Decide later — diamond queue icon with open-count badge; opens its own surface.
-    private var decideLaterButton: some View {
-        Button {
-            model.destination = .decideLaterQueue
-        } label: {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: TraceSymbol.decideLater)
-                    .font(.system(size: 14, weight: isDecideLaterSelected ? .semibold : .medium))
-                    .foregroundStyle(
-                        isDecideLaterSelected || openDecideLaterCount > 0
-                            ? TraceColor.review
-                            : TraceColor.textPrimary
-                    )
-                    .frame(width: TraceSpace.hit, height: TraceSpace.hit)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(isDecideLaterSelected ? TraceColor.elevated : Color.clear)
-                    )
-                if openDecideLaterCount > 0 {
-                    Text(openDecideLaterCount > 99 ? "99+" : "\(openDecideLaterCount)")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, openDecideLaterCount > 9 ? 3 : 4)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(TraceColor.critical))
-                        .offset(x: 6, y: -4)
-                        .accessibilityHidden(true)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(openDecideLaterCount == 0
-              ? "Decide later — nothing waiting"
-              : "Decide later — \(openDecideLaterCount) open")
-        .accessibilityLabel(
-            openDecideLaterCount == 0
-                ? "Decide later, nothing waiting"
-                : "Decide later, \(openDecideLaterCount) open"
-        )
-        .accessibilityAddTraits(isDecideLaterSelected ? .isSelected : [])
-    }
-
-    private var isHomeSelected: Bool {
-        switch model.destination {
-        case .home, .memory, .run, .result, .recovery: return true
-        default: return false
-        }
-    }
-
-    private var isHistorySelected: Bool {
-        model.destination == .history
-    }
-
-    private var isSettingsSelected: Bool {
-        model.destination == .settings
-    }
+    private var isHomeSelected: Bool { model.destination == .home }
+    private var isSettingsSelected: Bool { model.destination == .settings }
 }

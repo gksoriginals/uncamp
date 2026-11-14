@@ -124,10 +124,6 @@ struct SettingsView: View {
                     get: { store.settings.backgroundReviewEnabled },
                     set: { store.settings.backgroundReviewEnabled = $0; staged = true }
                 ))
-                Toggle("Freed sound", isOn: Binding(
-                    get: { store.settings.freedSound },
-                    set: { store.settings.freedSound = $0; staged = true }
-                ))
             }
 
             Section("Appearance") {

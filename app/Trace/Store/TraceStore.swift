@@ -8,6 +8,7 @@ final class TraceStore: ObservableObject {
     @Published var insights: [ProjectInsight] = []
     @Published var decideLater: [DecideLaterItem] = []
     @Published var insightBodies: [String: String] = [:]
+    @Published var activity = ActivitySummary.make(events: [], journal: [])
     @Published var loadError: String?
     @Published var hasCompletedSetup: Bool
     @Published var skillsOptIn: SkillsOptIn
@@ -44,19 +45,25 @@ final class TraceStore: ObservableObject {
         return md
     }
 
-    func refresh() {
+    func refresh(reloadSettings: Bool = true) {
         loadError = nil
         journal = database.loadJournal()
         runHistory = database.loadRunHistory()
-        settings = database.loadSettings()
+        if reloadSettings { settings = database.loadSettings() }
         do {
             let index = try MarkdownStore.parseIndex(at: indexURL)
             projects = index.projects.filter { !($0.opt_out ?? false) }
             var queue: [DecideLaterItem] = []
             var cards: [ProjectInsight] = []
             var bodies: [String: String] = [:]
+            var activityEvents: [MemoryEvent] = []
             for project in projects {
                 let events = loadMemory(for: project)
+                activityEvents.append(contentsOf: events.map { event in
+                    var event = event
+                    if event.project?.id == nil { event.project = .init(id: project.id, consumers: nil) }
+                    return event
+                })
                 let projectQueue = loadQueue(for: project)
                 queue.append(contentsOf: projectQueue.filter {
                     ["open", "planned", "deferred"].contains($0.status ?? "")
@@ -73,12 +80,14 @@ final class TraceStore: ObservableObject {
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             insights = cards
             insightBodies = bodies
+            activity = ActivitySummary.make(events: activityEvents, journal: journal)
         } catch {
             loadError = error.localizedDescription
             projects = []
             insights = []
             decideLater = []
             insightBodies = [:]
+            activity = ActivitySummary.make(events: [], journal: journal)
         }
     }
 
@@ -116,7 +125,7 @@ final class TraceStore: ObservableObject {
                 "",
                 entry.openDecideLaterCount == 0
                     ? "No disposable leftovers were proposed in this pass."
-                    : "Open Decide later from the rail to review proposals.",
+                    : "Review pending decisions on Home.",
                 "",
             ]
             if !entry.logTail.isEmpty {

@@ -305,7 +305,6 @@ struct SetupView: View {
 
             Toggle("Decide-later notifications (opt-in)", isOn: draft.notifyDecideLater)
             Toggle("Optional background review while app running", isOn: draft.backgroundReview)
-            Toggle("Freed sound on successful Execute", isOn: draft.freedSound)
 
             DisclosureGroup("Advanced") {
                 Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace never scrapes credential files. Quit ends owned work and any optional background review. There is no menu bar companion and no helper after quit.")

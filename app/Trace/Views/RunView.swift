@@ -3,6 +3,7 @@ import AppKit
 
 /// S7–S9 Run — Reviewing → Actions → Execute. Per-project or all permitted projects.
 struct RunView: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var model: AppModel
     let scope: AppModel.RunScope
 
@@ -42,10 +43,16 @@ struct RunView: View {
                         TraceStatusBanner(
                             kind: .working,
                             title: "Reviewing with \(agent.title)…",
-                            detail: supervisor.lastMessage,
+                            detail: supervisor.pendingPermission?.message ?? supervisor.lastMessage,
                             primaryTitle: "Stop",
                             primaryAction: { Task { await supervisor.cancel() } }
                         )
+                    }
+                    if supervisor.pendingPermission != nil {
+                        HStack {
+                            Button("Allow once") { Task { await supervisor.replyToPermission(allow: true) } }
+                            Button("Reject") { Task { await supervisor.replyToPermission(allow: false) } }
+                        }
                     }
                     switch conductor.stage {
                     case .reviewing: reviewingBody
@@ -88,9 +95,10 @@ struct RunView: View {
             .accessibilityLabel("Coding agent")
             Button("Close") {
                 supervisor.dismissStatus()
-                model.destination = .home
+                dismiss()
             }
             .buttonStyle(.bordered)
+            .disabled(supervisor.isBusy)
         }
     }
 
@@ -147,7 +155,7 @@ struct RunView: View {
 
     private var actionsList: some View {
         VStack(alignment: .leading, spacing: TraceSpace.md) {
-            Text("Select cards to Trash. Selection is consent.")
+            Text("Select the items to review, then confirm with Move to Trash.")
                 .font(TraceType.meta)
                 .foregroundStyle(TraceColor.textSecondary)
 
@@ -196,10 +204,6 @@ struct RunView: View {
                     freeBefore = volumeFreeBytes()
                     conductor.execute(store: store)
                     freeAfter = volumeFreeBytes()
-                    if store.settings.freedSound, conductor.results.contains(where: { $0.outcome == .moved }) {
-                        NSSound(named: "Glass")?.play()
-                    }
-                    model.destination = .result
                 } label: {
                     Label("Move \(selected.count) to Trash", systemImage: TraceSymbol.trash)
                 }
@@ -207,7 +211,6 @@ struct RunView: View {
                 .tint(TraceColor.brand)
                 .disabled(selected.isEmpty)
                 .keyboardShortcut(.defaultAction)
-                .help("Single execution consent for the exact selection")
             }
             .padding(.horizontal, TraceSpace.xxl)
             .padding(.vertical, TraceSpace.lg)
@@ -363,9 +366,9 @@ struct ResultPanel: View {
 
             HStack {
                 Button {
-                    model.destination = .recovery
+                    model.reviewPresentation = nil
                 } label: {
-                    Label("Undo via Trash", systemImage: TraceSymbol.undo)
+                    Label("View cleanup in My Activity", systemImage: TraceSymbol.undo)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(TraceColor.brand)
@@ -374,7 +377,7 @@ struct ResultPanel: View {
                 Button("Ask project") {
                     model.openAsk(projectId: conductor.cards.first?.projectId, itemId: nil)
                 }
-                Button("Done") { model.destination = .home }
+                Button("Done") { model.reviewPresentation = nil }
             }
 
             Text("Trash ≠ free bytes. Measured delta can lag or be unavailable.")
@@ -401,16 +404,5 @@ struct ResultPanel: View {
             Text(title).font(.caption).foregroundStyle(TraceColor.textSecondary)
             Text(value).font(.system(size: 14, weight: .semibold)).foregroundStyle(TraceColor.freed)
         }
-    }
-}
-
-struct ResultView: View {
-    @ObservedObject var model: AppModel
-    var body: some View {
-        ScrollView {
-            ResultPanel(model: model, freeBefore: nil, freeAfter: nil)
-                .tracePageColumn(maxWidth: 880)
-        }
-        .background(TraceColor.canvas)
     }
 }

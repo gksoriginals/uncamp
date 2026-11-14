@@ -9,16 +9,6 @@ final class AppModel: ObservableObject {
     enum Destination: Hashable {
         case setup
         case home
-        /// Queue of open Decide-later items (rail destination).
-        case decideLaterQueue
-        /// One Decide-later item detail.
-        case decideLaterItem(String)
-        case ask(projectId: String?, itemId: String?)
-        case run(RunScope)
-        case result
-        case recovery
-        case memory(String?)
-        case history
         case settings
     }
 
@@ -36,6 +26,12 @@ final class AppModel: ObservableObject {
     }
 
     @Published var destination: Destination = .home
+    struct ReviewPresentation: Identifiable {
+        let id = UUID()
+        let scope: RunScope
+    }
+
+    @Published var reviewPresentation: ReviewPresentation?
     @Published var setupDraft = SetupDraft()
     /// Floating Ask mini-chat (not a full-page destination).
     @Published var showAskPanel = false
@@ -118,14 +114,24 @@ final class AppModel: ObservableObject {
         askItemId = itemId
         showAskPanel = true
         // Keep the current surface; Ask floats over it.
-        if case .ask = destination {
-            destination = .home
-        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         for window in NSApp.windows {
             window.makeKeyAndOrderFront(nil)
         }
+    }
+
+    /// Open the existing conservative action review in context, without an agent call.
+    func openCleanupReview(_ scope: RunScope) {
+        guard !supervisor.isBusy else { return }
+        let projects: [ProjectIndexRow]
+        switch scope {
+        case .project(let project): projects = [project]
+        case .allPermitted: projects = store.projects
+        }
+        conductor.buildLocalOnly(store: store, projects: projects,
+                                 agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor)
+        reviewPresentation = ReviewPresentation(scope: scope)
     }
 
     func closeAskPanel() {
@@ -206,7 +212,7 @@ final class AppModel: ObservableObject {
         store.writeRunReceipts(projects: projects, entry: entry)
     }
 
-    /// Add project folders after setup (Home / Settings). Seeds the index immediately.
+    /// Add project folders after setup (Settings). Seeds the index immediately.
     func addProjectFolders() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false

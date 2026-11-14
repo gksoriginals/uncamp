@@ -99,7 +99,9 @@ final class RunConductor: ObservableObject {
                     trashDestination: result.trashURL?.path,
                     outcome: result.outcome.rawValue,
                     reason: result.reason,
-                    at: now
+                    at: now,
+                    bytes: card.paths.count == 1 ? card.bytes : nil,
+                    projectId: card.projectId
                 ))
             }
         }
@@ -138,7 +140,7 @@ final class RunConductor: ObservableObject {
                 title: disposableHint ? "Remove \(event.what?.kind ?? "artifact")" : "Review \(event.what?.kind ?? "artifact")",
                 summary: event.why ?? location,
                 paths: [location],
-                bytes: event.what?.bytes,
+                bytes: event.what?.completeness == "known" ? event.what?.bytes : nil,
                 safety: safety,
                 projectId: project.id,
                 agent: agent.rawValue,

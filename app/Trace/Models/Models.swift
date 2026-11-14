@@ -57,6 +57,15 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
     var evidence_ids: [String]?
     var correction_of: String?
     var attribution: AttributionRef?
+    var cleanup: CleanupRef? = nil
+
+    struct CleanupRef: Codable, Hashable {
+        var outcome: String
+        var operation_id: String
+        var trash_destination: String?
+        var scope_complete: Bool?
+        var reviewed_paths: [String]?
+    }
 
     var id: String { event_id }
 
@@ -252,6 +261,10 @@ struct JournalEntry: Codable, Identifiable, Hashable {
     var outcome: String
     var reason: String?
     var at: String
+    /// Optional for compatibility with existing journal rows. Prose never supplies these values.
+    var bytes: Int?
+    var projectId: String?
+    var restoredAt: String?
 }
 
 /// One finished (or cancelled/failed) Reviewing pass from Home/Run.
