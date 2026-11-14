@@ -13,3 +13,7 @@ Preserve the version-1 memory envelope and add the optional structured cleanup o
 ## Alternatives and consequences
 
 Reject parsing totals from prose or equating a successful agent run with successful cleanup. Existing memory events and journals remain readable. Older skills still produce reported updates, but do not gain invented structured outcomes. This changes workflow guidance and adds optional supporting fields, not firm consent, provenance or split-writer contracts. See ADR-0015 for presentation.
+
+## Enqueue hook boundary after merging ADR-0014
+
+A hook is only a small catch-up hint, never a skill run or scan. Bound stdin to currently available bytes rather than waiting for EOF. Append bounded metadata without forcing durable disk sync on the harness stop path; cleanup journals and coverage receipts remain the durability boundary. An unwritable hint queue must not fail normal harness completion. Retain host timeout protection. Portable plugin copies must match the canonical helper. This does not assert that filesystem operations can never stall; local helper timings and the open-stdin regression are recorded in the implementation brief.

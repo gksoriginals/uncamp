@@ -1,6 +1,6 @@
 ---
 name: trace-hygienic-setup
-description: Use without being asked before installs (npm, pnpm, pip), environment setup, containers, model weights, dataset copies, or rebuilding outputs. Consult memory, reuse existing resources and ask about redundant or superseded items; new installs and removals need consent.
+description: Use without being asked before npm install, pnpm install, pip install, a python venv, a container image, model weights, a dataset copy, or rebuilding outputs. Consult memory, reuse existing resources and ask about redundant or superseded items; new installs and removals need consent.
 ---
 
 # Trace — hygienic setup

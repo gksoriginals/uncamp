@@ -218,6 +218,8 @@ private struct ActivityDecisionCard: View {
             .buttonStyle(.bordered)
         }
         .traceCard(compact: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(item.action ?? "Storage decision")
     }
 }
 
@@ -239,7 +241,7 @@ private struct ActivityOutcomeCard: View {
                 }
             }
             Text(item.detail).font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
-                .lineLimit(4).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: TraceSpace.sm) {
                 if let id = item.projectId {
                     Text(model.store.projects.first { $0.id == id }?.displayName ?? id)
@@ -249,23 +251,11 @@ private struct ActivityOutcomeCard: View {
                 }
             }
             .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
-            DisclosureGroup("Details") {
-                VStack(alignment: .leading, spacing: TraceSpace.sm) {
-                    Text(item.detail).font(TraceType.body).textSelection(.enabled)
-                    if let path = item.path { PathLabel(path: path) }
-                    if let reason = item.journal?.reason {
-                        Text(reason).font(TraceType.meta).foregroundStyle(TraceColor.review)
-                    }
-                    if item.kind == .cleanupUpdate {
-                        Text("Reported by a skill. This note is not counted as measured cleanup.")
-                            .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
-                    }
-                    Button("Ask about this") { model.openAsk(projectId: item.projectId, itemId: nil) }
-                        .buttonStyle(.bordered)
-                }
-                .padding(.top, TraceSpace.sm)
+            if let reason = item.journal?.reason {
+                Text(reason).font(TraceType.meta).foregroundStyle(TraceColor.review)
             }
-            .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+            Button("Ask about this") { model.openAsk(projectId: item.projectId, itemId: nil) }
+                .buttonStyle(.bordered)
             if let entry = item.journal, entry.outcome == "moved", entry.restoredAt == nil {
                 HStack {
                     Button("Restore…") { confirmRestore = true }
@@ -283,6 +273,8 @@ private struct ActivityOutcomeCard: View {
             }
         }
         .traceCard()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(item.title)
         .confirmationDialog("Restore this item?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Restore") { restore() }
         } message: {
@@ -315,3 +307,4 @@ private struct ActivityOutcomeCard: View {
         model.store.refresh(reloadSettings: false)
     }
 }
+

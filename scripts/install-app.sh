@@ -13,7 +13,36 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   exit 1
 fi
 
-killall Trace 2>/dev/null || true
+if pgrep -x Trace >/dev/null; then
+  echo "Quit Trace before replacing its build." >&2
+  exit 1
+fi
+
+# The caller confirms replacement/cleanup before invoking this installer.
+# Keep the prior generated products and installed bundle recoverable in Trash.
+trash_existing() {
+  swift - "$1" <<'SWIFT'
+import Foundation
+let fm = FileManager.default
+let url = URL(fileURLWithPath: CommandLine.arguments[1])
+if fm.fileExists(atPath: url.path) {
+    let before = try fm.attributesOfItem(atPath: url.path)
+    guard before[.type] as? FileAttributeType == .typeDirectory else {
+        fatalError("Refusing a non-directory replacement")
+    }
+    let current = try fm.attributesOfItem(atPath: url.path)
+    guard before[.systemFileNumber] as? NSNumber == current[.systemFileNumber] as? NSNumber,
+          before[.modificationDate] as? Date == current[.modificationDate] as? Date else {
+        fatalError("Item changed before replacement")
+    }
+    var destination: NSURL?
+    try fm.trashItem(at: url, resultingItemURL: &destination)
+    print("Moved previous build to Trash: \(url.path) → \(destination?.path ?? "unknown")")
+}
+SWIFT
+}
+
+trash_existing "$DERIVED/Build/Products"
 
 cd "$APP_DIR"
 xcodegen generate
@@ -31,7 +60,7 @@ if [[ ! -d "$APP_SRC" ]]; then
   exit 1
 fi
 
-rm -rf "$APP_DST"
+trash_existing "$APP_DST"
 cp -R "$APP_SRC" "$APP_DST"
 xattr -dr com.apple.quarantine "$APP_DST" 2>/dev/null || true
 open -a "$APP_DST"

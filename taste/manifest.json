@@ -9,7 +9,7 @@
     "minimumUsableEvidence": "source_reviewed"
   },
   "setupScope": {
-    "description": "Owner correction during Home spacing work",
+    "description": "Owner-approved unified activity Home preserving the existing design language",
     "selection": "user_confirmed",
     "repositoryApps": [
       "Trace"
@@ -21,7 +21,7 @@
       "Other surfaces",
       "Outdated Pencil design"
     ],
-    "coverageTarget": "Source-reviewed Home layout preservation",
+    "coverageTarget": "Source-reviewed unified activity Home and preserved chrome",
     "requiredCoverage": [
       "home-layout"
     ]
@@ -31,11 +31,11 @@
       "id": "home-layout",
       "app": "Trace",
       "surface": "Home and app chrome",
-      "status": "source_reviewed",
+      "status": "rendered",
       "evidence": [
         {
           "type": "source_reviewed",
-          "reference": "docs/adr/0013-preserve-layout-fix-spacing.md",
+          "reference": "docs/adr/0015-unified-activity-home.md",
           "checkedAt": "2026-11-14"
         },
         {
@@ -47,12 +47,22 @@
           "type": "source_reviewed",
           "reference": "app/Trace/Views/Chrome.swift",
           "checkedAt": "2026-11-14"
+        },
+        {
+          "type": "rendered",
+          "reference": "docs/activity-home-plan.md",
+          "checkedAt": "2026-11-14",
+          "note": "Installed Release: empty and populated Home, Settings, inline decision fixture and contextual review/Ask observed through computer use."
         }
       ],
       "guidanceFiles": [
-        "references/home-layout.md"
+        "skills/product-design/references/home-layout.md"
       ],
-      "gap": "Full final visual/interaction validation blocked by SwiftUI accessibility crashes during computer-use clicks."
+      "gap": "Destructive Execute/Restore not exercised in the UI pass. Activity detail expansion removed after reproducing a SwiftUI accessibility recursion; outcomes and contextual Ask remain inline.",
+      "statesObserved": [
+        "empty",
+        "populated"
+      ]
     }
   ]
 }
