@@ -12,17 +12,14 @@ struct AppChrome: View {
             HStack(spacing: 0) {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(TraceColor.canvas)
+                    .background(Color.clear)
                     .padding(.top, 28)
-
-                Rectangle()
-                    .fill(TraceColor.line.opacity(0.35))
-                    .frame(width: 1)
 
                 rightRail
                     .frame(width: railWidth)
                     .frame(maxHeight: .infinity)
-                    .background(TraceColor.surface)
+                    .background(LinearGradient(colors: [TraceColor.elevated.opacity(0.65), TraceColor.surface.opacity(0.88)],
+                                                startPoint: .top, endPoint: .bottom))
             }
 
             if model.showAskPanel {
@@ -33,7 +30,7 @@ struct AppChrome: View {
                     .zIndex(10)
             }
         }
-        .background(TraceColor.canvas)
+        .background(TraceAmbientBackground())
         .tint(TraceColor.brand)
         .animation(.easeInOut(duration: 0.16), value: model.showAskPanel)
     }
@@ -70,15 +67,12 @@ struct AppChrome: View {
                 )
                 .contentShape(Rectangle())
             }
+            .shadow(color: TraceColor.brand.opacity(0.32), radius: 10)
             .buttonStyle(.plain)
             .disabled(store.projects.isEmpty || supervisor.isBusy)
-            .accessibilityLabel("Run")
+            .accessibilityLabel(supervisor.isBusy ? "Reviewing" : "Run")
 
             askChatButton
-            if supervisor.isBusy {
-                ProgressView().controlSize(.small)
-                    .accessibilityLabel(supervisor.pendingPermission != nil ? "Needs your answer" : "Agent working")
-            }
             Spacer(minLength: TraceSpace.md)
             railIcon(title: "Settings", symbol: TraceSymbol.settings, selected: isSettingsSelected) {
                 model.destination = .settings
@@ -110,6 +104,7 @@ struct AppChrome: View {
                 )
                 .contentShape(Circle())
         }
+        .shadow(color: TraceColor.brand.opacity(model.showAskPanel ? 0.3 : 0.12), radius: 10)
         .buttonStyle(.plain)
         .keyboardShortcut("k", modifiers: .command)
         .accessibilityLabel(model.showAskPanel ? "Close Ask" : "Ask Trace")

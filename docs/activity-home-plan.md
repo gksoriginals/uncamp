@@ -1,5 +1,6 @@
 # Unified activity Home implementation brief
 
+**Historical implementation record.** Current UI/palette is [ADR-0019](adr/0019-forest-steel-and-activity-preview.md); prior screenshots/layout choices below are not current guidance.
 Owner-approved scope, 14 November 2026: one cross-project My Activity Home with pending decisions, cleanup outcomes and significant setup changes. No History, project detail, raw memory, or separate queue/result/recovery destinations. Project selection remains in Setup and Settings. Preserve Prism / Ink tokens, compact cards, native controls and the right icon rail. This explicitly supersedes ADR-0013's project-grid information hierarchy, not its design language.
 
 Approach: derive presentation from local skill events and the native action journal; never turn prose or a run completion into reclaimed bytes. Keep unknown sizes explicit. Expand decisions inline; present review and cleanup results in a sheet, and Restore beside the exact cleanup. Retain existing Trash safety checks and exact-selection consent. Keep internal run records for reliability and usage without a user-facing history browser.

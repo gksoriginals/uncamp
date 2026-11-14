@@ -15,16 +15,9 @@ struct AskFloatingPanel: View {
             )
         }
         .frame(width: 380, height: 520)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(TraceColor.surface)
-                .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(TraceColor.line.opacity(0.45), lineWidth: 1)
-        )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(TracePanelSurface(elevated: true, radius: 14)
+            .shadow(color: TraceColor.glow.opacity(0.2), radius: 24, y: 6))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ask Trace")
     }

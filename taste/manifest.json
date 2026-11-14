@@ -9,7 +9,7 @@
     "minimumUsableEvidence": "source_reviewed"
   },
   "setupScope": {
-    "description": "Owner-approved component dashboard and collapsed activity accordion",
+    "description": "Owner-approved fixed Forest / Steel glow dashboard",
     "selection": "user_confirmed",
     "repositoryApps": [
       "Trace"
@@ -21,7 +21,7 @@
       "Other surfaces",
       "Outdated Pencil design"
     ],
-    "coverageTarget": "My Activity dashboard components, accordion interactions and preserved design language",
+    "coverageTarget": "My Activity, visible activity preview, decisions accordion and fixed theme chrome",
     "requiredCoverage": [
       "home-layout"
     ]
@@ -69,12 +69,18 @@
           "reference": "docs/dashboard-components-plan.md",
           "checkedAt": "2026-11-14",
           "note": "Installed Release: collapsed/default header, table open/close, row expansion/collapse and one-row-at-a-time behavior, checklist selection and bulk Keep/Defer, guarded local Review, Settings and rail order."
+        },
+        {
+          "type": "rendered",
+          "reference": "docs/adr/0020-ambient-green-glow.md",
+          "checkedAt": "2026-11-14",
+          "note": "Installed Release: populated Home with five activity rows and Show more; Settings without Appearance section; empty composer without global scope picker. Screenshot capture was distorted; full visual finish remains unverified."
         }
       ],
       "guidanceFiles": [
         "skills/product-design/references/home-layout.md"
       ],
-      "gap": "Destructive Execute and Restore not exercised in this UI pass.",
+      "gap": "Full visual finish limited by distorted screenshot capture. Destructive Execute and Restore not exercised in this UI pass.",
       "statesObserved": [
         "empty",
         "populated"

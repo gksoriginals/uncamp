@@ -1,6 +1,6 @@
 # Trace
 
-Native macOS storage hygiene for coding agents. **Skills** do everyday work inside Cursor/Codex (or via app-composed prompts). The **app** shows Decide-later + insights, Ask Trace, and on-demand Run → Actions → Execute.
+Native macOS storage hygiene for coding agents. **Skills** do everyday work inside Cursor/Codex (or via app-composed prompts). The **app** shows a decision accordion, recent storage activity, Ask Trace, and on-demand Run → Actions → Execute. The current fixed Forest / Steel glow UI is specified in [Design](docs/design.md).
 
 ## Try it
 

@@ -22,7 +22,7 @@ struct SetupView: View {
             // Match AppChrome: room for traffic lights in the unified title bar.
             Color.clear.frame(height: TraceSpace.md)
         }
-        .background(TraceColor.canvas)
+        .background(TraceAmbientBackground())
         .task { await redetect() }
     }
 
@@ -94,13 +94,6 @@ struct SetupView: View {
             }
 
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Need another harness?")
-                        .font(.system(size: 13, weight: .medium))
-                    Text("Installed another CLI? Detect it here.")
-                        .font(.caption)
-                        .foregroundStyle(TraceColor.textSecondary)
-                }
                 Spacer()
                 Button {
                     Task { await redetect() }
@@ -144,10 +137,6 @@ struct SetupView: View {
                 .font(.caption)
                 .foregroundStyle(TraceColor.textSecondary)
 
-            Text("Opt-in skills for \(kind.title)")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(TraceColor.textSecondary)
-                .padding(.top, 4)
             Toggle("Hygienic setup", isOn: skills.hygienicSetup)
             Toggle("Session-end cleanup", isOn: skills.sessionEnd)
             Toggle("Memory writer", isOn: skills.memoryWriter)
@@ -255,11 +244,8 @@ struct SetupView: View {
                                 .frame(width: 20)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(cat.title).fontWeight(.semibold).foregroundStyle(TraceColor.textPrimary)
-                                Text(on ? "On" : "Off")
-                                    .font(.caption)
-                                    .foregroundStyle(TraceColor.textSecondary)
                                 if cat == .caches {
-                                    Text("Shared mark — never pre-tick actions")
+                                    Text("Shared")
                                         .font(.caption2)
                                         .foregroundStyle(TraceColor.review)
                                 }
@@ -271,6 +257,8 @@ struct SetupView: View {
                         .traceCard(selected: on)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityValue(on ? "On" : "Off")
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
         }

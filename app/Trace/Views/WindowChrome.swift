@@ -36,12 +36,7 @@ private struct WindowChromeConfigurator: NSViewRepresentable {
         window.isMovableByWindowBackground = true
         window.toolbar = nil
         // Transparent title bars otherwise fall back to a black system strip.
-        window.backgroundColor = NSColor(name: nil, dynamicProvider: { appearance in
-            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return NSColor(srgbRed: dark ? 0x14 / 255 : 0xF5 / 255,
-                           green: dark ? 0x13 / 255 : 0xF3 / 255,
-                           blue: dark ? 0x1D / 255 : 0xFF / 255,
-                           alpha: 1)
-        })
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = NSColor(TraceColor.canvas)
     }
 }

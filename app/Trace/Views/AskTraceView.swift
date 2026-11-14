@@ -59,15 +59,6 @@ struct AskTraceView: View {
             if let itemId, let item = store.decideLater.first(where: { $0.id == itemId }) {
                 question = "Why is \(item.action ?? item.artifact_id ?? item.id) doubtful, and what would resolve it?"
             }
-            if messages.isEmpty {
-                messages.append(ChatMessage(
-                    role: .assistant,
-                    text: compact
-                        ? "Ask about storage or a Decide-later item. Memory first — escalate only if needed."
-                        : "Ask about storage, provenance, or a Decide-later item. Memory only · local · no hosted tokens — until you escalate.",
-                    tier: "memory"
-                ))
-            }
             if compact {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     composerFocused = true
@@ -75,7 +66,7 @@ struct AskTraceView: View {
             }
         }
         .onChange(of: initialProjectId) { _, newValue in
-            if let newValue { projectId = newValue }
+            projectId = newValue ?? ""
         }
         .onChange(of: initialItemId) { _, newValue in
             itemId = newValue
@@ -88,13 +79,10 @@ struct AskTraceView: View {
                 .font(compact ? TraceType.section : TraceType.screen)
                 .foregroundStyle(TraceColor.textPrimary)
             Spacer(minLength: 0)
-            Picker("Project", selection: $projectId) {
-                Text("All permitted").tag("")
-                ForEach(store.projects) { Text($0.displayName).tag($0.id) }
+            if !projectId.isEmpty {
+                Text(store.projects.first { $0.id == projectId }?.displayName ?? projectId)
+                    .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary).lineLimit(1)
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(maxWidth: compact ? 140 : 200)
             if let onClose {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
@@ -160,11 +148,6 @@ struct AskTraceView: View {
                         .font(.caption.monospaced())
                         .foregroundStyle(TraceColor.brand)
                 }
-                if message.unknown {
-                    Text("Memory is insufficient or stale. Escalate only if you accept provider scope.")
-                        .font(.caption)
-                        .foregroundStyle(TraceColor.review)
-                }
             }
             .padding(TraceSpace.md)
             .background(
@@ -179,72 +162,75 @@ struct AskTraceView: View {
         }
     }
 
+    private var canSend: Bool {
+        !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && phase != .retrieving
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: TraceSpace.sm) {
-            TextField(
-                compact ? "Ask Trace…" : "Ask about storage, provenance, or a Decide-later item…",
-                text: $question,
-                axis: .vertical
-            )
-            .lineLimit(compact ? 2...4 : 2...5)
-            .textFieldStyle(.plain)
-            .focused($composerFocused)
-            .padding(TraceSpace.md)
+            ZStack(alignment: .bottomTrailing) {
+                TextField(
+                    compact ? "Ask Trace…" : "Ask about storage, provenance, or a Decide-later item…",
+                    text: $question,
+                    axis: .vertical
+                )
+                .lineLimit(compact ? 1...4 : 1...5)
+                .textFieldStyle(.plain)
+                .focused($composerFocused)
+                .padding(.trailing, 36)
+                .padding(TraceSpace.md)
+                .onSubmit { runMemory() }
+
+                Button { runMemory() } label: {
+                    Group {
+                        if phase == .retrieving {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 22))
+                                .foregroundStyle(canSend ? TraceColor.brand : TraceColor.textSecondary.opacity(0.5))
+                                .shadow(color: TraceColor.brand.opacity(canSend ? 0.28 : 0), radius: 6)
+                        }
+                    }
+                    .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canSend)
+                .accessibilityLabel(phase == .retrieving ? "Retrieving" : "Ask memory")
+                .padding(TraceSpace.sm)
+            }
+            .frame(minHeight: 44)
             .background(compact ? TraceColor.canvas : TraceColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
-                    .stroke(TraceColor.line.opacity(0.35), lineWidth: 1)
-            )
-            .onSubmit { runMemory() }
+            .overlay(RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
+                .stroke(TraceColor.line.opacity(0.35), lineWidth: 1))
 
-            HStack(spacing: TraceSpace.sm) {
-                if compact {
-                    Button {
-                        runMemory()
-                    } label: {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 22))
-                            .foregroundStyle(TraceColor.brand)
+            if offerAgent || supervisor.isBusy || !compact {
+                HStack(spacing: TraceSpace.sm) {
+                    if offerAgent {
+                        Button("Ask agent…") { showAgentConfirm = true }
+                            .buttonStyle(.bordered)
+                            .controlSize(compact ? .small : .regular)
                     }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || phase == .retrieving)
-                    .accessibilityLabel(phase == .retrieving ? "Retrieving" : "Ask memory")
-                } else {
-                    Button {
-                        runMemory()
-                    } label: {
-                        Label(phase == .retrieving ? "Retrieving…" : "Ask memory", systemImage: TraceSymbol.memory)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(TraceColor.brand)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || phase == .retrieving)
-                }
-
-                if offerAgent {
-                    Button("Ask agent…") { showAgentConfirm = true }
-                        .buttonStyle(.bordered)
-                        .controlSize(compact ? .small : .regular)
-                }
-                if supervisor.isBusy {
-                    Button {
-                        Task {
-                            await supervisor.cancel()
-                            phase = .stopped
-                            messages.append(ChatMessage(role: .assistant, text: "Stopped.", tier: "agent"))
+                    if supervisor.isBusy {
+                        Button {
+                            Task {
+                                await supervisor.cancel()
+                                phase = .stopped
+                                messages.append(ChatMessage(role: .assistant, text: "Stopped.", tier: "agent"))
+                            }
+                        } label: {
+                            Label("Stop", systemImage: TraceSymbol.stop)
                         }
-                    } label: {
-                        Label("Stop", systemImage: TraceSymbol.stop)
+                        .controlSize(compact ? .small : .regular)
                     }
-                    .controlSize(compact ? .small : .regular)
-                }
-                if !compact {
-                    Spacer()
-                    Text("Ask is read-only. It cannot Execute.")
-                        .font(TraceType.meta)
-                        .foregroundStyle(TraceColor.textSecondary)
+                    if !compact {
+                        Spacer()
+                        Text("Ask is read-only. It cannot Execute.")
+                            .font(TraceType.meta)
+                            .foregroundStyle(TraceColor.textSecondary)
+                    }
                 }
             }
         }
@@ -264,7 +250,11 @@ struct AskTraceView: View {
                 ForEach(AgentKind.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-            labeled("Project", projectId.isEmpty ? (store.projects.first?.displayName ?? "Pick a project") : projectId)
+            Picker("Project", selection: $projectId) {
+                Text("Choose project").tag("")
+                ForEach(store.projects) { Text($0.displayName).tag($0.id) }
+            }
+            .pickerStyle(.menu)
             labeled("Evidence leaving Mac", "Question + paths to local memory/decide-later/insights (harness tools read them). Prior memory answer summary if any.")
             HStack {
                 Button("Stay on memory answer") { showAgentConfirm = false }
@@ -274,6 +264,7 @@ struct AskTraceView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(TraceColor.brand)
+                .disabled(!store.projects.contains { $0.id == projectId })
             }
         }
         .traceCard(elevated: true)
@@ -338,8 +329,7 @@ struct AskTraceView: View {
     }
 
     private func runAgent() async {
-        guard let project = store.projects.first(where: { $0.id == projectId })
-                ?? store.projects.first else {
+        guard let project = store.projects.first(where: { $0.id == projectId }) else {
             messages.append(ChatMessage(
                 role: .assistant,
                 text: "Pick a project scope before asking the agent.",

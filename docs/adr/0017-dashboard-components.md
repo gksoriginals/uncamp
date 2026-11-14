@@ -1,5 +1,6 @@
 # ADR-0017: Use dashboard components instead of document sections
 
+**Presentation superseded:** palette and default accordion behavior now follow [ADR-0019](0019-forest-steel-and-activity-preview.md). Retain this record as decision history.
 ## Context
 
 The owner rejected heading/body blocks, helper copy, inconsistent card sizes and unused Home width. Decisions should be a checklist. The right rail should group Home, Run and Ask at the top and put Settings at the bottom. Existing design language remains required.

@@ -54,12 +54,12 @@ Skills do the everyday work inside the coding agent, while the user is still in 
 
 | Piece | Who runs it | What it does | What it refuses to be |
 | --- | --- | --- | --- |
-| **Hygienic setup** | Skill, in the coding agent | Before a build, install, environment, container, model, or dataset, nudge the user and ask. Look up the healthiest current practice for that tool version, and add the steps to the agent's own task checklist. Do the setup the user just approved, or the one they approved for this exact item before. Avoid a needless copy. Record the decision and what changed: why, where, how to recreate or reverse it, and which project depends on it. | A silent install, or a blanket "containers are always smaller." |
+| **Hygienic setup** | Skill, in the coding agent | Consult project memory and inspect relevant existing storage before storage-producing work. Ask about exact redundant/superseded items and before new installations or removals; necessary task outputs do not need a redundant creation question. Look up the healthiest current practice for that tool version, and add the steps to the agent's own task checklist. Do the setup the user just approved, or the one they approved for this exact item before. Avoid a needless copy. Record the decision and what changed: why, where, how to recreate or reverse it, and which project depends on it. | A silent install, or a blanket "containers are always smaller." |
 | **Session-end cleanup** | Skill, in the coding agent | While the session is still the one that created the files, nudge the user before a removal. Propose short-lived files. Move something to Trash without asking again only when the user approved that exact item before. | A delete that happens because the session ended. |
 | **Memory writer** | Skill, in the coding agent | Append compact events: artifacts, setup changes, cleanup outcomes, coverage receipts, and a few evidence-backed lessons. | A second summary universe, or a dump of every command. |
 | **Decide-later** | Any skill writes it; Home shows it | A durable local queue item when a storage decision is doubtful. | A notification counter, or a timer that deletes when it expires. |
 | **Setup** | App | Agents and whether the CLI is installed, the version, and sign-in as verified or unknown. Opt-in skills. Whole-agent install, with a per-project opt-out. Project roots and categories. Guardrails and lifecycle. No budget fields. | A whole-disk permission wizard, a budget form, or setup again before every run. |
-| **Home** | App | Decide-later at the top. Then one insight card per project: what Trace did, setup changes that matter, storage outcomes, coverage. Read local records only. | A Run screen, a file inventory, or a transcript feed. |
+| **Home** | App | Collapsed Decisions checklist, metric tiles and five recent outcomes in a visible native table. Show more is local pagination. Rows expand their full text. Read local records only; no project detail or History. | A Run screen, a file inventory, or a transcript feed. |
 | **Ask Trace** | App | One question surface. Memory first. The coding agent only when memory is not enough, and only after the user accepts the agent and the scope. Show the usage that call reported. | A general chatbot, a budget gate, or a way to execute cleanup from chat. |
 | **Run** | App, on demand | Three stages: **Reviewing**, then **Actions** (cards), then **Execute**. The user picks the coding agent. Uses memory, then a targeted catch-up where coverage has a gap. Shows usage as the agent reports it. There is no token cap. Costs more of the subscription quota than a skill, which is why it stays on demand. | The way everyday cleanup happens, a capped job, or a refresh on every app open. |
 
@@ -99,7 +99,7 @@ These names are the vocabulary for spikes and ADRs. The grouping is a current gu
 | Coverage receipts | Per project, per agent, per skill version: completed, partial, or failed, and which session range. |
 | Action journal | What was confirmed, the fingerprint at confirm time, what reached Trash, what was skipped. |
 | Session checkpoint | Ids needed to resume one Trace conversation. Not a filesystem snapshot. |
-| Home reader | Renders the queue and insight cards from local stores. |
+| Home reader | Renders the decision accordion, metrics and paginated activity table from local records. |
 | Ask Trace | Retrieval over the log and notes, then an optional agent tier. |
 | Run conductor | Reviewing, action cards, the consent boundary, Execute. |
 | Trash service | The only component that moves files to Trash. Native. The agent talks to it through the action boundary, or not at all. |
@@ -205,11 +205,11 @@ A signed-in CLI is recorded as a status the adapter reports (`ready`, `unknown`,
 
 ### During a coding session
 
-Hygienic setup runs before the agent creates storage. It asks, looks up the current practice, and puts the steps on the agent's own checklist (Cursor, Codex, and Claude each keep one; the skill uses whichever list that session already has). It records the location it actually used and the decision the user made. Session-end cleanup runs while that session still has the context. It asks before a removal, writes proposals and queue items, and moves a path to Trash through the action boundary only when the user approved that exact item before. The memory writer appends events for all of that, including the decision, during the work or at the end of the turn. It does not wait for a hook. The app can be closed the whole time. The skill updates the project index if this project is new. The installed stop or session-end hook only enqueues; it is not the cleanup.
+Hygienic setup consults memory before storage-producing work, inspects relevant existing resources and asks about redundant/superseded items and new installations/removals. Necessary task outputs do not need a redundant creation ask. It researches changed setup where needed and puts the steps on the agent's own checklist (Cursor, Codex, and Claude each keep one; the skill uses whichever list that session already has). It records the location it actually used and the decision the user made. Session-end cleanup runs while that session still has the context. It asks before a removal, writes proposals and queue items, and moves a path to Trash through the action boundary only when the user approved that exact item before. The memory writer appends events for all of that, including the decision, during the work or at the end of the turn. It does not wait for a hook. The app can be closed the whole time. The skill updates the project index if this project is new. The installed stop or session-end hook only enqueues; it is not the cleanup.
 
 ### Home
 
-Read the queue, the log, receipts, and the journal. Group insight cards by project. Badge each event as skill, app run, or the user. Keep and defer on a queue item are local writes with no model call. A removal still has to become an action card and pass Execute.
+Read the queue, logs, receipts and journal. Use the cross-project dashboard specified in ADR-0019: Decisions collapsed, recent activity visible, native per-row expansion, the fixed Forest / Steel glow theme. Keep project names as context, not pages. Keep and defer on a queue item are local writes with no model call. A removal still has to become an action card and pass Execute.
 
 ### Ask Trace
 
@@ -232,13 +232,13 @@ A current guess at the boundaries a spike is allowed to cross differently:
 - **Action boundary.** The only path from "the user approved this exact id" to the Trash service. Skills and Execute both call it. Ask does not.
 - **Retrieval.** Given a question and a project id, return memory events and notes with ids and timestamps. No generation.
 - **Adapters.** The interface below, one process model. Cursor and Codex are the first two implementations. Claude and Gemini come after those two hold the contract.
-- **App UI.** Setup, Home, Ask, Run. SwiftUI is the design doc's candidate. It is not chosen here as a firm rule, and there is no app code in this repository yet.
+- **App UI.** Setup, Home, Ask, Run. The dogfood app is in `app/Trace`: SwiftUI chrome/forms/composer and a native AppKit activity table for variable-height rows. It targets macOS 14+. This is current implementation, not an added firm architectural rule.
 
 Throwaway spike code does not graduate into these modules by being left in the tree. A spike is deleted or rewritten once the lesson is recorded.
 
 ## Ask Trace
 
-Four ways in, one surface: global Ask (`⌘K` while Trace is focused), a project card, an action card, a Decide-later item. Scope chips show which project and which item. Global Ask searches only projects the user has allowed. It does not upload every project to an agent.
+One surface: global Ask (`⌘K`), selected activity, action or decision. Global chat has no scope dropdown; contextual entry names its actual project. Before any agent request the confirmation requires a concrete project selection, with no arbitrary first-project fallback. Global Ask searches only projects the user has allowed. It does not upload every project to an agent.
 
 **Memory only.** Load the full local memory corpus for the Ask scope. Answer from structured fields and explicit path mentions; do not keyword-search the log. The answer cites stable event ids and the time they were verified. A citation that does not resolve is rejected, not linked. Stale sources are labelled. Conflicting notes are shown together; there is no vote. If the log cannot answer, the reply says what is missing. This tier makes no hosted model call. A future on-device generative model would be a separate disclosed tier, not a silent upgrade of "memory."
 
@@ -493,3 +493,9 @@ The ten product decisions are locked in [ADR-0002](adr/0002-locked-product-decis
 6. **Two skills appending one log.** The guess is append-only writes and a visible torn line. It is not proven.
 
 Numbers for timeouts, window size, and "preselect disposable output" stay guesses until the spikes and the first eval runs on real sessions. Missing receipts are still not evidence of a missed session, and they are not a reason to re-run cleanup.
+
+## Current presentation and design sources
+
+[ADR-0019](adr/0019-forest-steel-and-activity-preview.md) owns current UI defaults: one fixed Forest / Steel glow theme (including native window chrome), collapsed Decisions, five recent activity outcomes visible with local Show more, expandable native rows, integrated Send and no global chat scope dropdown. SwiftUI owns the dashboard/forms; `ActivityAccordionTable` uses the AppKit row-height delegate and semantic row/selection colors. Explicit project choice and scope acceptance remain at the agent boundary. The obsolete `.pen` files are retired; use `docs/design.md`, the running app and the Taste Pack.
+
+The old persisted `appearance` value is accepted but ignored. One fixed color set is used throughout the app, without a user-facing mode picker. Static background gradients and panel bloom have no animation timer. Skills and hooks are unchanged by this visual work.

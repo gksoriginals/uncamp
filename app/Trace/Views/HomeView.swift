@@ -11,14 +11,15 @@ struct HomeView: View {
 
     @State private var selectedDecisions: Set<String> = []
     @State private var selectedActivityID: String?
-    @State private var activityExpanded = false
+    @State private var decisionsExpanded = false
+    @State private var activityLimit = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: TraceSpace.lg) {
             HStack {
                 Text("My Activity").font(TraceType.screen)
                 Spacer()
-                Label("\(store.projects.count) projects", systemImage: "folder")
+                Text("\(store.projects.count) projects")
                     .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
             }
             if let error = store.loadError {
@@ -32,9 +33,10 @@ struct HomeView: View {
         }
         .padding(TraceSpace.windowPad)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(TraceColor.canvas)
+        .background(Color.clear)
         .onChange(of: store.decideLater.map(\.id)) { _, ids in
             selectedDecisions.formIntersection(ids)
+            if ids.isEmpty { decisionsExpanded = false }
         }
         .task {
             while !Task.isCancelled {
@@ -46,15 +48,15 @@ struct HomeView: View {
 
     private var summary: some View {
         HStack(spacing: TraceSpace.md) {
-            DashboardMetric(title: "Moved to Trash", symbol: TraceSymbol.trash,
+            DashboardMetric(title: "Moved to Trash",
                             value: "\(store.activity.movedCount)", detail: "items", accent: TraceColor.freed)
-            DashboardMetric(title: "Recorded size", symbol: "externaldrive",
+            DashboardMetric(title: "Recorded size",
                             value: movedBytesLabel,
-                            detail: store.activity.unknownSizeCount > 0 ? "\(store.activity.unknownSizeCount) unknown" : "moved to Trash",
+                            detail: store.activity.unknownSizeCount > 0 ? "\(store.activity.unknownSizeCount) unknown" : "",
                             accent: TraceColor.freed)
-            DashboardMetric(title: "Setup changes", symbol: TraceSymbol.setup,
+            DashboardMetric(title: "Setup changes",
                             value: "\(store.activity.items.filter { $0.kind == .setup }.count)",
-                            detail: "recorded", accent: TraceColor.brand)
+                            detail: "", accent: TraceColor.brand)
         }
         .frame(height: 96)
     }
@@ -68,29 +70,38 @@ struct HomeView: View {
     private var decisions: some View {
         VStack(spacing: 0) {
             HStack(spacing: TraceSpace.sm) {
-                Label("Needs your decision", systemImage: TraceSymbol.decideLater).font(TraceType.section)
-                Text("\(store.decideLater.count)").font(TraceType.caption)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(TraceColor.elevated))
-                Spacer()
-                if !store.decideLater.isEmpty {
-                    Text("\(selectedDecisions.count) selected").font(TraceType.caption)
-                        .foregroundStyle(TraceColor.textSecondary)
+                Button {
+                    decisionsExpanded.toggle()
+                    if !decisionsExpanded { selectedDecisions.removeAll() }
+                } label: {
+                    HStack(spacing: TraceSpace.sm) {
+                        if !store.decideLater.isEmpty {
+                            Image(systemName: decisionsExpanded ? "chevron.down" : "chevron.right")
+                        }
+                        Text("Needs your decision").font(TraceType.section)
+                        Text("\(store.decideLater.count)").font(TraceType.caption)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(TraceColor.elevated))
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(store.decideLater.isEmpty)
+                .accessibilityLabel(store.decideLater.isEmpty ? "Needs your decision" : decisionsExpanded ? "Collapse decisions" : "Expand decisions")
+                if decisionsExpanded && !store.decideLater.isEmpty {
+                    if !selectedDecisions.isEmpty {
+                        Text("\(selectedDecisions.count) selected").font(TraceType.caption)
+                            .foregroundStyle(TraceColor.textSecondary)
+                    }
                     Button("Keep") { resolveSelection("kept") }.disabled(selectedDecisions.isEmpty)
                     Button("Defer") { resolveSelection("deferred") }.disabled(selectedDecisions.isEmpty)
                 }
             }
             .buttonStyle(.bordered)
             .padding(TraceSpace.md)
-            Divider().overlay(TraceColor.line.opacity(0.25))
-            if store.decideLater.isEmpty {
-                HStack(spacing: TraceSpace.sm) {
-                    Image(systemName: "checkmark.circle").foregroundStyle(TraceColor.safe)
-                    Text("No pending decisions").font(TraceType.body)
-                    Spacer()
-                }
-                .padding(TraceSpace.md)
-            } else {
+            if decisionsExpanded && !store.decideLater.isEmpty {
+                Divider().overlay(TraceColor.line.opacity(0.25))
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(store.decideLater) { item in
@@ -120,43 +131,31 @@ struct HomeView: View {
     private var activity: some View {
         VStack(spacing: 0) {
             HStack {
-                Button {
-                    activityExpanded.toggle()
-                    if !activityExpanded { selectedActivityID = nil }
-                } label: {
-                    HStack(spacing: TraceSpace.sm) {
-                        Image(systemName: activityExpanded ? "chevron.down" : "chevron.right")
-                        Label("What Trace did", systemImage: "checklist").font(TraceType.section)
-                        Text("\(store.activity.items.count)").font(TraceType.caption)
-                            .foregroundStyle(TraceColor.textSecondary)
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(activityExpanded ? "Collapse What Trace did" : "Expand What Trace did")
-                if activityExpanded, let item = store.activity.items.first(where: { $0.id == selectedActivityID }) {
+                Text("What Trace did").font(TraceType.section)
+                Text(activityLimit < store.activity.items.count
+                     ? "\(activityLimit) of \(store.activity.items.count)"
+                     : "\(store.activity.items.count)")
+                    .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+                Spacer()
+                if let item = store.activity.items.first(where: { $0.id == selectedActivityID }) {
                     ActivityRowActions(model: model, item: item)
                 }
             }
             .padding(TraceSpace.md)
-            if activityExpanded {
+            if !store.activity.items.isEmpty {
                 Divider().overlay(TraceColor.line.opacity(0.25))
-                if store.activity.items.isEmpty {
-                    HStack(spacing: TraceSpace.md) {
-                        Image(systemName: "tray").foregroundStyle(TraceColor.textSecondary)
-                        Text("No recorded activity").font(TraceType.body)
+                ActivityAccordionTable(items: Array(store.activity.items.prefix(activityLimit)),
+                    projectNames: Dictionary(uniqueKeysWithValues: store.projects.map { ($0.id, $0.displayName) }),
+                    selection: $selectedActivityID)
+                    .frame(height: min(288, CGFloat(min(activityLimit, store.activity.items.count)) * 48 + 28))
+                if activityLimit < store.activity.items.count {
+                    Divider().overlay(TraceColor.line.opacity(0.25))
+                    HStack {
                         Spacer()
-                        if store.projects.isEmpty {
-                            Button("Choose projects") { model.destination = .settings }.buttonStyle(.bordered)
-                        }
+                        Button("Show more") { activityLimit += 5 }.buttonStyle(.plain)
+                        Spacer()
                     }
-                    .padding(TraceSpace.md)
-                } else {
-                    ActivityAccordionTable(items: store.activity.items,
-                        projectNames: Dictionary(uniqueKeysWithValues: store.projects.map { ($0.id, $0.displayName) }),
-                        selection: $selectedActivityID)
-                    .frame(minHeight: 150, maxHeight: .infinity)
+                    .padding(TraceSpace.sm)
                 }
             }
         }
@@ -201,17 +200,18 @@ struct HomeView: View {
 
 private struct DashboardMetric: View {
     let title: String
-    let symbol: String
     let value: String
     let detail: String
     let accent: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: TraceSpace.sm) {
-            Label(title, systemImage: symbol).font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+            Text(title).font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
             HStack(alignment: .firstTextBaseline, spacing: TraceSpace.sm) {
                 Text(value).font(TraceType.outcome).foregroundStyle(accent).lineLimit(1)
-                Text(detail).font(TraceType.caption).foregroundStyle(TraceColor.textSecondary).lineLimit(1)
+                if !detail.isEmpty {
+                    Text(detail).font(TraceType.caption).foregroundStyle(TraceColor.textSecondary).lineLimit(1)
+                }
                 Spacer(minLength: 0)
             }
         }
@@ -223,10 +223,8 @@ private struct DashboardMetric: View {
 
 private extension View {
     func dashboardPanel() -> some View {
-        background(TraceColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: TraceSpace.radius))
-            .overlay(RoundedRectangle(cornerRadius: TraceSpace.radius)
-                .stroke(TraceColor.line.opacity(0.3), lineWidth: 1))
+        clipShape(RoundedRectangle(cornerRadius: TraceSpace.radius))
+            .background(TracePanelSurface())
     }
 }
 

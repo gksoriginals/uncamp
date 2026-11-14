@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// S14 Settings — Setup return, appearance, privacy. No budget fields.
+/// S14 Settings — Agents, project scope and privacy. No budget fields.
 struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var staged = false
@@ -22,7 +22,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Whole-agent install with per-project opt-out. Opt-in skills are per agent.")
+                Text("Installed for the whole agent; projects can opt out.")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)
 
@@ -31,14 +31,8 @@ struct SettingsView: View {
                 }
 
                 HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Add another agent")
-                            .font(.system(size: 13, weight: .medium))
-                        Text(probeMessage.isEmpty
-                             ? "Detect another CLI. Skills opt-in when that agent is added."
-                             : probeMessage)
-                            .font(.caption)
-                            .foregroundStyle(TraceColor.textSecondary)
+                    if !probeMessage.isEmpty {
+                        Text(probeMessage).font(.caption).foregroundStyle(TraceColor.textSecondary)
                     }
                     Spacer()
                     Button {
@@ -92,7 +86,7 @@ struct SettingsView: View {
             Section("Guardrails & retention") {
                 Text("Never touch these paths")
                     .font(TraceType.bodyMedium)
-                Text("One protected path per line. These paths are excluded from cleanup.")
+                Text("One path per line.")
                     .font(TraceType.meta)
                     .foregroundStyle(TraceColor.textSecondary)
                 TextEditor(text: Binding(
@@ -126,20 +120,6 @@ struct SettingsView: View {
                 ))
             }
 
-            Section("Appearance") {
-                Picker("Appearance", selection: Binding(
-                    get: { store.settings.appearance },
-                    set: { store.settings.appearance = $0 }
-                )) {
-                    Text("System").tag("system")
-                    Text("Light").tag("light")
-                    Text("Dark").tag("dark")
-                }
-                Text("Appearance applies immediately. Config changes need Apply.")
-                    .font(.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-            }
-
             Section("Privacy") {
                 Text("Trace never scrapes credential files. Invoking Cursor or Codex may send minimized scope to that provider. Local memory stays on this Mac.")
                     .font(.caption)
@@ -148,7 +128,10 @@ struct SettingsView: View {
 
         }
         .formStyle(.grouped)
-        .background(TraceColor.canvas)
+        .preferredColorScheme(.dark)
+        .scrollContentBackground(.hidden)
+        .tint(TraceColor.brand)
+        .background(TraceAmbientBackground())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if staged {
                 HStack {
@@ -180,9 +163,6 @@ struct SettingsView: View {
             }
             Text(version.map { "CLI \($0) · \(kind == .cursor ? "ACP" : "app-server")" } ?? "\(kind == .cursor ? "ACP" : "app-server")")
                 .font(.caption)
-                .foregroundStyle(TraceColor.textSecondary)
-            Text("Opt-in skills")
-                .font(.caption.weight(.medium))
                 .foregroundStyle(TraceColor.textSecondary)
             Toggle("Hygienic setup", isOn: skillBinding(kind, \.hygienicSetup))
             Toggle("Session-end cleanup", isOn: skillBinding(kind, \.sessionEnd))

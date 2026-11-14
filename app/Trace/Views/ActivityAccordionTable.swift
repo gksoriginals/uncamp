@@ -95,6 +95,10 @@ struct ActivityAccordionTable: NSViewRepresentable {
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
         }
 
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            DoomTableRow(alternate: row % 2 == 1)
+        }
+
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard parent.items.indices.contains(row), parent.items[row].id == expandedID else { return 48 }
             let width = max(80, (tableView.tableColumns.first?.width ?? 360) - 40)
@@ -167,5 +171,26 @@ struct ActivityAccordionTable: NSViewRepresentable {
             ])
             return cell
         }
+    }
+}
+
+private final class DoomTableRow: NSTableRowView {
+    private let alternate: Bool
+
+    init(alternate: Bool) {
+        self.alternate = alternate
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        NSColor(alternate ? TraceColor.elevated : TraceColor.surface).setFill()
+        dirtyRect.fill()
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        NSColor(TraceColor.brand).withAlphaComponent(isEmphasized ? 0.2 : 0.12).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 0, dy: 1), xRadius: 5, yRadius: 5).fill()
     }
 }

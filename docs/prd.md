@@ -1,6 +1,6 @@
 # Trace — PRD v0.2
 
-**Status:** skills/app split, Ask Trace and two-way sessions revision; supersedes v0.1. Product decisions in §13 are locked by [ADR-0002](adr/0002-locked-product-decisions.md). How the skills ship is [ADR-0014](adr/0014-v1-install-unit.md). · **Owner:** Gopi · **Date:** 11 November 2026 (IST)
+**Status:** skills/app split, Ask Trace and two-way sessions revision; supersedes v0.1. Product decisions in §13 are locked by [ADR-0002](adr/0002-locked-product-decisions.md). How the skills ship is [ADR-0014](adr/0014-v1-install-unit.md). · **Owner:** Gopi · **Updated:** 14 November 2026 (IST)
 
 Trace is the chosen working name. A closely adjacent AI-agent analytics app and another macOS app already use it; qualify or revisit the public name before launch. Do not assume an unqualified `trace`, `trace-cli` or `tracecli` command is available. This document defines a new product, not another phase of Shed.
 
@@ -54,7 +54,7 @@ Owner revision, 14 November 2026 ([ADR-0015](adr/0015-unified-activity-home.md))
 
 ### Desktop layout
 
-Preserve the Prism / Ink palette, SF type scale, compact rounded cards, native controls and narrow right icon rail. Rail: Home, deeper review and Ask at the top; Settings at the bottom. No tooltip text; retain accessibility labels. Equal-height metric cards use the available width. Decisions use a compact checklist; selecting a row never authorizes cleanup. What Trace did is collapsed by default. Clicking its header opens a scrollable native table; row clicks expand full outcome text, one at a time. Aligned fields and a selected-row Ask/Restore toolbar remain. Empty components show a single compact status row. See [ADR-0017](adr/0017-dashboard-components.md). Do not invent activity to fill sparse records. This supersedes ADR-0013's project-grid hierarchy while retaining its visual language.
+Use the single fixed Forest / Steel glow theme in [ADR-0019](adr/0019-forest-steel-and-activity-preview.md) and [ADR-0020](adr/0020-ambient-green-glow.md), preserving the SF type scale, compact rounded cards, native controls and narrow right icon rail. Rail: Home, deeper review and Ask at the top; Settings at the bottom. No tooltip text or appearance picker; retain accessibility labels. Equal-height metric cards use the available width. Decisions are a collapsed checklist accordion; selection never authorizes cleanup. What Trace did is visible by default, initially showing five recent outcomes with Show more pagination. Row clicks expand full outcome text, one at a time. Aligned fields and a selected-row Ask/Restore toolbar remain. Empty sections show their heading and count only, without a second status message. See [ADR-0017](adr/0017-dashboard-components.md). Do not invent activity to fill sparse records. This supersedes ADR-0013's project-grid hierarchy while retaining its visual language.
 
 ### Skill records feeding Home
 
@@ -64,7 +64,7 @@ Session-end cleanup performs a scoped read-only inspection, proposes eligible it
 
 ### Ask Trace — memory first, agent only when necessary
 
-**Entry points:** one global **Ask Trace** action (`⌘K` while Trace is focused), project Ask, an action card's Ask and a Decide-later item's Ask. They open the **same** surface with explicit scope chips, not four separate chat systems. Global Ask searches permitted local project indexes first; agent escalation is project-scoped and never silently uploads every project's memory.
+**Entry points:** one global **Ask Trace** action (`⌘K` while Trace is focused), selected-activity Ask, action Ask and decision Ask. They open the same surface. Global chat has no technical scope dropdown; contextual chat names its project. A concrete project is chosen and accepted before agent escalation. Send is inside the composer. Global Ask searches permitted local project indexes first; agent escalation is project-scoped and never silently uploads every project's memory.
 
 The first tier is **Memory only**: local retrieval over the **full memory corpus for the Ask scope** (one project or all permitted projects). Prefer structured fields and explicit path identity; do not bag-of-words keyword-search the log. Concise evidence-backed answers or quoted matches, citations to stable memory/evidence IDs and last-verified time. No hidden hosted model call. If a generative local model is later added, disclose its actual execution/cost separately; do not call an uncited model guess a memory fact.
 

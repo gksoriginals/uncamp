@@ -66,7 +66,7 @@ struct RunView: View {
                 executeFooter
             }
         }
-        .background(TraceColor.canvas)
+        .background(TraceAmbientBackground())
         .task {
             agent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
             freeBefore = volumeFreeBytes()
@@ -186,7 +186,7 @@ struct RunView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(selected.isEmpty
                           ? "Nothing selected"
-                          : "Move \(selected.count) \(selected.count == 1 ? "item" : "items") to Trash")
+                          : "\(selected.count) selected")
                         .font(TraceType.bodyMedium)
                         .foregroundStyle(TraceColor.textPrimary)
                     Text(bytes > 0

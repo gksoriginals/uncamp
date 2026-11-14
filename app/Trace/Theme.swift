@@ -1,26 +1,72 @@
 import SwiftUI
 import AppKit
 
-/// Prism / Ink tokens from docs/design.md.
+/// Doom-inspired forest, charcoal and steel tokens from docs/design.md.
 enum TraceColor {
-    static let canvas = Color(light: "F5F3FF", dark: "14131D")
-    static let surface = Color(light: "FFFFFF", dark: "1D1B2B")
-    static let elevated = Color(light: "EEEBF8", dark: "262238")
-    static let textPrimary = Color(light: "202033", dark: "F4F1FF")
-    static let textSecondary = Color(light: "626075", dark: "B8B2C9")
-    static let line = Color(light: "8B849F", dark: "837A9A")
-    static let brand = Color(light: "6D42C5", dark: "B99BFF")
-    static let onBrand = Color(light: "FFFFFF", dark: "191322")
-    static let focus = Color(light: "8054D5", dark: "D3BEFF")
-    static let safe = Color(light: "16714E", dark: "68D5A5")
-    static let review = Color(light: "945B00", dark: "F1C56B")
-    static let critical = Color(light: "B43C53", dark: "FF98AD")
-    static let freed = Color(light: "006C86", dark: "6DD7F0")
-    static let caches = Color(light: "776005", dark: "E7CF70")
-    static let builds = Color(light: "3560B8", dark: "92B6FF")
-    static let worktrees = Color(light: "8050A7", dark: "CEABF5")
-    static let containers = Color(light: "087780", dark: "70D3DD")
-    static let models = Color(light: "A24178", dark: "F3A0CC")
+    static let canvas = Color(hex: "101413")
+    static let surface = Color(hex: "191F1C")
+    static let elevated = Color(hex: "232C26")
+    static let textPrimary = Color(hex: "E6ECE7")
+    static let textSecondary = Color(hex: "B0BCB3")
+    static let line = Color(hex: "58645C")
+    static let brand = Color(hex: "83A981")
+    static let onBrand = Color(hex: "10180F")
+    static let focus = Color(hex: "A4C49A")
+    static let safe = Color(hex: "91B58F")
+    static let review = Color(hex: "CAB581")
+    static let critical = Color(hex: "D28D87")
+    static let freed = Color(hex: "A7B9AD")
+    static let caches = Color(hex: "BCAD83")
+    static let builds = Color(hex: "9CA9A0")
+    static let worktrees = Color(hex: "879A8B")
+    static let containers = Color(hex: "90A79A")
+    static let models = Color(hex: "B1ACA0")
+    static let glow = Color(hex: "2C7C42")
+}
+
+/// Static light fields: no animation loop, blur sampling or background work.
+struct TraceAmbientBackground: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width.isFinite ? max(1, geometry.size.width) : 1080
+            ZStack {
+                TraceColor.canvas
+                if !reduceTransparency {
+                    RadialGradient(colors: [TraceColor.glow.opacity(0.6),
+                                            TraceColor.glow.opacity(0.15), .clear],
+                                   center: UnitPoint(x: 0.08, y: 0.02), startRadius: 0, endRadius: width * 0.9)
+                    RadialGradient(colors: [TraceColor.brand.opacity(0.2), .clear],
+                                   center: UnitPoint(x: 0.85, y: 0.95), startRadius: 0, endRadius: width * 0.65)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct TracePanelSurface: View {
+    var elevated = false
+    var radius: CGFloat = TraceSpace.radius
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(LinearGradient(colors: [elevated ? TraceColor.elevated : TraceColor.surface,
+                                         TraceColor.surface.opacity(reduceTransparency ? 1 : 0.94)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .stroke(LinearGradient(colors: [TraceColor.brand.opacity(0.38), TraceColor.line.opacity(0.16),
+                                                TraceColor.brand.opacity(0.15)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+            .shadow(color: TraceColor.glow.opacity(reduceTransparency ? 0 : 0.18),
+                    radius: 18, y: 3)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 /// Design.md type scale — SF Pro + SF Mono.
@@ -52,12 +98,7 @@ enum TraceSpace {
 }
 
 private extension Color {
-    init(light: String, dark: String) {
-        self.init(nsColor: NSColor(name: nil, dynamicProvider: { appearance in
-            let darkMode = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return NSColor(hex: darkMode ? dark : light)
-        }))
-    }
+    init(hex: String) { self.init(nsColor: NSColor(hex: hex)) }
 }
 
 private extension NSColor {
@@ -86,13 +127,10 @@ struct TraceCardModifier: ViewModifier {
             .padding(compact ? TraceSpace.sm : TraceSpace.lg)
             .padding(.horizontal, compact ? TraceSpace.md : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
-                    .fill(elevated ? TraceColor.elevated : TraceColor.surface)
-            )
+            .background(TracePanelSurface(elevated: elevated))
             .overlay(
                 RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
-                    .stroke(selected ? TraceColor.brand : TraceColor.line.opacity(0.35), lineWidth: selected ? 2 : 1)
+                    .stroke(selected ? TraceColor.brand : .clear, lineWidth: 2)
             )
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: selected)
     }

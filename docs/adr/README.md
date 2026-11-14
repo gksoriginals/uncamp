@@ -24,3 +24,6 @@ Firm rules, and the rule that everything else is a current guess, live in [engin
 - [ADR-0015: One activity Home](0015-unified-activity-home.md)
 - [ADR-0016: Memory-led storage review and structured outcomes](0016-storage-lifecycle-records.md)
 - [ADR-0017: Dashboard components](0017-dashboard-components.md)
+- [ADR-0018: Show each UI fact once](0018-remove-redundant-ui-signals.md)
+- [ADR-0019: Forest / Steel and activity-first Home](0019-forest-steel-and-activity-preview.md) — current UI and palette
+- [ADR-0020: Luminous green atmosphere](0020-ambient-green-glow.md) — current visual treatment

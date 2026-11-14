@@ -13,7 +13,7 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 980, minHeight: 680)
-        .preferredColorScheme(colorScheme)
+        .preferredColorScheme(.dark)
         .sheet(item: $model.reviewPresentation) { presentation in
             RunView(model: model, scope: presentation.scope)
                 .frame(minWidth: 880, minHeight: 620)
@@ -36,11 +36,4 @@ struct RootView: View {
         }
     }
 
-    private var colorScheme: ColorScheme? {
-        switch model.store.settings.appearance {
-        case "light": return .light
-        case "dark": return .dark
-        default: return nil
-        }
-    }
 }

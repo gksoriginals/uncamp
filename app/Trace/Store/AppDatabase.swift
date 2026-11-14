@@ -40,6 +40,7 @@ final class AppDatabase: @unchecked Sendable {
         var memoryRetentionDays: Int = 90
         var freedSound: Bool = true
         var optedOutProjects: [String] = []
+        /// Legacy persisted value, ignored by the single fixed Forest / Steel theme.
         var appearance: String = "system"
     }
 

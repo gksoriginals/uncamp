@@ -1,5 +1,6 @@
 # Component-based My Activity
 
+**Historical implementation record.** Current UI/palette is [ADR-0019](adr/0019-forest-steel-and-activity-preview.md); prior screenshots/layout choices below are not current guidance.
 Owner correction, 14 November 2026: replace document-like headings and helper paragraphs with intentional dashboard components. Preserve Prism / Ink and SF tokens. Use equal metric tiles across available width, a decision checklist with explicit actions, and a native activity table. Align Home/Run/Ask at the rail top and Settings at the bottom. Remove instructional filler and app tooltip/hint text; retain accessible names and necessary safety/provider consent.
 
 Checklist selection only selects records; Keep/Defer remain local and Review still opens guarded cleanup. No cleanup, memory, session, or journal contract changes. Existing activity checks and Python safety tests are acceptance contracts and remain unchanged. No snapshot tests exist to rewrite.

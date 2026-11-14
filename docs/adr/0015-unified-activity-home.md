@@ -1,5 +1,6 @@
 # ADR-0015: One activity Home, with contextual actions
 
+**Presentation superseded:** palette and default accordion behavior now follow [ADR-0019](0019-forest-steel-and-activity-preview.md). Retain this record as decision history.
 ## Context
 
 On 14 November 2026 the owner rejected History entirely and considered separate project pages excessive. They approved unified outcomes and decisions, retaining Ask, deeper review, settings, cleanup consent and Restore. Project selection must remain in Setup and Settings. Subsequent feedback rejected oversized empty cards and all tooltip text.

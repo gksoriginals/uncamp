@@ -24,46 +24,39 @@ This specification describes the complete intended M2 experience. M0 has skills 
 - **[Ghostty's explicit keybindings](https://ghostty.org/docs/config/keybind):** borrow predictable, discoverable mappings and respect text-selection/copy behavior. No new global shortcuts or Accessibility permission just for navigation.
 - **[Zed](https://zed.dev/):** borrow the adjacency of work, evidence and optional detail; keep the report legible alongside an inspector. Do not clone editor tabs, a code minimap or a terminal.
 
-These are interpretations of public materials, not claims that a cited product implements Trace's flows. Trace's own identity is the **violet workspace, warm-light/ink-dark surfaces, multicolour artifact marks and precise mono measurements**, rather than copied chrome or a default SwiftUI Form.
+These are interpretations of public materials, not claims that a cited product implements Trace's flows. Trace uses a restrained **forest/steel workspace, charcoal surfaces, green actions and precise measurements**. The Doctor Doom/Doomsday references inform the palette only; typography and product components remain Trace's.
 
 ## 2. Theme and component language
 
-### Named palette: “Prism / Ink”
+### One fixed palette: Forest / Steel glow
 
-Follow system appearance initially, with Light/Dark/System in Settings. Solid, very slightly tinted surfaces; no gradient wallpaper, glass-on-glass, neon glow, traffic-light status dashboards or frosted evidence cards. Keep native macOS window controls, menus, selection and accessibility behavior; build a deliberate custom content hierarchy.
+The app has one appearance, independent of macOS Light/Dark/System settings. No appearance picker. [ADR-0019](adr/0019-forest-steel-and-activity-preview.md) defines the Doom green/steel direction; [ADR-0020](adr/0020-ambient-green-glow.md) adds CleanMyMac-inspired luminous depth. The official [Disney/Marvel profile](https://lumiere-a.akamaihd.net/v1/documents/avengers_doomsday_final_project_profile_de56a7a8.pdf) and [D23 reveal](https://d23.com/marvel-studios-announces-the-return-of-robert-downey-jr-in-avengers-doomsday-among-other-san-diego-comic-con-highlights/) inform the green/silver direction. Exact UI colors are Trace's interpretation, not official Marvel brand tokens.
 
-**Proposed tokens — use these role names, not hardcoded colours in individual screens.**
+Use static diffuse green radial lighting over charcoal, softly illuminated panel rims and restrained primary-control bloom. Text-bearing surfaces remain mostly opaque. Respect Reduce Transparency; no animated wallpaper, periodic glow timers, heavy live blur, purple, character artwork or extra decorative icons. The right rail remains borderless. Apply tokens to native table rows and selection as well as SwiftUI.
 
-| Role / token | Light: Prism | Dark: Ink | Use |
-| --- | --- | --- | --- |
-| `canvas` | `#F5F3FF` | `#14131D` | Window background, never a decorative gradient. |
-| `surface` | `#FFFFFF` | `#1D1B2B` | Cards, inputs and main content. |
-| `elevated` | `#EEEBF8` | `#262238` | Inspector, expanded evidence, selected-project background. |
-| `text.primary` | `#202033` | `#F4F1FF` | Essential labels, reasons and sizes. |
-| `text.secondary` | `#626075` | `#B8B2C9` | Paths, provenance dates and supporting copy. |
-| `line` | `#8B849F` | `#837A9A` | Functional control edges; quieter dividers may use a separate nonessential token. |
-| `brand` | `#6D42C5` | `#B99BFF` | Primary action, active navigation and selection mark. |
-| `on.brand` | `#FFFFFF` | `#191322` | Text/icons on brand fills. |
-| `focus` | `#8054D5` | `#D3BEFF` | Visible keyboard outline, distinct from selection. |
-| `safe` — Fern | `#16714E` | `#68D5A5` | Check + “Verified disposable”; never “guaranteed safe”. |
-| `review` — Ochre | `#945B00` | `#F1C56B` | Hollow diamond + “Needs review” or “Partial”. |
-| `critical` — Rose | `#B43C53` | `#FF98AD` | Lock + “Protected”; error uses warning icon and explicit copy. |
-| `freed` — Glacier | `#006C86` | `#6DD7F0` | Measured free-space increase only, not selected bytes. |
+| Token | Fixed value |
+| --- | --- |
+| `canvas` | `#101413` |
+| `surface` | `#191F1C` |
+| `elevated` | `#232C26` |
+| `textPrimary` | `#E6ECE7` |
+| `textSecondary` | `#B0BCB3` |
+| `line` | `#58645C` |
+| `brand` | `#83A981` |
+| `onBrand` | `#10180F` |
+| `focus` | `#A4C49A` |
+| `safe` | `#91B58F` |
+| `review` | `#CAB581` |
+| `critical` | `#D28D87` |
+| `freed` | `#A7B9AD` |
+| `caches` | `#BCAD83` |
+| `builds` | `#9CA9A0` |
+| `worktrees` | `#879A8B` |
+| `containers` | `#90A79A` |
+| `models` | `#B1ACA0` |
+| `glow` | `#2C7C42` |
 
-**Category accents** are a 3 px leading mark, small icon or labelled text, not full-row background fills. Their job is recognition, not safety classification.
-
-| Category | Light | Dark | Icon / explicit label |
-| --- | --- | --- | --- |
-| Caches — Honey | `#776005` | `#E7CF70` | Stack / Caches |
-| Builds — Cobalt | `#3560B8` | `#92B6FF` | Hammer / Builds |
-| Worktrees — Iris | `#8050A7` | `#CEABF5` | Branch / Worktrees |
-| Containers — Lagoon | `#087780` | `#70D3DD` | Shipping box / Containers |
-| Models — Orchid | `#A24178` | `#F3A0CC` | Layered cube / Models |
-| Data / other project artifacts | `text.secondary` | `text.secondary` | Database or file / actual kind |
-
-Use semantic colours only for labelled state and category hues only for labelled kind; do not infer state from a hue. A purple worktree can still be Protected. A selected card has a thin brand edge and a checkmark; hover uses elevated surface, not another state colour. Buttons use brand fill for the single primary action and neutral text/outline for secondary actions. A reversible Trash action stays brand-filled with an explicit action label; permanent tool-native removal must not masquerade as Trash.
-
-Before shipping, check text contrast at least 4.5:1, large text and meaningful controls at least 3:1, in both themes and Increase Contrast. Adjust tokens rather than lowering contrast with arbitrary opacity. Disabled controls retain legible reasons; protected items are not rendered as unreadable dim text. Avoid tinted badge backgrounds unless their exact foreground pairing is checked.
+Use semantic colors with actual labels; color alone never establishes safety. Recorded moved bytes and physical free-space recovery stay distinct. Validate body text at 4.5:1 against the actual surface, selected rows and illuminated background. The legacy persisted appearance value is ignored, preserving settings-file compatibility.
 
 ### Typography
 
@@ -82,17 +75,17 @@ No all-caps micro-labels below 12 pt. Respect larger text/accessibility preferen
 
 ### Layout, spacing and components
 
-**Proposed:** 4 pt base rhythm; gaps 4/8/12/16/24/32; window padding 24; content inset 16; 8 pt control radius, 12 pt sheet/inspector radius, 4 pt code-block radius. Dividers are 1 pt, no shadow stacks. Default window 1080 × 740 pt; support 840 × 600 pt and larger text. Inspector is about 320 pt when there is room; on narrow windows it replaces the report body with a breadcrumb back, preserving selection/scroll.
+**Proposed:** 4 pt base rhythm; gaps 4/8/12/16/24/32; window padding 24; content inset 16; 8 pt control radius, 12 pt sheet/inspector radius, 4 pt code-block radius. Functional table/control dividers are quiet; the right rail has no separator. No shadow stacks. Default window 1080 × 740 pt; support 840 × 600 pt and larger text. Inspector is about 320 pt when there is room; on narrow windows it replaces the report body with a breadcrumb back, preserving selection/scroll.
 
-- **Chrome:** preserve the unified title bar, Prism / Ink tokens and narrow right icon rail. Home → deeper review → Ask at the top; Settings at the bottom (`⌘K`). No tooltip text; accessible names remain. Ask opens the existing floating mini-chat. No History or project destinations.
-- **Home:** cross-project **My Activity** with compact recorded-cleanup/decision summaries, inline decisions and meaningful activity cards. Project identity is context, not a separate page. Project selection lives in Setup and Settings. Use equal metric tiles, a compact decision checklist and native outcome table; empty components have one status row. No model call or filesystem scan to render Home. This owner revision supersedes the earlier project-grid hierarchy; see [ADR-0015](adr/0015-unified-activity-home.md).
-- **Cards, not giant text lists:** a short title plus 1–3 clear sentences; identity and meaningful size/state are visible at rest. Use drawings/category marks for recognition, not stock photography. The clickable disclosure area opens evidence; the checkbox changes only selection; **Ask** opens the shared contextual question surface. These controls have separate hit regions and VoiceOver labels.
+- **Chrome:** preserve the unified title bar, Forest / Steel tokens and narrow right icon rail. Home → deeper review → Ask at the top; Settings at the bottom (`⌘K`). No tooltip text; accessible names remain. Ask opens the existing floating mini-chat. No History or project destinations.
+- **Home:** equal metric tiles, a collapsed Decisions checklist and visible recent activity. Activity initially shows five outcomes; Show more adds five to the scrollable native table. Clicking a row or its chevron expands the full explanation, one row at a time. Empty sections show only heading/count. Projects are managed in Setup/Settings; no project pages or History. Pagination is local and never starts an agent.
+- **Components:** use actual controls, concise labels and meaningful data. No duplicate empty messages, decorative icons repeating labels, instructional greetings or tooltip/help text. Keep functional disclosure/navigation/checklist controls and explicit consent. Send lives inside the composer's bottom-right corner with reserved text space and one-line minimum height.
 - **Run Reviewing:** a restrained live activity canvas, stable project/agent identity, stage nodes, factual tool milestones, reported usage and a persistent Stop control. There is no allowance to display. Do not animate invented agent thought or false percent-complete. Completed evidence cards remain stable as later events arrive.
 - **Run Actions:** selectable operation cards, not one row per file. Each has a title such as “Remove stale build output”, a short explanation, measured/estimated allocation, labelled safety state, recovery type and project/agent identity. Expand for the exact affected-resource manifest, consumers, recreation and evidence. A sticky footer names the exact selected effects and supplies the single explicit execution consent.
 - **Grouping boundary:** only group artifacts with the same lifecycle, safety and recovery properties. Separate shared/unknown/protected/prior-regret resources. Shared consumer count and incomplete coverage are visible; shared actions never start selected. A protected card has a lock, not a bypassable checkbox.
 - **Filtering:** one compact category/state/project filter strip, removable chips and search. Selection is stable and totals include filtered-out cards, with “N selected outside this filter”. Do not hide safety-relevant shared/unknown bytes in a filtered total.
 - **Expanded evidence:** adjacent 320 pt inspector when space permits; on narrow windows replace the content with a breadcrumb back, retaining scroll, question draft and selection. No nested modal stack for evidence. Full paths and source citations are copyable/revealable, never executed by clicking text.
-- **Ask Trace:** one shared bar/panel for global, project, action and Decide-later entry points. Scope chips, tier and source links stay visible. Agent-tier usage is shown when the agent reported it. It is not a fifth permanent chat navigation area and never a cleanup command launcher.
+- **Ask Trace:** one shared bar/panel for global, project, action and Decide-later entry points. Contextual project names, answer tier and source links remain visible; there is no global All permitted dropdown. Agent escalation requires a project choice in its explicit confirmation. Agent-tier usage is shown when the agent reported it. It is not a fifth permanent chat navigation area and never a cleanup command launcher.
 
 ### Iconography, motion, sound and copy
 
@@ -172,7 +165,7 @@ At most one filled **commit/next-step** action per surface. Back/Skip/Stop/Ask/e
 | S11 Activity Restore | Exact journaled cleanup in context | Confirm Restore for this item | Show in Trash | Ready, conflict, missing source, restored |
 | S12 Internal memory | Evidence feeds insights and cited Ask; no standalone browser | None | Contextual explanations through Ask | Missing/stale/conflicting evidence remains qualified |
 | S13 Ask Trace — unified | Scope chips, question and tier, concise answer/unknowns, inline citations and reported usage | Ask memory; Ask agent replaces it only after the user accepts the scope | Edit scope, source detail, follow-up, Stop during agent work, close | Empty, retrieving, cited local answer, insufficient/stale/conflict, awaiting escalation, streaming/waiting, stopped, partial, resumed, failed |
-| S14 Settings / Setup return | Agents/skills/scope (per-agent skill opt-in + Add agent — not a re-open of the first-run wizard), project opt-out, lifecycle, appearance and privacy controls. No budget settings. | Apply only for staged config changes | Add agent / re-detect, managed uninstall, local export/reset preview | Connected, denied, config drift, install conflict, capability changed |
+| S14 Settings / Setup return | Agents/skills/scope (per-agent skill opt-in + Add agent — not a re-open of the first-run wizard), project opt-out, lifecycle and privacy controls. No budget settings. | Apply only for staged config changes | Add agent / re-detect, managed uninstall, local export/reset preview | Connected, denied, config drift, install conflict, capability changed |
 Read-only M1 does not display an enabled Move-to-Trash button. A simple Settings surface or Home without pending decisions needs no invented primary button. **S15 (menu bar companion) was removed** — see [ADR-0012](adr/0012-no-menu-bar-companion.md).
 
 ## 5. Detailed behavior by flow
@@ -204,7 +197,7 @@ Back preserves form state; Save commits it. No tour slides, forcing FDA or manda
 
 Home reads local evidence into one My Activity surface. Compact summaries distinguish recorded bytes moved to Trash from physical free-space recovery. Decisions expand inline; Keep and Defer are local, Ask is contextual, and Review cleanup opens the existing action flow in a sheet. Project names label outcomes; there are no project pages. Select projects in Setup, then manage them in Settings.
 
-Actual outcomes live in the collapsed-by-default What Trace did accordion. Its header opens a scrollable native table; each row toggles full outcome text, with one expanded row at a time. Do not show runs, log tails, internal facts/inference labels, artifact inventories or raw memory. Restore sits beside the exact journaled cleanup with explicit consent and no overwrite. Empty components use a single compact status row. Unknown coverage is not "nothing to clean"; the latter requires a completed scoped skill inspection. Notifications point to the inline decisions and never execute cleanup.
+Decisions open as a checklist accordion. What Trace did is visible by default with five recent outcomes and local Show more pagination. Rows toggle their full outcome text one at a time. Do not show runs, log tails, internal facts/inference labels, artifact inventories or raw memory. Restore sits beside the exact journaled cleanup with explicit consent and no overwrite. Empty sections use their heading and count only. Unknown coverage is not "nothing to clean"; the latter requires a completed scoped skill inspection. Notifications point to the inline decisions and never execute cleanup.
 
 Hooks only enqueue; they are not coverage receipts and never clean up. Reuse versioned skill receipts; an old date alone does not establish a missed session. No automatic destructive replay.
 
@@ -264,9 +257,9 @@ Result appears directly, no success modal or confetti:
 
 ### G. Ask Trace, end to end
 
-**Four entry points, one scope-aware surface:** global toolbar/menu **Ask Trace** and `⌘K`; project-card **Ask**; action-card **Ask**; Decide-later-item **Ask**. Global opens without implicit outbound scope; project/item entry binds chips and may prefill “Why is this here?” or “What would make this removable?”. Users can edit before submitting. Keep the invoking context and return focus on close. `⌘K` is app-local initially; no Accessibility permission or system-wide hotkey is required.
+**One scope-aware surface:** global Ask/`⌘K`, the selected activity, an action, or a decision. Global opens without implicit outbound scope; contextual entry binds its project/item and may prefill “Why is this here?” or “What would make this removable?”. Users can edit before submitting. Keep the invoking context and return focus on close. `⌘K` is app-local initially; no Accessibility permission or system-wide hotkey is required.
 
-**At rest:** question field, selected project/item chips, **Memory only · local · no hosted tokens**, examples grounded in that context and the existing source freshness. Keep the distinction between coverage and answer confidence. “Why was this kept?” can be answered from a kept event even when current consumers remain unverified; “Is it safe to remove now?” cannot be proven by an old note.
+**At rest:** question field with integrated Send, contextual project label when relevant, **Memory only · local · no hosted tokens**, examples grounded in that context and the existing source freshness. Keep the distinction between coverage and answer confidence. “Why was this kept?” can be answered from a kept event even when current consumers remain unverified; “Is it safe to remove now?” cannot be proven by an old note.
 
 **M1 memory-only:** bounded local retrieval over the ledger/index/notes. Return structured facts/quoted matches with short source-backed wording and stable citation IDs, project, author/type, observed/verified time and freshness. Do not invent free cloud generation. A local generative model is not a hidden dependency in M1; any future addition has a separately disclosed execution/resource tier. If exact memory cannot answer an open-ended question, say so and show related evidence. Source click opens the existing inspector with back/focus preservation. Conflicting notes are shown together with corrections/supersession; no made-up “majority vote”.
 
@@ -284,7 +277,7 @@ Memory is product infrastructure, not a user-facing destination. Use it to expla
 
 ### I. Settings and optional schedule
 
-Settings retain their existing grouped form: agents and per-agent skills, Add agent, selected project roots/categories and per-project opt-outs, protected paths, retention, notifications, optional review-only schedule and appearance. Setup owns initial project selection; Settings owns later changes. No History, memory-browser or queue destination, no manual-refresh rail control, no Freed sound setting and no tooltip text. Keep accessibility labels, Apply for staged changes and essential safety/provider disclosures. Usage appears with the review or answer that produced it. The right rail keeps the established visual language: Home, Run and Ask at the top, Settings at the bottom.
+Settings retain their existing grouped form: agents and per-agent skills, Add agent, selected project roots/categories and per-project opt-outs, protected paths, retention, notifications and optional review-only schedule. The fixed theme has no appearance controls. Setup owns initial project selection; Settings owns later changes. No History, memory-browser or queue destination, no manual-refresh rail control, no Freed sound setting and no tooltip text. Keep accessibility labels, Apply for staged changes and essential safety/provider disclosures. Usage appears with the review or answer that produced it. The right rail keeps the established visual language: Home, Run and Ask at the top, Settings at the bottom.
 
 Schedule is off by default and only reviews selected projects with the coding agent the user picked and a quiet notification preference. It runs only while the Trace app process is running. Quit stops it. There is no menu bar companion, no helper afterwards, and a missed slot is not replayed by a daemon. Never scheduled Execute. Show next intended review, last actual outcome, paused/missed/blocked state, per-project scope and disable. Suspend on agent unavailability or competing work. Do not add a login item or status-item keep-alive.
 
@@ -371,8 +364,8 @@ These are researched implementation candidates, not a mandate to install every l
 | S8/S9 Actions/Execute | Reusable `TraceActionCard`, checkbox `Toggle`, `DisclosureGroup`, sticky `safeAreaInset` footer, determinate `ProgressView` only for frozen item sets | Specific native hit/focus regions; no generic whole-card delete click or default Return commit. |
 | S10 Result / S11 Recovery | `Grid` for aligned honest quantities, `Label`, selectable lazy items, `NSWorkspace` reveal / `FileManager` Trash APIs behind guarded native service | These APIs are primitives, not the safety design; durable identity/journal/restore checks still required. |
 | S12 Memory | Native text selection, `TextEditor`, adjacent evidence, structured diff/merge choice | Markdown text optional; edit corrections preserve original events and source IDs. |
-| S13 Ask Trace | `.sheet`/popover or in-window panel selected after focus prototype, `TextField`/`TextEditor`, scope chips, tier `Label`, selectable `Text`/`AttributedString`, source Buttons and `ProgressView` | One shared surface, accessible citations, no `WKWebView` requirement. Render untrusted Markdown without active HTML/scripts/remote images; no hidden data fetch. |
-| S14 Settings | SwiftUI `Settings` scene, `Form` only for suitable native groups, `Toggle`/`Picker` and explicit config diff | Keep designed hierarchy; no extra Save for instant appearance changes. |
+| S13 Ask Trace | `.sheet`/popover or in-window panel selected after focus prototype, `TextField`/`TextEditor`, contextual project label, explicit project picker before agent escalation, tier `Label`, selectable `Text`/`AttributedString`, source Buttons and `ProgressView` | One shared surface, accessible citations, no `WKWebView` requirement. Render untrusted Markdown without active HTML/scripts/remote images; no hidden data fetch. |
+| S14 Settings | SwiftUI `Settings` scene, `Form` only for suitable native groups, `Toggle`/`Picker` and explicit config diff | Keep designed hierarchy and explicit Apply for staged configuration changes. |
 | Icons and surfaces | [SF Symbols](https://developer.apple.com/sf-symbols/) and [`Material`](https://developer.apple.com/documentation/swiftui/material) | Symbols support native rendering/accessibility but are not agent logos; respect Apple's symbol restrictions. Use Material only for a restrained native chrome/popover if needed, not glass-on-glass evidence cards. |
 | Optional history visualization | [Swift Charts](https://developer.apple.com/documentation/charts) | Useful only after honest longitudinal data exists; not a pie chart or unsupported “reclaimable” prediction. Text quantities are enough for M1. |
 
@@ -414,7 +407,7 @@ Use approved **official**, unmodified assets with product names, adequate clear 
 - No fire-and-forget app-agent job, hidden blocking permission, arbitrary agent-supplied shell deletion or blind action replay after reconnect.
 - No silent auto-prune, automatic Trash emptying/restore, scheduled Execute or deletion because a Decide-later item got old.
 - No mandatory keep-reason survey, confetti, looping sound, success interstitial or pressure to empty Trash.
-- No always-present Save on immediately applied appearance controls, permanently expanded logs or nested evidence-modal maze.
+- No appearance controls, permanently expanded logs or nested evidence-modal maze.
 
 ## 11. Milestones and design validation
 

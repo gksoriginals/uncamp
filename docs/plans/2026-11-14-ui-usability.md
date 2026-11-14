@@ -1,5 +1,6 @@
 # UI density and usability
 
+**Historical implementation record.** Current UI/palette is [ADR-0019](../adr/0019-forest-steel-and-activity-preview.md); prior screenshots/layout choices below are not current guidance.
 Intent: make the existing local overview useful at ordinary desktop sizes, improve navigation discoverability, and reduce unnecessary gutters without filling sparse data with decoration. The running app and source are the reference; the Pencil design is explicitly excluded.
 
 Approach: replace the detached icon rail with compact labeled top navigation; keep project cards fluid, place Add folder in the heading, surface queue status and recent local runs; widen project detail; label guardrail input and keep Settings Apply visible. Retain native controls, theme tokens, macOS 14, local-only Home, explicit paid work, and all cleanup consent/fingerprint safeguards. Reject enlarged decorative tiles and invented storage metrics.
