@@ -19,8 +19,21 @@ struct AppChrome<Content: View>: View {
                 .padding(.bottom, 48)
 
             HStack {
+                // Leading space reserved for window traffic lights
+                Color.clear
+                    .frame(width: 80, height: 28)
+
                 Spacer()
 
+                // Centered Segmented Control for Tracked vs Unconfigured
+                if model.destination == .home {
+                    HomeSegmentedPicker(model: model)
+                        .allowsHitTesting(true)
+                }
+
+                Spacer()
+
+                // Trailing controls: Notifications Bell + Settings
                 HStack(spacing: 16) {
                     decisionsBell
                     Button {
@@ -37,9 +50,10 @@ struct AppChrome<Content: View>: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Settings")
                 }
-                .padding(.trailing, TraceSpace.lg)
+                .frame(width: 80, alignment: .trailing)
                 .allowsHitTesting(true)
             }
+            .padding(.horizontal, TraceSpace.lg)
             .frame(height: 48)
             .allowsHitTesting(false)
 
@@ -349,5 +363,77 @@ struct DecisionChecklistRow: View {
         .padding(.horizontal, TraceSpace.md)
         .frame(height: 67)
         .background(selected ? TraceColor.elevated : Color.clear)
+    }
+}
+
+/// Centered top toolbar segmented picker switching between Tracked and Unconfigured projects.
+struct HomeSegmentedPicker: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segmentButton(
+                title: "Tracked",
+                count: model.store.projects.count,
+                isSelected: model.homeTab == .tracked
+            ) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    model.homeTab = .tracked
+                }
+            }
+
+            segmentButton(
+                title: "Unconfigured",
+                count: model.discoveredProjects.count,
+                isSelected: model.homeTab == .unconfigured
+            ) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                    model.homeTab = .unconfigured
+                }
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(TraceColor.elevated)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(TraceColor.line.opacity(0.35), lineWidth: 1)
+                )
+        )
+    }
+
+    private func segmentButton(title: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? TraceColor.textPrimary : TraceColor.textSecondary)
+
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(
+                            Capsule().fill(isSelected ? TraceColor.brand.opacity(0.18) : TraceColor.line.opacity(0.40))
+                        )
+                        .foregroundStyle(isSelected ? TraceColor.brand : TraceColor.textSecondary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(
+                Group {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(TraceColor.surface)
+                            .shadow(color: Color.black.opacity(0.10), radius: 2, y: 1)
+                    }
+                }
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

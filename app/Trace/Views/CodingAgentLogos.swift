@@ -44,6 +44,7 @@ struct AgentLogosRow: View {
         HStack(spacing: 5) {
             ForEach(agents) { agent in
                 CodingAgentLogoView(agent: agent, size: size)
+                    .help(agent.title)
             }
         }
     }

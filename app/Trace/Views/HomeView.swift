@@ -2,7 +2,6 @@ import SwiftUI
 
 struct HomeView: View {
     @ObservedObject var model: AppModel
-    @State private var discoveredExpanded = false
     private var store: TraceStore { model.store }
     private var supervisor: SessionSupervisor { model.supervisor }
 
@@ -15,19 +14,11 @@ struct HomeView: View {
                 }
                 agentBanner
 
-                if !model.discoveredProjects.isEmpty {
-                    discoveredSection
-                }
-
-                if store.projects.isEmpty && model.discoveredProjects.isEmpty {
-                    Text("No projects tracked yet.")
-                        .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
-                }
-                ForEach(store.projects) { project in
-                    ProjectItemsCard(project: project, items: store.itemsByProject[project.id] ?? [],
-                        reclaimed: store.activity.reclaimedByProject[project.id]?.bytes ?? 0,
-                        unknown: store.activity.reclaimedByProject[project.id]?.unknownCount ?? 0,
-                        agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor, model: model)
+                switch model.homeTab {
+                case .tracked:
+                    trackedProjectsView
+                case .unconfigured:
+                    unconfiguredProjectsView
                 }
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
@@ -37,52 +28,56 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private var discoveredSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                    discoveredExpanded.toggle()
+    private var trackedProjectsView: some View {
+        if store.projects.isEmpty {
+            VStack(spacing: 10) {
+                Text("No tracked projects yet.")
+                    .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                if !model.discoveredProjects.isEmpty {
+                    Button("View \(model.discoveredProjects.count) unconfigured projects") {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            model.homeTab = .unconfigured
+                        }
+                    }
+                    .font(TraceType.caption)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(TraceColor.brand)
                 }
-            } label: {
-                HStack(spacing: 10) {
-                    TraceBeaconGlyph(size: 15)
-                    Text("\(model.discoveredProjects.count) unconfigured project\(model.discoveredProjects.count == 1 ? "" : "s") found")
-                        .font(TraceType.bodyMedium)
-                        .foregroundStyle(TraceColor.textPrimary)
-
-                    Spacer()
-
-                    Image(systemName: discoveredExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(TraceColor.textSecondary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(TraceColor.surface)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(TraceColor.brand.opacity(0.40), lineWidth: 1)
-                        )
-                        .shadow(color: TraceColor.glow.opacity(0.18), radius: 6, x: 0, y: 1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 180)
+        } else {
+            ForEach(store.projects) { project in
+                ProjectItemsCard(
+                    project: project,
+                    items: store.itemsByProject[project.id] ?? [],
+                    reclaimed: store.activity.reclaimedByProject[project.id]?.bytes ?? 0,
+                    unknown: store.activity.reclaimedByProject[project.id]?.unknownCount ?? 0,
+                    agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor,
+                    model: model
                 )
             }
-            .buttonStyle(.plain)
+        }
+    }
 
-            if discoveredExpanded {
-                LazyVStack(spacing: 10) {
-                    ForEach(model.discoveredProjects) { discovered in
-                        DiscoveredProjectCard(project: discovered, model: model)
+    @ViewBuilder
+    private var unconfiguredProjectsView: some View {
+        if model.discoveredProjects.isEmpty {
+            VStack(spacing: 10) {
+                Text("All discovered projects are configured.")
+                    .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                Button("Back to Tracked Projects") {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        model.homeTab = .tracked
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .font(TraceType.caption)
+                .buttonStyle(.plain)
+                .foregroundStyle(TraceColor.brand)
             }
-        }
-        .onAppear {
-            if store.projects.isEmpty {
-                discoveredExpanded = true
+            .frame(maxWidth: .infinity, minHeight: 180)
+        } else {
+            ForEach(model.discoveredProjects) { discovered in
+                DiscoveredProjectCard(project: discovered, model: model)
             }
         }
     }
@@ -280,16 +275,6 @@ private struct DiscoveredProjectCard: View {
                         .truncationMode(.middle)
                 }
                 Spacer()
-            }
-
-            if !project.detectedAgents.isEmpty {
-                HStack(spacing: 6) {
-                    Text("Detected coding agents:")
-                        .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
-                    AgentLogosRow(agents: project.detectedAgents, size: 14)
-                    Text(project.detectedAgents.map(\.title).joined(separator: ", "))
-                        .font(TraceType.caption).foregroundStyle(TraceColor.textPrimary)
-                }
             }
 
             HStack {

@@ -12,6 +12,13 @@ final class AppModel: ObservableObject {
         case settings
     }
 
+    enum HomeTab: String, CaseIterable, Identifiable {
+        case tracked = "Tracked"
+        case unconfigured = "Unconfigured"
+
+        var id: String { rawValue }
+    }
+
     /// Deep Run scope. "All permitted" is every indexed Trace project under selected roots — never whole-disk.
     enum RunScope: Hashable {
         case project(ProjectIndexRow)
@@ -34,6 +41,7 @@ final class AppModel: ObservableObject {
     @Published var itemUpdate: ItemMemoryUpdate?
     private var itemUpdateSubscription: AnyCancellable?
     @Published var destination: Destination = .home
+    @Published var homeTab: HomeTab = .tracked
     @Published var discoveredProjects: [DiscoveredProject] = []
     @Published var isScanningForProjects = false
     private var dismissedProjectPaths = Set<String>()
