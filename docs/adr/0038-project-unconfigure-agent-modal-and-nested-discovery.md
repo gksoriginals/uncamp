@@ -1,4 +1,4 @@
-# ADR 0038: Project Unconfigure with Memory Preservation, Agent Configuration Modal, and Nested Monorepo Discovery
+# ADR 0038: Project Unconfigure with Memory Preservation, Coding Agent Configuration Modal, and Lightweight Discovery
 
 - **Status:** Accepted
 - **Date:** 2026-11-15
@@ -10,8 +10,12 @@
    Previously, once a project was tracked by Trace, there was no direct option on the Home screen to unconfigure it. When users decide to unconfigure a repository from Trace, they expect Trace to disable rules and hooks from the coding agents for that repository so coding agents stop running Trace, while preserving prior `.trace/memory/` history and event logs so past lessons and decisions are not lost.
 2. **Selective Coding Agent Configuration**:
    When configuring a discovered candidate project, users need granular control over which coding agents are wired. Projects often use specific harnesses (e.g. Cursor only, or Claude Code + Codex). Wire rules and hooks strictly for the coding agents the user explicitly checks in a centered configuration modal.
-3. **Nested & Monorepo Project Discovery (Finding `example-platform`)**:
-   `ProjectDiscovery` previously only inspected depth-1 direct children of developer roots (`~/projects/*`). Group folders such as `~/projects/example/example-platform` or repos opened via Cursor workspace history were missed. Furthermore, monorepos structure heavy build artifacts inside subdirectories (e.g. `example-web/node_modules`, `example-mobile/node_modules`, `example-be/node_modules`).
+3. **Lightweight Project & Agent Discovery (No Heavy Load)**:
+   Project discovery must remain fast and lightweight. It should ONLY detect repository folders and the coding agents used for those projects (Cursor, Claude Code, Codex, Antigravity, Windsurf, Copilot). It must NOT perform heavy directory sizing, deep filesystem scans, or synthetic resource parsing.
+4. **First-Run Delegation**:
+   Configuring a project wires Trace rules and hooks for the project and selected coding agents. Everything else (inspecting actual build and cache storage, hygienic setup, composing plain-language instructions, and writing memory) happens naturally during the first run from the coding agent used for that project.
+5. **Smooth Scrolling**:
+   Card lists in `HomeView` use `LazyVStack` and avoid offscreen shadow compositing buffers so scrolling remains completely fluid at 60/120fps.
 
 ## Decisions
 
@@ -22,16 +26,15 @@
 2. **Centered Configuration Modal with Agent Checklist**:
    - When clicking "Configure Trace…" on a discovered candidate project, present a centered modal overlay window (`ConfigureProjectModal`).
    - Display a checklist of coding agents (Cursor, Claude Code, Codex, Antigravity, Windsurf, Copilot) with vector brand logos, pre-checking detected harnesses.
-   - Display selectable storage resources.
    - Upon submission, wire rules and hooks strictly for the designated agents (`--agents <agents>`).
-3. **Multi-Depth & Monorepo Project Discovery**:
-   - Recurse up to depth 3 under developer roots (`~/projects`, `~/code`, `~/Developer`, etc.), skipping heavy build artifacts and caches.
-   - Inspect Cursor workspace history (`~/.cursor/projects`).
-   - Check immediate subdirectories for monorepo packages (`*/node_modules`, `*/dist`, etc.) and provide fallback resource tracking for code repositories.
-   - Guarantees repositories like `~/projects/example/example-platform` are discovered.
+3. **Lightweight Discovery & Deferred First Run**:
+   - Recursively search up to depth 3 under developer roots to find repositories without doing heavy storage calculations.
+   - For each repo, detect the coding agents present and surface the card with its stack and agent badges.
+   - Configuring wires Trace for those agents. The coding agent's first run handles real resource inspection and memory updates.
 
 ## Consequences
 
-- Users can safely unconfigure and reconfigure repositories without losing historical memories.
+- Instantaneous, zero-lag project discovery without heavy disk load.
+- Silky smooth scrolling on Home with `LazyVStack` and lightweight card rendering.
 - Coding agents are only activated when explicitly chosen by the user for that project.
-- Grouped organization folders and monorepos are surfaced automatically.
+- Users can unconfigure and reconfigure repositories safely without losing historical memories.

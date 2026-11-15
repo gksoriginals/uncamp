@@ -168,7 +168,8 @@ final class AppModel: ObservableObject {
     }
 
     /// Configures a discovered project directly in-place: writes rules, creates trace memory, and seeds the index.
-    func configureDiscoveredProject(_ project: DiscoveredProject, agents: [AgentKind]? = nil, resources: [String] = []) async {
+    /// Everything else (storage discovery, item instructions, hygienic setup) happens during the first run of the coding agent.
+    func configureDiscoveredProject(_ project: DiscoveredProject, agents: [AgentKind]? = nil) async {
         if let idx = discoveredProjects.firstIndex(where: { $0.id == project.id }) {
             discoveredProjects[idx].isConfiguring = true
         }
@@ -193,39 +194,10 @@ final class AppModel: ObservableObject {
         // 4. Configure Trace skills, rules, and hooks ONLY for this project's specific coding agents!
         try? SkillInstaller.installForProject(at: project.path, agents: projectAgents)
 
-        // 5. Write initial plain-language item instructions for detected resources
-        let now = ISO8601DateFormatter().string(from: Date())
-        let memDir = URL(fileURLWithPath: project.path).appendingPathComponent(".trace/memory", isDirectory: true)
-
-        let agentNames = projectAgents.map(\.title).joined(separator: ", ")
-
-        for resource in (resources.isEmpty ? project.heavyResources : resources) {
-            let eventId = "\(resource.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: ""))-init"
-            let action: String
-            switch resource {
-            case "node_modules": action = "Keep active dependencies; clean unreferenced caches."
-            case ".next", "dist", "out": action = "Move build output to Trash after clean build."
-            case "target", "build", ".build", "DerivedData": action = "Clean obsolete build artifacts; keep active cache."
-            case ".venv", "venv": action = "Keep virtual environment; clean __pycache__."
-            default: action = "Manage project artifacts conservatively."
-            }
-            let event = MemoryEvent(
-                schema_version: 1,
-                event_id: eventId,
-                event_type: "item_instruction",
-                action: action,
-                status: "active",
-                what: .init(location: "\(project.path)/\(resource)", name: resource),
-                why: "Discovered by Trace. Configured for \(project.stack) with \(agentNames).",
-                created: .init(at: now, source: "trace-discovery")
-            )
-            try? MarkdownStore.writeMemoryEvent(event, to: memDir)
-        }
-
-        // 6. Refresh store so the newly created project appears immediately as an active project card
+        // 5. Refresh store so the newly created project appears immediately as an active project card
         await store.refreshAutomatically()
 
-        // 7. In-place transition out of discoveredProjects and dismiss modal
+        // 6. In-place transition out of discoveredProjects and dismiss modal
         withAnimation(.spring) {
             discoveredProjects.removeAll { $0.id == project.id }
             if configuringProject?.id == project.id {

@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// Modal window overlay that presents a checklist of coding agents and resources for a candidate project.
+/// Modal window overlay that presents a checklist of coding agents for a candidate project.
 /// Ensures Trace is only wired for the coding agents the user explicitly chooses.
 struct ConfigureProjectModal: View {
     let project: DiscoveredProject
     @ObservedObject var model: AppModel
 
     @State private var selectedAgents: Set<AgentKind>
-    @State private var selectedResources: Set<String>
     @State private var isSubmitting = false
 
     init(project: DiscoveredProject, model: AppModel) {
@@ -15,7 +14,6 @@ struct ConfigureProjectModal: View {
         self.model = model
         let initialAgents = project.detectedAgents.isEmpty ? [AgentKind(rawValue: model.store.settings.preferredAgent) ?? .cursor] : project.detectedAgents
         _selectedAgents = State(initialValue: Set(initialAgents))
-        _selectedResources = State(initialValue: Set(project.heavyResources))
     }
 
     var body: some View {
@@ -37,9 +35,6 @@ struct ConfigureProjectModal: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         agentChecklistSection
-                        if !project.heavyResources.isEmpty {
-                            resourceChecklistSection
-                        }
                     }
                     .padding(20)
                 }
@@ -49,15 +44,14 @@ struct ConfigureProjectModal: View {
                 // Bottom actions bar
                 bottomActionBar
             }
-            .frame(width: 530, height: 520)
+            .frame(width: 520, height: 440)
             .background(TraceColor.surface)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(TraceColor.brandFlowStart.opacity(0.4), lineWidth: 1.2)
             )
-            .shadow(color: Color.black.opacity(0.55), radius: 30, y: 14)
-            .shadow(color: TraceColor.glow.opacity(0.20), radius: 14)
+            .shadow(color: Color.black.opacity(0.55), radius: 24, y: 12)
             .transition(.scale(scale: 0.95).combined(with: .opacity))
         }
         .zIndex(110)
@@ -99,7 +93,7 @@ struct ConfigureProjectModal: View {
             Text("Coding agents for this project")
                 .font(TraceType.bodyMedium)
                 .foregroundStyle(TraceColor.textPrimary)
-            Text("Trace will only install rules, skills, and hooks for the coding agents you check below. Other harnesses in this repository remain untouched.")
+            Text("Trace will only install rules, skills, and hooks for the coding agents you check below. Everything else (resource inspection and hygiene) will happen during your first run from those coding agents.")
                 .font(TraceType.caption)
                 .foregroundStyle(TraceColor.textSecondary)
 
@@ -114,33 +108,6 @@ struct ConfigureProjectModal: View {
                                 selectedAgents.remove(agent)
                             } else {
                                 selectedAgents.insert(agent)
-                            }
-                        }
-                    )
-                }
-            }
-        }
-    }
-
-    private var resourceChecklistSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Storage resources to track")
-                .font(TraceType.bodyMedium)
-                .foregroundStyle(TraceColor.textPrimary)
-            Text("Select the resources to create plain-language instructions for:")
-                .font(TraceType.caption)
-                .foregroundStyle(TraceColor.textSecondary)
-
-            HStack(spacing: 8) {
-                ForEach(project.heavyResources, id: \.self) { resource in
-                    ResourceBadgeButton(
-                        resource: resource,
-                        isSelected: selectedResources.contains(resource),
-                        onToggle: {
-                            if selectedResources.contains(resource) {
-                                selectedResources.remove(resource)
-                            } else {
-                                selectedResources.insert(resource)
                             }
                         }
                     )
@@ -188,12 +155,10 @@ struct ConfigureProjectModal: View {
     private func handleConfigure() {
         isSubmitting = true
         let chosenAgents = Array(selectedAgents)
-        let chosenResources = Array(selectedResources)
         Task { @MainActor in
             await model.configureDiscoveredProject(
                 project,
-                agents: chosenAgents,
-                resources: chosenResources
+                agents: chosenAgents
             )
         }
     }
@@ -251,28 +216,5 @@ private struct AgentChecklistRow: View {
     private var rowStroke: some View {
         let strokeColor = isSelected ? TraceColor.brand.opacity(0.40) : TraceColor.line.opacity(0.15)
         return RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(strokeColor, lineWidth: 1)
-    }
-}
-
-private struct ResourceBadgeButton: View {
-    let resource: String
-    let isSelected: Bool
-    let onToggle: () -> Void
-
-    var body: some View {
-        Button(action: onToggle) {
-            HStack(spacing: 6) {
-                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 11))
-                    .foregroundStyle(isSelected ? TraceColor.brand : TraceColor.textSecondary)
-                Text(resource)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(TraceColor.textPrimary)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
-        }
-        .buttonStyle(.plain)
     }
 }

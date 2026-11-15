@@ -8,7 +8,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 14) {
                 if let error = store.loadError {
                     TraceStatusBanner(kind: .error, title: "Could not load local files", detail: error,
                         primaryTitle: "Try again", primaryAction: { Task { await store.refreshAutomatically() } })
@@ -49,15 +49,6 @@ struct HomeView: View {
                     Text("\(model.discoveredProjects.count) unconfigured project\(model.discoveredProjects.count == 1 ? "" : "s") found")
                         .font(TraceType.bodyMedium)
                         .foregroundStyle(TraceColor.textPrimary)
-
-                    let totalBytes = model.discoveredProjects.reduce(Int64(0)) { $0 + $1.estimatedBytes }
-                    if totalBytes > 0 {
-                        Text("~\(ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file))")
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(TraceColor.review.opacity(0.18), in: Capsule())
-                            .foregroundStyle(TraceColor.review)
-                    }
 
                     Spacer()
 
@@ -268,16 +259,9 @@ private struct ItemActionRow: View {
 private struct DiscoveredProjectCard: View {
     let project: DiscoveredProject
     @ObservedObject var model: AppModel
-    @State private var selectedResources: Set<String>
-
-    init(project: DiscoveredProject, model: AppModel) {
-        self.project = project
-        self.model = model
-        _selectedResources = State(initialValue: Set(project.heavyResources))
-    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
@@ -288,11 +272,6 @@ private struct DiscoveredProjectCard: View {
                             .background(TraceColor.brand.opacity(0.18), in: Capsule())
                             .foregroundStyle(TraceColor.brand)
                         AgentLogosRow(agents: project.detectedAgents, size: 16)
-                        Text("Discovered")
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(TraceColor.review.opacity(0.2), in: Capsule())
-                            .foregroundStyle(TraceColor.review)
                     }
                     Text(project.path)
                         .font(TraceType.caption)
@@ -301,52 +280,15 @@ private struct DiscoveredProjectCard: View {
                         .truncationMode(.middle)
                 }
                 Spacer()
-                Text("~\(ByteCountFormatter.string(fromByteCount: project.estimatedBytes, countStyle: .file))")
-                    .font(TraceType.meta)
-                    .foregroundStyle(TraceColor.textSecondary)
             }
 
             if !project.detectedAgents.isEmpty {
                 HStack(spacing: 6) {
-                    Text("Configures skills & rules for:")
+                    Text("Detected coding agents:")
                         .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
                     AgentLogosRow(agents: project.detectedAgents, size: 14)
                     Text(project.detectedAgents.map(\.title).joined(separator: ", "))
                         .font(TraceType.caption).foregroundStyle(TraceColor.textPrimary)
-                }
-            }
-
-            if !project.heavyResources.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Detected storage footprints:")
-                        .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(project.heavyResources, id: \.self) { resource in
-                                let selected = selectedResources.contains(resource)
-                                Button {
-                                    if selected {
-                                        selectedResources.remove(resource)
-                                    } else {
-                                        selectedResources.insert(resource)
-                                    }
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: selected ? "checkmark.square.fill" : "square")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(selected ? TraceColor.brand : TraceColor.textSecondary)
-                                        Text(resource)
-                                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                            .foregroundStyle(TraceColor.textPrimary)
-                                    }
-                                    .padding(.horizontal, 7).padding(.vertical, 3.5)
-                                    .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
                 }
             }
 

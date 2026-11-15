@@ -163,11 +163,6 @@ struct TraceGlassCard: View {
                         lineWidth: 1
                     )
             )
-            .shadow(
-                color: TraceColor.glow.opacity(colorScheme == .dark ? 0.30 : 0.08),
-                radius: 8,
-                y: 2
-            )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

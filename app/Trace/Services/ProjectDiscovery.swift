@@ -5,8 +5,6 @@ struct DiscoveredProject: Identifiable, Hashable {
     let path: String
     let displayName: String
     let stack: String
-    let heavyResources: [String]
-    let estimatedBytes: Int64
     let detectedAgents: [AgentKind]
     var isConfiguring: Bool = false
 }
@@ -77,8 +75,8 @@ final class ProjectDiscovery {
         return agents
     }
 
-    /// Finds candidate repositories that generate heavy build/cache resources but are not yet tracked by Trace.
-    /// Recurses up to depth 3 under developer roots to discover nested group directories (e.g., `~/projects/example/example-platform`).
+    /// Finds candidate repositories and the coding agents used for those projects.
+    /// Fast and lightweight: only inspects repo markers and agent configs without heavy disk scans.
     func discoverProjects(selectedRoots: [String], existingProjectRoots: Set<String>, optedOut: Set<String>, defaultAgent: AgentKind = .cursor) async -> [DiscoveredProject] {
         return await Task.detached(priority: .userInitiated) { [fileManager = self.fileManager] in
             var searchRoots: [URL] = []
@@ -111,7 +109,6 @@ final class ProjectDiscovery {
             for searchRoot in searchRoots {
                 guard fileManager.fileExists(atPath: searchRoot.path) else { continue }
 
-                // Find repositories recursively up to depth 3
                 let repos = Self.findRepositories(under: searchRoot, maxDepth: 3, fileManager: fileManager)
                 for repo in repos {
                     let canonicalPath = repo.standardizedFileURL.resolvingSymlinksInPath().path
@@ -126,7 +123,13 @@ final class ProjectDiscovery {
                 }
             }
 
-            return discovered.sorted { $0.estimatedBytes > $1.estimatedBytes }
+            // Return projects with detected agents first, then alphabetically
+            return discovered.sorted {
+                if $0.detectedAgents.count != $1.detectedAgents.count {
+                    return $0.detectedAgents.count > $1.detectedAgents.count
+                }
+                return $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
+            }
         }.value
     }
 
@@ -143,7 +146,7 @@ final class ProjectDiscovery {
 
             if isRepository(at: dir, fileManager: fileManager) {
                 results.append(dir)
-                return // Found a repository, do not search nested folders for another repo
+                return // Found repository, don't recurse deeper
             }
 
             guard let contents = try? fileManager.contentsOfDirectory(
@@ -181,11 +184,11 @@ final class ProjectDiscovery {
         let canonical = url.standardizedFileURL.resolvingSymlinksInPath()
         let path = canonical.path
 
-        // Check if path or canonical path is already tracked or opted out
+        // Check if path is already tracked or opted out
         if existing.contains(path) || optedOut.contains(path) { return nil }
         if existing.contains(where: { path.hasPrefix($0) || $0.hasPrefix(path) }) { return nil }
 
-        // If it already has .trace memory with recorded events, it's already an active project
+        // If it already has active .trace memory, it's already tracked
         let traceMemory = canonical.appendingPathComponent(".trace/memory").path
         if fileManager.fileExists(atPath: traceMemory) {
             let files = (try? fileManager.contentsOfDirectory(atPath: traceMemory)) ?? []
@@ -193,55 +196,6 @@ final class ProjectDiscovery {
                 return nil
             }
         }
-
-        var heavyResources: [String] = []
-        var totalEstimatedBytes: Int64 = 0
-
-        let heavyPatterns: [(String, Int64)] = [
-            ("node_modules", 350 * 1024 * 1024),
-            (".next", 250 * 1024 * 1024),
-            ("target", 800 * 1024 * 1024),
-            ("build", 200 * 1024 * 1024),
-            (".build", 400 * 1024 * 1024),
-            ("DerivedData", 600 * 1024 * 1024),
-            (".venv", 200 * 1024 * 1024),
-            ("dist", 50 * 1024 * 1024),
-            ("vendor", 150 * 1024 * 1024),
-            ("Pods", 200 * 1024 * 1024)
-        ]
-
-        // 1. Check top-level heavy items
-        for (name, fallbackEstimate) in heavyPatterns {
-            let itemURL = canonical.appendingPathComponent(name)
-            if fileManager.fileExists(atPath: itemURL.path) {
-                heavyResources.append(name)
-                totalEstimatedBytes += fallbackEstimate
-            }
-        }
-
-        // 2. Check monorepo packages/sub-apps (e.g. example-web/node_modules, example-mobile/node_modules)
-        if let subdirs = try? fileManager.contentsOfDirectory(at: canonical, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
-            for subdir in subdirs {
-                var isDir: ObjCBool = false
-                guard fileManager.fileExists(atPath: subdir.path, isDirectory: &isDir), isDir.boolValue else { continue }
-                let subdirName = subdir.lastPathComponent
-                if subdirName == "node_modules" || subdirName.hasPrefix(".") { continue }
-
-                for (name, fallbackEstimate) in heavyPatterns {
-                    let subItemURL = subdir.appendingPathComponent(name)
-                    if fileManager.fileExists(atPath: subItemURL.path) {
-                        let resourceLabel = "\(subdirName)/\(name)"
-                        if !heavyResources.contains(resourceLabel) {
-                            heavyResources.append(resourceLabel)
-                            totalEstimatedBytes += fallbackEstimate
-                        }
-                    }
-                }
-            }
-        }
-
-        // Only surface projects that actually produce noticeable storage
-        guard !heavyResources.isEmpty else { return nil }
 
         let stack: String
         if fileManager.fileExists(atPath: canonical.appendingPathComponent("package.json").path) {
@@ -281,8 +235,6 @@ final class ProjectDiscovery {
             path: path,
             displayName: canonical.lastPathComponent,
             stack: stack,
-            heavyResources: heavyResources,
-            estimatedBytes: totalEstimatedBytes,
             detectedAgents: agents,
             isConfiguring: false
         )
