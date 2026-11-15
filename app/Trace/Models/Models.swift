@@ -394,15 +394,16 @@ struct ItemInstruction: Identifiable, Hashable {
         var legacy: [String: MemoryEvent] = [:]
         var current: [String: MemoryEvent] = [:]
         for event in ordered {
-            guard let path = event.what?.location, path.hasPrefix("/") else { continue }
+            guard let location = event.what?.location, location.hasPrefix("/") else { continue }
+            let path = URL(fileURLWithPath: location).standardizedFileURL.path
             if event.event_type == "item_instruction" {
-                current[event.what?.id ?? path] = event
-            } else if ["artifact", "setup_change", "decision", "cleanup_proposal", "cleanup_outcome"].contains(event.event_type ?? ""),
+                current[path] = event
+            } else if ["artifact", "setup_change", "decision", "cleanup_proposal"].contains(event.event_type ?? ""),
                       event.cleanup?.outcome != "nothing_to_clean" {
                 legacy[path] = event
             }
         }
-        let covered = Set(current.values.compactMap { $0.what?.location })
+        let covered = Set(current.keys)
         let revisions = current.values.map { event in
             ItemInstruction(id: event.what?.id ?? event.id, name: event.what?.name ?? "Item",
                             action: event.action ?? "I’m not sure what to do with it.",

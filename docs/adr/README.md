@@ -40,3 +40,5 @@ Firm rules, and the rule that everything else is a current guess, live in [engin
 - [0031 — Session-end resource accounting](0031-session-end-resource-accounting.md)
 
 - [0032 — Plain-language item instructions](0032-plain-language-item-instructions.md)
+
+- [0033 — One current row per item](0033-one-current-row-per-item.md)

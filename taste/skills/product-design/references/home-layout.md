@@ -7,3 +7,5 @@ Each project card shows Item / Actions. Use meaningful item/group names, not a t
 Keep project name, agent identity and reclaimed total in the header; bottom dock counts items, bytes and projects. Decisions stay in the bell, Settings at top-right, Run bottom-right. Automatic local refresh has only a small loading indicator, no popup. Do not interrupt with an explanation flow. Default 920×700, minimum 720×560; keep readable item/action columns and wrapped text at both sizes. Native safety/consent review is retained for actual cleanup; editing instructions alone does not run cleanup.
 
 Sources: docs/adr/0032-plain-language-item-instructions.md; app/Trace/Views/HomeView.swift; app/Trace/Views/ItemEditorView.swift. Populated rendering and live editing must be checked after implementation; source alone does not verify them.
+
+One item location appears once. Cleanup receipts remain history; repeated event ids or changing labels never justify duplicate rows. Source: owner correction and ADR-0033, 15 November 2026.

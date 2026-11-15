@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import fcntl
+import posixpath
 import re
 from pathlib import Path
 from typing import Iterable
@@ -72,7 +73,9 @@ def _write_events_markdown(
         if event.get("event_type") == "item_instruction":
             from .items import current_items
             previous = next((row for row in current_items(read_events(directory))
-                             if row["id"] == event["what"]["id"] and not row["legacy"]), None)
+                             if posixpath.normpath(row["path"]) == posixpath.normpath(event["what"]["location"]) and not row["legacy"]), None)
+            if previous and previous["id"] != event["what"]["id"]:
+                raise SchemaError("item already exists at this location; reuse its stable what.id")
             if previous and event.get("correction_of") != previous["event_id"]:
                 raise SchemaError("item changed since it was read; reload and reconcile the latest instruction")
         if "status" not in event:

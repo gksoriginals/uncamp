@@ -135,6 +135,39 @@
         "fixture-user-instruction"
       ],
       "correction_of": null
+    },
+    {
+      "schema_version": 1,
+      "event_id": "duplicate-path",
+      "event_type": "item_instruction",
+      "action": "Keep while consumers use it. Replace after verification.",
+      "what": {
+        "id": "old-mistaken-id",
+        "name": "Release build",
+        "kind": "Build output",
+        "location": "/fixture/build"
+      },
+      "why": "Keep while in use. Never touch original source or shared consumers. User approved verified replacement.",
+      "claim": "verified",
+      "agent": {
+        "harness": "fixture",
+        "session_id": "s"
+      },
+      "project": {
+        "id": "p",
+        "consumers": [
+          "fixture"
+        ]
+      },
+      "created": {
+        "at": "2026-11-15T09:00:00Z",
+        "source": "observed"
+      },
+      "can_go_when": "When consumers stop and replacement is verified.",
+      "evidence_ids": [
+        "fixture-user-instruction"
+      ],
+      "correction_of": null
     }
   ],
   "expected": [

@@ -67,9 +67,7 @@ class ItemTests(unittest.TestCase):
         old = copy.deepcopy(self.event)
         old.update(event_type='cleanup_outcome', action='Removed')
         old['cleanup'] = {'outcome': 'moved', 'operation_id': 'op', 'trash_destination': '/Trash/build'}
-        row = current_items([old])[0]
-        self.assertTrue(row['legacy'])
-        self.assertIn('not sure', row['action'])
+        self.assertEqual(current_items([old]), [], "Outcome history must not create current item rows")
 
     def test_cli_and_current_projection_match_without_writes(self):
         write_events_markdown(self.memory, [self.event])
@@ -116,3 +114,29 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(before, (index.read_bytes(), index.stat().st_mtime_ns))
         self.assertEqual(current_items(read_events(self.memory))[0]['event_id'], 'instruction-1')
+
+    def test_duplicate_ids_for_same_location_show_one_latest_item(self):
+        newer = copy.deepcopy(self.event)
+        newer.update(event_id='other-id', action='Keep until the user asks.')
+        newer['what']['id'] = 'different-id'
+        newer['what']['location'] += '/'
+        newer['created']['at'] = '2026-11-15T12:00:00Z'
+        rows = current_items([self.event, newer])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['event_id'], 'other-id')
+        write_events_markdown(self.memory, [self.event])
+        with self.assertRaises(SchemaError):
+            write_events_markdown(self.memory, [newer])
+
+    def test_same_name_at_different_locations_is_not_the_same_item(self):
+        other = copy.deepcopy(self.event)
+        other['what'].update(id='another-build', location='/fixture/other-build')
+        other['event_id'] = 'other-build-event'
+        self.assertEqual(len(current_items([self.event, other])), 2)
+
+    def test_legacy_alias_does_not_add_a_second_row(self):
+        old = copy.deepcopy(self.event)
+        old.update(event_type='artifact', event_id='legacy')
+        canonical = copy.deepcopy(self.event)
+        canonical['what']['location'] = '/fixture/unused/../build/'
+        self.assertEqual(len(current_items([old, canonical])), 1)
