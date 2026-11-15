@@ -26,6 +26,9 @@ final class ProjectDiscovery {
         // 1. Cursor
         if fileManager.fileExists(atPath: url.appendingPathComponent(".cursor").path) ||
            fileManager.fileExists(atPath: url.appendingPathComponent(".cursorrules").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".cursor-plugin").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".cursor.mcp.json").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent("cursor").path) ||
            fileManager.fileExists(atPath: url.appendingPathComponent(".cursor/rules").path) ||
            fileManager.fileExists(atPath: url.appendingPathComponent(".cursor/settings.json").path) {
             agents.append(.cursor)
@@ -33,25 +36,29 @@ final class ProjectDiscovery {
 
         // 2. Claude Code
         if fileManager.fileExists(atPath: url.appendingPathComponent("CLAUDE.md").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent("claude.md").path) ||
            fileManager.fileExists(atPath: url.appendingPathComponent(".claude").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".claude-plugin").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".claude.mcp.json").path) ||
            fileManager.fileExists(atPath: url.appendingPathComponent(".claude.json").path) {
             agents.append(.claude)
         }
 
         // 3. Codex / OpenAI
         if fileManager.fileExists(atPath: url.appendingPathComponent(".codex").path) ||
-           fileManager.fileExists(atPath: url.appendingPathComponent("codex.json").path) {
+           fileManager.fileExists(atPath: url.appendingPathComponent(".codex-plugin").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent("codex.json").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent("AGENTS.md").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent("agent.md").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".agents").path) {
             agents.append(.codex)
-        } else if fileManager.fileExists(atPath: url.appendingPathComponent("AGENTS.md").path) {
-            if !agents.contains(.codex) {
-                agents.append(.codex)
-            }
         }
 
         // 4. Antigravity / Gemini CLI
         if fileManager.fileExists(atPath: url.appendingPathComponent("antigravity.json").path) ||
            fileManager.fileExists(atPath: url.appendingPathComponent(".gemini").path) ||
-           fileManager.fileExists(atPath: url.appendingPathComponent(".agents").path) {
+           fileManager.fileExists(atPath: url.appendingPathComponent("plugins/antigravity").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".agents/plugins/antigravity").path) {
             agents.append(.antigravity)
         }
 
