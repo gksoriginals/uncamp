@@ -1,46 +1,70 @@
-# Decision records
+# Architecture decision records
 
-Trace keeps one short record per pivot. The current plan that is not a firm rule can change; when it does, add a file here instead of silently rewriting history.
+This directory is the historical register of decisions and product pivots. It is **not** a queue of pending reviews, a list of current implementation instructions, or a plan to restore old work. Superseded records stay here so their context is not lost; they do not reinstate the behavior they describe.
 
-- [Template](template.md)
+## Current decision map
+
+For current requirements, start with the [PRD](../prd.md) and [engineering direction](../engineering.md). These accepted ADRs document the latest decision in each area:
+
+- **Product boundary and locked rules:** [ADR-0002](0002-locked-product-decisions.md)
+- **Skill, rule, hook and plugin install unit:** [ADR-0014](0014-v1-install-unit.md)
+- **Trash, consent, attribution, and cleanup safety:** [ADR-0003](0003-attribution-and-cursor-pin.md), [ADR-0022](0022-review-first-agent-lifecycle.md), [ADR-0026](0026-no-in-app-restore.md)
+- **Memory refresh, user instructions and item identity:** [ADR-0028](0028-memory-is-context-not-authority.md), [ADR-0029](0029-resource-behavior-changes-trigger-memory-updates.md), [ADR-0030](0030-automatic-memory-refresh-without-ask.md), [ADR-0032](0032-plain-language-item-instructions.md), [ADR-0033](0033-one-current-row-per-item.md)
+- **Current Home and project lifecycle:** [ADR-0034](0034-project-discovery-and-retiring-run.md), [ADR-0038](0038-project-unconfigure-agent-modal-and-nested-discovery.md)
+- **Current visual direction and agent identification:** [ADR-0035](0035-light-and-dark-mode-theme-system.md), [ADR-0036](0036-modal-settings-sonar-icon-and-clean-chrome.md), [ADR-0037](0037-project-coding-agent-identification-and-logos.md)
+
+The latest accepted record governs where it explicitly supersedes an earlier one. This map is a navigation aid; the PRD and firm rules remain the current product contract. ADR-0037 states that all decisions are accepted and no open items remain. Accordingly, there are currently **no proposed or pending ADRs**.
+
+## Archive
+
+All numbered records are retained, including accepted, partially superseded, and fully superseded decisions. Read older records as history and follow their `Status` / `Supersedes` notes to reach current direction. They are intentionally not removed or replayed into the codebase.
+
+### Early product and architecture decisions
+
 - [ADR-0001: Shed to Trace](0001-shed-to-trace.md)
 - [ADR-0002: Locked product decisions](0002-locked-product-decisions.md)
 - [ADR-0003: Attribution before unknown, and Cursor pins are preferences](0003-attribution-and-cursor-pin.md)
-- [ADR-0004: Skills first, not a plugin](0004-skills-not-a-plugin.md)
-- [ADR-0005: Dogfood ships complete loops — skills then native app](0005-m0-phases-complete-loops.md)
-- [ADR-0006: Full M0–M2 cut, then evals](0006-full-m0-m2-cut.md) (supersedes ADR-0005’s Execute deferral)
+- [ADR-0004: Skills first, not a plugin](0004-skills-not-a-plugin.md) — partially superseded by ADR-0014
+- [ADR-0005: Dogfood ships complete loops](0005-m0-phases-complete-loops.md) — Execute deferral superseded by ADR-0006
+- [ADR-0006: Full M0–M2 cut, then evals](0006-full-m0-m2-cut.md)
 - [ADR-0007: Markdown memory and two skill invocation modes](0007-markdown-memory-and-skill-invocation.md)
-- [ADR-0008: Full app vs menu bar](0008-full-app-vs-menubar.md) (superseded by ADR-0012 for menu bar)
-- [ADR-0009: Git-aware worktree flow (Trash + prune + repair)](0009-git-aware-worktree-flow.md)
-- [ADR-0010: Report-only items use `trace-out/report.json`](0010-report-only-channel.md)
+- [ADR-0008: Full app vs menu bar](0008-full-app-vs-menubar.md) — menu bar option superseded by ADR-0012
+- [ADR-0009: Git-aware worktree flow](0009-git-aware-worktree-flow.md)
+- [ADR-0010: Report-only items](0010-report-only-channel.md)
 - [ADR-0011: Top nav chrome and per-agent skill opt-in](0011-top-nav-and-per-agent-skills.md)
 - [ADR-0012: No menu bar companion](0012-no-menu-bar-companion.md)
-- [ADR-0013: Preserve the existing layout; fix spacing](0013-preserve-layout-fix-spacing.md) (information hierarchy superseded by ADR-0015)
-- [ADR-0014: v1 install is skills, rule, hooks, and a plugin bundle](0014-v1-install-unit.md)
+- [ADR-0013: Preserve the existing layout; fix spacing](0013-preserve-layout-fix-spacing.md) — information hierarchy superseded by ADR-0015
+- [ADR-0014: v1 install unit](0014-v1-install-unit.md)
+
+### App and interface evolution
+
 - [ADR-0015: One activity Home](0015-unified-activity-home.md)
 - [ADR-0016: Memory-led storage review and structured outcomes](0016-storage-lifecycle-records.md)
-- [ADR-0017: Dashboard components](0017-dashboard-components.md)
+- [ADR-0017: Dashboard components](0017-dashboard-components.md) — Home direction superseded by ADR-0025/0027
 - [ADR-0018: Show each UI fact once](0018-remove-redundant-ui-signals.md)
-- [ADR-0019: Forest / Steel and activity-first Home](0019-forest-steel-and-activity-preview.md) — current UI and palette
-- [ADR-0020: Luminous green atmosphere](0020-ambient-green-glow.md) — current visual treatment
-- [ADR-0021: Brand and transparent chrome](0021-brand-and-transparent-chrome.md)
+- [ADR-0019: Forest / Steel and activity-first Home](0019-forest-steel-and-activity-preview.md) — historical visual direction
+- [ADR-0020: Luminous green atmosphere](0020-ambient-green-glow.md) — theme superseded by ADR-0035
+- [ADR-0021: Brand and transparent chrome](0021-brand-and-transparent-chrome.md) — chrome superseded by ADR-0036
 - [ADR-0022: Agent-led review and evidence-backed proposals](0022-review-first-agent-lifecycle.md)
-- [ADR-0023: Home Actions, decision bell, and Run tool access](0023-home-actions-and-run-permissions.md) — bell, Run auto-allow; table face superseded by ADR-0025
-- [ADR-0024: Actions session cards, latest-open, plain copy](0024-actions-session-cards.md) — session grouping + plain copy; table face superseded by ADR-0025
-- [ADR-0025: Two-column Actions cards, status dock, squarish window](0025-home-rectangle-cards.md) — **visual language retained; Home information architecture superseded by ADR-0027**
-- [ADR-0026: No in-app Restore action](0026-no-in-app-restore.md) — recovery is managed through macOS Trash
-- [ADR-0027: Project resource cards on Home](0027-project-resource-cards.md) — project decisions and moved-to-Trash totals replace session cards
-- [ADR-0028: Memory is context, not authority](0028-memory-is-context-not-authority.md) — current user intent takes precedence over remembered outcomes
-- [ADR-0029: Resource behavior changes trigger memory updates](0029-resource-behavior-changes-trigger-memory-updates.md) — investigate and record behavior changes independently of hooks
+- [ADR-0023: Home actions, decision bell, and Run access](0023-home-actions-and-run-permissions.md) — Run/Home direction superseded by ADR-0034
+- [ADR-0024: Actions session cards](0024-actions-session-cards.md) — card layout superseded by ADR-0025/0027
+- [ADR-0025: Two-column Actions cards](0025-home-rectangle-cards.md) — Home structure superseded by ADR-0027
+- [ADR-0026: No in-app Restore action](0026-no-in-app-restore.md)
+- [ADR-0027: Project resource cards on Home](0027-project-resource-cards.md) — Home structure superseded by ADR-0032/0034
+- [ADR-0028: Memory is context, not authority](0028-memory-is-context-not-authority.md)
+- [ADR-0029: Resource behavior changes trigger memory updates](0029-resource-behavior-changes-trigger-memory-updates.md)
+- [ADR-0030: Automatic memory refresh without Ask](0030-automatic-memory-refresh-without-ask.md)
+- [ADR-0031: Session-end resource accounting](0031-session-end-resource-accounting.md) — mandatory accounting flow superseded by ADR-0032
+- [ADR-0032: Plain-language item instructions](0032-plain-language-item-instructions.md)
+- [ADR-0033: One current row per item](0033-one-current-row-per-item.md)
+- [ADR-0034: Project discovery and retiring Run](0034-project-discovery-and-retiring-run.md)
+- [ADR-0035: Light and dark theme system](0035-light-and-dark-mode-theme-system.md)
+- [ADR-0036: Modal settings and clean window chrome](0036-modal-settings-sonar-icon-and-clean-chrome.md)
+- [ADR-0037: Project agent identification and logos](0037-project-coding-agent-identification-and-logos.md)
+- [ADR-0038: Project unconfigure and nested discovery](0038-project-unconfigure-agent-modal-and-nested-discovery.md)
 
-Firm rules, and the rule that everything else is a current guess, live in [engineering.md](../engineering.md). Coding agents start at [AGENTS.md](../../AGENTS.md). The testing policy is [agent-policy.md](../agent-policy.md), and it is not copied into those files.
+## Adding a decision
 
-- [0030 — Automatic memory refresh without Ask](0030-automatic-memory-refresh-without-ask.md)
-- [0031 — Session-end resource accounting](0031-session-end-resource-accounting.md)
-- [0032 — Plain-language item instructions](0032-plain-language-item-instructions.md)
-- [0033 — One current row per item](0033-one-current-row-per-item.md)
-- [ADR-0034: Project discovery and retiring the Run button](0034-project-discovery-and-retiring-run.md)
-- [ADR-0035: Developer neutral light and dark theme with glowing Dr Doom accents](0035-light-and-dark-mode-theme-system.md)
-- [ADR-0036: Centered modal settings window, Sonar Scope icon, and clean window chrome](0036-modal-settings-sonar-icon-and-clean-chrome.md)
-- [ADR-0037: Project coding agent identification, vector logos, and default agent scope](0037-project-coding-agent-identification-and-logos.md)
-- [ADR-0038: Project unconfigure with memory preservation, agent configuration modal, and nested monorepo discovery](0038-project-unconfigure-agent-modal-and-nested-discovery.md)
+Use the [template](template.md) when an architectural pivot needs a durable record. Add it to the archive list and current decision map only if it is current; mark its status and link any record it supersedes. Do not reopen or reimplement superseded work merely to make the index complete.
+
+Firm rules and current requirements: [engineering.md](../engineering.md). Contributor and validation requirements: [AGENTS.md](../../AGENTS.md) and [agent-policy.md](../agent-policy.md).
