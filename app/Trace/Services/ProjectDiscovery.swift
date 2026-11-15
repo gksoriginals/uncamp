@@ -82,37 +82,27 @@ final class ProjectDiscovery {
     func discoverProjects(selectedRoots: [String], existingProjectRoots: Set<String>, optedOut: Set<String>, defaultAgent: AgentKind = .cursor) async -> [DiscoveredProject] {
         return await Task.detached(priority: .userInitiated) { [fileManager = self.fileManager] in
             var searchRoots: [URL] = []
+            var seenRootPaths = Set<String>()
+
+            func addRoot(_ url: URL) {
+                let canonical = url.standardizedFileURL.resolvingSymlinksInPath()
+                guard fileManager.fileExists(atPath: canonical.path) else { return }
+                let key = canonical.path.lowercased()
+                if !seenRootPaths.contains(key) {
+                    seenRootPaths.insert(key)
+                    searchRoots.append(canonical)
+                }
+            }
 
             for root in selectedRoots {
-                let url = URL(fileURLWithPath: root, isDirectory: true)
-                if fileManager.fileExists(atPath: url.path) {
-                    searchRoots.append(url)
-                }
+                addRoot(URL(fileURLWithPath: root, isDirectory: true))
             }
 
-            // Always check common developer roots
+            // Developer roots
             let home = fileManager.homeDirectoryForCurrentUser
-            let candidateNames = ["projects", "Projects", "code", "Code", "Developer", "src", "git", "Workspace"]
+            let candidateNames = ["projects", "code", "Developer", "src", "git", "Workspace"]
             for name in candidateNames {
-                let dir = home.appendingPathComponent(name, isDirectory: true)
-                if fileManager.fileExists(atPath: dir.path) && !searchRoots.contains(where: { $0.path == dir.path }) {
-                    searchRoots.append(dir)
-                }
-            }
-
-            // Also check Cursor recent project directories if present
-            let cursorProjects = home.appendingPathComponent(".cursor/projects", isDirectory: true)
-            if fileManager.fileExists(atPath: cursorProjects.path) {
-                if let dirs = try? fileManager.contentsOfDirectory(at: cursorProjects, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
-                    for d in dirs {
-                        // Dir name format: Users-<user>-projects-<Org>-<repo>
-                        let decoded = "/" + d.lastPathComponent.replacingOccurrences(of: "-", with: "/")
-                        let decodedURL = URL(fileURLWithPath: decoded, isDirectory: true)
-                        if fileManager.fileExists(atPath: decodedURL.path) && !searchRoots.contains(where: { $0.path == decodedURL.path }) {
-                            searchRoots.append(decodedURL)
-                        }
-                    }
-                }
+                addRoot(home.appendingPathComponent(name, isDirectory: true))
             }
 
             var discovered: [DiscoveredProject] = []
@@ -124,13 +114,14 @@ final class ProjectDiscovery {
                 // Find repositories recursively up to depth 3
                 let repos = Self.findRepositories(under: searchRoot, maxDepth: 3, fileManager: fileManager)
                 for repo in repos {
+                    let canonicalPath = repo.standardizedFileURL.resolvingSymlinksInPath().path
+                    if scannedPaths.contains(canonicalPath.lowercased()) { continue }
+                    scannedPaths.insert(canonicalPath.lowercased())
+
                     if let project = Self.inspectCandidate(at: repo, fileManager: fileManager,
                                                            existing: existingProjectRoots, optedOut: optedOut,
                                                            defaultAgent: defaultAgent) {
-                        if !scannedPaths.contains(project.path) {
-                            scannedPaths.insert(project.path)
-                            discovered.append(project)
-                        }
+                        discovered.append(project)
                     }
                 }
             }
@@ -187,14 +178,18 @@ final class ProjectDiscovery {
     }
 
     private static func inspectCandidate(at url: URL, fileManager: FileManager, existing: Set<String>, optedOut: Set<String>, defaultAgent: AgentKind = .cursor) -> DiscoveredProject? {
-        let path = url.path
+        let canonical = url.standardizedFileURL.resolvingSymlinksInPath()
+        let path = canonical.path
+
+        // Check if path or canonical path is already tracked or opted out
         if existing.contains(path) || optedOut.contains(path) { return nil }
+        if existing.contains(where: { path.hasPrefix($0) || $0.hasPrefix(path) }) { return nil }
 
         // If it already has .trace memory with recorded events, it's already an active project
-        let traceMemory = url.appendingPathComponent(".trace/memory").path
+        let traceMemory = canonical.appendingPathComponent(".trace/memory").path
         if fileManager.fileExists(atPath: traceMemory) {
             let files = (try? fileManager.contentsOfDirectory(atPath: traceMemory)) ?? []
-            if !files.isEmpty && existing.contains(where: { path.hasPrefix($0) || $0.hasPrefix(path) }) {
+            if !files.isEmpty {
                 return nil
             }
         }
@@ -217,16 +212,15 @@ final class ProjectDiscovery {
 
         // 1. Check top-level heavy items
         for (name, fallbackEstimate) in heavyPatterns {
-            let itemURL = url.appendingPathComponent(name)
+            let itemURL = canonical.appendingPathComponent(name)
             if fileManager.fileExists(atPath: itemURL.path) {
                 heavyResources.append(name)
-                let size = fastDirectorySize(at: itemURL, fileManager: fileManager)
-                totalEstimatedBytes += size > 0 ? size : fallbackEstimate
+                totalEstimatedBytes += fallbackEstimate
             }
         }
 
         // 2. Check monorepo packages/sub-apps (e.g. example-web/node_modules, example-mobile/node_modules)
-        if let subdirs = try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+        if let subdirs = try? fileManager.contentsOfDirectory(at: canonical, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
             for subdir in subdirs {
                 var isDir: ObjCBool = false
                 guard fileManager.fileExists(atPath: subdir.path, isDirectory: &isDir), isDir.boolValue else { continue }
@@ -239,55 +233,45 @@ final class ProjectDiscovery {
                         let resourceLabel = "\(subdirName)/\(name)"
                         if !heavyResources.contains(resourceLabel) {
                             heavyResources.append(resourceLabel)
-                            let size = fastDirectorySize(at: subItemURL, fileManager: fileManager)
-                            totalEstimatedBytes += size > 0 ? size : fallbackEstimate
+                            totalEstimatedBytes += fallbackEstimate
                         }
                     }
                 }
             }
         }
 
-        // 3. Fallback: If it's a repository or has coding agents, surface with baseline resource
-        if heavyResources.isEmpty {
-            let detected = detectAgents(at: url, fileManager: fileManager)
-            let isRepo = isRepository(at: url, fileManager: fileManager)
-            if !detected.isEmpty || isRepo {
-                heavyResources.append("build-cache")
-                totalEstimatedBytes = 100 * 1024 * 1024
-            } else {
-                return nil
-            }
-        }
+        // Only surface projects that actually produce noticeable storage
+        guard !heavyResources.isEmpty else { return nil }
 
         let stack: String
-        if fileManager.fileExists(atPath: url.appendingPathComponent("package.json").path) {
-            if fileManager.fileExists(atPath: url.appendingPathComponent(".next").path) ||
-               fileManager.fileExists(atPath: url.appendingPathComponent("next.config.js").path) ||
-               fileManager.fileExists(atPath: url.appendingPathComponent("next.config.mjs").path) ||
-               fileManager.fileExists(atPath: url.appendingPathComponent("next.config.ts").path) {
+        if fileManager.fileExists(atPath: canonical.appendingPathComponent("package.json").path) {
+            if fileManager.fileExists(atPath: canonical.appendingPathComponent(".next").path) ||
+               fileManager.fileExists(atPath: canonical.appendingPathComponent("next.config.js").path) ||
+               fileManager.fileExists(atPath: canonical.appendingPathComponent("next.config.mjs").path) ||
+               fileManager.fileExists(atPath: canonical.appendingPathComponent("next.config.ts").path) {
                 stack = "Next.js"
-            } else if fileManager.fileExists(atPath: url.appendingPathComponent("vite.config.ts").path) ||
-                      fileManager.fileExists(atPath: url.appendingPathComponent("vite.config.js").path) {
+            } else if fileManager.fileExists(atPath: canonical.appendingPathComponent("vite.config.ts").path) ||
+                      fileManager.fileExists(atPath: canonical.appendingPathComponent("vite.config.js").path) {
                 stack = "Vite"
             } else {
                 stack = "Node.js"
             }
-        } else if fileManager.fileExists(atPath: url.appendingPathComponent("Cargo.toml").path) {
+        } else if fileManager.fileExists(atPath: canonical.appendingPathComponent("Cargo.toml").path) {
             stack = "Rust"
-        } else if fileManager.fileExists(atPath: url.appendingPathComponent("Package.swift").path) ||
-                   fileManager.fileExists(atPath: url.appendingPathComponent("project.yml").path) {
+        } else if fileManager.fileExists(atPath: canonical.appendingPathComponent("Package.swift").path) ||
+                   fileManager.fileExists(atPath: canonical.appendingPathComponent("project.yml").path) {
             stack = "Swift"
-        } else if fileManager.fileExists(atPath: url.appendingPathComponent("pyproject.toml").path) ||
-                   fileManager.fileExists(atPath: url.appendingPathComponent("requirements.txt").path) ||
-                   fileManager.fileExists(atPath: url.appendingPathComponent(".venv").path) {
+        } else if fileManager.fileExists(atPath: canonical.appendingPathComponent("pyproject.toml").path) ||
+                   fileManager.fileExists(atPath: canonical.appendingPathComponent("requirements.txt").path) ||
+                   fileManager.fileExists(atPath: canonical.appendingPathComponent(".venv").path) {
             stack = "Python"
-        } else if fileManager.fileExists(atPath: url.appendingPathComponent("go.mod").path) {
+        } else if fileManager.fileExists(atPath: canonical.appendingPathComponent("go.mod").path) {
             stack = "Go"
         } else {
             stack = "Project"
         }
 
-        var agents = detectAgents(at: url, fileManager: fileManager)
+        var agents = detectAgents(at: canonical, fileManager: fileManager)
         if agents.isEmpty {
             agents = [defaultAgent]
         }
@@ -295,27 +279,12 @@ final class ProjectDiscovery {
         return DiscoveredProject(
             id: path,
             path: path,
-            displayName: url.lastPathComponent,
+            displayName: canonical.lastPathComponent,
             stack: stack,
             heavyResources: heavyResources,
             estimatedBytes: totalEstimatedBytes,
             detectedAgents: agents,
             isConfiguring: false
         )
-    }
-
-    private static func fastDirectorySize(at url: URL, fileManager: FileManager) -> Int64 {
-        guard let files = try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]) else {
-            return 0
-        }
-        var total: Int64 = 0
-        for (i, file) in files.enumerated() {
-            if i > 60 { break }
-            if let attrs = try? fileManager.attributesOfItem(atPath: file.path),
-               let size = attrs[.size] as? Int64 {
-                total += size
-            }
-        }
-        return total
     }
 }

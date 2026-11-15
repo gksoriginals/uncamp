@@ -81,7 +81,7 @@ struct HomeView: View {
             .buttonStyle(.plain)
 
             if discoveredExpanded {
-                VStack(spacing: 10) {
+                LazyVStack(spacing: 10) {
                     ForEach(model.discoveredProjects) { discovered in
                         DiscoveredProjectCard(project: discovered, model: model)
                     }
@@ -316,32 +316,36 @@ private struct DiscoveredProjectCard: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Detected resources with high storage footprint:")
-                    .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+            if !project.heavyResources.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Detected storage footprints:")
+                        .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
 
-                HStack(spacing: 8) {
-                    ForEach(project.heavyResources, id: \.self) { resource in
-                        let selected = selectedResources.contains(resource)
-                        Button {
-                            if selected {
-                                selectedResources.remove(resource)
-                            } else {
-                                selectedResources.insert(resource)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(project.heavyResources, id: \.self) { resource in
+                                let selected = selectedResources.contains(resource)
+                                Button {
+                                    if selected {
+                                        selectedResources.remove(resource)
+                                    } else {
+                                        selectedResources.insert(resource)
+                                    }
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: selected ? "checkmark.square.fill" : "square")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(selected ? TraceColor.brand : TraceColor.textSecondary)
+                                        Text(resource)
+                                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(TraceColor.textPrimary)
+                                    }
+                                    .padding(.horizontal, 7).padding(.vertical, 3.5)
+                                    .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
+                                }
+                                .buttonStyle(.plain)
                             }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: selected ? "checkmark.square.fill" : "square")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(selected ? TraceColor.brand : TraceColor.textSecondary)
-                                Text(resource)
-                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(TraceColor.textPrimary)
-                            }
-                            .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -380,9 +384,8 @@ private struct DiscoveredProjectCard: View {
                 .fill(TraceColor.surface)
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(TraceColor.brand.opacity(0.60), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                        .stroke(TraceColor.brand.opacity(0.35), lineWidth: 1)
                 )
-                .shadow(color: TraceColor.glow.opacity(0.24), radius: 8, x: 0, y: 2)
         )
     }
 }

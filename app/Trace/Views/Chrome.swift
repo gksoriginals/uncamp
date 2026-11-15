@@ -38,8 +38,10 @@ struct AppChrome<Content: View>: View {
                     .accessibilityLabel("Settings")
                 }
                 .padding(.trailing, TraceSpace.lg)
+                .allowsHitTesting(true)
             }
             .frame(height: 48)
+            .allowsHitTesting(false)
 
             // Bottom chrome: Home stats lead; Scan for projects at trailing edge.
             VStack {
@@ -70,9 +72,11 @@ struct AppChrome<Content: View>: View {
                     .disabled(model.isScanningForProjects)
 
                 }
+                .allowsHitTesting(true)
             }
             .padding(.horizontal, TraceSpace.lg)
             .padding(.bottom, TraceSpace.lg)
+            .allowsHitTesting(false)
 
             // Centered Settings Window Overlay
             if model.showSettingsWindow {
