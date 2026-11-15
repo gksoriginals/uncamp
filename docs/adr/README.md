@@ -36,9 +36,9 @@ Trace keeps one short record per pivot. The current plan that is not a firm rule
 Firm rules, and the rule that everything else is a current guess, live in [engineering.md](../engineering.md). Coding agents start at [AGENTS.md](../../AGENTS.md). The testing policy is [agent-policy.md](../agent-policy.md), and it is not copied into those files.
 
 - [0030 — Automatic memory refresh without Ask](0030-automatic-memory-refresh-without-ask.md)
-
 - [0031 — Session-end resource accounting](0031-session-end-resource-accounting.md)
-
 - [0032 — Plain-language item instructions](0032-plain-language-item-instructions.md)
-
 - [0033 — One current row per item](0033-one-current-row-per-item.md)
+- [ADR-0034: Project discovery and retiring the Run button](0034-project-discovery-and-retiring-run.md)
+- [ADR-0035: Developer neutral light and dark theme with glowing Dr Doom accents](0035-light-and-dark-mode-theme-system.md)
+- [ADR-0036: Centered modal settings window, Sonar Scope icon, and clean window chrome](0036-modal-settings-sonar-icon-and-clean-chrome.md)

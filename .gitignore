@@ -8,3 +8,5 @@ build/
 *.xcuserstate
 
 .trace/
+.cursor/settings.json
+.agents/plugins/taste/

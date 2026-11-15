@@ -13,7 +13,31 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
     var memory_dir: String?
     var opt_out: Bool?
     var updated_at: String?
-    var displayName: String { display_name ?? id }
+
+    /// Clean, human-readable project folder name (stripping internal hashes like `trace-a3f8` to `trace`).
+    var displayName: String {
+        // 1. If roots is available, resolve to the actual project folder name
+        if let roots, let firstRoot = roots.first, !firstRoot.isEmpty {
+            let folder = URL(fileURLWithPath: firstRoot).lastPathComponent
+            if !folder.isEmpty && folder != "/" {
+                return folder
+            }
+        }
+        // 2. If display_name is present and does not end with a hash suffix
+        if let display_name, !display_name.isEmpty {
+            if let range = display_name.range(of: "-[0-9a-fA-F]{4,16}$", options: .regularExpression) {
+                let candidate = String(display_name[..<range.lowerBound])
+                if !candidate.isEmpty { return candidate }
+            }
+            return display_name
+        }
+        // 3. If id has a hyphen-hex suffix (e.g. "trace-a3f8" or "project-99139ff7")
+        if let range = id.range(of: "-[0-9a-fA-F]{4,16}$", options: .regularExpression) {
+            let candidate = String(id[..<range.lowerBound])
+            if !candidate.isEmpty { return candidate }
+        }
+        return id
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, display_name, roots, memory_log, memory_dir, opt_out, updated_at

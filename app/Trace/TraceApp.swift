@@ -9,7 +9,7 @@ struct TraceApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model)
-                .unifiedTitleBar()
+                .unifiedTitleBar(mode: model.appearanceMode)
                 .onAppear {
                     delegate.model = model
                     NSApp.setActivationPolicy(.regular)

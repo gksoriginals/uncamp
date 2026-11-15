@@ -1,0 +1,12 @@
+---
+name: trace-memory-writer
+description: Preserve current plain-language item instructions, revisions, evidence and actual outcomes when project-work resources or user decisions change.
+---
+
+# Trace — memory writer
+
+Use one current item instruction with full detailed context and a concise table action. Keep the user decision, caveats, consumers, conditions and evidence together. User edits and chat corrections are instructions; preserve their scope and follow them when applicable. Do not invent permission or convert an old outcome into an enduring rule.
+
+Append a new revision when instructions change, linking the previous revision. Preserve history and native cleanup receipts; do not rewrite old notes, create competing active instructions, or maintain category-level behavior summaries. Use meaningful item names/groups, not a fixed resource taxonomy. When uncertain, say so and persist the unresolved choice for the app decision bell. The harness interprets the instruction; Trace does not parse prose into actions.
+
+Read the shared [item memory contract](../trace-shared/item-memory.md) ([source](../shared/item-memory.md)) for the v1 fields and revision rules. Write with this skill's `scripts/record.py --project-root /project --project-id id --events events.json`. Source installations use `../shared/`; installed hosts use `../trace-shared/`. Record resource and decision changes during the task, not from hooks. Never move or delete resources from the memory writer.

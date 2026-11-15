@@ -28,12 +28,12 @@ struct SetupView: View {
 
     private var header: some View {
         TraceScreenHeader(
-            title: "Setup",
-            subtitle: "Skills do everyday hygiene inside each coding agent. Trace configures them per host, shows outcomes, and runs a deeper pass when you ask."
+            title: "Setup Trace",
+            subtitle: "Configure coding agent hygiene skills, project directories, and safety guardrails."
         )
     }
 
-    private static let checklistTitles = ["Agents & skills", "Projects & scope", "Guardrails", "Save & first run"]
+    private static let checklistTitles = ["Agents & skills", "Projects & scope", "Guardrails", "Save & Start"]
 
     /// Vertical checklist instead of a horizontal numbered strip.
     private var stepRail: some View {
@@ -88,14 +88,28 @@ struct SetupView: View {
 
     private var stepAgents: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Agents & skills")
-                .font(.system(size: 20, weight: .semibold))
-            Text("Whole-agent install by default. Opt-in skills per agent — each host gets its own skills folder. A project can opt out later. No plugin, no MCP.")
-                .foregroundStyle(TraceColor.textSecondary)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Agents & skills")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(TraceColor.textPrimary)
+                    Text("Trace installs hygiene skills into your coding agents to track and manage project artifacts.")
+                        .font(TraceType.body)
+                        .foregroundStyle(TraceColor.textSecondary)
+                }
+                Spacer()
+                Button {
+                    Task { await redetect() }
+                } label: {
+                    Label(detecting ? "Detecting…" : "Re-detect", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.bordered)
+                .disabled(detecting)
+            }
 
             let agents = draft.wrappedValue.enabledAgents.sorted { $0.rawValue < $1.rawValue }
             if agents.isEmpty {
-                Text("No coding agents detected yet. Install a CLI, then Add agent.")
+                Text("No coding agents detected yet. Install a CLI, then click Re-detect.")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)
                     .traceCard(elevated: true)
@@ -107,32 +121,18 @@ struct SetupView: View {
                 }
             }
 
-            HStack {
-                Spacer()
-                Button {
-                    Task { await redetect() }
-                } label: {
-                    Label(detecting ? "Detecting…" : "Add agent", systemImage: "plus")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(TraceColor.brand)
-                .disabled(detecting)
-            }
-            .traceCard(elevated: true)
-
             if !agents.isEmpty {
-                Picker("Coding agent for app runs", selection: draft.preferredAgent) {
-                    ForEach(agents) { Text($0.title).tag($0) }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Preferred agent for deep analysis")
+                        .font(TraceType.caption)
+                        .foregroundStyle(TraceColor.textSecondary)
+                    Picker("", selection: draft.preferredAgent) {
+                        ForEach(agents) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
-                .pickerStyle(.segmented)
             }
-
-            Button {
-                Task { await redetect() }
-            } label: {
-                Label(detecting ? "Detecting…" : "Re-detect CLIs", systemImage: "arrow.clockwise")
-            }
-            .disabled(detecting)
         }
     }
 
@@ -191,22 +191,29 @@ struct SetupView: View {
 
     private var stepProjects: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Projects & scope")
-                .font(.system(size: 20, weight: .semibold))
-            Text("Suggest from local Git/IDE-style folders. Discover inside selected roots only — never whole disk. Categories mean inspect, not delete.")
-                .foregroundStyle(TraceColor.textSecondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Projects & scope")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(TraceColor.textPrimary)
+                Text("Select root directories containing your repositories. Trace discovers projects with high storage footprints.")
+                    .font(TraceType.body)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
 
-            HStack {
+            HStack(spacing: TraceSpace.sm) {
                 Button {
                     draft.wrappedValue.suggestedPaths = AgentProbe.suggestProjectRoots()
                 } label: {
                     Label("Suggest directories", systemImage: "sparkle.magnifyingglass")
                 }
+                .buttonStyle(.bordered)
+
                 Button {
                     pickFolder()
                 } label: {
                     Label("Add folder…", systemImage: "folder.badge.plus")
                 }
+                .buttonStyle(.bordered)
             }
 
             if !draft.wrappedValue.suggestedPaths.isEmpty {
@@ -295,18 +302,27 @@ struct SetupView: View {
 
     private var stepGuardrails: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Guardrails")
-                .font(.system(size: 20, weight: .semibold))
-            Text("No token or time budget. Background review only while Trace is running.")
-                .foregroundStyle(TraceColor.textSecondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Guardrails")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(TraceColor.textPrimary)
+                Text("Configure protected paths, memory retention, and background review settings.")
+                    .font(TraceType.body)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Never-touch folders").fontWeight(.semibold)
+                Text("Never-touch folders")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(TraceColor.textPrimary)
                 TextEditor(text: Binding(
                     get: { draft.wrappedValue.neverTouch.joined(separator: "\n") },
                     set: { draft.wrappedValue.neverTouch = $0.split(separator: "\n").map(String.init).filter { !$0.isEmpty } }
                 ))
                 .font(.system(.body, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
                 .frame(minHeight: 100)
             }
             .traceCard()
@@ -324,7 +340,7 @@ struct SetupView: View {
             Toggle("Optional background review while app running", isOn: draft.backgroundReview)
 
             DisclosureGroup("Advanced") {
-                Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace never scrapes credential files. Quit ends owned work and any optional background review. There is no menu bar companion and no helper after quit.")
+                Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace never deletes permanently and always moves to Trash. Quit ends owned work and any optional background review.")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)
                     .padding(.top, 8)
@@ -334,10 +350,14 @@ struct SetupView: View {
 
     private var stepSave: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Save & first run")
-                .font(.system(size: 20, weight: .semibold))
-            Text("Saves config, installs opted-in skills per agent (except opted-out projects), then can start a read-only first Reviewing pass. Never Execute.")
-                .foregroundStyle(TraceColor.textSecondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Save & Start")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(TraceColor.textPrimary)
+                Text("Saves configuration and launches project discovery on Home.")
+                    .font(TraceType.body)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
 
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(draft.wrappedValue.enabledAgents.sorted { $0.rawValue < $1.rawValue }) { kind in
@@ -363,30 +383,45 @@ struct SetupView: View {
     private func summaryRow(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(TraceColor.textSecondary)
-            Text(value).font(.system(size: 13, design: .monospaced))
+            Text(value).font(.system(size: 13, design: .monospaced)).foregroundStyle(TraceColor.textPrimary)
         }
     }
 
     private var navButtons: some View {
         HStack {
             if draft.wrappedValue.step > 0 {
-                Button("Back") { draft.wrappedValue.step -= 1 }
+                Button("Back") {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        draft.wrappedValue.step -= 1
+                    }
+                }
+                .buttonStyle(.bordered)
             }
             Spacer()
             if draft.wrappedValue.step < 3 {
-                Button("Continue") { draft.wrappedValue.step += 1 }
-                    .buttonStyle(.borderedProminent)
-                    .tint(TraceColor.brand)
-                    .keyboardShortcut(.defaultAction)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        draft.wrappedValue.step += 1
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Continue")
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.traceGlowing)
+                .keyboardShortcut(.defaultAction)
             } else {
-                Button("Save without running") {
-                    Task { await model.finishSetup(runFirstPass: false) }
-                }
-                Button("Save & first run") {
+                Button {
                     Task { await model.finishSetup(runFirstPass: true) }
+                } label: {
+                    HStack(spacing: 6) {
+                        TraceBeaconGlyph(size: 13)
+                        Text("Save & Start")
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(TraceColor.brand)
+                .buttonStyle(.traceGlowing)
                 .keyboardShortcut(.defaultAction)
             }
         }

@@ -21,21 +21,19 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Button {
-                    model.destination = .home
-                } label: {
-                    Label("Back to Home", systemImage: "chevron.left")
+            Section("Appearance") {
+                Picker("Theme", selection: Binding(
+                    get: { model.appearanceMode },
+                    set: { model.appearanceMode = $0 }
+                )) {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Returns to the Home screen")
+                .pickerStyle(.segmented)
             }
 
             Section {
-                Text("Installed for the whole agent; projects can opt out.")
-                    .font(.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-
                 ForEach(enabledAgents) { kind in
                     agentSkillsBlock(kind)
                 }
@@ -96,9 +94,6 @@ struct SettingsView: View {
             Section("Guardrails & retention") {
                 Text("Never touch these paths")
                     .font(TraceType.bodyMedium)
-                Text("One path per line.")
-                    .font(TraceType.meta)
-                    .foregroundStyle(TraceColor.textSecondary)
                 TextEditor(text: Binding(
                     get: { store.settings.neverTouch.joined(separator: "\n") },
                     set: {
@@ -138,7 +133,7 @@ struct SettingsView: View {
 
         }
         .formStyle(.grouped)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(model.appearanceMode.colorScheme)
         .scrollContentBackground(.hidden)
         .tint(TraceColor.brand)
         .background(TraceAmbientBackground())

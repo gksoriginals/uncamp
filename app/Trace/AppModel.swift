@@ -34,22 +34,26 @@ final class AppModel: ObservableObject {
     @Published var itemUpdate: ItemMemoryUpdate?
     private var itemUpdateSubscription: AnyCancellable?
     @Published var destination: Destination = .home
-    struct ReviewPresentation: Identifiable {
-        let id = UUID()
-        let scope: RunScope
+    @Published var discoveredProjects: [DiscoveredProject] = []
+    @Published var isScanningForProjects = false
+    private var dismissedProjectPaths = Set<String>()
+
+    var appearanceMode: AppearanceMode {
+        get { AppearanceMode(rawValue: store.settings.appearance) ?? .system }
+        set {
+            store.settings.appearance = newValue.rawValue
+            try? store.database.saveSettings(store.settings)
+            objectWillChange.send()
+        }
     }
 
-    @Published var reviewPresentation: ReviewPresentation?
     @Published var setupDraft = SetupDraft()
-    /// In-place Home run: which project id is active (nil = all permitted / unknown).
     @Published var activeRunProjectId: String?
     @Published var activeRunLabel: String?
-    /// Filled after a finished in-place run so Home can show proposal / empty outcome.
     @Published var lastRunOutcome: String?
-    /// Home expands this Actions row after a finished Run (proposal preferred).
     @Published var pendingExpandActivityId: String?
-    /// Decisions checklist lives in the chrome bell popover.
     @Published var showDecisionsPopover = false
+    @Published var showSettingsWindow = false
 
     let store: TraceStore
     let supervisor: SessionSupervisor
@@ -123,7 +127,14 @@ final class AppModel: ObservableObject {
     }
 
     func openMain(to dest: Destination) {
-        destination = dest
+        if dest == .settings {
+            destination = .home
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                showSettingsWindow = true
+            }
+        } else {
+            destination = dest
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         for window in NSApp.windows {
@@ -131,129 +142,81 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Open the existing conservative action review in context, without an agent call.
-    func openCleanupReview(_ scope: RunScope) {
-        guard !supervisor.isBusy, itemUpdate?.busy != true else { return }
-        let projects: [ProjectIndexRow]
-        switch scope {
-        case .project(let project): projects = [project]
-        case .allPermitted: projects = store.projects
+    /// Scans for unconfigured repositories with heavy storage footprints.
+    func scanForProjects() async {
+        guard !isScanningForProjects else { return }
+        isScanningForProjects = true
+        defer { isScanningForProjects = false }
+
+        await store.refreshAutomatically()
+
+        let existingRoots = Set(store.projects.map { store.projectRoot(for: $0) })
+        let optedOut = Set(store.settings.optedOutProjects).union(dismissedProjectPaths)
+
+        let candidates = await ProjectDiscovery.shared.discoverProjects(
+            selectedRoots: store.settings.selectedRoots,
+            existingProjectRoots: existingRoots,
+            optedOut: optedOut
+        )
+
+        withAnimation(.easeInOut) {
+            self.discoveredProjects = candidates
         }
-        conductor.buildLocalOnly(store: store, projects: projects,
-                                 agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor)
-        reviewPresentation = ReviewPresentation(scope: scope)
     }
 
-    /// Start a read-only Reviewing pass on Home — progress stays in the status banner, no Run screen.
-    func runInPlace(_ scope: RunScope) async {
-        guard !supervisor.isBusy, itemUpdate?.busy != true else { return }
-        destination = .home
-        lastRunOutcome = nil
-        let projects: [ProjectIndexRow]
-        switch scope {
-        case .project(let p):
-            projects = [p]
-            activeRunProjectId = p.id
-            activeRunLabel = p.displayName
-        case .allPermitted:
-            projects = store.projects
-            activeRunProjectId = nil
-            activeRunLabel = "All permitted projects"
+    /// Configures a discovered project directly in-place: writes rules, creates trace memory, and seeds the index.
+    func configureDiscoveredProject(_ project: DiscoveredProject, resources: [String] = []) async {
+        if let idx = discoveredProjects.firstIndex(where: { $0.id == project.id }) {
+            discoveredProjects[idx].isConfiguring = true
         }
-        guard !projects.isEmpty else {
-            activeRunLabel = nil
-            lastRunOutcome = "Add at least one project folder, then Run."
-            return
-        }
-        let agent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
-        let root = store.projectRoot(for: projects[0])
-        let scopeLabel = activeRunLabel ?? scope.title
-        let startedAt = ISO8601DateFormatter().string(from: Date())
-        let runId = UUID().uuidString
-        supervisor.beginRunLogging(runId: runId)
-        supervisor.autoAllowToolPermissions = true
-        defer { supervisor.autoAllowToolPermissions = false }
-        var completed: [String] = []
-        var incomplete: [String] = []
-        var milestones: [String] = []
-        for project in projects {
-            let projectRoot = store.projectRoot(for: project)
-            store.ensureProjectTraceFiles(at: projectRoot)
-            milestones.append("Reviewing \(project.displayName)")
-            RunLogStore.append(runId: runId, kind: "milestone", message: "Reviewing \(project.displayName)", projectId: project.id)
-            let payload = SkillComposer.reviewingPayload(project: project, store: store)
-            await supervisor.start(
-                kind: agent,
-                projectRoot: projectRoot,
-                resumeId: nil,
-                prompt: SkillComposer.compose(payload)
+
+        // 1. Add to selected roots and index
+        store.addSelectedRoot(project.path)
+
+        // 2. Ensure project trace files exist
+        store.ensureProjectTraceFiles(at: project.path)
+
+        // 3. Write initial plain-language item instructions for detected resources
+        let now = ISO8601DateFormatter().string(from: Date())
+        let memDir = URL(fileURLWithPath: project.path).appendingPathComponent(".trace/memory", isDirectory: true)
+
+        for resource in (resources.isEmpty ? project.heavyResources : resources) {
+            let eventId = "\(resource.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: ""))-init"
+            let action: String
+            switch resource {
+            case "node_modules": action = "Keep active dependencies; clean unreferenced caches."
+            case ".next", "dist", "out": action = "Move build output to Trash after clean build."
+            case "target", "build", ".build", "DerivedData": action = "Clean obsolete build artifacts; keep active cache."
+            case ".venv", "venv": action = "Keep virtual environment; clean __pycache__."
+            default: action = "Manage project artifacts conservatively."
+            }
+            let event = MemoryEvent(
+                schema_version: 1,
+                event_id: eventId,
+                event_type: "item_instruction",
+                action: action,
+                status: "active",
+                what: .init(location: "\(project.path)/\(resource)", name: resource),
+                why: "Discovered by Trace. Configured for \(project.stack).",
+                created: .init(at: now, source: "trace-discovery")
             )
-            store.refresh()
-            if supervisor.isCancelled {
-                incomplete.append(project.displayName)
-                milestones.append("\(project.displayName): stopped")
-                break
-            }
-            if supervisor.isFailed {
-                incomplete.append(project.displayName)
-                milestones.append("\(project.displayName): failed")
-            } else {
-                let hasCoverage = store.hasCoverageReceipt(for: project)
-                if hasCoverage {
-                    completed.append(project.displayName)
-                    milestones.append("\(project.displayName): coverage recorded")
-                } else {
-                    incomplete.append(project.displayName)
-                    milestones.append("\(project.displayName): no coverage receipt yet")
-                }
-            }
+            try? MarkdownStore.writeMemoryEvent(event, to: memDir)
         }
-        store.refresh()
-        let projectIds = Set(projects.map(\.id))
-        let open = store.decideLater.filter { projectIds.contains($0.project_id ?? "") }.count
-        let proposals = store.activity.items.filter { $0.kind == .proposal && projectIds.contains($0.projectId ?? "") }
-        let agentTitle = agent.title
-        let status: String
-        if supervisor.isFailed {
-            status = "failed"
-            lastRunOutcome = supervisor.lastMessage ?? "\(agentTitle) failed."
-        } else if supervisor.isCancelled {
-            status = "cancelled"
-            lastRunOutcome = "Stopped before proposals were ready."
-        } else if !incomplete.isEmpty {
-            status = "partial"
-            lastRunOutcome = "\(agentTitle) finished \(completed.count) of \(projects.count) projects with recorded coverage; \(incomplete.count) still need a receipt."
-        } else if !proposals.isEmpty {
-            status = "completed"
-            lastRunOutcome = "\(agentTitle) found \(proposals.count) cleanup proposal\(proposals.count == 1 ? "" : "s"). Review them under Actions."
-        } else {
-            status = "completed"
-            lastRunOutcome = "\(agentTitle) recorded coverage for \(completed.count) project\(completed.count == 1 ? "" : "s")."
+
+        // 4. Refresh store so the newly created project appears immediately as an active project card
+        await store.refreshAutomatically()
+
+        // 5. In-place transition out of discoveredProjects
+        withAnimation(.spring) {
+            discoveredProjects.removeAll { $0.id == project.id }
         }
-        if let focus = proposals.first {
-            pendingExpandActivityId = store.activity.cardID(matching: focus.id, preferring: .proposal)
-        } else {
-            pendingExpandActivityId = store.activity.cards.first?.id
+    }
+
+    func dismissDiscoveredProject(_ project: DiscoveredProject) {
+        dismissedProjectPaths.insert(project.path)
+        withAnimation(.spring) {
+            discoveredProjects.removeAll { $0.id == project.id }
         }
-        if open > 0 {
-            showDecisionsPopover = true
-        }
-        let entry = RunHistoryEntry(
-            id: runId,
-            startedAt: startedAt,
-            finishedAt: ISO8601DateFormatter().string(from: Date()),
-            status: status,
-            agent: agent.rawValue,
-            scopeLabel: scopeLabel,
-            projectIds: projects.map(\.id),
-            rootPath: root,
-            summary: lastRunOutcome ?? status,
-            openDecideLaterCount: open,
-            logTail: milestones + ["log_file: \(RunLogStore.logURL(runId: runId).path)"],
-            usage: nil
-        )
-        store.recordRun(entry)
-        RunLogStore.append(runId: runId, kind: "summary", message: lastRunOutcome ?? status)
     }
 
     /// Add project folders after setup (Settings). Seeds the index immediately.
@@ -342,7 +305,6 @@ final class AppModel: ObservableObject {
         } else if skipped > 0 {
             lastRunOutcome = "Nothing moved — \(skipped) item\(skipped == 1 ? "" : "s") skipped."
         }
-        reviewPresentation = nil
         destination = .home
     }
 
@@ -365,16 +327,8 @@ final class AppModel: ObservableObject {
         store.markSetupComplete()
         destination = .home
 
-        // S4: first run stays on Home with a progress banner (never Execute, no Run screen).
-        guard runFirstPass else { return }
-        guard !store.projects.isEmpty else {
-            setupDraft.lastMessage = "Saved. Add at least one project root, then use Run from Home."
-            return
-        }
-        let scope: RunScope = store.projects.count == 1
-            ? .project(store.projects[0])
-            : .allPermitted
-        await runInPlace(scope)
+        // S4: Launch initial discovery scan on Home
+        await scanForProjects()
     }
 
     func applySetupDraft() {

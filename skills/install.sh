@@ -15,15 +15,16 @@ OPT_OUT=0
 
 usage() {
   cat <<EOF
-Usage: ./skills/install.sh [--project DIR] [--host cursor|codex|claude|all] [--skills a,b,c] [--dry-run]
+Usage: ./skills/install.sh [--project DIR] [--host cursor|codex|claude|antigravity|all] [--skills a,b,c] [--dry-run]
        ./skills/install.sh --uninstall [--project DIR] [--host ...]
        ./skills/install.sh --opt-out --project DIR
 
 Copies Trace Agent Skills into host folders:
-  cursor → ~/.cursor/skills
-  codex  → ~/.agents/skills
-  claude → ~/.claude/skills
-  all    → cursor and codex (default; matches the app)
+  cursor      → ~/.cursor/skills
+  codex       → ~/.agents/skills
+  claude      → ~/.claude/skills
+  antigravity → ~/.gemini/antigravity/skills and .agents/skills
+  all         → cursor and codex (default; matches the app)
 
 With --project, writes one idempotent rule into AGENTS.md, .cursor/rules/trace.mdc,
 and CLAUDE.md, and installs stop/session-end hooks that only enqueue work.
@@ -52,11 +53,12 @@ else
 fi
 
 case "$HOST" in
-  cursor) DESTS=("$HOME/.cursor/skills") ;;
-  codex)  DESTS=("$HOME/.agents/skills") ;;
-  claude) DESTS=("$HOME/.claude/skills") ;;
-  all)    DESTS=("$HOME/.agents/skills" "$HOME/.cursor/skills") ;;
-  *) echo "Unknown --host: $HOST (use cursor|codex|claude|all)" >&2; exit 2 ;;
+  cursor)      DESTS=("$HOME/.cursor/skills") ;;
+  codex)       DESTS=("$HOME/.agents/skills") ;;
+  claude)      DESTS=("$HOME/.claude/skills") ;;
+  antigravity) DESTS=("$HOME/.agents/skills") ;;
+  all)         DESTS=("$HOME/.agents/skills" "$HOME/.cursor/skills") ;;
+  *) echo "Unknown --host: $HOST (use cursor|codex|claude|antigravity|all)" >&2; exit 2 ;;
 esac
 
 trash_existing() {

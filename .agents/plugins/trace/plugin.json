@@ -1,0 +1,5 @@
+{
+  "name": "trace",
+  "description": "Trace skills, project rules, and stop hooks for storage hygiene and cleanup.",
+  "version": "1.0.0"
+}

@@ -163,4 +163,28 @@ enum MarkdownStore {
         let payload = DecideLaterFile(items: items)
         try encoder.encode(payload).write(to: jsonURL, options: .atomic)
     }
+
+    /// Write an individual memory event markdown file into `.trace/memory/`.
+    static func writeMemoryEvent(_ event: MemoryEvent, to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("\(event.event_id).md")
+        let lines = [
+            "---",
+            "schema_version: \(event.schema_version ?? 1)",
+            "event_id: \(event.event_id)",
+            "event_type: \(event.event_type ?? "item_instruction")",
+            "status: \(event.status ?? "active")",
+            "action: \(event.action ?? "")",
+            "what.name: \(event.what?.name ?? event.event_id)",
+            "what.location: \(event.what?.location ?? "")",
+            "created.at: \(event.created?.at ?? "")",
+            "created.source: \(event.created?.source ?? "trace-discovery")",
+            "---",
+            "",
+            event.why ?? "",
+            ""
+        ]
+        let md = lines.joined(separator: "\n")
+        try md.write(to: file, atomically: true, encoding: .utf8)
+    }
 }

@@ -2,40 +2,98 @@ import SwiftUI
 
 struct HomeView: View {
     @ObservedObject var model: AppModel
-    @State private var showingAllProjects = false
+    @State private var discoveredExpanded = false
     private var store: TraceStore { model.store }
     private var supervisor: SessionSupervisor { model.supervisor }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Trace").font(TraceType.screen)
+            VStack(alignment: .leading, spacing: 14) {
                 if let error = store.loadError {
                     TraceStatusBanner(kind: .error, title: "Could not load local files", detail: error,
                         primaryTitle: "Try again", primaryAction: { Task { await store.refreshAutomatically() } })
                 }
                 agentBanner
-                Text("Projects").font(TraceType.section).foregroundStyle(TraceColor.textSecondary)
-                if store.projects.isEmpty {
-                    Text("Add a project to see its items and actions.")
+
+                if !model.discoveredProjects.isEmpty {
+                    discoveredSection
+                }
+
+                if store.projects.isEmpty && model.discoveredProjects.isEmpty {
+                    Text("No projects tracked yet.")
                         .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
                 }
-                ForEach(showingAllProjects ? store.projects : Array(store.projects.prefix(3))) { project in
+                ForEach(store.projects) { project in
                     ProjectItemsCard(project: project, items: store.itemsByProject[project.id] ?? [],
                         reclaimed: store.activity.reclaimedByProject[project.id]?.bytes ?? 0,
                         unknown: store.activity.reclaimedByProject[project.id]?.unknownCount ?? 0,
                         agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor, model: model)
-                }
-                if store.projects.count > 3 {
-                    Button(showingAllProjects ? "Show fewer projects" : "Show all projects") {
-                        showingAllProjects.toggle()
-                    }.buttonStyle(.plain).font(TraceType.meta)
                 }
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color.clear)
+    }
+
+    @ViewBuilder
+    private var discoveredSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    discoveredExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    TraceBeaconGlyph(size: 15)
+                    Text("\(model.discoveredProjects.count) unconfigured project\(model.discoveredProjects.count == 1 ? "" : "s") found")
+                        .font(TraceType.bodyMedium)
+                        .foregroundStyle(TraceColor.textPrimary)
+
+                    let totalBytes = model.discoveredProjects.reduce(Int64(0)) { $0 + $1.estimatedBytes }
+                    if totalBytes > 0 {
+                        Text("~\(ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file))")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(TraceColor.review.opacity(0.18), in: Capsule())
+                            .foregroundStyle(TraceColor.review)
+                    }
+
+                    Spacer()
+
+                    Image(systemName: discoveredExpanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(TraceColor.textSecondary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(TraceColor.surface)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(TraceColor.brand.opacity(0.40), lineWidth: 1)
+                        )
+                        .shadow(color: TraceColor.glow.opacity(0.18), radius: 6, x: 0, y: 1)
+                )
+            }
+            .buttonStyle(.plain)
+
+            if discoveredExpanded {
+                VStack(spacing: 10) {
+                    ForEach(model.discoveredProjects) { discovered in
+                        DiscoveredProjectCard(project: discovered, model: model)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .onAppear {
+            if store.projects.isEmpty {
+                discoveredExpanded = true
+            }
+        }
     }
 
     @ViewBuilder
@@ -87,18 +145,13 @@ private struct ProjectItemsCard: View {
                 Text(project.displayName).font(TraceType.section).lineLimit(1)
                 Spacer()
                 AgentBadge(kind: agent, compact: true)
-                Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file)) reclaimed")
+                Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file))")
                     .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
             }
             if items.isEmpty {
-                Text("No items recorded yet. Use /trace in your coding agent or Run to review this project.")
+                Text("No items recorded yet.")
                     .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
             } else {
-                HStack(alignment: .top, spacing: 20) {
-                    Text("Item").frame(width: 180, alignment: .leading)
-                    Text("Actions").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Edit").hidden()
-                }.font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
                 ForEach(items) { item in
                     ItemActionRow(item: item, project: project, model: model)
                 }
@@ -159,18 +212,134 @@ private struct ItemActionRow: View {
                         Button {
                             model.showItemMemory(item, project: project)
                         } label: {
-                            Image(systemName: update?.saved == true ? "doc.text.fill" : "doc.text")
+                            TraceMemoryLedgerGlyph(saved: update?.saved == true, size: 14)
                         }
                         .accessibilityLabel("Read detailed memory for \(item.name)")
                         if !editing {
-                            Button("Edit") { draft = item.action; editing = true }
-                                .accessibilityLabel("Edit action for \(item.name)")
-                                .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
+                            Button {
+                                draft = item.action
+                                editing = true
+                            } label: {
+                                TraceEditGlyph(size: 13)
+                            }
+                            .accessibilityLabel("Edit action for \(item.name)")
+                            .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
                         }
                     }
                 }.buttonStyle(.plain).font(TraceType.meta).foregroundStyle(TraceColor.brand)
             }
             .padding(.vertical, 4)
         }
+    }
+}
+
+private struct DiscoveredProjectCard: View {
+    let project: DiscoveredProject
+    @ObservedObject var model: AppModel
+    @State private var selectedResources: Set<String>
+
+    init(project: DiscoveredProject, model: AppModel) {
+        self.project = project
+        self.model = model
+        _selectedResources = State(initialValue: Set(project.heavyResources))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(project.displayName).font(TraceType.section).lineLimit(1)
+                        Text(project.stack)
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(TraceColor.brand.opacity(0.18), in: Capsule())
+                            .foregroundStyle(TraceColor.brand)
+                        Text("Discovered")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(TraceColor.review.opacity(0.2), in: Capsule())
+                            .foregroundStyle(TraceColor.review)
+                    }
+                    Text(project.path)
+                        .font(TraceType.caption)
+                        .foregroundStyle(TraceColor.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer()
+                Text("~\(ByteCountFormatter.string(fromByteCount: project.estimatedBytes, countStyle: .file))")
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Detected resources with high storage footprint:")
+                    .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+
+                HStack(spacing: 8) {
+                    ForEach(project.heavyResources, id: \.self) { resource in
+                        let selected = selectedResources.contains(resource)
+                        Button {
+                            if selected {
+                                selectedResources.remove(resource)
+                            } else {
+                                selectedResources.insert(resource)
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: selected ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(selected ? TraceColor.brand : TraceColor.textSecondary)
+                                Text(resource)
+                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(TraceColor.textPrimary)
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("Dismiss") {
+                    model.dismissDiscoveredProject(project)
+                }
+                .buttonStyle(.plain)
+                .font(TraceType.meta)
+                .foregroundStyle(TraceColor.textSecondary)
+
+                Button {
+                    Task {
+                        await model.configureDiscoveredProject(project, resources: Array(selectedResources))
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        if project.isConfiguring {
+                            ProgressView().controlSize(.small)
+                            Text("Configuring…")
+                        } else {
+                            TraceInitializeGlyph(size: 13, color: TraceColor.onBrand)
+                            Text("Configure Trace")
+                        }
+                    }
+                }
+                .buttonStyle(.traceGlowing)
+                .disabled(project.isConfiguring)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(TraceColor.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(TraceColor.brand.opacity(0.60), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                )
+                .shadow(color: TraceColor.glow.opacity(0.24), radius: 8, x: 0, y: 2)
+        )
     }
 }

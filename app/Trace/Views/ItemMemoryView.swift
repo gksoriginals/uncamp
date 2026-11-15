@@ -25,7 +25,7 @@ struct ItemMemoryView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).font(TraceType.section)
-                    Text("Latest memory · \(project.displayName)").font(TraceType.caption)
+                    Text(project.displayName).font(TraceType.caption)
                         .foregroundStyle(TraceColor.textSecondary)
                 }
                 Spacer()
@@ -55,8 +55,6 @@ struct ItemMemoryView: View {
                     .disabled(model.itemUpdate?.busy == true || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                               || text == (base.event.why ?? ""))
             }
-            Text("Saving uses your selected coding agent to reconcile the instruction and its short action. Reading this memory is local.")
-                .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
         }
         .padding(24).frame(minWidth: 580, idealWidth: 700, minHeight: 520)
         .background(TraceColor.canvas)

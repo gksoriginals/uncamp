@@ -6,7 +6,10 @@ struct AppChrome<Content: View>: View {
     let content: Content
 
     private var store: TraceStore { model.store }
-    private var decisionCount: Int { store.decideLater.count }
+    private var pendingDecisions: [DecideLaterItem] {
+        store.decideLater.filter { ($0.status ?? "open") == "open" || $0.status == "planned" }
+    }
+    private var decisionCount: Int { pendingDecisions.count }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -15,16 +18,30 @@ struct AppChrome<Content: View>: View {
                 .padding(.top, 48)
                 .padding(.bottom, 48)
 
-            HStack(spacing: TraceSpace.sm) {
-                decisionsBell
-                chromeButton(title: "Settings", symbol: TraceSymbol.settings, selected: model.destination == .settings) {
-                    model.destination = .settings
+            HStack {
+                Spacer()
+
+                HStack(spacing: 16) {
+                    decisionsBell
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            model.showSettingsWindow.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(model.showSettingsWindow ? TraceColor.brand : TraceColor.textSecondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Settings")
                 }
+                .padding(.trailing, TraceSpace.lg)
             }
             .frame(height: 48)
-            .padding(.trailing, TraceSpace.lg)
 
-            // Bottom chrome: Home stats lead; Run stays at the trailing edge.
+            // Bottom chrome: Home stats lead; Scan for projects at trailing edge.
             VStack {
                 Spacer(minLength: 0)
                 HStack(alignment: .center, spacing: TraceSpace.md) {
@@ -32,21 +49,94 @@ struct AppChrome<Content: View>: View {
                         HomeStatusDock(store: store)
                             .layoutPriority(0)
                     }
-                    if store.isRefreshing {
+                    if store.isRefreshing || model.isScanningForProjects {
                         ProgressView().controlSize(.small)
-                            .accessibilityLabel("Refreshing local memory")
+                            .accessibilityLabel("Scanning projects and refreshing memory")
                     }
                     Spacer(minLength: TraceSpace.lg)
-                    chromeButton(title: model.supervisor.isBusy ? "Reviewing" : "Run", symbol: TraceSymbol.run,
-                                 busy: model.supervisor.isBusy) {
-                        Task { await model.runInPlace(.allPermitted) }
+                    Button {
+                        Task { await model.scanForProjects() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(TraceColor.brand)
+                            .rotationEffect(.degrees(model.isScanningForProjects ? 360 : 0))
+                            .animation(model.isScanningForProjects ? .linear(duration: 1.0).repeatForever(autoreverses: false) : .default, value: model.isScanningForProjects)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                    .disabled(store.projects.isEmpty || model.supervisor.isBusy || model.itemUpdate?.busy == true)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Scan for projects")
+                    .disabled(model.isScanningForProjects)
 
                 }
             }
             .padding(.horizontal, TraceSpace.lg)
             .padding(.bottom, TraceSpace.lg)
+
+            // Centered Settings Window Overlay
+            if model.showSettingsWindow {
+                ZStack {
+                    Color.black.opacity(0.52)
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                model.showSettingsWindow = false
+                            }
+                        }
+
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text("Settings")
+                                .font(TraceType.section)
+                                .foregroundStyle(TraceColor.textPrimary)
+                            Spacer()
+                            Button {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                    model.showSettingsWindow = false
+                                }
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(TraceColor.textSecondary)
+                                    .frame(width: 24, height: 24)
+                            }
+                            .buttonStyle(.plain)
+                            .keyboardShortcut(.cancelAction)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                        .padding(.bottom, 12)
+
+                        Divider().overlay(TraceColor.line.opacity(0.25))
+
+                        SettingsView(model: model)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .frame(width: 520, height: 500)
+                    .background(TraceColor.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        TraceColor.brandFlowStart.opacity(0.65),
+                                        TraceColor.brandFlowMid.opacity(0.20),
+                                        TraceColor.brandFlowEnd.opacity(0.50)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.2
+                            )
+                    )
+                    .shadow(color: Color.black.opacity(0.55), radius: 30, y: 14)
+                    .shadow(color: TraceColor.glow.opacity(0.20), radius: 14)
+                    .transition(.scale(scale: 0.95).combined(with: .opacity))
+                }
+                .zIndex(100)
+            }
 
 
         }
@@ -60,27 +150,24 @@ struct AppChrome<Content: View>: View {
             model.showDecisionsPopover.toggle()
         } label: {
             ZStack(alignment: .topTrailing) {
-                Image(systemName: model.showDecisionsPopover || decisionCount > 0
-                      ? TraceSymbol.decideLaterFill : TraceSymbol.decideLater)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(TraceColor.textPrimary)
-                    .frame(width: 36, height: 36)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(model.showDecisionsPopover ? TraceColor.brand.opacity(0.18) : .clear))
+                Image(systemName: model.showDecisionsPopover || decisionCount > 0 ? "bell.fill" : "bell")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(decisionCount > 0 ? TraceColor.brand : TraceColor.textSecondary)
+                    .frame(width: 28, height: 28)
                 if decisionCount > 0 {
                     Text(decisionCount > 9 ? "9+" : "\(decisionCount)")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(TraceColor.textPrimary)
-                        .padding(.horizontal, 4)
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(TraceColor.onBrand)
+                        .padding(.horizontal, 3.5)
                         .padding(.vertical, 1)
-                        .background(Capsule().fill(TraceColor.review))
-                        .offset(x: 2, y: -2)
+                        .background(Capsule().fill(TraceColor.brandFlowStart))
+                        .offset(x: 4, y: -4)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(decisionCount == 0 ? "Needs your decision" : "Needs your decision, \(decisionCount)")
+        .accessibilityLabel(decisionCount == 0 ? "Notifications" : "Notifications, \(decisionCount)")
         .popover(isPresented: $model.showDecisionsPopover, arrowEdge: .top) {
             DecisionsPopover(model: model)
         }
@@ -89,15 +176,32 @@ struct AppChrome<Content: View>: View {
     private func chromeButton(title: String, symbol: String, selected: Bool = false,
                               busy: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Group {
-                if busy { ProgressView().controlSize(.mini) }
-                else { Image(systemName: symbol) }
+            HStack(spacing: 6) {
+                if busy {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(TraceColor.brand)
+                }
+                if title != "Settings" && !title.isEmpty {
+                    Text(title)
+                        .font(TraceType.caption)
+                        .foregroundStyle(TraceColor.textPrimary)
+                }
             }
-            .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(TraceColor.textPrimary)
-            .frame(width: 36, height: 36)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(selected ? TraceColor.brand.opacity(0.18) : .clear))
+            .padding(.horizontal, title == "Settings" ? 8 : 10)
+            .padding(.vertical, 6)
+            .frame(minHeight: 32)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(TraceColor.surface)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(TraceColor.brand.opacity(selected ? 0.65 : 0.30), lineWidth: 1)
+                    )
+                    .shadow(color: TraceColor.glow.opacity(selected ? 0.25 : 0.08), radius: 4, x: 0, y: 1)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -114,10 +218,9 @@ struct HomeStatusDock: View {
         HStack(spacing: TraceSpace.md) {
             statusFigure(value: "\(resourceCount)", label: "items")
             statusFigure(value: reclaimedLabel, label: "reclaimed")
-            statusFigure(value: "\(store.projects.count)", label: "projects")
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(resourceCount) items, \(reclaimedLabel) reclaimed, \(store.projects.count) projects")
+        .accessibilityLabel("\(resourceCount) items, \(reclaimedLabel) reclaimed")
     }
 
     private var resourceCount: Int {
@@ -147,12 +250,15 @@ private struct DecisionsPopover: View {
     @State private var selected: Set<String> = []
 
     private var store: TraceStore { model.store }
+    private var pendingDecisions: [DecideLaterItem] {
+        store.decideLater.filter { ($0.status ?? "open") == "open" || $0.status == "planned" }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Needs your decision").font(TraceType.section)
-                Text("\(store.decideLater.count)").font(TraceType.caption)
+                Text("\(pendingDecisions.count)").font(TraceType.caption)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(TraceColor.elevated))
                 Spacer(minLength: TraceSpace.sm)
@@ -163,7 +269,7 @@ private struct DecisionsPopover: View {
             }
             .buttonStyle(.bordered)
             .padding(TraceSpace.md)
-            if store.decideLater.isEmpty {
+            if pendingDecisions.isEmpty {
                 Text("Nothing waiting.")
                     .font(TraceType.meta)
                     .foregroundStyle(TraceColor.textSecondary)
@@ -173,7 +279,7 @@ private struct DecisionsPopover: View {
                 Divider().overlay(TraceColor.line.opacity(0.25))
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(store.decideLater) { item in
+                        ForEach(pendingDecisions) { item in
                             DecisionChecklistRow(model: model, item: item, selected: Binding(
                                 get: { selected.contains(item.id) },
                                 set: { on in
@@ -189,7 +295,7 @@ private struct DecisionsPopover: View {
             }
         }
         .padding(.bottom, TraceSpace.sm)
-        .onChange(of: store.decideLater.map(\.id)) { _, ids in
+        .onChange(of: pendingDecisions.map(\.id)) { _, ids in
             selected.formIntersection(ids)
         }
     }
@@ -227,14 +333,10 @@ struct DecisionChecklistRow: View {
             }
             Text(item.bytes.flatMap { $0 >= 0 ? ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) : nil } ?? "—")
                 .font(TraceType.meta).monospacedDigit().frame(width: 75, alignment: .trailing)
-            Button("Review…") {
-                if let project = model.store.projects.first(where: { $0.id == item.project_id }) {
-                    model.openCleanupReview(.project(project))
-                } else { model.openCleanupReview(.allPermitted) }
+            Button("Dismiss") {
+                model.store.updateQueueStatus(id: item.id, status: "resolved")
             }
             .buttonStyle(.bordered)
-            .disabled(model.supervisor.isBusy || model.store.projects.isEmpty)
-
         }
         .padding(.horizontal, TraceSpace.md)
         .frame(height: 67)

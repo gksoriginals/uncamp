@@ -238,7 +238,7 @@ final class TraceStore: ObservableObject {
             let optOut = settings.optedOutProjects.contains(root)
             byId[id] = ProjectIndexRow(
                 id: id,
-                display_name: id,
+                display_name: url.lastPathComponent,
                 roots: [root],
                 memory_log: memory.path,
                 memory_dir: memory.path,

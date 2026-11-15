@@ -15,20 +15,16 @@ struct RootView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            await model.scanForProjects()
             while !Task.isCancelled {
                 if !model.supervisor.isBusy {
                     await model.store.refreshAutomatically()
                 }
-                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+                do { try await Task.sleep(for: .seconds(15)) } catch { break }
             }
         }
         .frame(minWidth: 720, minHeight: 560)
-        .preferredColorScheme(.dark)
-        .sheet(item: $model.reviewPresentation) { presentation in
-            RunView(model: model, scope: presentation.scope)
-                .frame(minWidth: 720, minHeight: 560)
-                .interactiveDismissDisabled(model.supervisor.isBusy)
-        }
+        .preferredColorScheme(model.appearanceMode.colorScheme)
         .sheet(item: $model.itemMemoryPresentation) { presentation in
             ItemMemoryView(model: model, item: presentation.item, project: presentation.project)
         }
@@ -42,10 +38,14 @@ struct RootView: View {
         switch model.destination {
         case .setup:
             SetupView(model: model)
-        case .home:
+        case .home, .settings:
             HomeView(model: model)
-        case .settings:
-            SettingsView(model: model)
+                .onAppear {
+                    if model.destination == .settings {
+                        model.destination = .home
+                        model.showSettingsWindow = true
+                    }
+                }
         }
     }
 

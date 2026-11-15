@@ -1,95 +1,212 @@
 import SwiftUI
 import AppKit
 
-/// Doom-inspired forest, charcoal and steel tokens from docs/design.md.
-enum TraceColor {
-    static let canvas = Color(hex: "101413")
-    static let surface = Color(hex: "191F1C")
-    static let elevated = Color(hex: "232C26")
-    static let textPrimary = Color(hex: "F5F7F5")
-    static let textSecondary = Color(hex: "D1D7D3")
-    static let line = Color(hex: "58645C")
-    static let brand = Color(hex: "83A981")
-    static let onBrand = Color(hex: "10180F")
-    static let focus = Color(hex: "A4C49A")
-    static let safe = Color(hex: "91B58F")
-    static let review = Color(hex: "CAB581")
-    static let critical = Color(hex: "D28D87")
-    static let freed = Color(hex: "A7B9AD")
-    static let caches = Color(hex: "BCAD83")
-    static let builds = Color(hex: "9CA9A0")
-    static let worktrees = Color(hex: "879A8B")
-    static let containers = Color(hex: "90A79A")
-    static let models = Color(hex: "B1ACA0")
-    static let glow = Color(hex: "2C7C42")
+/// Appearance mode setting: System (default), Light, or Dark.
+enum AppearanceMode: String, CaseIterable, Codable, Identifiable {
+    case system = "system"
+    case light = "light"
+    case dark = "dark"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: return "System (Default)"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
 }
 
-/// Static light fields: no animation loop, blur sampling or background work.
-struct TraceAmbientBackground: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width.isFinite ? max(1, geometry.size.width) : 1080
-            ZStack {
-                TraceColor.canvas
-                if !reduceTransparency {
-                    RadialGradient(colors: [TraceColor.glow.opacity(0.6),
-                                            TraceColor.glow.opacity(0.15), .clear],
-                                   center: UnitPoint(x: 0.08, y: 0.02), startRadius: 0, endRadius: width * 0.9)
-                    RadialGradient(colors: [TraceColor.brand.opacity(0.2), .clear],
-                                   center: UnitPoint(x: 0.85, y: 0.95), startRadius: 0, endRadius: width * 0.65)
-                }
-            }
+extension NSColor {
+    static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
+        return NSColor(name: nil) { appearance in
+            let match = appearance.bestMatch(from: [.darkAqua, .aqua])
+            return match == .darkAqua ? dark : light
         }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+    }
+
+    convenience init(hex: String) {
+        var h = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if h.hasPrefix("#") { h.removeFirst() }
+        var rgb: UInt64 = 0
+        Scanner(string: h).scanHexInt64(&rgb)
+        self.init(
+            srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255,
+            blue: CGFloat(rgb & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+}
+
+extension Color {
+    init(hex: String) { self.init(nsColor: NSColor(hex: hex)) }
+
+    static func dynamic(lightHex: String, darkHex: String) -> Color {
+        let lightNS = NSColor(hex: lightHex)
+        let darkNS = NSColor(hex: darkHex)
+        return Color(nsColor: NSColor.dynamic(light: lightNS, dark: darkNS))
+    }
+}
+
+/// Dynamic forest, charcoal, and developer steel tokens adapting to Light and Dark mode.
+enum TraceColor {
+    // Canvas (Window background): Clean neutral developer dark #0E1013 (NO green!), crisp neutral off-white #F8F9FA
+    static let canvas = Color.dynamic(lightHex: "F8F9FA", darkHex: "0E1013")
+    // Surface (Card background): Clean neutral dark surface #16181D (NO green!), pure crisp white #FFFFFF
+    static let surface = Color.dynamic(lightHex: "FFFFFF", darkHex: "16181D")
+    // Elevated (Inputs, secondary surfaces): Neutral elevated #202228, clean gray #EDF0F2
+    static let elevated = Color.dynamic(lightHex: "EDF0F2", darkHex: "202228")
+    // Pure white in dark mode, pure black in light mode
+    static let textPrimary = Color.dynamic(lightHex: "000000", darkHex: "FFFFFF")
+    // High-contrast clean cool gray secondary
+    static let textSecondary = Color.dynamic(lightHex: "525866", darkHex: "9DA4AF")
+    static let line = Color.dynamic(lightHex: "E2E4E8", darkHex: "282A31")
+
+    // Dr Doom imperial emerald theme: deeper hooded green with gradient flow
+    static let brand = Color.dynamic(lightHex: "0D6636", darkHex: "12884A")
+    static let brandFlowStart = Color.dynamic(lightHex: "0F733E", darkHex: "17A058")
+    static let brandFlowMid = Color.dynamic(lightHex: "0A522C", darkHex: "0E6E3B")
+    static let brandFlowEnd = Color.dynamic(lightHex: "0B5E32", darkHex: "14924F")
+
+    // Text on prominent brand button: Pure white #FFFFFF on deep Dr Doom emerald
+    static let onBrand = Color.dynamic(lightHex: "FFFFFF", darkHex: "FFFFFF")
+    static let focus = Color.dynamic(lightHex: "0E703B", darkHex: "18A85C")
+    static let safe = Color.dynamic(lightHex: "0D6636", darkHex: "14924F")
+    static let review = Color.dynamic(lightHex: "B45309", darkHex: "F59E0B")
+    static let critical = Color.dynamic(lightHex: "DC2626", darkHex: "F87171")
+    static let freed = Color.dynamic(lightHex: "0D6636", darkHex: "169A53")
+    static let caches = Color.dynamic(lightHex: "B45309", darkHex: "FBBF24")
+    static let builds = Color.dynamic(lightHex: "1D4ED8", darkHex: "3B82F6")
+    static let worktrees = Color.dynamic(lightHex: "6D28D9", darkHex: "8B5CF6")
+    static let containers = Color.dynamic(lightHex: "0E7490", darkHex: "06B6D4")
+    static let models = Color.dynamic(lightHex: "4B5563", darkHex: "9CA3AF")
+
+    // Glowing halo color with Dr Doom green depth
+    static let glow = Color.dynamic(lightHex: "0C5E32", darkHex: "0E743C")
+}
+
+/// Clean developer canvas: neutral dark in dark mode and neutral light in light mode (no green haze).
+struct TraceAmbientBackground: View {
+    var body: some View {
+        TraceColor.canvas
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
 struct TracePanelSurface: View {
     var elevated = false
     var radius: CGFloat = TraceSpace.radius
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(LinearGradient(colors: [elevated ? TraceColor.elevated : TraceColor.surface,
-                                         TraceColor.surface.opacity(reduceTransparency ? 1 : 0.94)],
-                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .stroke(LinearGradient(colors: [TraceColor.brand.opacity(0.38), TraceColor.line.opacity(0.16),
-                                                TraceColor.brand.opacity(0.15)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-            .shadow(color: TraceColor.glow.opacity(reduceTransparency ? 0 : 0.18),
-                    radius: 18, y: 3)
+            .fill(elevated ? TraceColor.elevated : TraceColor.surface)
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                TraceColor.brandFlowStart.opacity(colorScheme == .dark ? 0.65 : 0.40),
+                                TraceColor.brandFlowMid.opacity(colorScheme == .dark ? 0.18 : 0.10),
+                                TraceColor.brandFlowEnd.opacity(colorScheme == .dark ? 0.50 : 0.30)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(
+                color: TraceColor.glow.opacity(colorScheme == .dark ? 0.28 : 0.08),
+                radius: 8,
+                y: 2
+            )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
-/// Translucent Actions card so ambient glow shows through; text stays opaque for contrast.
+/// Translucent card with neutral dark/light background and flowing Dr Doom emerald border.
 struct TraceGlassCard: View {
     var radius: CGFloat = 12
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(.ultraThinMaterial)
+            .fill(TraceColor.surface)
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(TraceColor.surface.opacity(reduceTransparency ? 0.88 : 0.28))
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                TraceColor.brandFlowStart.opacity(colorScheme == .dark ? 0.70 : 0.45),
+                                TraceColor.brandFlowMid.opacity(colorScheme == .dark ? 0.20 : 0.12),
+                                TraceColor.brandFlowEnd.opacity(colorScheme == .dark ? 0.55 : 0.35)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(LinearGradient(colors: [TraceColor.brand.opacity(0.42), TraceColor.line.opacity(0.2),
-                                                    TraceColor.brand.opacity(0.18)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+            .shadow(
+                color: TraceColor.glow.opacity(colorScheme == .dark ? 0.30 : 0.08),
+                radius: 8,
+                y: 2
             )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
+}
+
+/// Dr Doom glowing green button style: flowing darker emerald gradient with crisp white text and deep mystical glow.
+struct TraceGlowingButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(TraceColor.onBrand)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [TraceColor.brandFlowStart, TraceColor.brand, TraceColor.brandFlowMid],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1.0) : 0.45)
+                    )
+            )
+            .shadow(
+                color: TraceColor.glow.opacity(isEnabled ? (colorScheme == .dark ? 0.45 : 0.22) : 0),
+                radius: configuration.isPressed ? 3 : 6,
+                x: 0,
+                y: 0
+            )
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+    }
+}
+
+extension ButtonStyle where Self == TraceGlowingButtonStyle {
+    static var traceGlowing: TraceGlowingButtonStyle { TraceGlowingButtonStyle() }
 }
 
 /// Design.md type scale — SF Pro + SF Mono.
@@ -118,25 +235,6 @@ enum TraceSpace {
     static let hit: CGFloat = 28
     static let radius: CGFloat = 8
     static let inspector: CGFloat = 320
-}
-
-private extension Color {
-    init(hex: String) { self.init(nsColor: NSColor(hex: hex)) }
-}
-
-private extension NSColor {
-    convenience init(hex: String) {
-        var h = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        if h.hasPrefix("#") { h.removeFirst() }
-        var rgb: UInt64 = 0
-        Scanner(string: h).scanHexInt64(&rgb)
-        self.init(
-            srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
-            green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255,
-            alpha: 1
-        )
-    }
 }
 
 struct TraceCardModifier: ViewModifier {
@@ -389,15 +487,10 @@ struct AgentBadge: View {
     let kind: AgentKind
     var compact = false
     var body: some View {
-        HStack(spacing: TraceSpace.sm) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(TraceColor.elevated)
-                    .frame(width: compact ? 22 : 32, height: compact ? 22 : 32)
-                Image(systemName: glyph)
-                    .font(.system(size: compact ? 10 : 13, weight: .semibold))
-                    .foregroundStyle(TraceColor.brand)
-            }
+        HStack(spacing: 6) {
+            Image(systemName: glyph)
+                .font(.system(size: compact ? 12 : 14, weight: .semibold))
+                .foregroundStyle(TraceColor.brand)
             if !compact {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(kind.title)
