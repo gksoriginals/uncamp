@@ -51,11 +51,22 @@ struct SettingsView: View {
                     .disabled(detecting)
                 }
 
-                Picker("App run agent", selection: Binding(
-                    get: { AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor },
-                    set: { store.settings.preferredAgent = $0.rawValue; staged = true }
-                )) {
-                    ForEach(enabledAgents) { Text($0.title).tag($0) }
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Default coding agent", selection: Binding(
+                        get: { AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor },
+                        set: { store.settings.preferredAgent = $0.rawValue; staged = true }
+                    )) {
+                        ForEach(enabledAgents) { agent in
+                            HStack(spacing: 8) {
+                                CodingAgentLogoView(agent: agent, size: 14)
+                                Text(agent.title)
+                            }
+                            .tag(agent)
+                        }
+                    }
+                    Text("Used for discovery and basic Trace tasks only. Projects are managed by their own detected coding agents.")
+                        .font(.caption)
+                        .foregroundStyle(TraceColor.textSecondary)
                 }
             } header: {
                 Text("Agents & skills")

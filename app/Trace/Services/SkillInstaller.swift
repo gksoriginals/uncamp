@@ -30,6 +30,37 @@ enum SkillInstaller {
         try install(optIn: SkillsOptIn(), enabledAgents: [], projectPath: projectPath)
     }
 
+    /// Configures Trace skills, rules, and hooks specifically for the detected coding agents of a project.
+    @discardableResult
+    static func installForProject(at projectPath: String, agents: [AgentKind]) throws -> String {
+        let repoSkills = locateSkillsRoot()
+        guard let repoSkills else { return "" }
+        let script = repoSkills.appendingPathComponent("install.sh")
+        var outputs: [String] = []
+
+        let targetAgents = agents.isEmpty ? [AgentKind.cursor] : agents
+
+        for agent in targetAgents {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+            proc.arguments = [
+                script.path,
+                "--host", agent.rawValue,
+                "--skills", "hygienic-setup,session-end-cleanup,memory-writer,trace",
+                "--project", projectPath
+            ]
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = pipe
+            try? proc.run()
+            proc.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            let text = String(data: data, encoding: .utf8) ?? ""
+            outputs.append(text)
+        }
+        return outputs.joined(separator: "\n")
+    }
+
     private static func install(host: AgentKind, skills: [String], projectPath: String?) throws -> String {
         let repoSkills = locateSkillsRoot()
         guard let repoSkills else {

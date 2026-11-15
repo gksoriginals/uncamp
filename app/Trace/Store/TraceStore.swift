@@ -236,6 +236,8 @@ final class TraceStore: ObservableObject {
             let memory = url.appendingPathComponent(".trace/memory", isDirectory: true)
             try? fileManager.createDirectory(at: memory, withIntermediateDirectories: true)
             let optOut = settings.optedOutProjects.contains(root)
+            let detected = ProjectDiscovery.detectAgents(at: url, fileManager: fileManager)
+            let projectAgents = !detected.isEmpty ? detected.map(\.rawValue) : [settings.preferredAgent]
             byId[id] = ProjectIndexRow(
                 id: id,
                 display_name: url.lastPathComponent,
@@ -243,7 +245,8 @@ final class TraceStore: ObservableObject {
                 memory_log: memory.path,
                 memory_dir: memory.path,
                 opt_out: optOut,
-                updated_at: now
+                updated_at: now,
+                agents: existing?.agents ?? projectAgents
             )
             }
         }

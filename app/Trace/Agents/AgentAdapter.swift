@@ -42,11 +42,54 @@ enum AdapterError: LocalizedError {
     }
 }
 
+final class ClaudeCLIAdapter: AgentAdapter {
+    let kind: AgentKind = .claude
+
+    func probe() async -> (version: String?, auth: AgentAuthStatus, capabilities: [String]) {
+        let binary = AgentPath.isAvailable("claude") ? "claude" : nil
+        return (binary != nil ? "installed" : nil, binary != nil ? .ready : .unsupported, ["stream", "permission"])
+    }
+
+    func open(scope: String, resumeId: String?, readOnly: Bool) async throws -> AgentSession {
+        throw AdapterError.unsupported
+    }
+}
+
+final class AntigravityAdapter: AgentAdapter {
+    let kind: AgentKind = .antigravity
+
+    func probe() async -> (version: String?, auth: AgentAuthStatus, capabilities: [String]) {
+        let binary = AgentPath.isAvailable("agy") ? "agy" : nil
+        return (binary != nil ? "installed" : nil, binary != nil ? .ready : .unsupported, ["stream", "permission"])
+    }
+
+    func open(scope: String, resumeId: String?, readOnly: Bool) async throws -> AgentSession {
+        throw AdapterError.unsupported
+    }
+}
+
+final class GenericAgentAdapter: AgentAdapter {
+    let kind: AgentKind
+    init(kind: AgentKind) { self.kind = kind }
+
+    func probe() async -> (version: String?, auth: AgentAuthStatus, capabilities: [String]) {
+        return (nil, .unknown, [])
+    }
+
+    func open(scope: String, resumeId: String?, readOnly: Bool) async throws -> AgentSession {
+        throw AdapterError.unsupported
+    }
+}
+
 enum AgentRegistry {
     static func adapter(for kind: AgentKind) -> AgentAdapter {
         switch kind {
         case .cursor: return CursorACPAdapter()
         case .codex: return CodexAppServerAdapter()
+        case .claude: return ClaudeCLIAdapter()
+        case .antigravity: return AntigravityAdapter()
+        case .windsurf: return GenericAgentAdapter(kind: .windsurf)
+        case .copilot: return GenericAgentAdapter(kind: .copilot)
         }
     }
 }

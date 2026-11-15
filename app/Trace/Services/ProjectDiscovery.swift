@@ -7,6 +7,7 @@ struct DiscoveredProject: Identifiable, Hashable {
     let stack: String
     let heavyResources: [String]
     let estimatedBytes: Int64
+    let detectedAgents: [AgentKind]
     var isConfiguring: Bool = false
 }
 
@@ -18,8 +19,59 @@ final class ProjectDiscovery {
         self.fileManager = fileManager
     }
 
+    /// Identifies all coding agents configured or used within a specific project directory.
+    static func detectAgents(at url: URL, fileManager: FileManager = .default) -> [AgentKind] {
+        var agents: [AgentKind] = []
+
+        // 1. Cursor
+        if fileManager.fileExists(atPath: url.appendingPathComponent(".cursor").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".cursorrules").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".cursor/rules").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".cursor/settings.json").path) {
+            agents.append(.cursor)
+        }
+
+        // 2. Claude Code
+        if fileManager.fileExists(atPath: url.appendingPathComponent("CLAUDE.md").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".claude").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".claude.json").path) {
+            agents.append(.claude)
+        }
+
+        // 3. Codex / OpenAI
+        if fileManager.fileExists(atPath: url.appendingPathComponent(".codex").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent("codex.json").path) {
+            agents.append(.codex)
+        } else if fileManager.fileExists(atPath: url.appendingPathComponent("AGENTS.md").path) {
+            if !agents.contains(.codex) {
+                agents.append(.codex)
+            }
+        }
+
+        // 4. Antigravity / Gemini CLI
+        if fileManager.fileExists(atPath: url.appendingPathComponent("antigravity.json").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".gemini").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".agents").path) {
+            agents.append(.antigravity)
+        }
+
+        // 5. Windsurf
+        if fileManager.fileExists(atPath: url.appendingPathComponent(".windsurfrules").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".codeium").path) {
+            agents.append(.windsurf)
+        }
+
+        // 6. GitHub Copilot
+        if fileManager.fileExists(atPath: url.appendingPathComponent(".github/copilot-instructions.md").path) ||
+           fileManager.fileExists(atPath: url.appendingPathComponent(".copilot").path) {
+            agents.append(.copilot)
+        }
+
+        return agents
+    }
+
     /// Finds candidate repositories that generate heavy build/cache resources but are not yet tracked by Trace.
-    func discoverProjects(selectedRoots: [String], existingProjectRoots: Set<String>, optedOut: Set<String>) async -> [DiscoveredProject] {
+    func discoverProjects(selectedRoots: [String], existingProjectRoots: Set<String>, optedOut: Set<String>, defaultAgent: AgentKind = .cursor) async -> [DiscoveredProject] {
         return await Task.detached(priority: .userInitiated) { [fileManager = self.fileManager] in
             var searchRoots: [URL] = []
             
@@ -49,7 +101,8 @@ final class ProjectDiscovery {
                 // If searchRoot itself is a project
                 if Self.isRepository(at: searchRoot, fileManager: fileManager) {
                     if let project = Self.inspectCandidate(at: searchRoot, fileManager: fileManager,
-                                                           existing: existingProjectRoots, optedOut: optedOut) {
+                                                           existing: existingProjectRoots, optedOut: optedOut,
+                                                           defaultAgent: defaultAgent) {
                         if !scannedPaths.contains(project.path) {
                             scannedPaths.insert(project.path)
                             discovered.append(project)
@@ -73,7 +126,8 @@ final class ProjectDiscovery {
                     
                     if Self.isRepository(at: child, fileManager: fileManager) {
                         if let project = Self.inspectCandidate(at: child, fileManager: fileManager,
-                                                               existing: existingProjectRoots, optedOut: optedOut) {
+                                                               existing: existingProjectRoots, optedOut: optedOut,
+                                                               defaultAgent: defaultAgent) {
                             if !scannedPaths.contains(project.path) {
                                 scannedPaths.insert(project.path)
                                 discovered.append(project)
@@ -97,7 +151,7 @@ final class ProjectDiscovery {
         return false
     }
 
-    private static func inspectCandidate(at url: URL, fileManager: FileManager, existing: Set<String>, optedOut: Set<String>) -> DiscoveredProject? {
+    private static func inspectCandidate(at url: URL, fileManager: FileManager, existing: Set<String>, optedOut: Set<String>, defaultAgent: AgentKind = .cursor) -> DiscoveredProject? {
         let path = url.path
         if existing.contains(path) || optedOut.contains(path) { return nil }
 
@@ -166,6 +220,11 @@ final class ProjectDiscovery {
             stack = "Project"
         }
 
+        var agents = detectAgents(at: url, fileManager: fileManager)
+        if agents.isEmpty {
+            agents = [defaultAgent]
+        }
+
         return DiscoveredProject(
             id: path,
             path: path,
@@ -173,6 +232,7 @@ final class ProjectDiscovery {
             stack: stack,
             heavyResources: heavyResources,
             estimatedBytes: totalEstimatedBytes,
+            detectedAgents: agents,
             isConfiguring: false
         )
     }

@@ -66,3 +66,22 @@ class HookTests(unittest.TestCase):
         repo = SCRIPT.parents[2]
         for host in ("cursor", "codex", "claude"):
             self.assertEqual((repo / "plugins" / host / "hooks/enqueue.py").read_bytes(), SCRIPT.read_bytes())
+
+    def test_install_project_agent_filtering(self):
+        installer = SCRIPT.parents[1] / "install_project.py"
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            # Only install for cursor
+            subprocess.run([sys.executable, str(installer), "--project", str(project), "--agents", "cursor"], check=True)
+            self.assertTrue((project / ".cursor" / "rules" / "trace.mdc").exists())
+            self.assertTrue((project / ".cursor" / "hooks.json").exists())
+            self.assertFalse((project / "AGENTS.md").exists())
+            self.assertFalse((project / "CLAUDE.md").exists())
+
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            # Install for multiple agents: claude and codex
+            subprocess.run([sys.executable, str(installer), "--project", str(project), "--agents", "claude,codex"], check=True)
+            self.assertTrue((project / "CLAUDE.md").exists())
+            self.assertTrue((project / "AGENTS.md").exists())
+            self.assertFalse((project / ".cursor" / "rules" / "trace.mdc").exists())

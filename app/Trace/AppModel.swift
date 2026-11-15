@@ -152,11 +152,13 @@ final class AppModel: ObservableObject {
 
         let existingRoots = Set(store.projects.map { store.projectRoot(for: $0) })
         let optedOut = Set(store.settings.optedOutProjects).union(dismissedProjectPaths)
+        let defaultAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
 
         let candidates = await ProjectDiscovery.shared.discoverProjects(
             selectedRoots: store.settings.selectedRoots,
             existingProjectRoots: existingRoots,
-            optedOut: optedOut
+            optedOut: optedOut,
+            defaultAgent: defaultAgent
         )
 
         withAnimation(.easeInOut) {
@@ -170,15 +172,24 @@ final class AppModel: ObservableObject {
             discoveredProjects[idx].isConfiguring = true
         }
 
-        // 1. Add to selected roots and index
+        // 1. Determine specific coding agents used by this project (or fallback to default)
+        let defaultAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
+        let projectAgents = project.detectedAgents.isEmpty ? [defaultAgent] : project.detectedAgents
+
+        // 2. Add to selected roots and index
         store.addSelectedRoot(project.path)
 
-        // 2. Ensure project trace files exist
+        // 3. Ensure project trace files exist
         store.ensureProjectTraceFiles(at: project.path)
 
-        // 3. Write initial plain-language item instructions for detected resources
+        // 4. Configure Trace skills, rules, and hooks ONLY for this project's specific coding agents!
+        try? SkillInstaller.installForProject(at: project.path, agents: projectAgents)
+
+        // 5. Write initial plain-language item instructions for detected resources
         let now = ISO8601DateFormatter().string(from: Date())
         let memDir = URL(fileURLWithPath: project.path).appendingPathComponent(".trace/memory", isDirectory: true)
+
+        let agentNames = projectAgents.map(\.title).joined(separator: ", ")
 
         for resource in (resources.isEmpty ? project.heavyResources : resources) {
             let eventId = "\(resource.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: ""))-init"
@@ -197,7 +208,7 @@ final class AppModel: ObservableObject {
                 action: action,
                 status: "active",
                 what: .init(location: "\(project.path)/\(resource)", name: resource),
-                why: "Discovered by Trace. Configured for \(project.stack).",
+                why: "Discovered by Trace. Configured for \(project.stack) with \(agentNames).",
                 created: .init(at: now, source: "trace-discovery")
             )
             try? MarkdownStore.writeMemoryEvent(event, to: memDir)
@@ -381,6 +392,10 @@ struct SetupDraft {
         switch kind {
         case .cursor: return cursorStatus
         case .codex: return codexStatus
+        case .claude: return AgentPath.isAvailable("claude") ? .ready : .unsupported
+        case .antigravity: return AgentPath.isAvailable("agy") ? .ready : .unsupported
+        case .windsurf: return AgentPath.isAvailable("windsurf") ? .ready : .unsupported
+        case .copilot: return AgentPath.isAvailable("gh") ? .ready : .unsupported
         }
     }
 
@@ -388,6 +403,7 @@ struct SetupDraft {
         switch kind {
         case .cursor: return cursorVersion
         case .codex: return codexVersion
+        default: return nil
         }
     }
 

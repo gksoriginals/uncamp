@@ -13,6 +13,20 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
     var memory_dir: String?
     var opt_out: Bool?
     var updated_at: String?
+    var agents: [String]?
+
+    /// Coding agents detected and configured for this specific project.
+    var detectedAgents: [AgentKind] {
+        if let agents, !agents.isEmpty {
+            return agents.compactMap(AgentKind.init(rawValue:))
+        }
+        // Fallback inspection if not recorded in index row yet
+        if let root = roots?.first {
+            let diskAgents = ProjectDiscovery.detectAgents(at: URL(fileURLWithPath: root))
+            if !diskAgents.isEmpty { return diskAgents }
+        }
+        return [.cursor]
+    }
 
     /// Clean, human-readable project folder name (stripping internal hashes like `trace-a3f8` to `trace`).
     var displayName: String {
@@ -40,7 +54,7 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, display_name, roots, memory_log, memory_dir, opt_out, updated_at
+        case id, display_name, roots, memory_log, memory_dir, opt_out, updated_at, agents
     }
 
     init(from decoder: Decoder) throws {
@@ -54,9 +68,10 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
             ?? ""
         opt_out = try c.decodeIfPresent(Bool.self, forKey: .opt_out)
         updated_at = try c.decodeIfPresent(String.self, forKey: .updated_at)
+        agents = try c.decodeIfPresent([String].self, forKey: .agents)
     }
 
-    init(id: String, display_name: String? = nil, roots: [String]? = nil, memory_log: String, memory_dir: String? = nil, opt_out: Bool? = nil, updated_at: String? = nil) {
+    init(id: String, display_name: String? = nil, roots: [String]? = nil, memory_log: String, memory_dir: String? = nil, opt_out: Bool? = nil, updated_at: String? = nil, agents: [String]? = nil) {
         self.id = id
         self.display_name = display_name
         self.roots = roots
@@ -64,6 +79,7 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
         self.memory_dir = memory_dir
         self.opt_out = opt_out
         self.updated_at = updated_at
+        self.agents = agents
     }
 }
 
@@ -248,12 +264,20 @@ struct SkillsOptIn: Codable, Equatable {
 enum AgentKind: String, CaseIterable, Identifiable, Codable {
     case cursor
     case codex
+    case claude
+    case antigravity
+    case windsurf
+    case copilot
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .cursor: return "Cursor"
         case .codex: return "Codex"
+        case .claude: return "Claude Code"
+        case .antigravity: return "Antigravity"
+        case .windsurf: return "Windsurf"
+        case .copilot: return "GitHub Copilot"
         }
     }
 }

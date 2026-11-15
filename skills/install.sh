@@ -172,7 +172,7 @@ COMMAND
 fi
 
 if [[ -n "$PROJECT" ]]; then
-  args=(python3 "$ROOT/install_project.py" --project "$PROJECT")
+  args=(python3 "$ROOT/install_project.py" --project "$PROJECT" --host "$HOST")
   if [[ "$UNINSTALL" -eq 1 ]]; then
     args+=(--uninstall)
   fi

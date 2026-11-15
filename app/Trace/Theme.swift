@@ -487,10 +487,8 @@ struct AgentBadge: View {
     let kind: AgentKind
     var compact = false
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: glyph)
-                .font(.system(size: compact ? 12 : 14, weight: .semibold))
-                .foregroundStyle(TraceColor.brand)
+        HStack(spacing: 7) {
+            CodingAgentLogoView(agent: kind, size: compact ? 14 : 20, showTooltip: false)
             if !compact {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(kind.title)
@@ -509,20 +507,17 @@ struct AgentBadge: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(kind.title) agent")
     }
-
-    private var glyph: String {
-        switch kind {
-        case .cursor: return "cursorarrow.rays"
-        case .codex: return "terminal"
-        }
-    }
 }
 
 extension AgentKind {
     var subtitle: String {
         switch self {
-        case .cursor: return "ACP · first adapter"
-        case .codex: return "app-server · first adapter"
+        case .cursor: return "ACP adapter · .cursor/rules"
+        case .codex: return "app-server adapter · AGENTS.md"
+        case .claude: return "CLI adapter · CLAUDE.md"
+        case .antigravity: return "Gemini adapter · .agents"
+        case .windsurf: return "Cascade adapter · .windsurfrules"
+        case .copilot: return "Copilot adapter · .github"
         }
     }
 }

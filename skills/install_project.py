@@ -70,20 +70,28 @@ def _cursor_rule(path: Path) -> None:
     _atomic_write(path, front + BLOCK)
 
 
-def install_rules(project: Path) -> list[str]:
+def install_rules(project: Path, agents: set[str] | None = None) -> list[str]:
     project.mkdir(parents=True, exist_ok=True)
     written = []
-    agents = project / "AGENTS.md"
-    current = agents.read_text(encoding="utf-8") if agents.is_file() else ""
-    _atomic_write(agents, _upsert(current))
-    written.append(str(agents))
-    claude = project / "CLAUDE.md"
-    current = claude.read_text(encoding="utf-8") if claude.is_file() else ""
-    _atomic_write(claude, _upsert(current))
-    written.append(str(claude))
-    rule = project / ".cursor" / "rules" / "trace.mdc"
-    _cursor_rule(rule)
-    written.append(str(rule))
+    has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
+
+    if not has_agents_filter or "codex" in agents or "antigravity" in agents:
+        agents_file = project / "AGENTS.md"
+        current = agents_file.read_text(encoding="utf-8") if agents_file.is_file() else ""
+        _atomic_write(agents_file, _upsert(current))
+        written.append(str(agents_file))
+
+    if not has_agents_filter or "claude" in agents:
+        claude = project / "CLAUDE.md"
+        current = claude.read_text(encoding="utf-8") if claude.is_file() else ""
+        _atomic_write(claude, _upsert(current))
+        written.append(str(claude))
+
+    if not has_agents_filter or "cursor" in agents or "windsurf" in agents or "copilot" in agents:
+        rule = project / ".cursor" / "rules" / "trace.mdc"
+        _cursor_rule(rule)
+        written.append(str(rule))
+
     return written
 
 
@@ -169,18 +177,25 @@ def _strip_commands(data: dict) -> dict:
     return data
 
 
-def install_hooks(project: Path, script_src: Path) -> None:
+def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None) -> None:
     dest = project / ENQUEUE
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(script_src.read_text(encoding="utf-8"), encoding="utf-8")
     dest.chmod(0o755)
     command = f"python3 {dest.resolve()}"
-    cursor = project / ".cursor" / "hooks.json"
-    _atomic_write(cursor, json.dumps(_cursor_hooks(_load_json(cursor), command), indent=2) + "\n")
-    codex = project / ".codex" / "hooks.json"
-    _atomic_write(codex, json.dumps(_claude_or_codex_hooks(_load_json(codex), command), indent=2) + "\n")
-    claude = project / ".claude" / "settings.local.json"
-    _atomic_write(claude, json.dumps(_claude_or_codex_hooks(_load_json(claude), command), indent=2) + "\n")
+    has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
+
+    if not has_agents_filter or "cursor" in agents or "windsurf" in agents or "copilot" in agents:
+        cursor = project / ".cursor" / "hooks.json"
+        _atomic_write(cursor, json.dumps(_cursor_hooks(_load_json(cursor), command), indent=2) + "\n")
+
+    if not has_agents_filter or "codex" in agents or "antigravity" in agents:
+        codex = project / ".codex" / "hooks.json"
+        _atomic_write(codex, json.dumps(_claude_or_codex_hooks(_load_json(codex), command), indent=2) + "\n")
+
+    if not has_agents_filter or "claude" in agents:
+        claude = project / ".claude" / "settings.local.json"
+        _atomic_write(claude, json.dumps(_claude_or_codex_hooks(_load_json(claude), command), indent=2) + "\n")
 
 
 def remove_hooks(project: Path) -> None:
@@ -204,16 +219,17 @@ def opted_out(project: Path) -> bool:
     return (project / ".trace" / "opt-out").is_file()
 
 
-def wire(project: Path, script_src: Path) -> str:
+def wire(project: Path, script_src: Path, agents: set[str] | None = None) -> str:
     if opted_out(project):
         return f"opt-out present at {project}/.trace/opt-out; left rules and hooks off"
-    install_rules(project)
-    install_hooks(project, script_src)
+    install_rules(project, agents)
+    install_hooks(project, script_src, agents)
     exclude = project / ".git" / "info" / "exclude"
     if exclude.is_file() and ".trace/" not in exclude.read_text(encoding="utf-8").splitlines():
         with exclude.open("a", encoding="utf-8") as handle:
             handle.write("\n.trace/\n")
-    return f"wired rules and hooks in {project}"
+    agent_msg = f" for {', '.join(sorted(agents))}" if agents and "all" not in agents else ""
+    return f"wired rules and hooks in {project}{agent_msg}"
 
 
 def unwire(project: Path) -> str:
@@ -233,12 +249,20 @@ def opt_out(project: Path) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Install or remove the Trace project rule and hooks")
     parser.add_argument("--project", required=True)
+    parser.add_argument("--agents", help="Comma-separated coding agents (e.g. cursor,claude)")
+    parser.add_argument("--host", help="Agent host (e.g. cursor, codex, claude, all)")
     parser.add_argument("--uninstall", action="store_true")
     parser.add_argument("--opt-out", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     project = Path(args.project).expanduser()
     script = Path(__file__).resolve().parent / "hooks" / "enqueue.py"
+
+    agents_arg = args.agents or args.host
+    selected_agents: set[str] | None = None
+    if agents_arg:
+        selected_agents = {a.strip().lower() for a in agents_arg.split(",") if a.strip()}
+
     if args.dry_run:
         action = "opt-out" if args.opt_out else "uninstall" if args.uninstall else "wire"
         print(f"would {action} {project}")
@@ -248,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.uninstall:
         print(unwire(project))
     else:
-        print(wire(project, script))
+        print(wire(project, script, selected_agents))
     return 0
 
 

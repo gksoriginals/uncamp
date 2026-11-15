@@ -144,7 +144,7 @@ private struct ProjectItemsCard: View {
             HStack(spacing: 12) {
                 Text(project.displayName).font(TraceType.section).lineLimit(1)
                 Spacer()
-                AgentBadge(kind: agent, compact: true)
+                AgentLogosRow(agents: project.detectedAgents, size: 16)
                 Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file))")
                     .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
             }
@@ -255,6 +255,7 @@ private struct DiscoveredProjectCard: View {
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(TraceColor.brand.opacity(0.18), in: Capsule())
                             .foregroundStyle(TraceColor.brand)
+                        AgentLogosRow(agents: project.detectedAgents, size: 16)
                         Text("Discovered")
                             .font(.system(size: 10, weight: .semibold))
                             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -271,6 +272,16 @@ private struct DiscoveredProjectCard: View {
                 Text("~\(ByteCountFormatter.string(fromByteCount: project.estimatedBytes, countStyle: .file))")
                     .font(TraceType.meta)
                     .foregroundStyle(TraceColor.textSecondary)
+            }
+
+            if !project.detectedAgents.isEmpty {
+                HStack(spacing: 6) {
+                    Text("Configures skills & rules for:")
+                        .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+                    AgentLogosRow(agents: project.detectedAgents, size: 14)
+                    Text(project.detectedAgents.map(\.title).joined(separator: ", "))
+                        .font(TraceType.caption).foregroundStyle(TraceColor.textPrimary)
+                }
             }
 
             VStack(alignment: .leading, spacing: 8) {
