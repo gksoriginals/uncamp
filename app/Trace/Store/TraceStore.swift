@@ -209,6 +209,19 @@ final class TraceStore: ObservableObject {
         refresh()
     }
 
+    /// Completely removes a project from tracking (Unconfigure from Home).
+    func removeProject(_ project: ProjectIndexRow) {
+        let root = projectRoot(for: project)
+        settings.selectedRoots.removeAll { $0 == root || root == $0 + "/" || $0 == root + "/" }
+        try? database.saveSettings(settings)
+        let remaining = projects.filter { $0.id != project.id }
+        try? MarkdownStore.writeIndex(
+            ProjectIndexFile(schema_version: 1, projects: remaining),
+            at: indexURL
+        )
+        refresh()
+    }
+
     /// Setup bootstrap: write selected roots into `~/.trace/index.md` so Home/Run have projects
     /// before skills have a chance to upsert. Skills remain the ongoing index writers.
     func seedProjectsFromSelectedRoots() {

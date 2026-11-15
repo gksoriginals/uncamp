@@ -43,3 +43,4 @@ Firm rules, and the rule that everything else is a current guess, live in [engin
 - [ADR-0035: Developer neutral light and dark theme with glowing Dr Doom accents](0035-light-and-dark-mode-theme-system.md)
 - [ADR-0036: Centered modal settings window, Sonar Scope icon, and clean window chrome](0036-modal-settings-sonar-icon-and-clean-chrome.md)
 - [ADR-0037: Project coding agent identification, vector logos, and default agent scope](0037-project-coding-agent-identification-and-logos.md)
+- [ADR-0038: Project unconfigure with memory preservation, agent configuration modal, and nested monorepo discovery](0038-project-unconfigure-agent-modal-and-nested-discovery.md)

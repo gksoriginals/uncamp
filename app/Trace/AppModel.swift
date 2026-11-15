@@ -54,6 +54,7 @@ final class AppModel: ObservableObject {
     @Published var pendingExpandActivityId: String?
     @Published var showDecisionsPopover = false
     @Published var showSettingsWindow = false
+    @Published var configuringProject: DiscoveredProject? = nil
 
     let store: TraceStore
     let supervisor: SessionSupervisor
@@ -167,14 +168,21 @@ final class AppModel: ObservableObject {
     }
 
     /// Configures a discovered project directly in-place: writes rules, creates trace memory, and seeds the index.
-    func configureDiscoveredProject(_ project: DiscoveredProject, resources: [String] = []) async {
+    func configureDiscoveredProject(_ project: DiscoveredProject, agents: [AgentKind]? = nil, resources: [String] = []) async {
         if let idx = discoveredProjects.firstIndex(where: { $0.id == project.id }) {
             discoveredProjects[idx].isConfiguring = true
         }
 
-        // 1. Determine specific coding agents used by this project (or fallback to default)
+        // 1. Determine specific coding agents chosen or detected for this project
         let defaultAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
-        let projectAgents = project.detectedAgents.isEmpty ? [defaultAgent] : project.detectedAgents
+        let projectAgents: [AgentKind]
+        if let agents, !agents.isEmpty {
+            projectAgents = agents
+        } else if !project.detectedAgents.isEmpty {
+            projectAgents = project.detectedAgents
+        } else {
+            projectAgents = [defaultAgent]
+        }
 
         // 2. Add to selected roots and index
         store.addSelectedRoot(project.path)
@@ -214,13 +222,31 @@ final class AppModel: ObservableObject {
             try? MarkdownStore.writeMemoryEvent(event, to: memDir)
         }
 
-        // 4. Refresh store so the newly created project appears immediately as an active project card
+        // 6. Refresh store so the newly created project appears immediately as an active project card
         await store.refreshAutomatically()
 
-        // 5. In-place transition out of discoveredProjects
+        // 7. In-place transition out of discoveredProjects and dismiss modal
         withAnimation(.spring) {
             discoveredProjects.removeAll { $0.id == project.id }
+            if configuringProject?.id == project.id {
+                configuringProject = nil
+            }
         }
+    }
+
+    /// Unconfigures a project: unwires rules/hooks from the repository, removes from project index, and refreshes.
+    func unconfigureProject(_ project: ProjectIndexRow) async {
+        let root = store.projectRoot(for: project)
+
+        // 1. Unwire rules and hooks from the project directory
+        try? SkillInstaller.unwireProject(at: root)
+
+        // 2. Remove project from store index and settings
+        store.removeProject(project)
+
+        // 3. Refresh and trigger a fast discovery scan so it can show up as discovered again if needed
+        await store.refreshAutomatically()
+        await scanForProjects()
     }
 
     func dismissDiscoveredProject(_ project: DiscoveredProject) {

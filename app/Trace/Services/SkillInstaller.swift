@@ -61,6 +61,25 @@ enum SkillInstaller {
         return outputs.joined(separator: "\n")
     }
 
+    /// Unwires Trace rules and hooks from a project repository upon unconfiguring.
+    /// Preserves prior recorded memories in .trace/memory/.
+    @discardableResult
+    static func unwireProject(at projectPath: String) throws -> String {
+        let repoSkills = locateSkillsRoot()
+        guard let repoSkills else { return "" }
+        let script = repoSkills.appendingPathComponent("install_project.py")
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        proc.arguments = [script.path, "--uninstall", "--project", projectPath]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = pipe
+        try? proc.run()
+        proc.waitUntilExit()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
     private static func install(host: AgentKind, skills: [String], projectPath: String?) throws -> String {
         let repoSkills = locateSkillsRoot()
         guard let repoSkills else {

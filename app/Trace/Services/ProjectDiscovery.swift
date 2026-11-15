@@ -78,10 +78,11 @@ final class ProjectDiscovery {
     }
 
     /// Finds candidate repositories that generate heavy build/cache resources but are not yet tracked by Trace.
+    /// Recurses up to depth 3 under developer roots to discover nested group directories (e.g., `~/projects/example/example-platform`).
     func discoverProjects(selectedRoots: [String], existingProjectRoots: Set<String>, optedOut: Set<String>, defaultAgent: AgentKind = .cursor) async -> [DiscoveredProject] {
         return await Task.detached(priority: .userInitiated) { [fileManager = self.fileManager] in
             var searchRoots: [URL] = []
-            
+
             for root in selectedRoots {
                 let url = URL(fileURLWithPath: root, isDirectory: true)
                 if fileManager.fileExists(atPath: url.path) {
@@ -89,7 +90,7 @@ final class ProjectDiscovery {
                 }
             }
 
-            // Always also check common developer roots
+            // Always check common developer roots
             let home = fileManager.homeDirectoryForCurrentUser
             let candidateNames = ["projects", "Projects", "code", "Code", "Developer", "src", "git", "Workspace"]
             for name in candidateNames {
@@ -99,15 +100,31 @@ final class ProjectDiscovery {
                 }
             }
 
+            // Also check Cursor recent project directories if present
+            let cursorProjects = home.appendingPathComponent(".cursor/projects", isDirectory: true)
+            if fileManager.fileExists(atPath: cursorProjects.path) {
+                if let dirs = try? fileManager.contentsOfDirectory(at: cursorProjects, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+                    for d in dirs {
+                        // Dir name format: Users-<user>-projects-<Org>-<repo>
+                        let decoded = "/" + d.lastPathComponent.replacingOccurrences(of: "-", with: "/")
+                        let decodedURL = URL(fileURLWithPath: decoded, isDirectory: true)
+                        if fileManager.fileExists(atPath: decodedURL.path) && !searchRoots.contains(where: { $0.path == decodedURL.path }) {
+                            searchRoots.append(decodedURL)
+                        }
+                    }
+                }
+            }
+
             var discovered: [DiscoveredProject] = []
             var scannedPaths = Set<String>()
 
             for searchRoot in searchRoots {
                 guard fileManager.fileExists(atPath: searchRoot.path) else { continue }
-                
-                // If searchRoot itself is a project
-                if Self.isRepository(at: searchRoot, fileManager: fileManager) {
-                    if let project = Self.inspectCandidate(at: searchRoot, fileManager: fileManager,
+
+                // Find repositories recursively up to depth 3
+                let repos = Self.findRepositories(under: searchRoot, maxDepth: 3, fileManager: fileManager)
+                for repo in repos {
+                    if let project = Self.inspectCandidate(at: repo, fileManager: fileManager,
                                                            existing: existingProjectRoots, optedOut: optedOut,
                                                            defaultAgent: defaultAgent) {
                         if !scannedPaths.contains(project.path) {
@@ -115,37 +132,48 @@ final class ProjectDiscovery {
                             discovered.append(project)
                         }
                     }
-                    continue
-                }
-
-                // Otherwise search immediate children
-                guard let contents = try? fileManager.contentsOfDirectory(
-                    at: searchRoot,
-                    includingPropertiesForKeys: [.isDirectoryKey],
-                    options: [.skipsHiddenFiles]
-                ) else {
-                    continue
-                }
-
-                for child in contents {
-                    var isDir: ObjCBool = false
-                    guard fileManager.fileExists(atPath: child.path, isDirectory: &isDir), isDir.boolValue else { continue }
-                    
-                    if Self.isRepository(at: child, fileManager: fileManager) {
-                        if let project = Self.inspectCandidate(at: child, fileManager: fileManager,
-                                                               existing: existingProjectRoots, optedOut: optedOut,
-                                                               defaultAgent: defaultAgent) {
-                            if !scannedPaths.contains(project.path) {
-                                scannedPaths.insert(project.path)
-                                discovered.append(project)
-                            }
-                        }
-                    }
                 }
             }
 
             return discovered.sorted { $0.estimatedBytes > $1.estimatedBytes }
         }.value
+    }
+
+    private static func findRepositories(under rootURL: URL, maxDepth: Int = 3, fileManager: FileManager) -> [URL] {
+        var results: [URL] = []
+        let skipNames: Set<String> = [
+            ".git", "node_modules", "target", "build", ".build", "DerivedData",
+            ".venv", "Pods", "vendor", "dist", ".trash", ".Trash", "Library",
+            "Applications", ".next", ".cache", "Caches", "tmp", "temp"
+        ]
+
+        func scan(dir: URL, currentDepth: Int) {
+            if currentDepth > maxDepth { return }
+
+            if isRepository(at: dir, fileManager: fileManager) {
+                results.append(dir)
+                return // Found a repository, do not search nested folders for another repo
+            }
+
+            guard let contents = try? fileManager.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else { return }
+
+            for item in contents {
+                let name = item.lastPathComponent
+                if skipNames.contains(name) || name.hasPrefix(".") { continue }
+
+                var isDir: ObjCBool = false
+                guard fileManager.fileExists(atPath: item.path, isDirectory: &isDir), isDir.boolValue else { continue }
+
+                scan(dir: item, currentDepth: currentDepth + 1)
+            }
+        }
+
+        scan(dir: rootURL, currentDepth: 1)
+        return results
     }
 
     private static func isRepository(at url: URL, fileManager: FileManager) -> Bool {
@@ -187,6 +215,7 @@ final class ProjectDiscovery {
             ("Pods", 200 * 1024 * 1024)
         ]
 
+        // 1. Check top-level heavy items
         for (name, fallbackEstimate) in heavyPatterns {
             let itemURL = url.appendingPathComponent(name)
             if fileManager.fileExists(atPath: itemURL.path) {
@@ -196,8 +225,39 @@ final class ProjectDiscovery {
             }
         }
 
-        // Only surface projects that create noticeable storage
-        guard !heavyResources.isEmpty else { return nil }
+        // 2. Check monorepo packages/sub-apps (e.g. example-web/node_modules, example-mobile/node_modules)
+        if let subdirs = try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for subdir in subdirs {
+                var isDir: ObjCBool = false
+                guard fileManager.fileExists(atPath: subdir.path, isDirectory: &isDir), isDir.boolValue else { continue }
+                let subdirName = subdir.lastPathComponent
+                if subdirName == "node_modules" || subdirName.hasPrefix(".") { continue }
+
+                for (name, fallbackEstimate) in heavyPatterns {
+                    let subItemURL = subdir.appendingPathComponent(name)
+                    if fileManager.fileExists(atPath: subItemURL.path) {
+                        let resourceLabel = "\(subdirName)/\(name)"
+                        if !heavyResources.contains(resourceLabel) {
+                            heavyResources.append(resourceLabel)
+                            let size = fastDirectorySize(at: subItemURL, fileManager: fileManager)
+                            totalEstimatedBytes += size > 0 ? size : fallbackEstimate
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback: If it's a repository or has coding agents, surface with baseline resource
+        if heavyResources.isEmpty {
+            let detected = detectAgents(at: url, fileManager: fileManager)
+            let isRepo = isRepository(at: url, fileManager: fileManager)
+            if !detected.isEmpty || isRepo {
+                heavyResources.append("build-cache")
+                totalEstimatedBytes = 100 * 1024 * 1024
+            } else {
+                return nil
+            }
+        }
 
         let stack: String
         if fileManager.fileExists(atPath: url.appendingPathComponent("package.json").path) {

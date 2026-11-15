@@ -138,6 +138,7 @@ private struct ProjectItemsCard: View {
     let unknown: Int
     let agent: AgentKind
     @ObservedObject var model: AppModel
+    @State private var showUnconfigureDialog = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -147,6 +148,23 @@ private struct ProjectItemsCard: View {
                 AgentLogosRow(agents: project.detectedAgents, size: 16)
                 Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file))")
                     .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+
+                Menu {
+                    Button(role: .destructive) {
+                        showUnconfigureDialog = true
+                    } label: {
+                        Label("Unconfigure from Trace", systemImage: "minus.circle")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(TraceColor.textSecondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .help("Project options")
             }
             if items.isEmpty {
                 Text("No items recorded yet.")
@@ -159,6 +177,20 @@ private struct ProjectItemsCard: View {
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(TraceGlassCard())
+        .confirmationDialog(
+            "Unconfigure \(project.displayName) from Trace?",
+            isPresented: $showUnconfigureDialog,
+            titleVisibility: .visible
+        ) {
+            Button("Unconfigure", role: .destructive) {
+                Task {
+                    await model.unconfigureProject(project)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This disables Trace by removing rules and hooks from the coding agents for \(project.displayName). Prior recorded memories are preserved in .trace/memory, and your project files and git history are completely untouched.")
+        }
     }
 }
 
@@ -324,8 +356,8 @@ private struct DiscoveredProjectCard: View {
                 .foregroundStyle(TraceColor.textSecondary)
 
                 Button {
-                    Task {
-                        await model.configureDiscoveredProject(project, resources: Array(selectedResources))
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        model.configuringProject = project
                     }
                 } label: {
                     HStack(spacing: 6) {
@@ -334,7 +366,7 @@ private struct DiscoveredProjectCard: View {
                             Text("Configuring…")
                         } else {
                             TraceInitializeGlyph(size: 13, color: TraceColor.onBrand)
-                            Text("Configure Trace")
+                            Text("Configure Trace…")
                         }
                     }
                 }

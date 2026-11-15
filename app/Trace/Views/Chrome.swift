@@ -138,6 +138,10 @@ struct AppChrome<Content: View>: View {
                 .zIndex(100)
             }
 
+            // Centered Configure Project Agents Modal Overlay
+            if let configuring = model.configuringProject {
+                ConfigureProjectModal(project: configuring, model: model)
+            }
 
         }
         .background(TraceAmbientBackground())
