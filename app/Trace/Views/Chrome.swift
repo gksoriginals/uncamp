@@ -12,85 +12,21 @@ struct AppChrome<Content: View>: View {
     private var decisionCount: Int { pendingDecisions.count }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.top, 48)
-                .padding(.bottom, 48)
+        ZStack {
+            VStack(spacing: 0) {
+                // 1. Top Toolbar (Height: 48pt)
+                topToolbar
+                    .frame(height: 48)
 
-            HStack {
-                // Leading space reserved for window traffic lights
-                Color.clear
-                    .frame(width: 80, height: 28)
+                // 2. Main Scrollable Content
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                Spacer()
-
-                // Centered Segmented Control for Tracked vs Unconfigured
-                if model.destination == .home {
-                    HomeSegmentedPicker(model: model)
-                        .allowsHitTesting(true)
-                }
-
-                Spacer()
-
-                // Trailing controls: Notifications Bell + Settings
-                HStack(spacing: 16) {
-                    decisionsBell
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                            model.showSettingsWindow.toggle()
-                        }
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(model.showSettingsWindow ? TraceColor.brand : TraceColor.textSecondary)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Settings")
-                }
-                .frame(width: 80, alignment: .trailing)
-                .allowsHitTesting(true)
+                // 3. Bottom Dock (Height: 48pt)
+                bottomDock
+                    .frame(height: 48)
             }
-            .padding(.horizontal, TraceSpace.lg)
-            .frame(height: 48)
-            .allowsHitTesting(false)
-
-            // Bottom chrome: Home stats lead; Scan for projects at trailing edge.
-            VStack {
-                Spacer(minLength: 0)
-                HStack(alignment: .center, spacing: TraceSpace.md) {
-                    if model.destination == .home {
-                        HomeStatusDock(store: store)
-                            .layoutPriority(0)
-                    }
-                    if store.isRefreshing || model.isScanningForProjects {
-                        ProgressView().controlSize(.small)
-                            .accessibilityLabel("Scanning projects and refreshing memory")
-                    }
-                    Spacer(minLength: TraceSpace.lg)
-                    Button {
-                        Task { await model.scanForProjects() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(TraceColor.brand)
-                            .rotationEffect(.degrees(model.isScanningForProjects ? 360 : 0))
-                            .animation(model.isScanningForProjects ? .linear(duration: 1.0).repeatForever(autoreverses: false) : .default, value: model.isScanningForProjects)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Scan for projects")
-                    .disabled(model.isScanningForProjects)
-
-                }
-                .allowsHitTesting(true)
-            }
-            .padding(.horizontal, TraceSpace.lg)
-            .padding(.bottom, TraceSpace.lg)
-            .allowsHitTesting(false)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Centered Settings Window Overlay
             if model.showSettingsWindow {
@@ -160,11 +96,76 @@ struct AppChrome<Content: View>: View {
             if let configuring = model.configuringProject {
                 ConfigureProjectModal(project: configuring, model: model)
             }
-
         }
         .background(TraceAmbientBackground())
         .ignoresSafeArea(.container, edges: .top)
         .tint(TraceColor.brand)
+    }
+
+    private var topToolbar: some View {
+        HStack {
+            // Leading space reserved for window traffic lights
+            Color.clear
+                .frame(width: 80, height: 28)
+
+            Spacer()
+
+            // Centered Segmented Control for Tracked vs Unconfigured
+            if model.destination == .home {
+                HomeSegmentedPicker(model: model)
+            }
+
+            Spacer()
+
+            // Trailing controls: Notifications Bell + Settings
+            HStack(spacing: 16) {
+                decisionsBell
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        model.showSettingsWindow.toggle()
+                    }
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(model.showSettingsWindow ? TraceColor.brand : TraceColor.textSecondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+            }
+            .frame(width: 80, alignment: .trailing)
+        }
+        .padding(.horizontal, TraceSpace.lg)
+    }
+
+    private var bottomDock: some View {
+        HStack(alignment: .center, spacing: TraceSpace.md) {
+            if model.destination == .home {
+                HomeStatusDock(store: store)
+                    .layoutPriority(0)
+            }
+            if store.isRefreshing || model.isScanningForProjects {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel("Scanning projects and refreshing memory")
+            }
+            Spacer(minLength: TraceSpace.lg)
+            Button {
+                Task { await model.scanForProjects() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(TraceColor.brand)
+                    .rotationEffect(.degrees(model.isScanningForProjects ? 360 : 0))
+                    .animation(model.isScanningForProjects ? .linear(duration: 1.0).repeatForever(autoreverses: false) : .default, value: model.isScanningForProjects)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Scan for projects")
+            .disabled(model.isScanningForProjects)
+        }
+        .padding(.horizontal, TraceSpace.lg)
     }
 
     private var decisionsBell: some View {
