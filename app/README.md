@@ -30,8 +30,8 @@ open Trace.xcodeproj    # Run (⌘R) on My Mac
 ## Surfaces
 
 - **Setup:** initial agents/skills and project selection, guardrails, Save & first review.
-- **Trace:** session-grouped Actions cards, status dock, Decide-later via chrome bell; reads local records with no model call.
-- **Ask Trace:** contextual floating memory-first Ask (`⌘K`), Send inside the composer, no global scope dropdown, explicit project choice before agent escalation.
+- **Automatic refresh:** full local memory catch-up on launch/foreground and every five seconds while active, with a small dock loading indicator; no model call.
+- **Trace:** Item / Actions cards with wrapped instructions, scoped agent editing and reclaimed totals; reads local records with no model call and shows no run logs.
 - **Review sheet:** Reviewing → Actions → Execute with Stop, permissions, exact cleanup consent and temporary results.
 - Cleanup actions move selected items to macOS Trash after explicit consent. Trace has no in-app Restore action; recovery is managed through macOS Trash.
 - **Settings:** project selection/removal/opt-outs, agents/skills, protected paths, retention and essential preferences; no Light/Dark/System switch.
@@ -54,3 +54,5 @@ Quit ends owned agent work and any optional background review. Skills still work
 - App-only: `~/Library/Application Support/Trace/`
 
 Install skills: `../skills/install.sh --project /path/to/project`
+
+Save on an inline action or detailed-memory edit uses the selected coding agent and shows a loading icon and reported usage. The detailed-memory button reads locally and supports editing the latest full instruction. No chat UI. Current direction: [ADR-0032](../docs/adr/0032-plain-language-item-instructions.md).

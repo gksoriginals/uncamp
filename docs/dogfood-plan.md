@@ -1,5 +1,10 @@
 # Dogfood plan — harness-native E2E
 
+**Current: ADR-0032 supersedes the category/behavior/why grid, mandatory completion checker and Prepare Home generator below.** Show Item / Actions with wrapped 2–3-line actions. Inline action edits and detailed-memory saves use a scoped agent update with a loading icon; clear user corrections establish applicable instructions. No chat UI. History/evidence presentation is deferred. No global Ask. See [ADR-0032](adr/0032-plain-language-item-instructions.md).
+
+**15 November 2026 update — [ADR-0030](adr/0030-automatic-memory-refresh-without-ask.md):** Ask Trace is removed, including all chat entry points and escalation. Any Ask descriptions below are superseded. Home and decision details explain local data directly. Automatic full-memory refresh runs on launch/foreground and while active across screens, with a small dock spinner and no popup or progress bar. Run retains the two-way session contract.
+
+
 Skills run **in-session** or via **app-composed prompts** to Cursor/Codex ([ADR-0007](adr/0007-markdown-memory-and-skill-invocation.md)). Full cut through M2 ([ADR-0006](adr/0006-full-m0-m2-cut.md)).
 
 ## Skills (M0)
@@ -16,7 +21,7 @@ Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, `decide-later.md`
 | Phase | Loop |
 | --- | --- |
 | Setup | 4-step stepper; install skills; no budgets |
-| Home | Local metrics, collapsed decision checklist, session-grouped Actions cards with Show more, fixed Forest / Steel glow theme |
+| Home | Project/agent/reclaimed header, stable Resource type / Action / Why rows, bottom totals dock; no filenames or session log feed |
 | Ask | Memory-first chat with integrated Send and no global scope dropdown; explicit project choice and consent before agent requests |
 | Run | Per-project or all permitted; Reviewing → Actions → Execute (Trash + journal) |
 | Background | Optional; only while Trace app running; never Execute; no menu bar |

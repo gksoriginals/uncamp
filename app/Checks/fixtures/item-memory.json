@@ -1,0 +1,152 @@
+{
+  "events": [
+    {
+      "schema_version": 1,
+      "event_id": "v1",
+      "event_type": "item_instruction",
+      "action": "Keep while consumers use it. Replace after verification.",
+      "what": {
+        "id": "build",
+        "name": "Release build",
+        "kind": "Build output",
+        "location": "/fixture/build"
+      },
+      "why": "Keep while in use. Never touch original source or shared consumers. User approved verified replacement.",
+      "claim": "verified",
+      "agent": {
+        "harness": "fixture",
+        "session_id": "s"
+      },
+      "project": {
+        "id": "p",
+        "consumers": [
+          "fixture"
+        ]
+      },
+      "created": {
+        "at": "2026-11-15T10:00:00Z",
+        "source": "observed"
+      },
+      "can_go_when": "When consumers stop and replacement is verified.",
+      "evidence_ids": [
+        "fixture-user-instruction"
+      ],
+      "correction_of": null
+    },
+    {
+      "schema_version": 1,
+      "event_id": "v2",
+      "event_type": "item_instruction",
+      "action": "Keep until I ask for a replacement.",
+      "what": {
+        "id": "build",
+        "name": "Release build",
+        "kind": "Build output",
+        "location": "/fixture/build"
+      },
+      "why": "Keep while in use. Never touch original source or shared consumers. User approved verified replacement.",
+      "claim": "verified",
+      "agent": {
+        "harness": "fixture",
+        "session_id": "s"
+      },
+      "project": {
+        "id": "p",
+        "consumers": [
+          "fixture"
+        ]
+      },
+      "created": {
+        "at": "2026-11-15T11:00:00Z",
+        "source": "observed"
+      },
+      "can_go_when": "When consumers stop and replacement is verified.",
+      "evidence_ids": [
+        "fixture-user-instruction"
+      ],
+      "correction_of": "v1"
+    },
+    {
+      "schema_version": 1,
+      "event_id": "moved",
+      "event_type": "cleanup_outcome",
+      "action": "Removed",
+      "what": {
+        "id": "build",
+        "name": "Release build",
+        "kind": "Build output",
+        "location": "/fixture/build"
+      },
+      "why": "Keep while in use. Never touch original source or shared consumers. User approved verified replacement.",
+      "claim": "verified",
+      "agent": {
+        "harness": "fixture",
+        "session_id": "s"
+      },
+      "project": {
+        "id": "p",
+        "consumers": [
+          "fixture"
+        ]
+      },
+      "created": {
+        "at": "2026-11-15T12:00:00Z",
+        "source": "observed"
+      },
+      "can_go_when": "When consumers stop and replacement is verified.",
+      "evidence_ids": [
+        "fixture-user-instruction"
+      ],
+      "correction_of": null,
+      "cleanup": {
+        "outcome": "moved",
+        "operation_id": "fixture-op",
+        "trash_destination": "/fixture/Trash/build"
+      }
+    },
+    {
+      "schema_version": 1,
+      "event_id": "old-cache",
+      "event_type": "artifact",
+      "action": "Kept",
+      "what": {
+        "id": "old",
+        "kind": "Cache",
+        "location": "/fixture/cache"
+      },
+      "why": "Keep while in use. Never touch original source or shared consumers. User approved verified replacement.",
+      "claim": "verified",
+      "agent": {
+        "harness": "fixture",
+        "session_id": "s"
+      },
+      "project": {
+        "id": "p",
+        "consumers": [
+          "fixture"
+        ]
+      },
+      "created": {
+        "at": "2026-11-15T10:00:00Z",
+        "source": "observed"
+      },
+      "can_go_when": "When consumers stop and replacement is verified.",
+      "evidence_ids": [
+        "fixture-user-instruction"
+      ],
+      "correction_of": null
+    }
+  ],
+  "expected": [
+    {
+      "id": "build",
+      "name": "Release build",
+      "action": "Keep until I ask for a replacement."
+    },
+    {
+      "id": "/fixture/cache",
+      "name": "cache",
+      "action": "I’m not sure what to do with it. Review the recorded history to set an action."
+    }
+  ]
+}

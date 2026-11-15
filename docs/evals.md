@@ -1,5 +1,8 @@
 # Trace — skill evals
 
+**ADR-0032 update:** deterministic fixture planners now live under `evals/reference/`, outside installed skills. `--agent skill` is retained as a compatibility name for these historical reference checks, not a measurement of the product or agent judgment. Current item instructions have shared contract tests and an app-update lifecycle test; live app-agent editing must be verified separately. Old Ask reference cases remain historical regressions only. The old fixed-description trigger scorer does not prove current skill invocation.
+
+
 **Status:** seed set + M0 skill scripts (`--agent skill`) · **Date:** 12 November 2026
 
 This follows the method in the eval article Gopi asked to apply (the file shared with this work; the running example there is a bike-shop support assistant, and the citations below point at that article's references). An eval is an input, a system, a grader, and a number. The number without the grader's own check is not a result.

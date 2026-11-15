@@ -47,6 +47,8 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
     var schema_version: Int?
     var event_id: String
     var event_type: String?
+    var action: String? = nil
+    var status: String? = nil
     var what: What?
     var why: String?
     var claim: String?
@@ -88,6 +90,7 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
         var location: String?
         var bytes: Int?
         var completeness: String?
+        var name: String? = nil
     }
 
     struct AgentRef: Codable, Hashable {
@@ -134,14 +137,7 @@ struct DecideLaterFile: Codable {
     var items: [DecideLaterItem]
 }
 
-struct ProjectInsight: Identifiable, Hashable {
-    var id: String
-    var project: ProjectIndexRow
-    var recentEvents: [MemoryEvent]
-    var openQueueCount: Int
-}
 
-/// Opt-in skills for one coding-agent host (each host has its own skills folder).
 struct AgentSkillsOptIn: Codable, Equatable {
     var hygienicSetup: Bool = true
     var sessionEnd: Bool = true
@@ -316,6 +312,7 @@ struct UsageReport: Codable, Hashable {
     var totalTokens: Int?
     var cost: Double?
     var available: Bool
+    var cachedInputTokens: Int? = nil
 
     static let unavailable = UsageReport(
         inputTokens: nil, outputTokens: nil, totalTokens: nil, cost: nil, available: false
@@ -335,6 +332,7 @@ struct UsageReport: Codable, Hashable {
         guard available else { return "unavailable" }
         var parts: [String] = []
         if let inputTokens { parts.append("in \(inputTokens)") }
+        if let cachedInputTokens { parts.append("\(cachedInputTokens) cached input") }
         if let outputTokens { parts.append("out \(outputTokens)") }
         if let resolvedTotal, inputTokens == nil || outputTokens == nil {
             parts.append("\(resolvedTotal) tokens")
@@ -376,10 +374,45 @@ struct UsageReport: Codable, Hashable {
     }
 }
 
-struct AskAnswer: Hashable {
-    var tier: String
-    var text: String
-    var citations: [String]
-    var unknown: Bool
-    var usage: UsageReport?
+/// A short projection of the full instruction; history remains in memory events.
+struct ItemInstruction: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let action: String
+    let path: String
+    let event: MemoryEvent
+    let isLegacy: Bool
+
+    static func current(events: [MemoryEvent]) -> [ItemInstruction] {
+        let corrected = Set(events.compactMap(\.correction_of))
+        let ordered = events.filter { !corrected.contains($0.id) && ($0.status == nil || $0.status == "active") }
+            .sorted {
+                let left = ActivitySummary.date($0.created?.at) ?? .distantPast
+                let right = ActivitySummary.date($1.created?.at) ?? .distantPast
+                return left == right ? $0.id < $1.id : left < right
+            }
+        var legacy: [String: MemoryEvent] = [:]
+        var current: [String: MemoryEvent] = [:]
+        for event in ordered {
+            guard let path = event.what?.location, path.hasPrefix("/") else { continue }
+            if event.event_type == "item_instruction" {
+                current[event.what?.id ?? path] = event
+            } else if ["artifact", "setup_change", "decision", "cleanup_proposal", "cleanup_outcome"].contains(event.event_type ?? ""),
+                      event.cleanup?.outcome != "nothing_to_clean" {
+                legacy[path] = event
+            }
+        }
+        let covered = Set(current.values.compactMap { $0.what?.location })
+        let revisions = current.values.map { event in
+            ItemInstruction(id: event.what?.id ?? event.id, name: event.what?.name ?? "Item",
+                            action: event.action ?? "I’m not sure what to do with it.",
+                            path: event.what?.location ?? "", event: event, isLegacy: false)
+        }
+        let imported = legacy.filter { !covered.contains($0.key) }.map { path, event in
+            ItemInstruction(id: path, name: event.what?.name ?? URL(fileURLWithPath: path).lastPathComponent,
+                            action: "I’m not sure what to do with it. Review the recorded history to set an action.",
+                            path: path, event: event, isLegacy: true)
+        }
+        return (revisions + imported).sorted { $0.name == $1.name ? $0.id < $1.id : $0.name < $1.name }
+    }
 }

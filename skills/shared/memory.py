@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import fcntl
 import re
 from pathlib import Path
 from typing import Iterable
@@ -47,7 +48,16 @@ def append_events(
     return written
 
 
-def write_events_markdown(
+def write_events_markdown(memory_dir, events, *, redact=True):
+    """Serialize revisions so two editors cannot silently replace the same head."""
+    directory = Path(memory_dir).expanduser()
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / ".write.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _write_events_markdown(directory, events, redact=redact)
+
+
+def _write_events_markdown(
     memory_dir: Path | str,
     events: Iterable[dict],
     *,
@@ -59,11 +69,19 @@ def write_events_markdown(
     written: list[dict] = []
     for raw in events:
         event = validate_event(raw, redact=redact)
+        if event.get("event_type") == "item_instruction":
+            from .items import current_items
+            previous = next((row for row in current_items(read_events(directory))
+                             if row["id"] == event["what"]["id"] and not row["legacy"]), None)
+            if previous and event.get("correction_of") != previous["event_id"]:
+                raise SchemaError("item changed since it was read; reload and reconcile the latest instruction")
         if "status" not in event:
             event = {**event, "status": "active"}
         meta, body = event_to_frontmatter(event)
         safe_id = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(event["event_id"]))
         path = directory / f"{safe_id}.md"
+        if event.get("event_type") == "item_instruction" and path.exists():
+            raise SchemaError("item revisions require a new event_id; history must not be overwritten")
         atomic_write_text(path, dump_frontmatter(meta, body))
         written.append(event)
     if not written:

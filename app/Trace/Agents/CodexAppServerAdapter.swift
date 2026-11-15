@@ -33,6 +33,7 @@ final class CodexSession: AgentSession {
     private var selectedModel: String?
     private var eventContinuation: AsyncStream<AgentEvent>.Continuation?
     private var lastUsage = UsageReport.unavailable
+    private var questions: [String: [String]] = [:]
 
     init(rpc: JSONRPCProcess, cwd: URL, readOnly: Bool) {
         self.rpc = rpc
@@ -102,6 +103,10 @@ final class CodexSession: AgentSession {
     }
 
     func reply(requestId: String, decision: String) async throws {
+        if let ids = questions.removeValue(forKey: requestId) {
+            try rpc.respond(requestId: requestId, result: ["answers": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["answers": [decision]]) })])
+            return
+        }
         let approved = decision == "allow"
         try rpc.respond(requestId: requestId, result: ["decision": approved ? "accept" : "decline"])
     }
@@ -171,6 +176,17 @@ final class CodexSession: AgentSession {
     }
 
     private func handleNotification(_ method: String, _ params: [String: Any]) {
+        if method == "thread/tokenUsage/updated", let report = Self.usageReport(params) {
+            lastUsage = report
+            eventContinuation?.yield(.usage(report))
+            return
+        }
+        if method == "item/tool/requestUserInput", let id = params["requestId"] as? String {
+            let entries = params["questions"] as? [[String: Any]] ?? []
+            questions[id] = entries.compactMap { $0["id"] as? String }
+            eventContinuation?.yield(.question(requestId: id, message: entries.compactMap { $0["question"] as? String }.joined(separator: "\n")))
+            return
+        }
         // Codex app-server emits many protocol chatter notifications (account/rateLimit/*,
         // item/completed, item/started, …). Never dump raw method names into the Home banner.
         if Self.isProtocolChatter(method) { return }
@@ -200,12 +216,20 @@ final class CodexSession: AgentSession {
                 ?? "tool"
             eventContinuation?.yield(.tool(name))
         default:
-            if method.contains("approval") || method.contains("permission") {
+            if method.lowercased().contains("approval") || method.lowercased().contains("permission") {
                 let requestId = (params["requestId"] as? String) ?? UUID().uuidString
                 eventContinuation?.yield(.permission(requestId: requestId, message: method))
             }
             // Unknown non-permission notifications: ignore (do not show method strings).
         }
+    }
+
+    static func usageReport(_ params: [String: Any]) -> UsageReport? {
+        guard let usage = params["tokenUsage"] as? [String: Any], let total = usage["total"] as? [String: Any],
+              total["inputTokens"] != nil || total["outputTokens"] != nil || total["totalTokens"] != nil else { return nil }
+        return UsageReport(inputTokens: total["inputTokens"] as? Int, outputTokens: total["outputTokens"] as? Int,
+                           totalTokens: total["totalTokens"] as? Int, cost: nil, available: true,
+                           cachedInputTokens: total["cachedInputTokens"] as? Int)
     }
 
     /// Wire events that are not user-meaningful progress.

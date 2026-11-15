@@ -13,10 +13,10 @@ final class AppDatabase: @unchecked Sendable {
     }()
     private let decoder = JSONDecoder()
 
-    private init() {
+    init(root overrideRoot: URL? = nil) {
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("Trace", isDirectory: true)
-        root = base
+        root = overrideRoot ?? base
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
     }
 

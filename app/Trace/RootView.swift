@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -12,12 +13,24 @@ struct RootView: View {
                 AppChrome(model: model, content: destinationView)
             }
         }
-        .frame(minWidth: 460, minHeight: 460)
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                if !model.supervisor.isBusy {
+                    await model.store.refreshAutomatically()
+                }
+                do { try await Task.sleep(for: .seconds(5)) } catch { break }
+            }
+        }
+        .frame(minWidth: 720, minHeight: 560)
         .preferredColorScheme(.dark)
         .sheet(item: $model.reviewPresentation) { presentation in
             RunView(model: model, scope: presentation.scope)
-                .frame(minWidth: 520, minHeight: 520)
+                .frame(minWidth: 720, minHeight: 560)
                 .interactiveDismissDisabled(model.supervisor.isBusy)
+        }
+        .sheet(item: $model.itemMemoryPresentation) { presentation in
+            ItemMemoryView(model: model, item: presentation.item, project: presentation.project)
         }
         .onChange(of: model.store.settings.backgroundReviewEnabled) { _, _ in
             model.background.restart()

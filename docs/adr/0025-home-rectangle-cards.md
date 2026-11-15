@@ -1,6 +1,6 @@
 # ADR-0025: Two-column Actions cards, status dock, squarish window
 
-- **Status:** accepted
+- **Status:** superseded by ADR-0027 for Home information architecture and window dimensions
 - **Date:** 2026-11-14
 - **Deciders:** Gopi
 
@@ -19,7 +19,7 @@ Table-row Actions and three metric tiles left Home text-heavy. Pencil mock **Hom
 
 ## Consequences
 
-Supersedes table-blended Actions from ADR-0023/0024 presentation. Session grouping and plain copy from ADR-0024 remain. Safety unchanged.
+The Forest/Steel glass-card language remains visual guidance. Project resource rows, their details, the bytes-reclaimed total, and the wider window follow [ADR-0027](0027-project-resource-cards.md). Session grouping and the status dock no longer define Home. Safety unchanged.
 
 ## What would change it
 

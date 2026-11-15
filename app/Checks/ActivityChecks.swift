@@ -167,6 +167,17 @@ struct ActivityChecks {
         precondition(!gone.items.contains { $0.kind == .proposal },
                      "Missing-path skip must clear the live proposal")
 
+        // Establishing an instruction from a legacy item must not erase a real move receipt.
+        memoryMoved.what?.completeness = "known"
+        var instruction = memoryMoved
+        instruction.event_id = "item-plan"
+        instruction.event_type = "item_instruction"
+        instruction.action = "Ask before removing future replacements."
+        instruction.cleanup = nil
+        instruction.correction_of = memoryMoved.id
+        let migratedHistory = ActivitySummary.make(events: [memoryMoved, instruction], journal: [])
+        precondition(migratedHistory.recordedMovedBytes == 100, "Instruction migration preserves actual outcome totals")
+
         print("Activity acceptance checks passed")
     }
 

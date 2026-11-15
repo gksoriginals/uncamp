@@ -41,8 +41,14 @@ struct TraceActivity: Identifiable, Equatable {
     let at: String?
     let path: String?
     let bytes: Int?
+    let resourceId: String?
+    let resourceCategory: String?
+    let action: String?
+    let resourceKind: String?
+    let rationale: String
     let journal: JournalEntry?
     let sessionId: String?
+    let agent: String?
 
     /// Cleanup controls belong on open proposals / attention — not on finished moves.
     var showsCleanupActions: Bool {
@@ -55,6 +61,11 @@ struct TraceActivity: Identifiable, Equatable {
 }
 
 struct ActivitySummary {
+    struct ReclaimedTotal {
+        var bytes: Int64 = 0
+        var unknownCount = 0
+    }
+
     /// Flat timeline (newest first). Kept for metrics and tests.
     let items: [TraceActivity]
     /// Session-grouped cards for Home (newest first).
@@ -62,6 +73,7 @@ struct ActivitySummary {
     let movedCount: Int
     let recordedMovedBytes: Int64
     let unknownSizeCount: Int
+    let reclaimedByProject: [String: ReclaimedTotal]
 
     /// Resolve a flat item id, card id, or path to the Home card that should expand.
     func cardID(matching focus: String?, path: String? = nil, preferring kind: TraceActivity.Kind? = nil) -> String? {
@@ -98,9 +110,12 @@ struct ActivitySummary {
     }
 
     static func make(events: [MemoryEvent], journal: [JournalEntry]) -> ActivitySummary {
-        let corrected = Set(events.compactMap(\.correction_of))
+        let corrected = Set(events.filter { $0.event_type != "item_instruction" }.compactMap(\.correction_of))
         var seen = Set<String>()
-        let notes = events.filter { seen.insert($0.id).inserted && !corrected.contains($0.id) }
+        let notes = events.filter {
+            seen.insert($0.id).inserted && !corrected.contains($0.id) && $0.event_type != "item_instruction"
+                && ($0.event_type != "resource_behavior" || $0.status == nil || $0.status == "active")
+        }
         seen = []
         let entries = journal.filter { seen.insert($0.id).inserted }
         // The app journal wins when a skill mirrors the same native action receipt.
@@ -108,22 +123,36 @@ struct ActivitySummary {
         var movedCount = 0
         var movedBytes: Int64 = 0
         var unknownSizes = 0
+        var reclaimedByProject: [String: ReclaimedTotal] = [:]
         var items: [TraceActivity] = []
         func canonicalPath(_ path: String) -> String {
             URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
         }
-        // Journal moved + already-gone skips, plus memory cleanup_outcome moved — all clear live proposals.
-        var dealtPaths = Set(entries.compactMap { entry -> String? in
-            if entry.outcome == "moved" { return canonicalPath(entry.path) }
-            if entry.outcome == "skipped", entry.reason == "missing" { return canonicalPath(entry.path) }
-            return nil
-        })
-        for event in notes {
-            guard event.event_type == "cleanup_outcome",
-                  event.cleanup?.outcome == "moved",
-                  (event.cleanup?.trash_destination?.isEmpty == false),
-                  let location = event.what?.location, location.hasPrefix("/") else { continue }
-            dealtPaths.insert(canonicalPath(location))
+        func recordReclaimed(projectId: String?, bytes: Int?) {
+            guard let projectId, !projectId.isEmpty else { return }
+            var total = reclaimedByProject[projectId, default: ReclaimedTotal()]
+            if let bytes, bytes >= 0 { total.bytes += Int64(bytes) }
+            else { total.unknownCount += 1 }
+            reclaimedByProject[projectId] = total
+        }
+        for entry in entries where entry.outcome == "moved" {
+            let projectId = entry.projectId
+                ?? notes.first(where: { $0.cleanup?.operation_id == entry.id })?.project?.id
+            recordReclaimed(projectId: projectId, bytes: entry.bytes)
+        }
+        // Older proposals become stale after a later action; a new proposal can become current again.
+        var latestActionAtByPath: [String: Date] = [:]
+        func recordAction(path: String, at: String?) {
+            let key = canonicalPath(path)
+            let timestamp = Self.date(at) ?? .distantFuture
+            latestActionAtByPath[key] = max(latestActionAtByPath[key] ?? .distantPast, timestamp)
+        }
+        for entry in entries where ["moved", "kept", "skipped", "failed"].contains(entry.outcome) {
+            recordAction(path: entry.path, at: entry.restoredAt ?? entry.at)
+        }
+        for event in notes where event.event_type == "cleanup_outcome" || event.event_type == "decision" {
+            guard let location = event.what?.location, location.hasPrefix("/") else { continue }
+            recordAction(path: location, at: event.created?.at)
         }
         // Only proposal/outcome/run notes own a path’s session — never artifacts (they spawned trash-only cards).
         var sessionByPath: [String: String] = [:]
@@ -158,6 +187,7 @@ struct ActivitySummary {
                             bytes = size
                             movedBytes += Int64(size)
                         } else { unknownSizes += 1 }
+                        recordReclaimed(projectId: event.project?.id, bytes: bytes)
                     case "restored": kind = .restored; title = "Restored"
                     case "kept": kind = .decision; title = "Kept"
                     case "skipped", "failed": kind = .attention; title = "Needs a closer look"
@@ -168,13 +198,19 @@ struct ActivitySummary {
                 }
             case "setup_change": kind = .setup; title = "Setup updated"
             case "decision": kind = .decision; title = "Kept for now"
+            case "artifact":
+                guard let action = event.action?.trimmingCharacters(in: .whitespacesAndNewlines), !action.isEmpty else { continue }
+                kind = .setup; title = action
+            case "resource_behavior": continue
             case "cleanup_proposal":
                 guard event.claim == "verified",
                       event.proposal?.action == "move_to_trash",
                       let location = event.what?.location, location.hasPrefix("/") else { continue }
                 let canonical = canonicalPath(location)
-                // Already dealt with — do not keep Move to Trash for this path.
-                guard !dealtPaths.contains(canonical) else { continue }
+                if let latestAction = latestActionAtByPath[canonical] {
+                    let proposalAt = Self.date(event.created?.at) ?? .distantPast
+                    guard proposalAt > latestAction else { continue }
+                }
                 kind = .proposal
                 title = "Suggested cleanup"
                 if event.what?.completeness == "known", let size = event.what?.bytes, size >= 0 {
@@ -203,7 +239,15 @@ struct ActivitySummary {
             items.append(TraceActivity(
                 id: "memory:\(event.id)", kind: kind, title: title, detail: detail,
                 projectId: event.project?.id, at: event.created?.at, path: path,
-                bytes: bytes, journal: nil, sessionId: sessionId
+                bytes: bytes,
+                resourceId: event.what?.id,
+                resourceCategory: event.what?.kind,
+                action: event.action,
+                resourceKind: event.what?.kind,
+                rationale: Self.friendlyRationale(kind: kind, why: event.why, proposalReason: event.proposal?.reason,
+                                                  action: event.action,
+                                                  path: event.what?.location),
+                journal: nil, sessionId: sessionId, agent: event.agent?.harness
             ))
         }
         let moved = entries.filter { $0.outcome == "moved" }
@@ -216,12 +260,31 @@ struct ActivitySummary {
                 ? "Restored \(name) to its original place."
                 : "Moved \(name) to Trash\(entry.bytes.map { " (\($0.byteLabel))" } ?? "")."
             let sessionId = sessionByPath[canonicalPath(entry.path)]
+            let relatedEvent = notes
+                .filter {
+                    ["cleanup_proposal", "cleanup_outcome", "decision"].contains($0.event_type ?? "")
+                        && $0.what?.location.map(canonicalPath) == canonicalPath(entry.path)
+                }
+                .max { (Self.date($0.created?.at) ?? .distantPast) < (Self.date($1.created?.at) ?? .distantPast) }
             items.append(TraceActivity(
                 id: "journal:\(entry.id)", kind: kind,
                 title: restored ? "Restored" : "Moved to Trash",
                 detail: detail,
                 projectId: entry.projectId, at: entry.restoredAt ?? entry.at, path: entry.path,
-                bytes: entry.outcome == "moved" ? entry.bytes : nil, journal: entry, sessionId: sessionId
+                bytes: entry.outcome == "moved" ? entry.bytes : nil,
+                resourceId: relatedEvent?.what?.id,
+                resourceCategory: relatedEvent?.what?.kind,
+                action: relatedEvent?.action,
+                resourceKind: relatedEvent?.what?.kind,
+                rationale: relatedEvent.map {
+                    Self.friendlyRationale(kind: kind, why: $0.why, proposalReason: $0.proposal?.reason,
+                                           action: $0.action,
+                                           path: entry.path)
+                } ?? (restored ? "Returned to its original location." : "Removed after cleanup was approved."),
+                journal: entry, sessionId: sessionId,
+                agent: sessionId.flatMap { session in
+                    notes.first(where: { $0.agent?.session_id == session })?.agent?.harness
+                }
             ))
         }
         let known = moved.compactMap(\.bytes).filter { $0 >= 0 }
@@ -254,7 +317,9 @@ struct ActivitySummary {
             cards: groupCards(deduped),
             movedCount: moved.count + movedCount,
             recordedMovedBytes: known.reduce(movedBytes) { $0 + Int64($1) },
-            unknownSizeCount: moved.count - known.count + unknownSizes
+            unknownSizeCount: moved.count - known.count + unknownSizes,
+            reclaimedByProject: reclaimedByProject
+
         )
     }
 
@@ -461,6 +526,73 @@ struct ActivitySummary {
         case .cleanupUpdate:
             return plainWhy ?? title
         }
+    }
+
+    static func friendlyRationale(kind: TraceActivity.Kind, why: String?, proposalReason: String?,
+                                  action: String? = nil, path: String? = nil) -> String {
+        let candidate = [proposalReason, why]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && !looksTechnical($0) && $0.count <= 240 }
+        if var candidate {
+            if let path {
+                let basename = URL(fileURLWithPath: path).lastPathComponent
+                candidate = candidate.replacingOccurrences(of: path, with: "this resource", options: .caseInsensitive)
+                if basename.count > 3 {
+                    candidate = candidate.replacingOccurrences(of: basename, with: "this resource", options: .caseInsensitive)
+                }
+            }
+            return sentence(candidate)
+        }
+        if action != nil { return "Trace recorded this behavior for this resource type." }
+        switch kind {
+        case .proposal: return "Trace found a possible cleanup candidate; review it before acting."
+        case .cleaned: return "Removed after cleanup was approved."
+        case .restored: return "Returned to its original location."
+        case .decision: return "Kept because the resource may still be in use."
+        case .attention: return "Trace could not confirm that removal is safe."
+        case .reviewed: return "Included in the latest project review."
+        case .setup: return "Part of this project's Trace setup."
+        case .cleanupUpdate: return "Updated during cleanup review."
+        }
+    }
+
+    static func fallbackAction(_ kind: TraceActivity.Kind) -> String {
+        switch kind {
+        case .proposal: "Review"
+        case .cleaned: "Removed"
+        case .restored: "Restored"
+        case .decision: "Kept"
+        case .attention: "Needs review"
+        case .reviewed: "Reviewed"
+        case .setup: "Updated"
+        case .cleanupUpdate: "Changed"
+        }
+    }
+
+    static func displayAction(_ value: String) -> String {
+        value.replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+            .joined(separator: " ")
+            .capitalized
+    }
+
+    static func displayCategory(_ value: String) -> String {
+        let words = value.replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+        return words.joined(separator: " ").capitalized
+    }
+
+    static func categoryKey(_ value: String) -> String {
+        let normalized = value.lowercased()
+            .replacingOccurrences(of: "_", with: " ")
+            .replacingOccurrences(of: "-", with: " ")
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        return ["build", "build output"].contains(normalized) ? "build output" : normalized
     }
 
     private static func looksTechnical(_ text: String) -> Bool {

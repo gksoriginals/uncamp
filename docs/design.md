@@ -1,10 +1,15 @@
 # Trace — Design & UX v0.2
 
+**Current: ADR-0032 supersedes the category/behavior/why grid, mandatory completion checker and Prepare Home generator below.** Show Item / Actions with wrapped 2–3-line actions. Inline action edits and detailed-memory saves use a scoped agent update with a loading icon; clear user corrections establish applicable instructions. No chat UI. History/evidence presentation is deferred. No global Ask. See [ADR-0032](adr/0032-plain-language-item-instructions.md).
+
+**15 November 2026 update — [ADR-0030](adr/0030-automatic-memory-refresh-without-ask.md):** Ask Trace is removed, including all chat entry points and escalation. Any Ask descriptions below are superseded. Home and decision details explain local data directly. Automatic full-memory refresh runs on launch/foreground and while active across screens, with a small dock spinner and no popup or progress bar. Run retains the two-way session contract.
+
+
 Companion to [the PRD](prd.md) · 11 November 2026 (IST)
 
 **Intent:** a colourful developer instrument, not a generic Mac cleaner or a Settings-window template. Minimal does not mean monochrome, and developer-native does not mean a wall of terminal output.
 
-This specification describes the complete intended M2 experience. M0 has skills only; M1 implements Setup, local Home, memory-only Ask and read-only inspection and never teases enabled cleanup controls that do not work. All unvalidated visual numbers and behavior choices marked **Proposed** are starting decisions for dogfood, not immutable acceptance tests.
+This specification describes the complete intended M2 experience. M0 has skills only; M1 implements Setup, local Home, local detailed memory and read-only inspection and never teases enabled cleanup controls that do not work. All unvalidated visual numbers and behavior choices marked **Proposed** are starting decisions for dogfood, not immutable acceptance tests.
 
 ## 1. Design direction: “working traces”
 
@@ -19,7 +24,7 @@ This specification describes the complete intended M2 experience. M0 has skills 
 ### References: borrow an idea, not a skin
 
 - **[Linear's UI redesign](https://linear.app/now/how-we-redesigned-the-linear-ui):** borrow low-noise chrome, aligned dense information and role-based light/dark tokens. Do not copy its sidebar, branding, issue terminology or exact palette.
-- **[Raycast](https://www.raycast.com/):** borrow immediate keyboard navigation and contextual actions that do not interrupt a task. The requested Ask Trace bar uses the familiar ⌘K pattern for scoped questions, not a universal launcher or separate competing chat tab.
+- **[Raycast](https://www.raycast.com/):** borrow immediate keyboard navigation and contextual actions that do not interrupt a task. Use local, item-scoped editing without a global conversation surface.
 - **[Warp blocks](https://docs.warp.dev/terminal/blocks/):** borrow self-contained units that keep an operation, its outcome and follow-up together. Use action/insight cards, not a terminal clone or an unbounded transcript.
 - **[Ghostty's explicit keybindings](https://ghostty.org/docs/config/keybind):** borrow predictable, discoverable mappings and respect text-selection/copy behavior. No new global shortcuts or Accessibility permission just for navigation.
 - **[Zed](https://zed.dev/):** borrow the adjacency of work, evidence and optional detail; keep the report legible alongside an inspector. Do not clone editor tabs, a code minimap or a terminal.
@@ -75,17 +80,16 @@ No all-caps micro-labels below 12 pt. Respect larger text/accessibility preferen
 
 ### Layout, spacing and components
 
-**Proposed:** 4 pt base rhythm; gaps 4/8/12/16/24/32; window padding 24; content inset 16; 8 pt control radius, 12 pt sheet/inspector radius, 4 pt code-block radius. Functional table/control dividers are quiet; window controls have no rail container or separator. No shadow stacks. Default window 1080 × 740 pt; support 840 × 600 pt and larger text. Inspector is about 320 pt when there is room; on narrow windows it replaces the report body with a breadcrumb back, preserving selection/scroll.
+**Proposed:** 4 pt base rhythm; gaps 4/8/12/16/24/32; window padding 24; content inset 16; 8 pt control radius, 12 pt sheet/inspector radius, 4 pt code-block radius. Functional table/control dividers are quiet; window controls have no rail container or separator. No shadow stacks. Current app default is 920×700 pt with a 720×560 pt minimum. Inspector is about 320 pt when there is room; on narrow windows it replaces the report body with a breadcrumb back, preserving selection/scroll.
 
 - **Chrome:** preserve the unified title bar, Forest / Steel tokens and transparent window controls. Home → Run → Settings sit horizontally at top-right, aligned with traffic lights; Ask sits bottom-right (`⌘K`). No tooltip text; accessible names remain. Ask opens the existing floating mini-chat. No History or project destinations.
-- **Home:** equal metric tiles, a collapsed Decisions checklist and visible recent activity. Activity initially shows five outcomes; Show more adds five to the scrollable native table. Clicking a row or its chevron expands the full explanation, one row at a time. Empty sections show only heading/count. Projects are managed in Setup/Settings; no project pages or History. Pagination is local and never starts an agent.
+- **Home:** project cards show project name, coding agent and total reclaimed bytes in the header. A fixed three-column grid lists resource type, Trace behavior and why; build outputs are summarized as replaced by newer builds, while cache behavior remains evidence-based. Group by type/action and open differing or long reasons from an info icon without changing card layout. Do not show exact file names, session activity, logs, or “last did” narratives. The bottom dock shows global resource-type, reclaimed-byte and project totals. Use a 920×700 default window (720×560 minimum). Projects are managed in Setup/Settings; pagination is local and never starts an agent.
 - **Components:** use actual controls, concise labels and meaningful data. No duplicate empty messages, decorative icons repeating labels, instructional greetings or tooltip/help text. Keep functional disclosure/navigation/checklist controls and explicit consent. Send lives inside the composer's bottom-right corner with reserved text space and one-line minimum height.
 - **Run Reviewing:** a restrained live activity canvas, stable project/agent identity, stage nodes, factual tool milestones, reported usage and a persistent Stop control. There is no allowance to display. Do not animate invented agent thought or false percent-complete. Completed evidence cards remain stable as later events arrive.
 - **Run Actions:** selectable operation cards, not one row per file. Each has a title such as “Remove stale build output”, a short explanation, measured/estimated allocation, labelled safety state, recovery type and project/agent identity. Expand for the exact affected-resource manifest, consumers, recreation and evidence. A sticky footer names the exact selected effects and supplies the single explicit execution consent.
 - **Grouping boundary:** only group artifacts with the same lifecycle, safety and recovery properties. Separate shared/unknown/protected/prior-regret resources. Shared consumer count and incomplete coverage are visible; shared actions never start selected. A protected card has a lock, not a bypassable checkbox.
 - **Filtering:** one compact category/state/project filter strip, removable chips and search. Selection is stable and totals include filtered-out cards, with “N selected outside this filter”. Do not hide safety-relevant shared/unknown bytes in a filtered total.
 - **Expanded evidence:** adjacent 320 pt inspector when space permits; on narrow windows replace the content with a breadcrumb back, retaining scroll, question draft and selection. No nested modal stack for evidence. Full paths and source citations are copyable/revealable, never executed by clicking text.
-- **Ask Trace:** one shared bar/panel for global, project, action and Decide-later entry points. Contextual project names, answer tier and source links remain visible; there is no global All permitted dropdown. Agent escalation requires a project choice in its explicit confirmation. Agent-tier usage is shown when the agent reported it. It is not a fifth permanent chat navigation area and never a cleanup command launcher.
 
 ### Iconography, motion, sound and copy
 
@@ -97,52 +101,7 @@ No all-caps micro-labels below 12 pt. Respect larger text/accessibility preferen
 
 ## 3. End-to-end flow
 
-```mermaid
-flowchart TD
-    A[First launch: local detection] --> B[Setup stepper: agents and skills]
-    B --> C[Select project roots and category scope]
-    C --> D[Guardrails, access and lifecycle]
-    D --> E[Save summary and opted-in install]
-    E --> F{Agent adapter ready?}
-    F -- No / save only --> H[Trace: decisions and cross-project outcomes]
-    F -- Save and first run --> R[Reviewing: read-only first baseline]
-    R --> G[Persist evidence, receipts and partial status]
-    G --> H
-    S[Skills in coding sessions: setup, tidy, remember] --> L[Local ledger, coverage and Decide-later queue]
-    L --> H
-    H -- Resolve doubtful item --> Q[Item evidence: Keep / Defer / Ask / Plan action]
-    Q -- Keep or defer --> L
-    H -- Explicit deep Run, user picks the agent --> R2[Reviewing: memory plus targeted gap refresh]
-    R2 --> X[Actions: selectable operation cards]
-    Q -- Plan action --> X
-    X -- One exact Move-to-Trash consent --> V[Execute: fresh checks and per-card journal]
-    V --> W[Review sheet result: selected / moved / measured free-space delta]
-    W -- User manages recovery --> U[macOS Trash]
-    U --> L
-    W --> L
-    H -- Global Ask, Cmd-K --> K[Ask Trace: explicit scope and memory retrieval]
-    Q -- Ask this item --> K
-    X -- Ask this action --> K
-    H -- Ask about an outcome --> K
-    K --> M{Memory sufficient and evidence usable?}
-    M -- Yes --> N[Cited answer: Memory only, no hosted tokens]
-    M -- No / stale / conflict --> O[Show known facts and gap; offer Ask agent]
-    O -- Decline / M1 --> N2[Partial answer or no answer; memory sources remain usable]
-    O -- User approves scope, M2 --> T[Two-way agent session: stream, clarify, stop, resume]
-    T --> N3[Cited answer: Agent tier with observed usage]
-    N3 -- Propose cleanup, never execute in chat --> X
-    N --> H
-    N2 --> H
-    N3 --> H
-    R -- Stop / timeout / disconnect --> P[Partial checkpoint; explicit resume or finish]
-    R2 -- Stop / timeout / disconnect --> P
-    T -- Stop / timeout / disconnect --> P
-    P -- Resume with the same scope --> T2[Resume exact session; reconcile events, no action replay]
-    T2 --> Z{Originating activity?}
-    Z -- Ask --> T
-    Z -- First review --> R
-    Z -- Deep Run --> R2
-```
+Home reads item instructions locally. Inline or full-memory edits use the selected agent, append a revision and refresh the table. Unresolved choices stay in Decide-later. Actual cleanup follows the stored instruction and native safety boundary.
 
 M0 skills work without the app. M1 first-run inspection populates Home but app cleanup is read-only; Ask is memory-only. M2 adds full Run and agent-escalated Ask. The diagram's Actions/Execute routes are M2 only. A coverage gap suggests bounded inspection, not permission to repeat setup or cleanup. Resume returns to the originating Ask/Reviewing view; it does not replay a past Execute consent.
 
@@ -163,7 +122,7 @@ At most one filled **commit/next-step** action per surface. Back/Skip/Stop/Ask/e
 | S9 Execute | Per-card and per-artifact outcomes for a frozen set | Stop after current safe item boundary | Expand completed entries | Checking, moving, skipped/failed, stopping, interrupted, post-checks |
 | S10 Review-sheet completion | Selected/moved/skipped and measured free-space delta, kept separate | Done | View activity, Ask | Complete, partial, failed/incomplete |
 | S12 Internal memory | Evidence feeds insights and cited Ask; no standalone browser | None | Contextual explanations through Ask | Missing/stale/conflicting evidence remains qualified |
-| S13 Ask Trace — unified | Scope chips, question and tier, concise answer/unknowns, inline citations and reported usage | Ask memory; Ask agent replaces it only after the user accepts the scope | Edit scope, source detail, follow-up, Stop during agent work, close | Empty, retrieving, cited local answer, insufficient/stale/conflict, awaiting escalation, streaming/waiting, stopped, partial, resumed, failed |
+| Item memory | Local full-memory reader/editor, native TextEditor and Save; an inline spinner during agent update, then a document icon. No chat UI. |
 | S14 Settings / Setup return | Agents/skills/scope (per-agent skill opt-in + Add agent — not a re-open of the first-run wizard), project opt-out, lifecycle and privacy controls. No budget settings. | Apply only for staged config changes | Add agent / re-detect, managed uninstall, local export/reset preview | Connected, denied, config drift, install conflict, capability changed |
 Read-only M1 does not display an enabled Move-to-Trash button. A simple Settings surface or Home without pending decisions needs no invented primary button. **S15 (menu bar companion) was removed** — see [ADR-0012](adr/0012-no-menu-bar-companion.md).
 
@@ -194,9 +153,9 @@ Back preserves form state; Save commits it. No tour slides, forcing FDA or manda
 
 ### B. Home, insights and Decide later
 
-Home reads local evidence into one Trace surface. Compact summaries distinguish recorded bytes moved to Trash from physical free-space recovery. Decisions expand inline; Keep and Defer are local, Ask is contextual, and Review cleanup opens the existing action flow in a sheet. Project names label outcomes; there are no project pages. Select projects in Setup, then manage them in Settings.
+Home reads local evidence into one Trace surface. Project cards show project, coding agent and reclaimed total, followed by item name and plain-language action. Long reasons open through an info control; no file names or session narratives appear. The global status dock remains bottom-leading; Run and Ask Trace share the bottom-right row. Decisions expand inline; Keep and Defer are local, Ask is contextual, and Review cleanup opens the existing action flow in a sheet. Settings has a Back to Home control, replacing the Home icon in the top chrome. There are no project pages. Select projects in Setup, then manage them in Settings.
 
-Decisions open as a checklist accordion. Actions use session-grouped cards with the story and footer metadata on the left, a complete checklist on the right, and consent actions beneath when needed. The latest card is shown by default; Show more expands the stack. Do not show runs, log tails, internal facts/inference labels, artifact inventories or raw memory. Cleanup moves selected items to macOS Trash after explicit consent; Trace has no in-app Restore action. Empty sections use their heading and count only. Unknown coverage is not "nothing to clean"; the latter requires a completed scoped skill inspection. Notifications point to the inline decisions and never execute cleanup.
+Decisions open as a checklist accordion. Home's three-column resource grid groups current states and holds its layout at narrow widths; only long why text moves to an info detail. The 920×700 default window gives the grid room; minimum size is 720×560. Do not show runs, last-session narratives, log tails, internal facts/inference labels, exact file names or raw memory. Cleanup moves selected items to macOS Trash after explicit consent; Trace has no in-app Restore action. Empty sections use their heading and count only. Unknown coverage is not "nothing to clean"; the latter requires a completed scoped skill inspection. Notifications point to the inline decisions and never execute cleanup.
 
 Hooks only enqueue; they are not coverage receipts and never clean up. Reuse versioned skill receipts; an old date alone does not establish a missed session. No automatic destructive replay.
 
@@ -228,7 +187,7 @@ Timeout classes are separate: handshake, no liveness, no useful work, and user-r
 
 Stop sends the protocol interrupt/cancel, answers/cancels pending requests as required, drains terminal events and closes cleanly. If an owned helper fails to stop, terminate that owned process safely, preserve the checkpoint and report the limit. Never kill an unrelated terminal/coding session. Do not promise that a provider's cancel undoes filesystem changes or stops every detached shell; prevent unauthorized/background work through real tool/sandbox boundaries and account for owned children. ACP scope declarations alone are not an OS sandbox. An adapter that cannot enforce the required read-only/control boundary is not enabled for app-driven work.
 
-A persistent **conversation** does not mean an unbounded always-on process. Idle sessions may close after checkpointing without provider calls. Home and memory-only Ask work offline. **No one-shot fire-and-forget jobs** means no launch-and-guess execution contract; ordinary protocol notifications still exist. Single-flight agent work is the proposed initial design: local Ask stays available during Run, while an agent follow-up queues visibly or joins the same compatible scoped read-only conversation; never start a second hidden agent or interleave responses by accident.
+A persistent **conversation** does not mean an unbounded always-on process. Idle sessions may close after checkpointing without provider calls. Home and detailed-memory reading work offline. **No one-shot fire-and-forget jobs** means no launch-and-guess execution contract; ordinary protocol notifications still exist. Single-flight agent work is the proposed initial design: local Ask stays available during Run, while an agent follow-up queues visibly or joins the same compatible scoped read-only conversation; never start a second hidden agent or interleave responses by accident.
 
 ### E. Actions — short cards, one consent boundary
 
@@ -254,21 +213,7 @@ Result appears directly, no success modal or confetti:
 
 Users manage recovery through macOS Trash; Trace does not provide an in-app Restore action ([ADR-0026](adr/0026-no-in-app-restore.md)). A restore request still counts as a regret even when recovery succeeds. **Report a problem** stays available in activity, not only a transient toast. Keep/regret can make policy more conservative; new aggressive rules require preview and explicit confirmation. Provisional checkbox changes or a dismissed informational card are not policy feedback.
 
-### G. Ask Trace, end to end
 
-**One scope-aware surface:** global Ask/`⌘K`, the selected activity, an action, or a decision. Global opens without implicit outbound scope; contextual entry binds its project/item and may prefill “Why is this here?” or “What would make this removable?”. Users can edit before submitting. Keep the invoking context and return focus on close. `⌘K` is app-local initially; no Accessibility permission or system-wide hotkey is required.
-
-**At rest:** question field with integrated Send, contextual project label when relevant, **Memory only · local · no hosted tokens**, examples grounded in that context and the existing source freshness. Keep the distinction between coverage and answer confidence. “Why was this kept?” can be answered from a kept event even when current consumers remain unverified; “Is it safe to remove now?” cannot be proven by an old note.
-
-**M1 memory-only:** bounded local retrieval over the ledger/index/notes. Return structured facts/quoted matches with short source-backed wording and stable citation IDs, project, author/type, observed/verified time and freshness. Do not invent free cloud generation. A local generative model is not a hidden dependency in M1; any future addition has a separately disclosed execution/resource tier. If exact memory cannot answer an open-ended question, say so and show related evidence. Source click opens the existing inspector with back/focus preservation. Conflicting notes are shown together with corrections/supersession; no made-up “majority vote”.
-
-**Escalation only for insufficiency (M2):** show what is known, the missing/stale/conflicting piece and **Ask agent**. Before any outbound prompt show the coding agent the user picked, explicit project/path scope, and which minimized evidence may leave the Mac. There is no token allowance. The user approves the scope or stays memory-only. “Already signed in” never overrides adapter auth limits. Do not launch a deep project Run or upload unrelated memories just to answer one card question. Do not switch agent or model in silence. A skill may ask a subagent to use a model. On Cursor that request is a preference: the skill still runs, and the screen says **best effort on Cursor** when the model that ran is not the one that was asked for.
-
-**Agent answer:** use the same persistent, resumable two-way session contract as Reviewing. Live state shows **Agent · observed usage** (or unavailable), factual progress, follow-ups and Stop. A clarification/permission reply remains in the same conversation; no restart per question. Distinguish memory facts from newly inspected observations and qualified inference. Validate citations resolve to permitted IDs/evidence; an invented reference is rejected or marked unsupported, not a blue link that looks authoritative. A saved answer preserves tier, question scope, citations and evidence version; later correction marks it stale rather than silently rewriting what was said.
-
-**Read-only by design:** “Can I delete it?” returns evidence/uncertainty and may offer **Create action card**; it does not delete, alter global policy, install a skill or run an arbitrary suggested shell command. S8 still owns eligibility/selection/consent. Even a follow-up “yes” to a question is not hidden Execute. M1 can record a proposed decision but cannot enable execution.
-
-**Errors/partials:** no matching memories, ambiguous project, stale/conflicting evidence, source moved/removed, local index failure, unsupported adapter, signed out, waiting for reply, disconnected/resumable, Stop pending, stopped with partial answer and citation validation failure. There is no budget-exhausted state. Keep source-backed partial facts usable; never convert them into a complete safety answer. No network/auth still permits memory-only Ask. Closing the panel preserves its draft/checkpoint but does not silently continue an agent turn: by default stop it cleanly or move it to an explicitly visible active-run surface. Concrete multi-question history/retention remains a dogfood choice, not a reason to add a chat sidebar.
 
 ### H. Memory and evidence
 
@@ -362,7 +307,7 @@ These are researched implementation candidates, not a mandate to install every l
 | S8/S9 Actions/Execute | Reusable `TraceActionCard`, checkbox `Toggle`, `DisclosureGroup`, sticky `safeAreaInset` footer, determinate `ProgressView` only for frozen item sets | Specific native hit/focus regions; no generic whole-card delete click or default Return commit. |
 | S10 Result | `Grid` for aligned honest quantities, `Label`, selectable lazy items, `FileManager` Trash API behind guarded native service | These APIs are primitives, not the safety design; durable identity and journal checks still required. |
 | S12 Memory | Native text selection, `TextEditor`, adjacent evidence, structured diff/merge choice | Markdown text optional; edit corrections preserve original events and source IDs. |
-| S13 Ask Trace | `.sheet`/popover or in-window panel selected after focus prototype, `TextField`/`TextEditor`, contextual project label, explicit project picker before agent escalation, tier `Label`, selectable `Text`/`AttributedString`, source Buttons and `ProgressView` | One shared surface, accessible citations, no `WKWebView` requirement. Render untrusted Markdown without active HTML/scripts/remote images; no hidden data fetch. |
+| Item memory | Local full-memory reader/editor, native TextEditor and Save; an inline spinner during agent update, then a document icon. No chat UI. |
 | S14 Settings | SwiftUI `Settings` scene, `Form` only for suitable native groups, `Toggle`/`Picker` and explicit config diff | Keep designed hierarchy and explicit Apply for staged configuration changes. |
 | Icons and surfaces | [SF Symbols](https://developer.apple.com/sf-symbols/) and [`Material`](https://developer.apple.com/documentation/swiftui/material) | Symbols support native rendering/accessibility but are not agent logos; respect Apple's symbol restrictions. Use Material only for a restrained native chrome/popover if needed, not glass-on-glass evidence cards. |
 | Optional history visualization | [Swift Charts](https://developer.apple.com/documentation/charts) | Useful only after honest longitudinal data exists; not a pie chart or unsupported “reclaimable” prediction. Text quantities are enough for M1. |
@@ -400,7 +345,6 @@ Use approved **official**, unmodified assets with product names, adequate clear 
 - No welcome carousel or compulsory FDA gate; one purposeful Setup stepper with selective roots and narrow permission repair.
 - No repeated “Test agent”, silent reinstall, or a nag that treats a per-project opt-out as a broken install.
 - No separate cleanup confirmation sheet followed by “Are you sure?”; Actions owns the one exact consent.
-- No independent global chat, floating chatbot and separate per-card chat system: four entry points reuse Ask Trace with explicit context and tier.
 - No silent agent escalation, universal ⌘K delete command, menu-bar companion, one-click clean or destructive default Return shortcut. Escalation waits for the user to accept the scope. Trace does not add a token cap on top of that.
 - No fire-and-forget app-agent job, hidden blocking permission, arbitrary agent-supplied shell deletion or blind action replay after reconnect.
 - No silent auto-prune, automatic Trash emptying/restore, scheduled Execute or deletion because a Decide-later item got old.
@@ -412,8 +356,8 @@ Use approved **official**, unmodified assets with product names, adequate clear 
 | Stage | Experience to prove |
 | --- | --- |
 | M0 | Three in-session skills, portable evidence/receipt contract and durable deduplicated Decide-later queue without app dependency. Validate consent and denominator, not a pixel-perfect app. |
-| M1 | Setup, local Home/queue and insight cards, read-only first baseline, memory editing and **memory-only Ask Trace** with real source links/no hidden hosted generation. App cleanup stays disabled. Any app-driven first inspection already uses the required two-way session foundation; don't defer robustness to M2. |
-| M2 | Fully agentic Reviewing → Actions → Execute on Cursor and Codex, guarded native Trash/journal/recovery, honest outcomes and **agent-escalated Ask Trace** through the same resumable two-way session. Show usage. Optional review only while the app is running. Auth, distribution and the public name are decided in this milestone. |
+| M1 | Setup, local Home/queue and insight cards, read-only first baseline, memory editing and **local detailed memory Trace** with real source links/no hidden hosted generation. App cleanup stays disabled. Any app-driven first inspection already uses the required two-way session foundation; don't defer robustness to M2. |
+| M2 | Fully agentic Reviewing → Actions → Execute on Cursor and Codex, guarded native Trash/journal/recovery, honest outcomes and **agent-backed item memory updates** through the same resumable two-way session. Show usage. Optional review only while the app is running. Auth, distribution and the public name are decided in this milestone. |
 
 Design assumptions to dogfood: card density and grouping, all four Ask entry points feeling like one surface, memory answer sufficiency, per-project versus global scoping, single-flight follow-ups, readable evidence on narrow screens, exact consent clarity and window/background lifecycle. Test real capability/auth drift, waiting/cancel/reconnect with partial evidence and citation corrections—not just a happy-path animation. Confirm current installed agent versions before claiming support.
 

@@ -35,6 +35,7 @@ final class CursorSession: AgentSession {
     private(set) var sessionId: String?
     private var eventContinuation: AsyncStream<AgentEvent>.Continuation?
     private var lastUsage = UsageReport.unavailable
+    private var extensionRequests: [String: (method: String, params: [String: Any])] = [:]
 
     init(rpc: JSONRPCProcess, cwd: URL, readOnly: Bool) {
         self.rpc = rpc
@@ -89,6 +90,25 @@ final class CursorSession: AgentSession {
     }
 
     func reply(requestId: String, decision: String) async throws {
+        if let request = extensionRequests.removeValue(forKey: requestId) {
+            if request.method == "cursor/create_plan" {
+                try rpc.respond(requestId: requestId, result: ["outcome": ["outcome": decision.lowercased() == "accept" || decision == "allow" ? "accepted" : "rejected", "reason": decision]])
+            } else {
+                let questions = request.params["questions"] as? [[String: Any]] ?? []
+                let answers: [[String: Any]] = questions.compactMap { question in
+                    let options = question["options"] as? [[String: Any]] ?? []
+                    guard let selected = options.first(where: { ($0["label"] as? String)?.lowercased() == decision.lowercased() || ($0["id"] as? String) == decision }),
+                          let option = selected["id"] as? String, let id = question["id"] as? String else { return nil }
+                    return ["questionId": id, "selectedOptionIds": [option]]
+                }
+                if answers.count == questions.count && !answers.isEmpty {
+                    try rpc.respond(requestId: requestId, result: ["outcome": ["outcome": "answered", "answers": answers]])
+                } else {
+                    try rpc.respond(requestId: requestId, result: ["outcome": ["outcome": "skipped", "reason": "User response: \(decision). Continue the conversation using this response."]])
+                }
+            }
+            return
+        }
         let optionId = decision == "allow" ? "allow-once" : "reject-once"
         try rpc.respond(requestId: requestId, result: [
             "outcome": ["outcome": "selected", "optionId": optionId],
@@ -129,8 +149,8 @@ final class CursorSession: AgentSession {
             }
             let kind = (update["sessionUpdate"] as? String) ?? ""
             switch kind {
-            case "agent_message_chunk", "agent_thought_chunk":
-                if let text = update["text"] as? String, !text.isEmpty {
+            case "agent_message_chunk":
+                if let text = update["text"] as? String ?? (update["content"] as? [String: Any])?["text"] as? String, !text.isEmpty {
                     eventContinuation?.yield(.assistant(text))
                 }
             case "tool_call":
@@ -150,7 +170,14 @@ final class CursorSession: AgentSession {
             eventContinuation?.yield(.permission(requestId: requestId, message: message))
         case "cursor/ask_question", "cursor/create_plan":
             let requestId = (params["requestId"] as? String) ?? UUID().uuidString
-            eventContinuation?.yield(.question(requestId: requestId, message: method))
+            extensionRequests[requestId] = (method, params)
+            let questions = params["questions"] as? [[String: Any]] ?? []
+            let text = questions.map { question in
+                let prompt = question["prompt"] as? String ?? "Question"
+                let options = (question["options"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String }.joined(separator: ", ")
+                return prompt + (options.isEmpty ? "" : " (" + options + ")")
+            }.joined(separator: "\n")
+            eventContinuation?.yield(.question(requestId: requestId, message: text.isEmpty ? (params["plan"] as? String ?? method) : text))
         default:
             break
         }

@@ -1,5 +1,7 @@
 # ADR-0002: Locked product decisions
 
+> Current interpretation of skill memory is clarified by [ADR-0028](0028-memory-is-context-not-authority.md): remembered decisions inform later work but never override the user's current explicit request.
+
 - **Status:** accepted
 - **Date:** 2026-11-11
 - **Deciders:** Gopi

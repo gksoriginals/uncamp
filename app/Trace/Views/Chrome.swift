@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Transparent window controls share one treatment; Chat remains at bottom-right.
+/// Transparent window controls share one treatment; Run uses the bottom-right dock.
 struct AppChrome<Content: View>: View {
     @ObservedObject var model: AppModel
     let content: Content
@@ -16,14 +16,6 @@ struct AppChrome<Content: View>: View {
                 .padding(.bottom, 48)
 
             HStack(spacing: TraceSpace.sm) {
-                chromeButton(title: "Home", symbol: TraceSymbol.home, selected: model.destination == .home) {
-                    model.destination = .home
-                }
-                chromeButton(title: model.supervisor.isBusy ? "Reviewing" : "Run", symbol: TraceSymbol.run,
-                             busy: model.supervisor.isBusy) {
-                    Task { await model.runInPlace(.allPermitted) }
-                }
-                .disabled(model.store.projects.isEmpty || model.supervisor.isBusy)
                 decisionsBell
                 chromeButton(title: "Settings", symbol: TraceSymbol.settings, selected: model.destination == .settings) {
                     model.destination = .settings
@@ -32,48 +24,35 @@ struct AppChrome<Content: View>: View {
             .frame(height: 48)
             .padding(.trailing, TraceSpace.lg)
 
-            // Bottom chrome: status dock (Home only, leading) + Ask (trailing). Shared row so they never overlap.
+            // Bottom chrome: Home stats lead; Run stays at the trailing edge.
             VStack {
                 Spacer(minLength: 0)
                 HStack(alignment: .center, spacing: TraceSpace.md) {
                     if model.destination == .home {
-                        HomeStatusDock(activity: store.activity)
+                        HomeStatusDock(store: store)
                             .layoutPriority(0)
                     }
-                    Spacer(minLength: TraceSpace.lg)
-                    chromeButton(title: model.showAskPanel ? "Close Ask" : "Ask Trace", symbol: TraceSymbol.ask,
-                                 selected: model.showAskPanel) {
-                        if model.showAskPanel { model.closeAskPanel() }
-                        else { model.openAsk(projectId: nil, itemId: nil) }
+                    if store.isRefreshing {
+                        ProgressView().controlSize(.small)
+                            .accessibilityLabel("Refreshing local memory")
                     }
-                    .keyboardShortcut("k", modifiers: .command)
-                    .layoutPriority(1)
+                    Spacer(minLength: TraceSpace.lg)
+                    chromeButton(title: model.supervisor.isBusy ? "Reviewing" : "Run", symbol: TraceSymbol.run,
+                                 busy: model.supervisor.isBusy) {
+                        Task { await model.runInPlace(.allPermitted) }
+                    }
+                    .disabled(store.projects.isEmpty || model.supervisor.isBusy || model.itemUpdate?.busy == true)
+
                 }
             }
             .padding(.horizontal, TraceSpace.lg)
             .padding(.bottom, TraceSpace.lg)
 
-            if model.showAskPanel {
-                VStack {
-                    Spacer(minLength: 0)
-                    HStack {
-                        Spacer(minLength: 0)
-                        AskFloatingPanel(model: model)
-                    }
-                }
-                .padding(.trailing, TraceSpace.lg)
-                .padding(.bottom, 60)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .zIndex(10)
-            }
+
         }
         .background(TraceAmbientBackground())
         .ignoresSafeArea(.container, edges: .top)
         .tint(TraceColor.brand)
-        .animation(.easeInOut(duration: 0.16), value: model.showAskPanel)
-        .onChange(of: decisionCount) { old, new in
-            if new > old { model.showDecisionsPopover = true }
-        }
     }
 
     private var decisionsBell: some View {
@@ -127,6 +106,42 @@ struct AppChrome<Content: View>: View {
     }
 }
 
+/// Compact Home totals beside Run; project cards carry their own per-project total.
+struct HomeStatusDock: View {
+    @ObservedObject var store: TraceStore
+
+    var body: some View {
+        HStack(spacing: TraceSpace.md) {
+            statusFigure(value: "\(resourceCount)", label: "items")
+            statusFigure(value: reclaimedLabel, label: "reclaimed")
+            statusFigure(value: "\(store.projects.count)", label: "projects")
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(resourceCount) items, \(reclaimedLabel) reclaimed, \(store.projects.count) projects")
+    }
+
+    private var resourceCount: Int {
+        store.itemsByProject.values.reduce(0) { $0 + $1.count }
+    }
+
+    private var reclaimedLabel: String {
+        let bytes = store.activity.reclaimedByProject.values.reduce(Int64(0)) { $0 + $1.bytes }
+        let unknown = store.activity.reclaimedByProject.values.reduce(0) { $0 + $1.unknownCount }
+        let value = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        return unknown > 0 ? (bytes > 0 ? "≥ \(value)" : "Unknown") : value
+    }
+
+    private func statusFigure(value: String, label: String) -> some View {
+        HStack(spacing: 5) {
+            Text(value)
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .foregroundStyle(TraceColor.textPrimary)
+            Text(label)
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+        }
+    }
+}
 private struct DecisionsPopover: View {
     @ObservedObject var model: AppModel
     @State private var selected: Set<String> = []
@@ -219,48 +234,10 @@ struct DecisionChecklistRow: View {
             }
             .buttonStyle(.bordered)
             .disabled(model.supervisor.isBusy || model.store.projects.isEmpty)
-            Button { model.openAsk(projectId: item.project_id, itemId: item.id) } label: {
-                Image(systemName: TraceSymbol.ask)
-            }
-            .buttonStyle(.plain).accessibilityLabel("Ask about \(item.action ?? "decision")")
+
         }
         .padding(.horizontal, TraceSpace.md)
         .frame(height: 67)
         .background(selected ? TraceColor.elevated : Color.clear)
-    }
-}
-
-/// Fit-content bottom-leading status cluster — no panel, no border. Shares the Ask chrome row.
-struct HomeStatusDock: View {
-    let activity: ActivitySummary
-
-    var body: some View {
-        HStack(spacing: TraceSpace.md) {
-            statusFigure(value: "\(activity.movedCount)", label: "moved")
-            statusFigure(value: recordedLabel, label: "recorded")
-            statusFigure(value: "\(setupCount)", label: "setup")
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(activity.movedCount) moved, \(recordedLabel) recorded, \(setupCount) setup")
-    }
-
-    private var setupCount: Int {
-        activity.items.filter { $0.kind == .setup }.count
-    }
-
-    private var recordedLabel: String {
-        guard activity.movedCount > activity.unknownSizeCount else { return "—" }
-        return ByteCountFormatter.string(fromByteCount: activity.recordedMovedBytes, countStyle: .file)
-    }
-
-    private func statusFigure(value: String, label: String) -> some View {
-        HStack(spacing: 5) {
-            Text(value)
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(TraceColor.textPrimary)
-            Text(label)
-                .font(TraceType.caption)
-                .foregroundStyle(TraceColor.textSecondary)
-        }
     }
 }

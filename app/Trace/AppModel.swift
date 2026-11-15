@@ -25,6 +25,14 @@ final class AppModel: ObservableObject {
         }
     }
 
+    struct ItemMemoryPresentation: Identifiable {
+        let id = UUID()
+        let item: ItemInstruction
+        let project: ProjectIndexRow
+    }
+    @Published var itemMemoryPresentation: ItemMemoryPresentation?
+    @Published var itemUpdate: ItemMemoryUpdate?
+    private var itemUpdateSubscription: AnyCancellable?
     @Published var destination: Destination = .home
     struct ReviewPresentation: Identifiable {
         let id = UUID()
@@ -33,10 +41,6 @@ final class AppModel: ObservableObject {
 
     @Published var reviewPresentation: ReviewPresentation?
     @Published var setupDraft = SetupDraft()
-    /// Floating Ask mini-chat (not a full-page destination).
-    @Published var showAskPanel = false
-    @Published var askProjectId: String?
-    @Published var askItemId: String?
     /// In-place Home run: which project id is active (nil = all permitted / unknown).
     @Published var activeRunProjectId: String?
     @Published var activeRunLabel: String?
@@ -76,15 +80,6 @@ final class AppModel: ObservableObject {
         }.store(in: &cancellables)
 
         NotificationCenter.default.addObserver(
-            forName: .traceOpenAsk,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.openAsk(projectId: nil, itemId: nil)
-            }
-        }
-        NotificationCenter.default.addObserver(
             forName: .traceOpenHome,
             object: nil,
             queue: .main
@@ -104,6 +99,29 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func showItemMemory(_ item: ItemInstruction, project: ProjectIndexRow) {
+        let latest = ItemInstruction.current(events: store.events(for: project.id)).first { $0.id == item.id } ?? item
+        itemMemoryPresentation = ItemMemoryPresentation(item: latest, project: project)
+    }
+
+    func updateItem(_ item: ItemInstruction, project: ProjectIndexRow, action: String?, memory: String?) {
+        guard !supervisor.isBusy, itemUpdate?.busy != true else { return }
+        background.isPaused = true
+        let update = ItemMemoryUpdate(item: item, project: project, store: store,
+                                     agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor)
+        itemUpdate = update
+        itemUpdateSubscription = update.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        Task {
+            await update.run(action: action, memory: memory)
+            background.isPaused = false
+        }
+    }
+
+    func cancelItemUpdate() async {
+        await itemUpdate?.cancel()
+        background.isPaused = false
+    }
+
     func openMain(to dest: Destination) {
         destination = dest
         NSApp.setActivationPolicy(.regular)
@@ -113,21 +131,9 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func openAsk(projectId: String?, itemId: String?) {
-        askProjectId = projectId
-        askItemId = itemId
-        showAskPanel = true
-        // Keep the current surface; Ask floats over it.
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-        for window in NSApp.windows {
-            window.makeKeyAndOrderFront(nil)
-        }
-    }
-
     /// Open the existing conservative action review in context, without an agent call.
     func openCleanupReview(_ scope: RunScope) {
-        guard !supervisor.isBusy else { return }
+        guard !supervisor.isBusy, itemUpdate?.busy != true else { return }
         let projects: [ProjectIndexRow]
         switch scope {
         case .project(let project): projects = [project]
@@ -138,15 +144,9 @@ final class AppModel: ObservableObject {
         reviewPresentation = ReviewPresentation(scope: scope)
     }
 
-    func closeAskPanel() {
-        showAskPanel = false
-        askProjectId = nil
-        askItemId = nil
-    }
-
     /// Start a read-only Reviewing pass on Home — progress stays in the status banner, no Run screen.
     func runInPlace(_ scope: RunScope) async {
-        guard !supervisor.isBusy else { return }
+        guard !supervisor.isBusy, itemUpdate?.busy != true else { return }
         destination = .home
         lastRunOutcome = nil
         let projects: [ProjectIndexRow]
@@ -508,7 +508,6 @@ enum StorageCategory: String, CaseIterable, Identifiable {
 }
 
 extension Notification.Name {
-    static let traceOpenAsk = Notification.Name("trace.openAsk")
     static let traceOpenHome = Notification.Name("trace.openHome")
     static let traceOpenSettings = Notification.Name("trace.openSettings")
     static let traceStopAgent = Notification.Name("trace.stopAgent")

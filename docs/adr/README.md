@@ -27,7 +27,16 @@ Trace keeps one short record per pivot. The current plan that is not a firm rule
 - [ADR-0022: Agent-led review and evidence-backed proposals](0022-review-first-agent-lifecycle.md)
 - [ADR-0023: Home Actions, decision bell, and Run tool access](0023-home-actions-and-run-permissions.md) — bell, Run auto-allow; table face superseded by ADR-0025
 - [ADR-0024: Actions session cards, latest-open, plain copy](0024-actions-session-cards.md) — session grouping + plain copy; table face superseded by ADR-0025
-- [ADR-0025: Two-column Actions cards, status dock, squarish window](0025-home-rectangle-cards.md) — **current Actions / Home presentation**
+- [ADR-0025: Two-column Actions cards, status dock, squarish window](0025-home-rectangle-cards.md) — **visual language retained; Home information architecture superseded by ADR-0027**
 - [ADR-0026: No in-app Restore action](0026-no-in-app-restore.md) — recovery is managed through macOS Trash
+- [ADR-0027: Project resource cards on Home](0027-project-resource-cards.md) — project decisions and moved-to-Trash totals replace session cards
+- [ADR-0028: Memory is context, not authority](0028-memory-is-context-not-authority.md) — current user intent takes precedence over remembered outcomes
+- [ADR-0029: Resource behavior changes trigger memory updates](0029-resource-behavior-changes-trigger-memory-updates.md) — investigate and record behavior changes independently of hooks
 
 Firm rules, and the rule that everything else is a current guess, live in [engineering.md](../engineering.md). Coding agents start at [AGENTS.md](../../AGENTS.md). The testing policy is [agent-policy.md](../agent-policy.md), and it is not copied into those files.
+
+- [0030 — Automatic memory refresh without Ask](0030-automatic-memory-refresh-without-ask.md)
+
+- [0031 — Session-end resource accounting](0031-session-end-resource-accounting.md)
+
+- [0032 — Plain-language item instructions](0032-plain-language-item-instructions.md)

@@ -13,7 +13,7 @@ enum SkillInstaller {
             guard skills.anyEnabled else { continue }
             let text = try install(
                 host: kind,
-                skills: skills.skillDirectoryNames + ["prepare-home"],
+                skills: skills.skillDirectoryNames + ["trace"],
                 projectPath: installedAny ? nil : projectPath
             )
             outputs.append(text)

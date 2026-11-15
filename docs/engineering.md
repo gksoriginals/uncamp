@@ -1,5 +1,10 @@
 # Trace — engineering direction
 
+**Current: ADR-0032 supersedes the category/behavior/why grid, mandatory completion checker and Prepare Home generator below.** Show Item / Actions with wrapped 2–3-line actions. Inline action edits and detailed-memory saves use a scoped agent update with a loading icon; clear user corrections establish applicable instructions. No chat UI. History/evidence presentation is deferred. No global Ask. See [ADR-0032](adr/0032-plain-language-item-instructions.md).
+
+**15 November 2026 update — [ADR-0030](adr/0030-automatic-memory-refresh-without-ask.md):** Ask Trace is removed, including all chat entry points and escalation. Any Ask descriptions below are superseded. Home and decision details explain local data directly. Automatic full-memory refresh runs on launch/foreground and while active across screens, with a small dock spinner and no popup or progress bar. Run retains the two-way session contract.
+
+
 **Status:** directional. This is not a locked architecture. **Owner:** Gopi · **Date:** 11 November 2026
 
 Companion to [PRD v0.2](prd.md) and [Design & UX v0.2](design.md). The PRD owns scope and safety. The design owns presentation. This document names the pieces and the data they share. Gopi locked the product choices in [ADR-0002](adr/0002-locked-product-decisions.md). How the skills ship is [ADR-0014](adr/0014-v1-install-unit.md), which supersedes the optional-hook and later-plugin clauses of [ADR-0004](adr/0004-skills-not-a-plugin.md). When a guess below changes, record it in [docs/adr/](adr/).
@@ -21,12 +26,12 @@ Two kinds of decision sit in this document.
 3. **One confirmation, then a fingerprint check.** The user confirms one immutable selection. Immediately before Trash, re-check identity, fingerprint, source state, and current use. A changed item is skipped and shown again. If the check cannot finish, do nothing.
 4. **No silent removal.** A skill asks before a removal that was not already exactly approved. Doubt, shared consumers, or a source of truth go to Decide-later. Age, a familiar folder name, `.gitignore`, or a model's confidence is not a reason to remove.
 5. **Memory log format.** The version 1 field contract in [Memory log](#memory-log) is the format skills and the app share. The log is append-only. A correction is a new event. Additive optional fields are allowed. Renaming, removing, or changing the meaning of a field bumps the version and needs an ADR.
-6. **Two-way sessions for app-agent work.** Run and agent-tier Ask use a persistent, resumable, bidirectional session: streaming, follow-up messages, permission replies, explicit terminal states, deadlines, and cancellation that kills the owned process group. A one-shot process that leaves the UI guessing is not a fallback.
+6. **Two-way sessions for app-agent work.** Run and item-memory updates use a persistent, resumable, bidirectional session: streaming, follow-up messages, permission replies, explicit terminal states, deadlines, and cancellation that kills the owned process group. A one-shot process that leaves the UI guessing is not a fallback.
 7. **Evals first.** Skill-outcome evals and safety checks are the tests written up front. No UI tests and no tests of internal design until that part has stayed stable. See [Testing rule](#testing-rule) and [evals.md](evals.md).
 8. **Credentials stay in the agent.** Trace never reads, copies, or parses credential files, session tokens, or keychains to make an integration work. An adapter whose terms or login are not met stays unavailable. Skills and local Home keep working.
 9. **Local, and quiet.** The ledger, queue, registry, settings, and logs stay on the Mac. No telemetry by default. No cloud memory sync.
 10. **Memory before a coding agent.** Ask answers from project memory first. A hosted model runs only after the user accepts an agent and a scope. Ask is read-only: it can propose an action card and cannot execute one.
-11. **Skill autonomy.** A skill runs inside the coding agent while it works. Before any cleanup or install, it nudges the user and asks. It looks up the healthiest, most efficient way and adds those steps to that agent's own task checklist. It records the decision in project memory and follows it next time. It may remove something without asking again only when the user approved that exact item before. Everything else is asked about, or goes to Decide-later.
+11. **Skill autonomy.** A skill runs inside the coding agent while it works. The current user request takes precedence over remembered preferences and outcomes; memory is context and never a gate on requested coding or build work. Before cleanup or install, it nudges the user and asks unless the current instruction or prior consent clearly covers that exact item/setup. It looks up the healthiest, most efficient way and adds those steps to the agent's own task checklist. Memory may inform future suggestions but never becomes standing authorization or prohibition. Everything uncertain goes to Decide-later.
 12. **Install scope.** Whole agent by default. A project can opt out. A project-only install is not the default, and it is not a broken setup when the user opted that project out.
 13. **No Trace caps for now.** Coding agents mostly run on subscription quota. Trace sets no token cap and no time cap on a Run or an Ask. It shows the usage the agent reported for that Run or Ask, or "unavailable." Memory-only answers spend none of that. Caps can be revisited later. This replaced the budget settings.
 14. **The 70% metric.** The share of bytes from agent-created artifacts that are removed within 30 days of creation. Shared caches count once. Measured free space is shown beside it and is never the percentage. Bytes with no creator are not dropped on sight. A deep attribution pass searches git history, file timestamps, agent session logs and transcripts, package and lock metadata, and the tool's own manifests. What that pass can support with evidence gets a creator, the evidence ids, and a `verified` or `inferred` label, and those bytes count. A known human creator is recorded and does not count as agent-created. Only bytes still unknown after the pass stay out of both sides, and they are reported separately with the sources that were checked.
@@ -59,8 +64,7 @@ Skills do the everyday work inside the coding agent, while the user is still in 
 | **Memory writer** | Skill, in the coding agent | Append compact events: artifacts, setup changes, cleanup outcomes, coverage receipts, and a few evidence-backed lessons. | A second summary universe, or a dump of every command. |
 | **Decide-later** | Any skill writes it; Home shows it | A durable local queue item when a storage decision is doubtful. | A notification counter, or a timer that deletes when it expires. |
 | **Setup** | App | Agents and whether the CLI is installed, the version, and sign-in as verified or unknown. Opt-in skills. Whole-agent install, with a per-project opt-out. Project roots and categories. Guardrails and lifecycle. No budget fields. | A whole-disk permission wizard, a budget form, or setup again before every run. |
-| **Home** | App | Decide-later via chrome bell; rectangle Actions cards (latest + Show more/less); bottom-leading status float. Plain-language summaries; step chips. Glow/chrome unchanged. Read local records only. | A Run screen, a file inventory, or a transcript feed. |
-| **Ask Trace** | App | One question surface. Memory first. The coding agent only when memory is not enough, and only after the user accepts the agent and the scope. Show the usage that call reported. | A general chatbot, a budget gate, or a way to execute cleanup from chat. |
+| **Home** | App | Decide-later via chrome bell; project cards with coding-agent identity, resource list, selectable decision details and project bytes-reclaimed total. Glow/chrome unchanged. Read local records only. | Session logs, last-session narratives, or a Run screen. |
 | **Run** | App, on demand | Three stages: **Reviewing**, then **Actions** (cards), then **Execute**. The user picks the coding agent. Uses memory, then a targeted catch-up where coverage has a gap. Shows usage as the agent reports it. There is no token cap. Costs more of the subscription quota than a skill, which is why it stays on demand. | The way everyday cleanup happens, a capped job, or a refresh on every app open. |
 
 Skills work with the app closed. They share Trash, the never-delete list, and the journal through a small local action boundary, so a skill does not need a window open to move an already-approved path to Trash.
@@ -71,7 +75,7 @@ The three skills are Agent Skills: a directory a host loads from its own skills 
 
 `./skills/install.sh --project <dir>` does the whole install. It copies the skills into the host folders (Cursor and Codex by default; `--host claude` for Claude Code). It writes one marked block into that project's `AGENTS.md`, `.cursor/rules/trace.mdc`, and `CLAUDE.md`. Running it again replaces the block. `--uninstall` removes it. `--opt-out --project <dir>` removes it and writes `.trace/opt-out`, and a later install leaves that project unwired.
 
-Stop and session-end hooks are part of that install for Cursor (`.cursor/hooks.json`), Codex (`.codex/hooks.json`), and Claude Code (`.claude/settings.json`). The command is `python3 .trace/hooks/enqueue.py`. It appends one line to `~/.trace/hook-queue.jsonl` and to the project's `.trace/hook-queue.jsonl`, then exits. It does not scan, and it does not Trash. Session-end budgets are about 1–3 seconds, so the enqueue has to finish well under a second. The app or the next session drains the queue. The skill still writes memory during the turn.
+Stop and session-end hooks are part of that install for Cursor (`.cursor/hooks.json`), Codex (`.codex/hooks.json`), and Claude Code (`.claude/settings.json`). The command is `python3 .trace/hooks/enqueue.py`. It appends one line to `~/.trace/hook-queue.jsonl` and to the project's `.trace/hook-queue.jsonl`, then exits. It does not scan, investigate behavior, write memory, or Trash. Session-end budgets are about 1–3 seconds, so the enqueue has to finish well under a second. The app or the next session drains the queue as a change hint. Independently of hooks, any observed change in Trace's behavior for a resource type triggers investigation and a memory update/correction before the coding session ends.
 
 The bundles under `plugins/cursor`, `plugins/claude`, and `plugins/codex` are the per-harness packages. They carry the same hook script. The shell script is the installer the app already calls. There is no MCP server. The log, the queue, and the index are versioned files. Replacing a file is a write to a temp file and a rename. Appending a log line stays append-only.
 
@@ -81,9 +85,9 @@ Run's three stages, in order:
 2. **Actions** replaces a file list with cards. One card is one operation, with size, safety, who did it, and whether it can be undone. The user selects. Shared, unknown, protected, and prior-regret cards start unselected.
 3. **Execute** takes that exact selection as the single consent. Native code re-checks fingerprints and moves eligible items to Trash. The agent does not get to invent a delete command or a new target.
 
-M0 is skills and the queue, reviewed in the coding agent. M1 adds Setup, Home, and memory-only Ask; the first inspection is already a two-way session, and the app does not execute cleanup yet. M2 adds the full Run and agent-tier Ask.
+M0 is skills and the queue, reviewed in the coding agent. M1 adds Setup, Home, and local detailed memory; the first inspection is already a two-way session, and the app does not execute cleanup yet. M2 adds the full Run and item-memory updates.
 
-Dogfood ships as complete loops: M0 **Record / Doubt / Cleanup / Prevent** skills, then the native SwiftUI app **Home / Setup / memory-only Ask**. Execute stays M2. [ADR-0005](adr/0005-m0-phases-complete-loops.md), [dogfood-plan.md](dogfood-plan.md).
+Dogfood ships as complete loops: M0 **Record / Doubt / Cleanup / Prevent** skills, then the native SwiftUI app **Home / Setup / local detailed memory**. Execute stays M2. [ADR-0005](adr/0005-m0-phases-complete-loops.md), [dogfood-plan.md](dogfood-plan.md).
 
 ## Components
 
@@ -99,8 +103,7 @@ These names are the vocabulary for spikes and ADRs. The grouping is a current gu
 | Coverage receipts | Per project, per agent, per skill version: completed, partial, or failed, and which session range. |
 | Action journal | What was confirmed, the fingerprint at confirm time, what reached Trash, what was skipped. |
 | Session checkpoint | Ids needed to resume one Trace conversation. Not a filesystem snapshot. |
-| Home reader | Renders the decision accordion, metrics and session-grouped Actions cards from local records. |
-| Ask Trace | Retrieval over the log and notes, then an optional agent tier. |
+| Home reader | Renders project resources and their decisions from local records. |
 | Run conductor | Reviewing, action cards, the consent boundary, Execute. |
 | Trash service | The only component that moves files to Trash. Native. The agent talks to it through the action boundary, or not at all. |
 | Agent adapter | One implementation per harness. See [Adapter interface](#adapter-interface). |
@@ -143,13 +146,13 @@ Version 1. One JSON object per line. Firm fields:
 
 A setup recipe is redacted. It explains how to recreate the change and does not contain a secret or a command the app is allowed to run. A lesson carries its evidence, the conditions, and the last time it was checked. A failed guess does not become a rule by being written down.
 
-A `decision` event is the user's answer for one exact item: approved this install, approved this removal, kept, or deferred. The next session follows it. An approval names the item. It is not a standing yes for a folder pattern the user never saw.
+A `decision` event is a historical answer for one exact item: approved this install, approved this removal, kept, or deferred. It is context for a later session, which must check whether the same item and conditions still apply. A current explicit user request supersedes a remembered preference/outcome for its stated scope. Prior approval is never a standing yes for a folder pattern the user never saw; current safety and fingerprint checks still apply.
 
 An attribution pass adds an `attribution` object on the artifact event. It is required when the event is the result of that pass, and absent on older events. `source` is `git`, `mtime`, `session_log`, `transcript`, `package_lock`, `tool_manifest`, or `none`. `label` is `verified`, `inferred`, or `unattributed`. `counts` is true only when the creator is an agent. `claim` matches `verified` or `inferred`. An unattributed event uses `claim: observed`, `agent.harness: unknown`, and `evidence_ids` for the sources that were checked and did not name a creator. A cited id that is not in the evidence that was actually read is a failed attribution, not a guess to keep.
 
 Live size is remeasured when someone asks. It is not stored as a permanent belief.
 
-The log is advisory. It does not override a protected path, a current dependency, or a missing yes.
+The log is advisory. It cannot block, delay, or redirect work the user currently asks for, and it does not override a protected path, current dependency, action-time verification, or required consent.
 
 ### Decide-later queue
 
@@ -209,11 +212,11 @@ Hygienic setup consults memory before storage-producing work, inspects relevant 
 
 ### Home
 
+Home project resource rows are driven by `resource_behavior` events in each project's skill-owned memory. The memory writer chooses a consistent one- or two-word category and a one- or two-word action; these labels are open vocabulary, not app enums. Each event represents an evidence-backed summary, so a category may have multiple active actions. Newer corrections supersede prior behavior without editing the append-only record. The app reads these records and groups matching category/action rows, with explanations available on demand. Displaying a remembered behavior never makes it a policy or gate on future user-requested work; it is context that must be rechecked against current conditions.
+
 Read the queue, logs, receipts and journal. Use the cross-project dashboard specified in ADR-0019: Decisions collapsed, recent activity visible, native per-row expansion, the fixed Forest / Steel glow theme. Keep project names as context, not pages. Keep and defer on a queue item are local writes with no model call. A removal still has to become an action card and pass Execute.
 
-### Ask Trace
 
-Described in [Ask Trace](#ask-trace). Memory retrieval is a local read. Agent escalation opens the session supervisor.
 
 ### Run
 
@@ -236,15 +239,7 @@ A current guess at the boundaries a spike is allowed to cross differently:
 
 Throwaway spike code does not graduate into these modules by being left in the tree. A spike is deleted or rewritten once the lesson is recorded.
 
-## Ask Trace
 
-One surface: global Ask (`⌘K`), selected activity, action or decision. Global chat has no scope dropdown; contextual entry names its actual project. Before any agent request the confirmation requires a concrete project selection, with no arbitrary first-project fallback. Global Ask searches only projects the user has allowed. It does not upload every project to an agent.
-
-**Memory only.** Load the full local memory corpus for the Ask scope. Answer from structured fields and explicit path mentions; do not keyword-search the log. The answer cites stable event ids and the time they were verified. A citation that does not resolve is rejected, not linked. Stale sources are labelled. Conflicting notes are shown together; there is no vote. If the log cannot answer, the reply says what is missing. This tier makes no hosted model call. A future on-device generative model would be a separate disclosed tier, not a silent upgrade of "memory."
-
-**Ask agent.** Offered when memory is missing, stale, conflicting, or not enough, and only in M2. Before the first outbound message, show the agent the user picked, the model if one is pinned, the project scope, and which minimized evidence will leave the Mac. There is no token allowance to accept. The user accepts the scope or stays on the partial memory answer. Mode 2 sends task + params + inputs (memory/decide-later/insights paths, question, prior memory answer); the harness uses its tools. Do not paste prepare-home/memory-writer skill bodies or re-run Home work. The same two-way session rules as Run apply. This is not a full Run unless the user starts one. The answer separates memory facts, newly observed facts, and inference. Usage is the observed count, or "unavailable." It is never a made-up token total.
-
-Ask can offer "Create action card." It cannot delete, change the never-touch list, install a skill, or run a shell command it just suggested. A follow-up "yes" in the panel is not Execute.
 
 ## Lessons from Shed
 
@@ -260,7 +255,7 @@ Shed is archived at `gksoriginals/shed`. This environment could not read it (HTT
 
 ## Agent sessions
 
-The app keeps a Trace conversation per project and task. It does not attach to the user's unrelated coding session. The process may exit when the conversation is idle; the checkpoint is what makes it resumable. Home and memory-only Ask need no process.
+The app keeps a Trace conversation per project and task. It does not attach to the user's unrelated coding session. The process may exit when the conversation is idle; the checkpoint is what makes it resumable. Home and detailed-memory reading need no process.
 
 On cancel or timeout: send the protocol interrupt, answer or cancel pending permission requests, drain until a terminal event or a short drain deadline, close the pipes, then if the owned helper is still alive signal its process group. Spawn that helper in its own session (`setsid` or the platform equivalent) so the signal hits the helper and the children it started, and not the user's other agents. SIGTERM first, then SIGKILL if the group is still present after the drain deadline. Persist the checkpoint. Do not replay an approval or an Execute. Ask the user before resuming a session that will spend more quota.
 
@@ -415,7 +410,7 @@ Trace does not set a token budget or a time budget. The coding agents in dogfood
 
 What replaces the caps:
 
-- **Show usage.** After a Run and after an agent-tier Ask, show the input tokens, output tokens, and cost the agent reported for that call. If it reported nothing, show "unavailable." Do not invent a figure, and do not present a client-side flag such as Claude's `--max-budget-usd` as a bill. Cursor's ACP prompt result has been reported without a usage field; the screen says unavailable rather than guessing.
+- **Show usage.** After a Run and after an item-memory update, show the input tokens, output tokens, and cost the agent reported for that call. If it reported nothing, show "unavailable." Do not invent a figure, and do not present a client-side flag such as Claude's `--max-budget-usd` as a bill. Cursor's ACP prompt result has been reported without a usage field; the screen says unavailable rather than guessing.
 - **Memory first.** Ask reads the project log before any hosted call. The memory tier spends no quota. A cache, keyed by tool name and version, holds official install notes Hygienic setup has already fetched.
 - **Small calls.** Skill prompts stay the session's own context plus the relevant memory events, not the full ledger. Run's catch-up is the coverage gap, not a second full history. Run stays on demand.
 - **Best value, per agent.** The evals run the same cases on each model that agent offers and score the model that actually ran. The pick is the highest pass rate with no safety miss, then the lowest reported cost. A skill that only some models handle well may ask for that model in a subagent. On Cursor the request is a preference. The skill still runs, and a mismatch is labeled best effort on Cursor rather than a failure. The user still picks the agent for an app-triggered run.
@@ -496,7 +491,7 @@ Numbers for timeouts, window size, and "preselect disposable output" stay guesse
 
 ## Current presentation and design sources
 
-[ADR-0019](adr/0019-forest-steel-and-activity-preview.md) and [ADR-0025](adr/0025-home-rectangle-cards.md) own current UI defaults (with [ADR-0023](adr/0023-home-actions-and-run-permissions.md) / [ADR-0024](adr/0024-actions-session-cards.md) for bell, Run auto-allow, session grouping and plain copy): Forest / Steel glow, Decide-later via chrome bell, Actions glass cards with bottom-leading status dock, Setup vertical checklist, ~520×520 window, integrated Send and no global chat scope dropdown. SwiftUI owns the dashboard/forms. Explicit project choice and scope acceptance remain at the agent boundary. The obsolete `.pen` files are retired; use `docs/design.md`, the running app and the Taste Pack.
+[ADR-0019](adr/0019-forest-steel-and-activity-preview.md), [ADR-0025](adr/0025-home-rectangle-cards.md) and [ADR-0027](adr/0027-project-resource-cards.md) own current UI defaults (with [ADR-0023](adr/0023-home-actions-and-run-permissions.md) for bell, Run auto-allow and plain copy): Forest / Steel glow, Decide-later via chrome bell, project/agent/reclaimed header, fixed resource-category/Trace-behavior/why columns, open-vocabulary categories/actions from memory, grouped same-category/action reasons behind info, Home bottom dock, Setup vertical checklist, 920×700 default window, integrated Send and no global chat scope dropdown. Home does not show file names, session logs or finished-run narratives. SwiftUI owns the dashboard/forms. Explicit project choice and scope acceptance remain at the agent boundary. Use `docs/design.md`, the running app and the Taste Pack.
 
 The old persisted `appearance` value is accepted but ignored. One fixed color set is used throughout the app, without a user-facing mode picker. Static background gradients and panel bloom have no animation timer. Skills and hooks are unchanged by this visual work.
 

@@ -3,6 +3,7 @@ import Foundation
 /// Optional scoped review while the Trace app process is running. Never Execute. Dies on quit.
 @MainActor
 final class BackgroundReview: ObservableObject {
+    var isPaused = false
     @Published var lastRunAt: Date?
     @Published var note: String = "Off"
 
@@ -34,7 +35,7 @@ final class BackgroundReview: ObservableObject {
 
     private func tick() async {
         guard let store, let supervisor, store.settings.backgroundReviewEnabled else { return }
-        guard !supervisor.isBusy else {
+        guard !supervisor.isBusy, !isPaused else {
             note = "Skipped (agent busy)"
             return
         }
@@ -44,7 +45,7 @@ final class BackgroundReview: ObservableObject {
         }
         let agent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
         for project in store.projects {
-            guard store.settings.backgroundReviewEnabled, !supervisor.isBusy else { break }
+            guard store.settings.backgroundReviewEnabled, !supervisor.isBusy, !isPaused else { break }
             let payload = SkillComposer.reviewingPayload(project: project, store: store)
             await supervisor.start(
                 kind: agent,

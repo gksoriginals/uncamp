@@ -22,6 +22,16 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                Button {
+                    model.destination = .home
+                } label: {
+                    Label("Back to Home", systemImage: "chevron.left")
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Returns to the Home screen")
+            }
+
+            Section {
                 Text("Installed for the whole agent; projects can opt out.")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)

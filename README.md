@@ -1,6 +1,6 @@
 # Trace
 
-Trace helps coding agents and their users manage storage created by project work. Portable skills record setup decisions, review cleanup candidates, and maintain local project memory. The native macOS app reads those records and provides setup, activity, Ask Trace, and an on-demand review and cleanup flow.
+Trace helps coding agents and their users manage storage created by project work. Portable skills record setup decisions, review cleanup candidates, and maintain local project memory. The native macOS app reads those records and provides an automatically refreshed Item / Actions table with editable detailed instructions and an on-demand review and cleanup flow.
 
 ## Requirements
 

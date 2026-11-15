@@ -1,29 +1,9 @@
-# Trace: Home Actions, chrome, and decisions
+# Trace: item/action cards and editing
 
-One cross-project Trace dashboard. No History/run feed, project pages, raw memory browser or separate queue/result/recovery destinations. Projects are selected in Setup and managed in Settings; project names are context labels.
+Owner direction, 15 November 2026; ADR-0032. Preserve the fixed Forest / Steel glow, SF typography, transparent chrome and cross-project Home hierarchy. No global Ask, History feed or raw memory browser.
 
-Use the **single fixed Forest / Steel glow theme**: charcoal, forest/sage accents and steel text, with static diffuse green background light. No purple. Preserve SF typography and transparent window chrome.
+Each project card shows Item / Actions. Use meaningful item/group names, not a taxonomy. Wrap each plain-language action to 2–3 lines; do not add a why column, info icon or explanation popup. Keep full instructions/caveats/history underneath; their app presentation is deferred. Edit is a visible native button per item for inline action text. Saving shows an inline loading icon while the agent reconciles full memory; it becomes a detailed-memory icon when saved. A detail button always allows reading the latest full memory locally, editing and saving it through the agent. No chat interface. Show update status and reported usage (or unavailable), with Stop available. No redundant approval ceremony for a clear instruction.
 
-## Chrome (fixed)
+Keep project name, agent identity and reclaimed total in the header; bottom dock counts items, bytes and projects. Decisions stay in the bell, Settings at top-right, Run bottom-right. Automatic local refresh has only a small loading indicator, no popup. Do not interrupt with an explanation flow. Default 920×700, minimum 720×560; keep readable item/action columns and wrapped text at both sizes. Native safety/consent review is retained for actual cleanup; editing instructions alone does not run cleanup.
 
-Home / Run / Decisions (bell) / Settings top-right; Ask bottom-right. Fixed 48 pt chrome — permission buttons stay inside `TraceStatusBanner`.
-
-**HomeStatusDock**: `N moved` / size `recorded` / `N setup` bottom-leading beside Ask — plain text, no panel.
-
-## Actions (two-col glass cards — ADR-0025)
-
-Stacked `TraceGlassCard` rectangles. Latest only; Show more / Show less. Headers: Trace then Actions — no count badges.
-
-### Card face (Pencil Home — two-col cards)
-
-- **Left:** owner summary only (no status titles). Bottom: `date · size · project`.
-- **Right:** full session checklist — checkmark + `Reviewed DerivedData`-style lines for every step; no `+N more`. Height grows with the list.
-- Consent buttons bottom-trailing when needed.
-
-Default window **520×520**, min **460×460**.
-
-## Decisions / Run
-
-Decide-later = chrome bell. Explicit Run auto-allows tools; Ask still prompts.
-
-Source: `docs/adr/0025-home-rectangle-cards.md`, `designs/home-actions-clean.pen`, `app/Trace/Views/HomeView.swift`, `app/Trace/Views/Chrome.swift`.
+Sources: docs/adr/0032-plain-language-item-instructions.md; app/Trace/Views/HomeView.swift; app/Trace/Views/ItemEditorView.swift. Populated rendering and live editing must be checked after implementation; source alone does not verify them.

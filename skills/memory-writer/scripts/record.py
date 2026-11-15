@@ -22,7 +22,7 @@ if _install_shared.is_dir():
         sys.modules["shared"] = pkg
     sys.path.insert(0, str(SKILL_ROOT.parent))
 
-from shared.index import default_index_path, upsert_project
+from shared.index import default_index_path, load_index, upsert_project
 from shared.memory import append_events, default_memory_dir, default_memory_log, write_events_markdown
 from shared.schemas import SchemaError
 
@@ -47,22 +47,30 @@ def main(argv: list[str] | None = None) -> int:
             if not args.project_root:
                 raise SchemaError("--memory-log or --project-root is required")
             memory_log = default_memory_dir(args.project_root)
-        if Path(memory_log).suffix == ".jsonl":
-            written = append_events(memory_log, events, redact=not args.no_redact)
-        else:
-            written = write_events_markdown(memory_log, events, redact=not args.no_redact)
         index_path = args.index or default_index_path()
         roots = args.roots
         if roots is None and args.project_root is not None:
             roots = [str(args.project_root.expanduser().resolve())]
-        upsert_project(
-            index_path,
-            project_id=args.project_id,
-            memory_log=memory_log,
-            display_name=args.display_name,
-            roots=roots,
-            opt_out=args.opt_out,
-        )
+        # App edits of already-indexed projects only need project-local writes.
+        # Do not rewrite the global index merely to bump its timestamp.
+        existing = next((row for row in load_index(index_path)["projects"]
+                         if row["id"] == args.project_id), None)
+        memory_path = str(Path(memory_log).expanduser().resolve())
+        registered = existing is not None and (existing.get("memory_dir") or existing.get("memory_log")) == memory_path
+        metadata_same = registered and (roots is None or
+            [str(Path(root).expanduser().resolve()) for root in existing.get("roots", [])] ==
+            [str(Path(root).expanduser().resolve()) for root in roots]) \
+            and (args.display_name is None or existing.get("display_name") == args.display_name) \
+            and (not args.opt_out or existing.get("opt_out") is True)
+        if not metadata_same:
+            # Register before appending: a failed required registration must not
+            # leave a revision written while reporting the whole operation failed.
+            upsert_project(index_path, project_id=args.project_id, memory_log=memory_log,
+                           display_name=args.display_name, roots=roots, opt_out=args.opt_out)
+        if Path(memory_log).suffix == ".jsonl":
+            written = append_events(memory_log, events, redact=not args.no_redact)
+        else:
+            written = write_events_markdown(memory_log, events, redact=not args.no_redact)
     except (SchemaError, OSError, json.JSONDecodeError) as exc:
         print(f"record failed: {exc}", file=sys.stderr)
         return 1

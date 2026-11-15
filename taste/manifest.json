@@ -21,7 +21,7 @@
       "Other surfaces",
       "Outdated Pencil design"
     ],
-      "coverageTarget": "Rectangle Actions cards, status dock, glow preserved, decision bell",
+    "coverageTarget": "Item / Actions cards with wrapped summaries, inline action editing and local detailed-memory editing; no chat UI",
     "requiredCoverage": [
       "home-layout"
     ]
@@ -37,6 +37,11 @@
           "type": "source_reviewed",
           "reference": "docs/adr/0025-home-rectangle-cards.md",
           "checkedAt": "2026-11-14"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0027-project-resource-cards.md",
+          "checkedAt": "2026-11-15"
         },
         {
           "type": "source_reviewed",
@@ -78,16 +83,22 @@
           "reference": "docs/adr/0020-ambient-green-glow.md",
           "checkedAt": "2026-11-14",
           "note": "Prior Release checked populated Home before session-card redesign; new layout not yet re-rendered."
+        },
+        {
+          "type": "rendered",
+          "reference": "docs/adr/0032-plain-language-item-instructions.md",
+          "checkedAt": "2026-11-15",
+          "note": "Native screenshot/accessibility inspected populated Item / Actions; one live Codex detailed-memory save verified."
         }
       ],
       "guidanceFiles": [
         "skills/product-design/references/home-layout.md"
       ],
-      "gap": "Session cards, latest-open, and plain copy are source-reviewed; install and visual check still pending.",
+      "gap": "Minimum-size rendering and Cursor live save not exercised; final follow-up fixes have focused checks.",
       "statesObserved": [
         "populated"
       ],
-      "journey": "Trace Home Actions session cards, decision bell, fixed chrome and Run status banner"
+      "journey": "Home item actions, inline editing, local detailed memory and agent-backed save"
     }
   ]
 }

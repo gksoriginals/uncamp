@@ -1,6 +1,6 @@
 import Foundation
 
-/// Minimal frontmatter reader for Home / Ask (ADR-0007).
+/// Minimal frontmatter reader for Home (ADR-0007).
 enum MarkdownStore {
     static func loadFrontmatter(_ text: String) -> (meta: [String: String], body: String) {
         guard text.hasPrefix("---") else { return ([:], text) }
@@ -50,16 +50,21 @@ enum MarkdownStore {
             let (meta, body) = loadFrontmatter(text)
             guard let eventId = meta["event_id"], !eventId.isEmpty else { continue }
             let correction = meta["correction_of"]
+            let status = meta["status"] ?? "active"
+            guard status == "active" else { continue }
             events.append(MemoryEvent(
                 schema_version: Int(meta["schema_version"] ?? "1"),
                 event_id: eventId,
                 event_type: meta["event_type"],
+                action: meta["action"].map { raw in (try? JSONDecoder().decode(String.self, from: Data(raw.utf8))) ?? raw },
+                status: status,
                 what: .init(
                     id: meta["what.id"],
                     kind: meta["what.kind"],
                     location: meta["what.location"],
                     bytes: meta["what.bytes"].flatMap { Int($0) },
-                    completeness: meta["what.completeness"]
+                    completeness: meta["what.completeness"],
+                    name: meta["what.name"].flatMap { $0 == "null" ? nil : $0 }.map { raw in (try? JSONDecoder().decode(String.self, from: Data(raw.utf8))) ?? raw }
                 ),
                 why: body.trimmingCharacters(in: .whitespacesAndNewlines),
                 claim: meta["claim"],
@@ -69,7 +74,7 @@ enum MarkdownStore {
                 }),
                 created: .init(at: meta["created.at"], source: meta["created.source"]),
                 can_go_when: meta["can_go_when"],
-                evidence_ids: nil,
+                evidence_ids: meta["evidence_ids"].flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) },
                 correction_of: (correction == nil || correction == "null") ? nil : correction,
                 attribution: nil,
                 cleanup: meta["cleanup"].flatMap { value in
@@ -101,26 +106,6 @@ enum MarkdownStore {
             return items
         }
         return []
-    }
-
-    static func insightsBody(at url: URL) -> String {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return "" }
-        let (_, body) = loadFrontmatter(text)
-        return body.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// App-written Home insight card body (skills may replace later).
-    static func writeInsights(body: String, at url: URL) throws {
-        let text = [
-            "---",
-            "schema_version: 1",
-            "---",
-            "",
-            body.trimmingCharacters(in: .whitespacesAndNewlines),
-            "",
-        ].joined(separator: "\n")
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// Bootstrap / update `~/.trace/index.md` (skills own ongoing updates; Setup seeds on first run).

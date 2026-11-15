@@ -49,6 +49,10 @@ SKILL_SCRIPTS = {
 }
 
 
+def reference_root() -> Path:
+    return Path(__file__).resolve().parents[1] / "reference"
+
+
 def skills_root() -> Path:
     return Path(__file__).resolve().parents[2] / "skills"
 
@@ -63,7 +67,7 @@ def select_driver(requested: str) -> str:
             return "cursor"
         if available("codex"):
             return "codex"
-        if any((skills_root() / rel).is_file() for rel in SKILL_SCRIPTS.values()):
+        if any((reference_root() / rel).is_file() for rel in SKILL_SCRIPTS.values()):
             return "skill"
         return "stub"
     if requested == "cursor":
@@ -86,11 +90,11 @@ def select_driver(requested: str) -> str:
 
 
 def run_skill(skill: str, fixture: dict, workspace: Path) -> dict:
-    """Drive an installed Trace skill script. Does not read gold or stub_result."""
+    """Drive historical reference fixture code, not the installed skill or harness."""
     rel = SKILL_SCRIPTS.get(skill)
     if not rel:
         raise DriverError(f"no skill script for {skill} (M0 skills only)")
-    script = skills_root() / rel
+    script = reference_root() / rel
     if not script.is_file():
         raise DriverError(f"skill script missing: {script}")
     fixture_path = workspace / "trace-out" / "fixture.json"
@@ -109,8 +113,8 @@ def run_skill(skill: str, fixture: dict, workspace: Path) -> dict:
         "input_tokens": None,
         "output_tokens": None,
         "cost": None,
-        "observed_model": "skill-script",
-        "source": "skill",
+        "observed_model": "reference-script",
+        "source": "reference",
     }
 
 

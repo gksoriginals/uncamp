@@ -13,6 +13,8 @@ EVENT_TYPES = frozenset({
     "lesson",
     "decision",
     "cleanup_proposal",
+    "resource_behavior",  # Legacy read compatibility.
+    "item_instruction",
 })
 CLAIMS = frozenset({"observed", "inferred", "verified"})
 CREATED_SOURCES = frozenset({"observed", "inferred", "discovered"})
@@ -55,6 +57,20 @@ def validate_memory_event(event: dict) -> dict:
     require_nonempty_str(what.get("id"), "what.id")
     require_nonempty_str(what.get("kind"), "what.kind")
     require_nonempty_str(what.get("location"), "what.location")
+    action = event.get("action")
+    if action is not None:
+        require_nonempty_str(action, "action")
+        if event_type != "item_instruction" and (len(action.split()) > 2 or len(action) > 32):
+            raise SchemaError("action must be a concise label of one or two words")
+    if event_type == "item_instruction":
+        require_nonempty_str(what.get("name"), "what.name")
+        require_nonempty_str(action, "action")
+    if event_type == "resource_behavior":
+        words = what["kind"].replace("_", " ").replace("-", " ").split()
+        if not 1 <= len(words) <= 2:
+            raise SchemaError("resource_behavior what.kind must be a one- or two-word category")
+        if action is None:
+            raise SchemaError("resource_behavior requires a concise action")
     if "bytes" in what and what["bytes"] is not None and not isinstance(what["bytes"], int):
         raise SchemaError("what.bytes must be an int or null")
     if "completeness" in what and what["completeness"] is not None:

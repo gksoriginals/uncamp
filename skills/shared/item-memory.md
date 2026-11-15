@@ -1,0 +1,18 @@
+# Item memory
+
+Use the existing version-1 memory envelope and recorder. One active `item_instruction` is the current instruction for a meaningful item or group; past revisions and actual cleanup outcomes remain history. Choose names and scope using project context, not a fixed taxonomy.
+
+- `what.id`: stable item identity across revisions; `what.name`: understandable item name; `what.location`: exact path or representative group location.
+- `action`: concise plain-language instruction that the app can show in 2–3 wrapped lines. It is a summary, not an action enum or executable command.
+- `why` (the Markdown body): the full instruction, purpose, caveats, relevant consumers, applicable conditions, uncertainty, and the user's actual approval scope. It may be long. Preserve important context when revising; a short edit is not a reason to discard caveats.
+- Keep provenance, evidence ids, lifecycle conditions, and the remaining v1 fields. `correction_of` references the previous instruction's event id (or its legacy source on first migration). Every revision uses a fresh event id. The recorder rejects stale revision heads and overwriting an existing item revision.
+
+A current explicit user instruction, including one saved through the app action or detailed-memory editor, can authorize future actions within the stated scope and conditions. Preserve that authorization in the detailed memory with the source instruction/evidence; follow it when it still applies. Do not ask again just because the session changed. Do not infer recurring consent from a past outcome or from silence. If the user corrects or defers the action, update the current instruction. A question alone is a reason to clarify, not an automatic reversal. When circumstances materially change, investigate and resolve consequential uncertainty with the user.
+
+Use the harness's judgment to interpret instructions and check dependencies. Do not parse action prose into a fixed operation list. At execution, preserve protected paths, recheck fingerprint/identity, and use Trash rather than permanent deletion. Memory composition does not itself execute cleanup.
+
+When uncertain, say “I’m not sure what to do with it” in the action and explain what must be resolved in the full body. Persist unanswered choices in Decide-later (shared `queue_md.write_both`, preserving other entries); the app reads these for its decision bell. When a user instruction resolves a queued choice, update its status without claiming cleanup occurred. Keep the full instruction authoritative; queue entries link the item/evidence, rather than become another copy of its policy.
+
+Append via the memory writer's installed `scripts/record.py --project-root ... --project-id ... --events ...`. Read current memory immediately before appending; on a stale revision error, reread and reconcile. Use `cleanup_outcome` with the existing [cleanup receipt contract](cleanup-records.md) for actual results. Never convert an old Keep or moved receipt into a future instruction automatically. Legacy `resource_behavior` notes remain readable context; stop writing them. No separate insights.md summaries or completion ledger are required.
+
+The app owns coordination notes under `.trace/item-edits/` while an item memory update is running. Before acting on that item, inspect an active note and its owner process: a live edit means its prior instruction is being revised, so do not execute the superseded plan concurrently. A stale owner is evidence to reconcile the current memory, not an age-based cleanup rule. Finishing or stopping the update marks the coordination note inactive; these notes never replace instruction history or grant consent.

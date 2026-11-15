@@ -182,7 +182,6 @@ extension View {
 enum TraceSymbol {
     static let home = "house"
     static let setup = "slider.horizontal.3"
-    static let ask = "bubble.left.and.bubble.right"
     static let run = "play.circle"
     static let memory = "books.vertical"
     static let history = "clock.arrow.circlepath"

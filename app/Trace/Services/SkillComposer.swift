@@ -8,7 +8,7 @@ enum SkillComposer {
         var params: [String: Any]
         var inputs: [String: Any]
         var task: String
-        /// When false, name skills but do not paste full SKILL.md (Ask path — host tools + installed skills).
+        /// When false, name skills but do not paste full SKILL.md (host tools + installed skills).
         var inlineSkillBodies: Bool = true
     }
 
@@ -39,8 +39,7 @@ enum SkillComposer {
             "session-end-cleanup": "session-end-cleanup",
             "memory_writer": "memory-writer",
             "memory-writer": "memory-writer",
-            "prepare_home": "prepare-home",
-            "prepare-home": "prepare-home",
+            "trace": "trace",
         ]
         var parts: [String] = [
             "You are running Trace work inside this coding-agent session.",
@@ -68,25 +67,26 @@ enum SkillComposer {
         return parts.joined(separator: "\n")
     }
 
-    static func prepareHomePayload(project: ProjectIndexRow, store: TraceStore) -> Payload {
-        let root = store.projectRoot(for: project)
-        let trace = URL(fileURLWithPath: root).appendingPathComponent(".trace")
-        return Payload(
-            skillIds: ["prepare-home"],
-            params: [
-                "project_id": project.id,
-                "roots": project.roots ?? [root],
-                "never_touch": store.settings.neverTouch,
-                "retention_days": 30,
-            ],
-            inputs: [
-                "index_path": store.indexURL.path,
-                "memory_dir": trace.appendingPathComponent("memory").path,
-                "decide_later_path": trace.appendingPathComponent("decide-later.md").path,
-                "insights_path": trace.appendingPathComponent("insights.md").path,
-            ],
-            task: "Prepare Home insight cards for this project. Update insights.md only."
-        )
+    static func editItemPayload(item: ItemInstruction, project: ProjectIndexRow, store: TraceStore,
+                                action: String?, memory: String?, requestId: String) -> Payload {
+        let root = URL(fileURLWithPath: store.projectRoot(for: project))
+        return Payload(skillIds: ["trace", "memory-writer"],
+            params: ["project_id": project.id, "item_id": item.id, "item_path": item.path,
+                     "base_event_id": item.event.id, "edit_request_id": requestId, "mode": "item_edit"],
+            inputs: ["memory_dir": root.appendingPathComponent(".trace/memory").path,
+                     "decide_later_path": root.appendingPathComponent(".trace/decide-later.md").path,
+                     "decide_later_json_path": root.appendingPathComponent(".trace/decide-later.json").path,
+                     "index_path": store.indexURL.path,
+                     "edited_action": action ?? NSNull(), "edited_memory": memory ?? NSNull()],
+            task: """
+            Update the instruction for \(item.name) from the user's edited action or full memory in inputs. \
+            Read the full item memory and relevant history, not just the table summary. Reconcile caveats with the user's edit; preserve unrelated scope, evidence and history. \
+            Append an item_instruction revision via the installed memory writer's record.py. Use what.id \(item.id), an understandable what.name, what.location \(item.path), a concise plain-language action that fits 2–3 wrapped lines, and why for the full instruction, caveats, consumers and actual authorization. \
+            Include the evidence id item-edit:\(requestId) so the app can identify this save. Preserve the v1 envelope and use a fresh event_id. correction_of must point to the latest instruction, or legacy source \(item.event.id) on first migration. If the current revision differs from base_event_id, stop and report the conflict rather than overwrite a concurrent edit. \
+            The clear user edit is an explicit instruction going forward under its scope and conditions; do not demand another approval round. This app has no chat UI. If the edit is consequentially ambiguous, preserve safe existing constraints, state the uncertainty in the action/full memory and persist the unresolved choice in Decide-later. \
+            Resolve obsolete queue choices only when the user instruction resolves them. Do not call question tools or wait for follow-up input. Finish with a brief confirmation. \
+            This operation writes item memory and its queue only. Do not execute cleanup, install software, change project source, write category-level resource_behavior notes or generate insights.md. Read any necessary shared references from the installed Trace skills.
+            """, inlineSkillBodies: false)
     }
 
     static func reviewingPayload(project: ProjectIndexRow, store: TraceStore) -> Payload {
@@ -100,9 +100,6 @@ enum SkillComposer {
         }
         let queues = projects.map {
             URL(fileURLWithPath: store.projectRoot(for: $0)).appendingPathComponent(".trace/decide-later.md").path
-        }
-        let insights = projects.map {
-            URL(fileURLWithPath: store.projectRoot(for: $0)).appendingPathComponent(".trace/insights.md").path
         }
         let recentSignals: [[String: Any]] = projects.map { project in
             let root = store.projectRoot(for: project)
@@ -132,7 +129,6 @@ enum SkillComposer {
                 "index_path": store.indexURL.path,
                 "memory_dirs": memoryDirs,
                 "decide_later_paths": queues,
-                "insights_paths": insights,
                 "recent_hook_signals": recentSignals,
             ],
             task: """
@@ -142,46 +138,10 @@ enum SkillComposer {
             Required: before you finish this project, append a coverage_receipt memory note via the memory writer into the listed memory_dir. Include review {status: completed|partial|failed, inspected: [...], unreviewed: [...]}. \
             A clean result with nothing to remove is valid and must still get a completed coverage_receipt. A partial inspection must use status partial with unreviewed filled in. \
             For a cleanup candidate supported by current checks, also record a verified cleanup_proposal with absolute path, evidence IDs, and proposal {action: move_to_trash, reason: ...}. An artifact note alone is never an executable proposal. \
-            Record consequential decisions in project memory and Decide-later. Do not invent Execute targets. \
+            Maintain current item_instruction records with meaningful item names and concise plain-text actions; full caveats and approval scope belong in the memory body. Read existing instructions and use harness judgment. Record uncertain items as “I’m not sure what to do with it” with the unresolved question in memory and Decide-later. Do not write resource_behavior summaries or insights.md. Do not invent Execute targets. \
             Never claim completion from missing notes, do not repeat installs already recorded, and do not Trash or permanently delete in this proposal run. Keep chat replies short; durable facts belong in memory notes.
             """,
             // Do not paste full SKILL.md bodies into every Run — that burns tokens. Host-installed skills apply.
-            inlineSkillBodies: false
-        )
-    }
-
-    /// Ask agent: task + params + inputs. No prepare-home / memory-writer paste.
-    static func askPayload(
-        project: ProjectIndexRow,
-        store: TraceStore,
-        question: String,
-        priorMemoryAnswer: String?,
-        itemId: String?
-    ) -> Payload {
-        let root = store.projectRoot(for: project)
-        let trace = URL(fileURLWithPath: root).appendingPathComponent(".trace")
-        return Payload(
-            skillIds: ["memory-writer"],
-            params: [
-                "project_id": project.id,
-                "roots": project.roots ?? [root],
-                "never_touch": store.settings.neverTouch,
-                "mode": "ask_readonly",
-            ],
-            inputs: [
-                "question": question,
-                "item_id": itemId ?? "",
-                "prior_memory_answer": priorMemoryAnswer ?? "",
-                "index_path": store.indexURL.path,
-                "memory_dir": trace.appendingPathComponent("memory").path,
-                "decide_later_path": trace.appendingPathComponent("decide-later.md").path,
-                "insights_path": trace.appendingPathComponent("insights.md").path,
-            ],
-            task: """
-            Trace Ask (read-only). Use harness tools to read the memory/decide-later/insights paths. \
-            Answer the question. Separate memory facts from new observations. Cite real event ids only. \
-            Do not delete, move, Trash, or invent Execute targets. You may propose an action card in prose only.
-            """,
             inlineSkillBodies: false
         )
     }

@@ -311,8 +311,9 @@ def build_report(driver, args, headline, runs, cal_results, kappa_example) -> di
         "model": model_label,
         "requested_model": args.model,
         "observed_model": observed,
-        "product_measured": driver != "stub",
-        "skill_installed": driver == "skill",
+        "product_measured": driver not in {"stub", "skill"},
+        "skill_installed": False,
+        "reference_scripts": driver == "skill",
         "split": args.split,
         "matrix": load_matrix(),
         "cell": cell,
@@ -478,8 +479,8 @@ def print_report(report: dict) -> None:
         print("model mismatch is not a failure. The pass rate is scored on the observed model.")
     flag = "yes" if report.get("best_effort_on_cursor") else "no"
     print(f"best_effort_on_cursor: {flag}")
-    if report.get("skill_installed"):
-        print("product measured: yes, via Trace skill scripts (--agent skill)")
+    if report.get("reference_scripts"):
+        print("product measured: no; historical reference scripts only (--agent skill), not a live coding harness")
         print("Live Cursor/Codex cells remain the agent×model comparison path.")
     elif report["product_measured"]:
         print("product measured: attempting, via the eval task prompt")

@@ -1,16 +1,10 @@
 import SwiftUI
-import AppKit
 
-/// Cross-project outcomes and decisions. Projects are managed in Setup and Settings.
-/// Layout matches the confirmed dogfood binary + Pencil “Home — two-col cards”.
 struct HomeView: View {
     @ObservedObject var model: AppModel
-    @Environment(\.scenePhase) private var scenePhase
-
+    @State private var showingAllProjects = false
     private var store: TraceStore { model.store }
     private var supervisor: SessionSupervisor { model.supervisor }
-
-    @State private var showingAllActivity = false
 
     var body: some View {
         ScrollView {
@@ -18,72 +12,30 @@ struct HomeView: View {
                 Text("Trace").font(TraceType.screen)
                 if let error = store.loadError {
                     TraceStatusBanner(kind: .error, title: "Could not load local files", detail: error,
-                                      primaryTitle: "Try again", primaryAction: { store.refresh(reloadSettings: false) })
+                        primaryTitle: "Try again", primaryAction: { Task { await store.refreshAutomatically() } })
                 }
                 agentBanner
-                actionsSection
+                Text("Projects").font(TraceType.section).foregroundStyle(TraceColor.textSecondary)
+                if store.projects.isEmpty {
+                    Text("Add a project to see its items and actions.")
+                        .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                }
+                ForEach(showingAllProjects ? store.projects : Array(store.projects.prefix(3))) { project in
+                    ProjectItemsCard(project: project, items: store.itemsByProject[project.id] ?? [],
+                        reclaimed: store.activity.reclaimedByProject[project.id]?.bytes ?? 0,
+                        unknown: store.activity.reclaimedByProject[project.id]?.unknownCount ?? 0,
+                        agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor, model: model)
+                }
+                if store.projects.count > 3 {
+                    Button(showingAllProjects ? "Show fewer projects" : "Show all projects") {
+                        showingAllProjects.toggle()
+                    }.buttonStyle(.plain).font(TraceType.meta)
+                }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 20).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.clear)
-        .onChange(of: model.pendingExpandActivityId) { _, id in
-            guard let id else { return }
-            if let index = store.activity.cards.firstIndex(where: { $0.id == id }), index > 0 {
-                showingAllActivity = true
-            }
-            model.pendingExpandActivityId = nil
-        }
-        .task {
-            while !Task.isCancelled {
-                if scenePhase == .active, !supervisor.isBusy {
-                    store.refresh(reloadSettings: false)
-                }
-                do { try await Task.sleep(for: .seconds(5)) } catch { break }
-            }
-        }
-    }
-
-    private var visibleCards: [ActivityCard] {
-        let cards = store.activity.cards
-        if showingAllActivity { return cards }
-        return Array(cards.prefix(1))
-    }
-
-    private var actionsSection: some View {
-        let cards = store.activity.cards
-        let visible = visibleCards
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Actions")
-                .font(TraceType.section)
-                .foregroundStyle(TraceColor.textSecondary)
-            if visible.isEmpty {
-                Text("Nothing recorded yet.")
-                    .font(TraceType.meta)
-                    .foregroundStyle(TraceColor.textSecondary)
-            } else {
-                VStack(spacing: 8) {
-                    // Binary: ForEach(card) -> ActionSessionCard(model, card) only.
-                    ForEach(visible) { card in
-                        ActionSessionCard(model: model, card: card)
-                    }
-                }
-                if cards.count > 1 {
-                    Button(showingAllActivity ? "Show less" : "Show more") {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showingAllActivity.toggle()
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .font(TraceType.meta)
-                    .foregroundStyle(TraceColor.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
     }
 
     @ViewBuilder
@@ -108,24 +60,9 @@ struct HomeView: View {
                     tertiaryTitle: needsAnswer ? "Stop" : nil,
                     tertiaryAction: needsAnswer ? { Task { await supervisor.cancel() } } : nil
                 )
-            } else if supervisor.isFailed || supervisor.isCancelled || model.lastRunOutcome != nil {
-                TraceStatusBanner(
-                    kind: supervisor.isFailed ? .error : .info,
-                    title: supervisor.isFailed ? "Review needs attention" : supervisor.isCancelled ? "Review stopped" : "Review finished",
-                    detail: model.lastRunOutcome ?? supervisor.lastMessage,
-                    primaryTitle: supervisor.isFailed || supervisor.isCancelled ? "Try again" : "Review cleanup",
-                    primaryAction: {
-                        if supervisor.isFailed || supervisor.isCancelled {
-                            Task { await model.runInPlace(.allPermitted) }
-                        } else {
-                            model.openCleanupReview(.allPermitted)
-                        }
-                    },
-                    secondaryTitle: "Dismiss", secondaryAction: { model.clearRunBanner() }
-                )
             }
         }
-        .frame(maxWidth: .infinity, minHeight: supervisor.showsHomeBanner || model.lastRunOutcome != nil ? 88 : 0,
+        .frame(maxWidth: .infinity, minHeight: supervisor.isBusy ? 88 : 0,
                alignment: .top)
     }
 }
@@ -136,177 +73,104 @@ private extension String {
     }
 }
 
-/// Two-column glass card — matches dogfood binary members (`footerMeta`, `wrapWords`, fixed checklist width).
-private struct ActionSessionCard: View {
+private struct ProjectItemsCard: View {
+    let project: ProjectIndexRow
+    let items: [ItemInstruction]
+    let reclaimed: Int64
+    let unknown: Int
+    let agent: AgentKind
     @ObservedObject var model: AppModel
-    let card: ActivityCard
-
-    @State private var confirmTrashPath: String?
-    @State private var statusMessage: String?
-
-    /// Pencil checklist column width on the 520pt Home artboard.
-    private static let checklistWidth: CGFloat = 168
-
-    private var hasActions: Bool {
-        card.showsCleanupActions
-    }
-
-    private var primaryProposal: ActivityStep? {
-        card.actionableSteps.first { $0.showsCleanupActions && $0.kind == .proposal }
-    }
-
-    private var dateLabel: String {
-        ActivitySummary.date(card.at)?.formatted(.dateTime.day().month()) ?? "—"
-    }
-
-    private var projectName: String {
-        guard let id = card.projectId else { return "" }
-        return model.store.projects.first(where: { $0.id == id })?.displayName ?? id
-    }
-
-    /// Bottom-leading: `14 Nov · 140.5 MB · trace`.
-    private var footerMeta: String {
-        var parts = [dateLabel]
-        if let bytes = card.bytes, bytes >= 0 {
-            parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
-        }
-        if !projectName.isEmpty {
-            parts.append(projectName)
-        }
-        return parts.joined(separator: " · ")
-    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            // Story column (fills remaining width).
-            VStack(alignment: .leading, spacing: 0) {
-                Text(Self.wrapWords(card.summary, maxPerLine: 7))
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(TraceColor.textPrimary)
-                    .lineSpacing(4)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel(card.summary)
-                Spacer(minLength: 8)
-                Text(footerMeta)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(TraceColor.textSecondary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Text(project.displayName).font(TraceType.section).lineLimit(1)
+                Spacer()
+                AgentBadge(kind: agent, compact: true)
+                Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file)) reclaimed")
+                    .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            // Checklist column — fixed 168pt (Pencil + binary frame(width:)).
-            VStack(alignment: .leading, spacing: 8) {
-                ActionStepChecklist(steps: card.steps)
-                if hasActions {
-                    cardButtons
+            if items.isEmpty {
+                Text("No items recorded yet. Use /trace in your coding agent or Run to review this project.")
+                    .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+            } else {
+                HStack(alignment: .top, spacing: 20) {
+                    Text("Item").frame(width: 180, alignment: .leading)
+                    Text("Actions").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Edit").hidden()
+                }.font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+                ForEach(items) { item in
+                    ItemActionRow(item: item, project: project, model: model)
                 }
             }
-            .frame(width: Self.checklistWidth, alignment: .leading)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(TraceGlassCard())
-        .confirmationDialog("Move to Trash?", isPresented: Binding(
-            get: { confirmTrashPath != nil },
-            set: { if !$0 { confirmTrashPath = nil } }
-        ), titleVisibility: .visible) {
-            Button("Move to Trash", role: .destructive) {
-                if let path = confirmTrashPath { trash(path) }
-                confirmTrashPath = nil
-            }
-        } message: {
-            Text(confirmTrashPath ?? "This item")
-        }
-        .alert("Trace", isPresented: Binding(get: { statusMessage != nil }, set: { if !$0 { statusMessage = nil } })) {
-            Button("OK") { statusMessage = nil }
-        } message: { Text(statusMessage ?? "") }
     }
-
-    /// Soft line breaks so the story column stays dense (present in the dogfood binary).
-    static func wrapWords(_ text: String, maxPerLine: Int) -> String {
-        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty, maxPerLine > 0 else { return text }
-        var lines: [String] = []
-        var line: [String] = []
-        for word in words {
-            line.append(word)
-            if line.count >= maxPerLine {
-                lines.append(line.joined(separator: " "))
-                line = []
-            }
-        }
-        if !line.isEmpty { lines.append(line.joined(separator: " ")) }
-        return lines.joined(separator: "\n")
-    }
-
-    @ViewBuilder
-    private var cardButtons: some View {
-        if let proposal = primaryProposal {
-            HStack(spacing: 6) {
-                if proposal.path != nil {
-                    Button("Move to Trash") { confirmTrashPath = proposal.path }
-                        .buttonStyle(.borderedProminent)
-                        .tint(TraceColor.brand)
-                        .controlSize(.small)
-                        .disabled(model.supervisor.isBusy)
-                }
-                Button("Review…") {
-                    if let project = model.store.projects.first(where: { $0.id == card.projectId }) {
-                        model.openCleanupReview(.project(project))
-                    } else {
-                        model.openCleanupReview(.allPermitted)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(model.supervisor.isBusy || model.store.projects.isEmpty)
-                Button { model.openAsk(projectId: card.projectId, itemId: nil) } label: {
-                    Image(systemName: TraceSymbol.ask)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Ask about this cleanup")
-            }
-        }
-    }
-
-    private func trash(_ path: String) {
-        let message = model.trashExactPath(path, projectId: card.projectId)
-        if !message.isEmpty { statusMessage = message }
-    }
-
 }
 
-/// Full session checklist — 12pt check + label; fixed column supplies width.
-private struct ActionStepChecklist: View {
-    let steps: [ActivityStep]
+private struct ItemActionRow: View {
+    let item: ItemInstruction
+    let project: ProjectIndexRow
+    @ObservedObject var model: AppModel
+    @State private var editing = false
+    @State private var draft = ""
+
+    private var update: ItemMemoryUpdate? { model.itemUpdate?.item.id == item.id && model.itemUpdate?.project.id == project.id ? model.itemUpdate : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ForEach(steps) { step in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(TraceColor.brand)
-                        .frame(width: 14, height: 14)
-                        .padding(.top, 1)
-                    Text(label(for: step))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+            HStack(alignment: .top, spacing: 20) {
+                Text(item.name).font(TraceType.bodyMedium).lineLimit(3)
+                    .frame(width: 180, alignment: .leading)
+                VStack(alignment: .leading, spacing: 6) {
+                    if editing {
+                        TextEditor(text: $draft).font(TraceType.body).frame(minHeight: 70, maxHeight: 100)
+                            .scrollContentBackground(.hidden).padding(6)
+                            .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
+                            .accessibilityLabel("Action for \(item.name)")
+                        HStack {
+                            Button("Save") {
+                                model.updateItem(item, project: project, action: draft, memory: nil)
+                                editing = false
+                            }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft == item.action)
+                            Button("Cancel") { editing = false }
+                        }.font(TraceType.meta)
+                    } else {
+                        Text(item.action).font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if let update {
+                        if let error = update.error {
+                            Text(error).font(TraceType.caption).foregroundStyle(TraceColor.review)
+                        }
+                        if update.busy {
+                            Text("Updating memory with \(update.agent.title)…")
+                                .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 10) {
+                    if update?.busy == true {
+                        ProgressView().controlSize(.small).accessibilityLabel("Updating memory for \(item.name)")
+                        Button("Stop") { Task { await model.cancelItemUpdate() } }.font(TraceType.meta)
+                    } else {
+                        Button {
+                            model.showItemMemory(item, project: project)
+                        } label: {
+                            Image(systemName: update?.saved == true ? "doc.text.fill" : "doc.text")
+                        }
+                        .accessibilityLabel("Read detailed memory for \(item.name)")
+                        if !editing {
+                            Button("Edit") { draft = item.action; editing = true }
+                                .accessibilityLabel("Edit action for \(item.name)")
+                                .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
+                        }
+                    }
+                }.buttonStyle(.plain).font(TraceType.meta).foregroundStyle(TraceColor.brand)
             }
+            .padding(.vertical, 4)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(steps.map { label(for: $0) }.joined(separator: ", "))
-    }
-
-    private func label(for step: ActivityStep) -> String {
-        let caption = step.shortCaption.trimmingCharacters(in: .whitespacesAndNewlines)
-        if caption.isEmpty || caption.caseInsensitiveCompare(step.label) == .orderedSame {
-            return step.label
-        }
-        return "\(step.label) \(caption)"
     }
 }

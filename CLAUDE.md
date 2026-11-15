@@ -7,5 +7,5 @@
 <!-- trace-rule:start -->
 ## Trace
 
-Use the Trace skills without being asked: trace-hygienic-setup before an install or environment setup (npm install, pnpm install, pip install, a python venv, a container image, model weights, or a dataset copy), trace-session-end when a session is ending and it left a pytest cache, dist directory, or scratch file, and trace-memory-writer when the session created a build directory, created a cache, or created a virtualenv. Doubtful storage goes to Decide-later. Do not guess, and do not delete anything from a hook.
+Use Trace's hygienic setup, session-end cleanup and memory writer during project-work storage changes. Read the item's full plain-language instruction and relevant history; use harness judgment rather than a fixed action recipe. Follow explicit user instructions within their scope and conditions, including approved recurring actions; clarify material uncertainty without repeating valid consent. Save revised instructions and actual outcomes before ending; persist unanswered choices in Decide-later for the app decision bell. Use the trace skill (/trace) to show the same Item / Actions table or discuss an item. Preserve history, evidence, protected paths, fresh fingerprint checks and Trash-only cleanup. Hooks only enqueue hints; do not wait for them to investigate or write memory.
 <!-- trace-rule:end -->

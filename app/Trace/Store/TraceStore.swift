@@ -6,9 +6,8 @@ import CryptoKit
 @MainActor
 final class TraceStore: ObservableObject {
     @Published var projects: [ProjectIndexRow] = []
-    @Published var insights: [ProjectInsight] = []
+    @Published var itemsByProject: [String: [ItemInstruction]] = [:]
     @Published var decideLater: [DecideLaterItem] = []
-    @Published var insightBodies: [String: String] = [:]
     @Published var activity = ActivitySummary.make(events: [], journal: [])
     @Published var loadError: String?
     @Published var hasCompletedSetup: Bool
@@ -16,6 +15,9 @@ final class TraceStore: ObservableObject {
     @Published var settings: AppDatabase.Settings
     @Published var journal: [JournalEntry] = []
     @Published var runHistory: [RunHistoryEntry] = []
+
+    @Published private(set) var isRefreshing = false
+    private var refreshRevision = 0
 
     private let fileManager: FileManager
     let database: AppDatabase
@@ -28,7 +30,6 @@ final class TraceStore: ObservableObject {
         self.settings = database.loadSettings()
         self.journal = database.loadJournal()
         self.runHistory = database.loadRunHistory()
-        refresh()
     }
 
     var traceHome: URL {
@@ -47,6 +48,7 @@ final class TraceStore: ObservableObject {
     }
 
     func refresh(reloadSettings: Bool = true) {
+        refreshRevision += 1
         loadError = nil
         journal = database.loadJournal()
         runHistory = database.loadRunHistory()
@@ -70,11 +72,11 @@ final class TraceStore: ObservableObject {
                 return isRepo || !containsIndexedChild
             }
             var queue: [DecideLaterItem] = []
-            var cards: [ProjectInsight] = []
-            var bodies: [String: String] = [:]
+            var projectItems: [String: [ItemInstruction]] = [:]
             var activityEvents: [MemoryEvent] = []
             for project in projects {
                 let events = loadMemory(for: project)
+                projectItems[project.id] = ItemInstruction.current(events: events)
                 activityEvents.append(contentsOf: events.map { event in
                     var event = event
                     if event.project?.id == nil { event.project = .init(id: project.id, consumers: nil) }
@@ -84,25 +86,79 @@ final class TraceStore: ObservableObject {
                 queue.append(contentsOf: projectQueue.filter {
                     ["open", "planned", "deferred"].contains($0.status ?? "")
                 })
-                let insightsURL = insightsURL(for: project)
-                bodies[project.id] = MarkdownStore.insightsBody(at: insightsURL)
-                cards.append(ProjectInsight(
-                    id: project.id,
-                    project: project,
-                    recentEvents: Array(events.suffix(5).reversed()),
-                    openQueueCount: projectQueue.filter { $0.status == "open" }.count
-                ))
+
             }
+            itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
-            insights = cards
-            insightBodies = bodies
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
         } catch {
             loadError = error.localizedDescription
             projects = []
-            insights = []
+            itemsByProject = [:]
             decideLater = []
-            insightBodies = [:]
+            activity = ActivitySummary.make(events: [], journal: journal)
+        }
+    }
+
+    /// Re-read the full local corpus; never use last-open timestamps to skip older records.
+    func refreshAutomatically() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        let revision = refreshRevision
+        defer { isRefreshing = false }
+        loadError = nil
+        journal = database.loadJournal()
+        runHistory = database.loadRunHistory()
+        do {
+            journal = try database.checkedJournal()
+        } catch {
+            loadError = "Local settings or recovery journal could not be read: \(error.localizedDescription)"
+            return
+        }
+        do {
+            let source = indexURL
+            let index = try await Task.detached(priority: .utility) {
+                try MarkdownStore.parseIndex(at: source)
+            }.value
+            guard revision == refreshRevision, !Task.isCancelled else { return }
+            let refreshedProjects = index.projects.filter { row in
+                guard !(row.opt_out ?? false) else { return false }
+                let root = projectRoot(for: row)
+                let isRepo = fileManager.fileExists(atPath: URL(fileURLWithPath: root).appendingPathComponent(".git").path)
+                let containsIndexedChild = index.projects.contains { other in
+                    other.id != row.id && projectRoot(for: other).hasPrefix(root + "/")
+                }
+                return isRepo || !containsIndexedChild
+            }
+            var queue: [DecideLaterItem] = []
+            var projectItems: [String: [ItemInstruction]] = [:]
+            var activityEvents: [MemoryEvent] = []
+            for project in refreshedProjects {
+                let (events, projectQueue) = await Task.detached(priority: .utility) { [self] in
+                    (loadMemory(for: project), loadQueue(for: project))
+                }.value
+                guard revision == refreshRevision, !Task.isCancelled else { return }
+                projectItems[project.id] = ItemInstruction.current(events: events)
+                activityEvents.append(contentsOf: events.map { event in
+                    var event = event
+                    if event.project?.id == nil { event.project = .init(id: project.id, consumers: nil) }
+                    return event
+                })
+                queue.append(contentsOf: projectQueue.filter {
+                    ["open", "planned", "deferred"].contains($0.status ?? "")
+                })
+
+            }
+            projects = refreshedProjects
+            itemsByProject = projectItems
+            decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
+            activity = ActivitySummary.make(events: activityEvents, journal: journal)
+        } catch {
+            guard revision == refreshRevision, !Task.isCancelled else { return }
+            loadError = error.localizedDescription
+            projects = []
+            itemsByProject = [:]
+            decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
         }
     }
@@ -242,13 +298,13 @@ final class TraceStore: ObservableObject {
         return loadMemory(for: project)
     }
 
-    func projectRoot(for project: ProjectIndexRow) -> String {
+    nonisolated func projectRoot(for project: ProjectIndexRow) -> String {
         if let root = project.roots?.first, !root.isEmpty { return root }
         let mem = project.memory_log
         return URL(fileURLWithPath: mem).deletingLastPathComponent().deletingLastPathComponent().path
     }
 
-    private func memoryURL(for project: ProjectIndexRow) -> URL {
+    nonisolated private func memoryURL(for project: ProjectIndexRow) -> URL {
         let path = project.memory_log
         let url = URL(fileURLWithPath: path)
         if path.hasSuffix(".jsonl") {
@@ -257,7 +313,8 @@ final class TraceStore: ObservableObject {
         return url
     }
 
-    private func loadMemory(for project: ProjectIndexRow) -> [MemoryEvent] {
+    nonisolated private func loadMemory(for project: ProjectIndexRow) -> [MemoryEvent] {
+        let fileManager = FileManager.default
         let url = memoryURL(for: project)
         if url.hasDirectoryPath || url.pathExtension.isEmpty || !url.path.contains(".") {
             let dir = fileManager.fileExists(atPath: url.path) ? url : URL(fileURLWithPath: project.memory_log)
@@ -279,23 +336,17 @@ final class TraceStore: ObservableObject {
         return MarkdownStore.parseMemoryDir(at: url)
     }
 
-    private func queueURL(for project: ProjectIndexRow) -> URL {
+    nonisolated private func queueURL(for project: ProjectIndexRow) -> URL {
         let mem = URL(fileURLWithPath: project.memory_log)
         let base = mem.pathExtension == "jsonl" || mem.pathExtension == "md"
             ? mem.deletingLastPathComponent()
             : mem.deletingLastPathComponent()
         let md = base.appendingPathComponent("decide-later.md")
-        if fileManager.fileExists(atPath: md.path) { return md }
+        if FileManager.default.fileExists(atPath: md.path) { return md }
         return base.appendingPathComponent("decide-later.json")
     }
 
-    private func insightsURL(for project: ProjectIndexRow) -> URL {
-        let mem = URL(fileURLWithPath: project.memory_log)
-        let base = mem.pathExtension.isEmpty ? mem.deletingLastPathComponent() : mem.deletingLastPathComponent()
-        return base.appendingPathComponent("insights.md")
-    }
-
-    private func loadQueue(for project: ProjectIndexRow) -> [DecideLaterItem] {
+    nonisolated private func loadQueue(for project: ProjectIndexRow) -> [DecideLaterItem] {
         MarkdownStore.parseDecideLater(at: queueURL(for: project))
     }
 }
