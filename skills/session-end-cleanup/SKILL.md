@@ -5,7 +5,13 @@ description: Resolve project-work storage left by a task using current item inst
 
 # Trace — session-end cleanup
 
-Review the resources affected by this task while the context is fresh. Read their current item instructions and use the harness's judgment to inspect current consumers and conditions. Do not run a whole-project scan for ordinary task cleanup or use age and names as proof that an item is disposable.
+Trace is an installed skill/plugin like any other: the coding agent decides **when** to use it from the situation (session end, leftovers, storage work, user ask, project rule). Opening the agent alone does not force a run. Hooks only enqueue hints; they never clean up or start this skill.
+
+## Find, then decide, then enact
+
+1. **Find:** Look for Trace-relevant leftovers from this task and related project work—builds, caches, containers, images, apps/bundles, environments, worktrees, models, data, fixtures, scratch. Use the harness’s **own tools and project memories** (not only Trace `.trace/memory`). Search the project tree **and** evidenced related stores outside it when relevant. Do not treat age or folder names as proof something is disposable. Ordinary cleanup stays task- and evidence-scoped—not a blind whole-disk crawl.
+2. **Decide:** Read **every** current Item / Action and its full instruction. Use judgment on consumers and conditions. Figure out what to do—keep, reuse, ask, Decide-later, or (Full only, when the instruction authorizes it) Trash / other cleanup. Record revisions with `decision_reasoning`.
+3. **Enact:** Carry out decided actions the same way the coding agent normally gets work done—whatever fit this harness and repo (tools, memories, checklists, scripts, research). Trace does not prescribe a rewriter, checklist schema, or fixed recipe; the agent chooses. Still respect Discovery/Full, fingerprints, and Trash-only rules.
 
 ## Project mode (required first step)
 
@@ -13,12 +19,20 @@ Read `.trace/preferences.json` (`mode`: `discovery` | `full`, plus `suppressed_i
 
 | Mode | What you do | Trash |
 |---|---|---|
-| **Discovery** (default) | Investigate, write/update Item / Actions rows, Decide-later for uncertainty | **Never.** No builds, caches, scratch, worktrees, or anything else. |
-| **Full** | Same investigation; after explicit consent and fresh checks, may Trash | Allowed only with consent + safety recheck |
+| **Discovery** (default) | Investigate, write/update Item / Actions rows, Decide-later for uncertainty | **Never.** No builds, caches, scratch, worktrees, containers, or anything else. |
+| **Full** | Same investigation; **walk every current Item / Action** and follow instructions whose approval still holds; may Trash after authorized instruction + fresh checks | Allowed only with instruction/consent + safety recheck |
+
+### Full: walk every decided action
+
+When this skill runs and mode is **Full**, always re-read the full Item / Actions table (not only items touched this task). For each row: recheck evidence if needed, follow clear approvals without re-asking, ask or Decide-later when consent is missing or conditions changed. Recheck fingerprint/identity immediately before each Trash.
+
+### Reconcile hint (Discovery → Full)
+
+If `.trace/reconcile-hint.json` has `"status": "pending"`, treat it as an extra wake-up to run the Full walk above first, then mark the hint consumed (`shared.reconcile_hint.consume_reconcile`). **Mode flip alone is not Trash consent;** the Item instruction is.
 
 In Discovery, ending the session means the Item / Actions table and Decide-later reflect **project-work storage** you found—not Trace product/runtime plumbing (host skills, installed app, agent wiring) unless the task was explicitly about that install. Do not move files to Trash, call remove helpers, or run `git worktree remove` / `rm`. Prefer **kind-scoped** item memories (`what.location = category:<kind>`) when policy is shared across regenerable paths; only write path-scoped exceptions when an action differs.
 
-Follow the user's approved action when its scope and conditions still hold **and** mode is Full, without repeating the consent question. Ask for a new choice when approval is missing, the user challenges the instruction, or conditions materially change. Save a clear correction as a new item instruction with its full caveats. A deferral updates the action; silence never authorizes removal.
+Follow the user's approved action when its scope and conditions still hold **and** mode is Full, without repeating the consent question. Ask for a new choice when approval is missing, the user challenges the instruction, or conditions materially change. Save a clear correction as a new item instruction with its full caveats, and include `decision_reasoning` on the recorded event so it lands in `.trace/decision-log.jsonl`. A deferral updates the action; silence never authorizes removal.
 
 ## Linked worktrees (ADR-0009)
 

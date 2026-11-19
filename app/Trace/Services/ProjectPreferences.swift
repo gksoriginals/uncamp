@@ -72,9 +72,18 @@ enum ProjectPreferences {
         fileManager: FileManager = .default
     ) throws {
         var file = load(projectRoot: projectRoot, fileManager: fileManager)
+        let previous = ProjectMode(rawValue: file.mode) ?? .discovery
         if let mode { file.mode = mode.rawValue }
         if let suppressed { file.suppressed_items = suppressed }
         try write(file, projectRoot: projectRoot, fileManager: fileManager)
+        if let mode, previous == .discovery, mode == .full {
+            try ReconcileHint.request(
+                projectRoot: projectRoot,
+                fromMode: .discovery,
+                toMode: .full,
+                fileManager: fileManager
+            )
+        }
     }
 
     private static func legacyMode(projectRoot: String, fileManager: FileManager) -> ProjectMode {

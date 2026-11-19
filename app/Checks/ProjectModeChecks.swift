@@ -14,6 +14,8 @@ struct ProjectModeChecks {
         precondition(ProjectMode.read(projectRoot: root.path) == .full, "write/read round-trip")
         let prefsURL = root.appendingPathComponent(ProjectPreferences.relativePath)
         precondition(FileManager.default.fileExists(atPath: prefsURL.path), "writes preferences.json")
+        let hintURL = root.appendingPathComponent(ReconcileHint.relativePath)
+        precondition(FileManager.default.fileExists(atPath: hintURL.path), "discovery→full writes reconcile hint")
         precondition(TraceState.isProtected(root.appendingPathComponent(".trace/preferences.json").path))
 
         var row = ProjectIndexRow(

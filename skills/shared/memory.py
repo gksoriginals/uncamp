@@ -26,9 +26,57 @@ def default_memory_log(project_root: Path | str) -> Path:
 
 def validate_event(event: dict, *, redact: bool = True) -> dict:
     payload = dict(event)
+    payload.pop("decision_reasoning", None)
     if redact and isinstance(payload.get("why"), str):
         payload["why"] = redact_text(payload["why"])
     return validate_memory_event(payload)
+
+
+def _project_root_from_memory_path(path: Path) -> Path | None:
+    """Infer `<project>` from `.trace/memory` or `.trace/memory.jsonl`."""
+    resolved = path.expanduser().resolve()
+    if resolved.name == "memory.jsonl" and resolved.parent.name == ".trace":
+        return resolved.parent.parent
+    if resolved.name == "memory" and resolved.parent.name == ".trace":
+        return resolved.parent.parent
+    if resolved.parent.name == ".trace":
+        return resolved.parent.parent
+    return None
+
+
+def _log_decision_reasoning(
+    memory_path: Path,
+    raw: dict,
+    event: dict,
+    *,
+    redact: bool = True,
+) -> None:
+    """Append optional decision_reasoning to `.trace/decision-log.jsonl` (not memory UI)."""
+    reasoning = raw.get("decision_reasoning")
+    if not isinstance(reasoning, str) or not reasoning.strip():
+        return
+    if event.get("event_type") != "item_instruction":
+        return
+    root = _project_root_from_memory_path(memory_path)
+    if root is None:
+        return
+    from .decision_log import append_decision
+
+    text = redact_text(reasoning) if redact else reasoning.strip()
+    what = event.get("what") or {}
+    agent = event.get("agent") or {}
+    append_decision(
+        root,
+        reasoning=text,
+        action=event.get("action"),
+        what_id=what.get("id"),
+        location=what.get("location"),
+        name=what.get("name"),
+        event_id=event.get("event_id"),
+        agent=agent.get("harness"),
+        session_id=agent.get("session_id"),
+        claim=event.get("claim"),
+    )
 
 
 def append_events(
@@ -43,6 +91,7 @@ def append_events(
     for raw in events:
         event = validate_event(raw, redact=redact)
         append_line(path, json.dumps(event, ensure_ascii=False, separators=(",", ":")))
+        _log_decision_reasoning(path, raw, event, redact=redact)
         written.append(event)
     if not written:
         raise SchemaError("at least one memory event is required")
@@ -86,6 +135,7 @@ def _write_events_markdown(
         if event.get("event_type") == "item_instruction" and path.exists():
             raise SchemaError("item revisions require a new event_id; history must not be overwritten")
         atomic_write_text(path, dump_frontmatter(meta, body))
+        _log_decision_reasoning(directory, raw, event, redact=redact)
         written.append(event)
     if not written:
         raise SchemaError("at least one memory event is required")

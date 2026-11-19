@@ -118,6 +118,7 @@ def write_preferences(
 ) -> Path:
     root = Path(project_root).expanduser()
     current = load_preferences(root, migrate=False)
+    previous_mode: Mode = current["mode"]  # type: ignore[assignment]
     next_mode: Mode = mode if mode in VALID_MODES else current["mode"]  # type: ignore[assignment]
     if mode is not None and mode not in VALID_MODES:
         raise ValueError(f"mode must be discovery|full, got {mode!r}")
@@ -137,7 +138,13 @@ def write_preferences(
             for row in next_items
         ],
     }
-    return _atomic_write(preferences_path(root), payload)
+    path = _atomic_write(preferences_path(root), payload)
+    # Discovery → Full: wake skills to reconcile Item / Actions (not Trash consent).
+    if previous_mode == "discovery" and next_mode == "full":
+        from .reconcile_hint import request_reconcile
+
+        request_reconcile(root, from_mode="discovery", to_mode="full", reason="mode-changed")
+    return path
 
 
 def read_mode(project_root: Path | str) -> Mode:

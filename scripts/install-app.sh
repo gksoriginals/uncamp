@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Build Release Trace.app and replace /Applications/Trace.app (local dogfood).
+# Replaces exact Trace-owned product paths in place (no Trash). Lifecycle of
+# obsolete builds/apps is recorded by Trace skills, not this installer.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/app"
 DERIVED="$ROOT/build/DerivedData"
-APP_SRC="$DERIVED/Build/Products/Release/Trace.app"
+PRODUCTS="$DERIVED/Build/Products"
+APP_SRC="$PRODUCTS/Release/Trace.app"
 APP_DST="/Applications/Trace.app"
 
 if ! command -v xcodegen >/dev/null 2>&1; then
@@ -18,31 +21,21 @@ if pgrep -x Trace >/dev/null; then
   exit 1
 fi
 
-# The caller confirms replacement/cleanup before invoking this installer.
-# Keep the prior generated products and installed bundle recoverable in Trash.
-trash_existing() {
-  swift - "$1" <<'SWIFT'
-import Foundation
-let fm = FileManager.default
-let url = URL(fileURLWithPath: CommandLine.arguments[1])
-if fm.fileExists(atPath: url.path) {
-    let before = try fm.attributesOfItem(atPath: url.path)
-    guard before[.type] as? FileAttributeType == .typeDirectory else {
-        fatalError("Refusing a non-directory replacement")
-    }
-    let current = try fm.attributesOfItem(atPath: url.path)
-    guard before[.systemFileNumber] as? NSNumber == current[.systemFileNumber] as? NSNumber,
-          before[.modificationDate] as? Date == current[.modificationDate] as? Date else {
-        fatalError("Item changed before replacement")
-    }
-    var destination: NSURL?
-    try fm.trashItem(at: url, resultingItemURL: &destination)
-    print("Moved previous build to Trash: \(url.path) → \(destination?.path ?? "unknown")")
-}
-SWIFT
+# Exact owned directory only — never a parent tree or glob.
+replace_owned_dir() {
+  local path="$1"
+  if [[ -e "$path" ]]; then
+    if [[ ! -d "$path" ]]; then
+      echo "Refusing non-directory replacement: $path" >&2
+      exit 1
+    fi
+    rm -rf "$path"
+    echo "Removed previous owned path for replace: $path"
+  fi
 }
 
-trash_existing "$DERIVED/Build/Products"
+# Caller confirmed this install. Clear stale products so xcodebuild does not leave orphans.
+replace_owned_dir "$PRODUCTS"
 
 cd "$APP_DIR"
 xcodegen generate
@@ -60,7 +53,7 @@ if [[ ! -d "$APP_SRC" ]]; then
   exit 1
 fi
 
-trash_existing "$APP_DST"
+replace_owned_dir "$APP_DST"
 cp -R "$APP_SRC" "$APP_DST"
 xattr -dr com.apple.quarantine "$APP_DST" 2>/dev/null || true
 open -a "$APP_DST"

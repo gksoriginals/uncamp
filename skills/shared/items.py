@@ -80,6 +80,9 @@ def current_items(events, project_root=None):
                 "event_id": e["event_id"],
                 "legacy": False,
                 "kind": kind,
+                "why": (e.get("why") or "").strip(),
+                "claim": e.get("claim"),
+                "agent": (e.get("agent") or {}).get("harness"),
             }
         )
 
@@ -103,6 +106,9 @@ def current_items(events, project_root=None):
                 "event_id": e["event_id"],
                 "legacy": False,
                 "kind": kind,
+                "why": (e.get("why") or "").strip(),
+                "claim": e.get("claim"),
+                "agent": (e.get("agent") or {}).get("harness"),
             }
         )
     for path, e in legacy.items():
@@ -121,6 +127,9 @@ def current_items(events, project_root=None):
                 "event_id": e["event_id"],
                 "legacy": True,
                 "kind": kind,
+                "why": (e.get("why") or "").strip(),
+                "claim": e.get("claim"),
+                "agent": (e.get("agent") or {}).get("harness"),
             }
         )
     return sorted(result, key=lambda row: (row.get("kind") or "", row["name"], row["id"]))

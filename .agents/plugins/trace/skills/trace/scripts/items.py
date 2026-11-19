@@ -11,6 +11,7 @@ if (root / "trace-shared").is_dir():
     package.__path__ = [str(root / "trace-shared")]
     sys.modules["shared"] = package
 sys.path.insert(0, str(root))
+from shared.decision_log import decisions_for_item, read_decisions
 from shared.items import current_items
 from shared.memory import read_events
 
@@ -19,6 +20,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--review",
+        action="store_true",
+        help="Print decision-log reasoning (`.trace/decision-log.jsonl`), not the Home table",
+    )
+    parser.add_argument(
+        "--item",
+        default=None,
+        help="With --review, filter by what.id or location",
+    )
     args = parser.parse_args()
     trace = args.project_root / ".trace"
     if (trace / "opt-out").exists():
@@ -28,10 +39,54 @@ def main():
         source = trace / "memory"
         if not source.exists():
             source = trace / "memory.jsonl"
-        items = current_items(read_events(source))
+        items = current_items(read_events(source), project_root=args.project_root)
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1
+    if args.review:
+        if args.item:
+            rows = decisions_for_item(
+                args.project_root, what_id=args.item, location=args.item
+            )
+            if not rows:
+                # Allow matching by current item name.
+                match = next((i for i in items if i.get("name") == args.item or i.get("id") == args.item), None)
+                if match:
+                    rows = decisions_for_item(
+                        args.project_root,
+                        what_id=match.get("id"),
+                        location=match.get("path"),
+                    )
+        else:
+            rows = read_decisions(args.project_root)
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False, indent=2))
+            return 0
+        if not rows:
+            print("No decision reasoning logged yet (.trace/decision-log.jsonl).")
+            return 0
+        for row in rows:
+            label = row.get("name") or row.get("what_id") or row.get("location") or "(item)"
+            print(f"## {label}")
+            if row.get("action"):
+                print(f"Action: {row['action']}")
+            if row.get("location"):
+                print(f"Location: {row['location']}")
+            meta = []
+            if row.get("at"):
+                meta.append(row["at"])
+            if row.get("agent"):
+                meta.append(row["agent"])
+            if row.get("event_id"):
+                meta.append(row["event_id"])
+            if meta:
+                print(" · ".join(meta))
+            print()
+            print(row.get("reasoning") or "")
+            print()
+            print("---")
+            print()
+        return 0
     if args.json:
         print(json.dumps(items, ensure_ascii=False, indent=2))
     else:
