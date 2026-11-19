@@ -43,6 +43,12 @@ Focused activity contract checks:
 ```bash
 swiftc app/Trace/Models/Models.swift app/Trace/Models/Activity.swift app/Checks/ActivityChecks.swift -o build/activity-checks
 ./build/activity-checks
+
+swiftc app/Trace/Models/Models.swift app/Trace/Models/Activity.swift \
+  app/Trace/Services/ProjectMode.swift app/Trace/Services/CategoryRegistry.swift \
+  app/Trace/Services/ProjectDiscovery.swift app/Checks/ProjectModeChecks.swift \
+  -framework CryptoKit -o build/project-mode-checks
+./build/project-mode-checks
 ```
 
 Quit ends owned agent work and any optional background review. Skills still work with the app closed.

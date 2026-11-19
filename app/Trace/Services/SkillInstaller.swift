@@ -31,14 +31,20 @@ enum SkillInstaller {
     }
 
     /// Configures Trace skills, rules, and hooks specifically for the detected coding agents of a project.
+    /// - Parameter installMode: `local` skips tracked AGENTS.md/CLAUDE.md/rules; `standard` writes them.
     @discardableResult
-    static func installForProject(at projectPath: String, agents: [AgentKind]) throws -> String {
+    static func installForProject(
+        at projectPath: String,
+        agents: [AgentKind],
+        installMode: String = "local"
+    ) throws -> String {
         let repoSkills = locateSkillsRoot()
         guard let repoSkills else { return "" }
         let script = repoSkills.appendingPathComponent("install.sh")
         var outputs: [String] = []
 
         let targetAgents = agents.isEmpty ? [AgentKind.cursor] : agents
+        let mode = (installMode == "standard") ? "standard" : "local"
 
         for agent in targetAgents {
             let proc = Process()
@@ -47,6 +53,7 @@ enum SkillInstaller {
                 script.path,
                 "--host", agent.rawValue,
                 "--skills", "hygienic-setup,session-end-cleanup,memory-writer,trace",
+                "--mode", mode,
                 "--project", projectPath
             ]
             let pipe = Pipe()

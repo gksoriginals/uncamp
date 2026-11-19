@@ -70,13 +70,20 @@ final class TraceStore: ObservableObject {
                     other.id != row.id && projectRoot(for: other).hasPrefix(root + "/")
                 }
                 return isRepo || !containsIndexedChild
+            }.map { row in
+                var copy = row
+                let root = projectRoot(for: row)
+                copy.mode = ProjectMode.read(projectRoot: root, fileManager: fileManager).rawValue
+                return copy
             }
             var queue: [DecideLaterItem] = []
             var projectItems: [String: [ItemInstruction]] = [:]
             var activityEvents: [MemoryEvent] = []
             for project in projects {
                 let events = loadMemory(for: project)
-                projectItems[project.id] = ItemInstruction.current(events: events)
+                projectItems[project.id] = ItemInstruction.current(
+                    events: events, projectRoot: projectRoot(for: project)
+                )
                 activityEvents.append(contentsOf: events.map { event in
                     var event = event
                     if event.project?.id == nil { event.project = .init(id: project.id, consumers: nil) }
@@ -129,6 +136,10 @@ final class TraceStore: ObservableObject {
                     other.id != row.id && projectRoot(for: other).hasPrefix(root + "/")
                 }
                 return isRepo || !containsIndexedChild
+            }.map { row in
+                var copy = row
+                copy.mode = ProjectMode.read(projectRoot: projectRoot(for: row), fileManager: fileManager).rawValue
+                return copy
             }
             var queue: [DecideLaterItem] = []
             var projectItems: [String: [ItemInstruction]] = [:]
@@ -138,7 +149,9 @@ final class TraceStore: ObservableObject {
                     (loadMemory(for: project), loadQueue(for: project))
                 }.value
                 guard revision == refreshRevision, !Task.isCancelled else { return }
-                projectItems[project.id] = ItemInstruction.current(events: events)
+                projectItems[project.id] = ItemInstruction.current(
+                    events: events, projectRoot: projectRoot(for: project)
+                )
                 activityEvents.append(contentsOf: events.map { event in
                     var event = event
                     if event.project?.id == nil { event.project = .init(id: project.id, consumers: nil) }
@@ -251,6 +264,8 @@ final class TraceStore: ObservableObject {
             let optOut = settings.optedOutProjects.contains(root)
             let detected = ProjectDiscovery.detectAgents(at: url, fileManager: fileManager)
             let projectAgents = !detected.isEmpty ? detected.map(\.rawValue) : [settings.preferredAgent]
+            // Disk `.trace/project-mode.json` is source of truth (index may omit mode).
+            let diskMode = ProjectMode.read(projectRoot: root, fileManager: fileManager).rawValue
             byId[id] = ProjectIndexRow(
                 id: id,
                 display_name: url.lastPathComponent,
@@ -259,7 +274,8 @@ final class TraceStore: ObservableObject {
                 memory_dir: memory.path,
                 opt_out: optOut,
                 updated_at: now,
-                agents: existing?.agents ?? projectAgents
+                agents: existing?.agents ?? projectAgents,
+                mode: diskMode
             )
             }
         }
@@ -294,12 +310,40 @@ final class TraceStore: ObservableObject {
         let trace = root.appendingPathComponent(".trace", isDirectory: true)
         let memory = trace.appendingPathComponent("memory", isDirectory: true)
         try? fileManager.createDirectory(at: memory, withIntermediateDirectories: true)
+        let prefsURL = root.appendingPathComponent(ProjectPreferences.relativePath)
+        if !fileManager.fileExists(atPath: prefsURL.path) {
+            // Migrate legacy mode/suppress files or seed Discovery defaults.
+            _ = ProjectPreferences.load(projectRoot: projectRoot, fileManager: fileManager)
+            if !fileManager.fileExists(atPath: prefsURL.path) {
+                try? ProjectMode.write(.discovery, projectRoot: projectRoot, fileManager: fileManager)
+            }
+        }
         let exclude = root.appendingPathComponent(".git/info/exclude")
         if fileManager.fileExists(atPath: exclude.path),
            let text = try? String(contentsOf: exclude, encoding: .utf8),
            !text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).contains(".trace/") {
             let suffix = text.hasSuffix("\n") || text.isEmpty ? ".trace/\n" : "\n.trace/\n"
             try? (text + suffix).write(to: exclude, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Persist Discovery|Full for one project and refresh Home binding.
+    func setProjectMode(_ mode: ProjectMode, for project: ProjectIndexRow) {
+        let root = projectRoot(for: project)
+        do {
+            try ProjectMode.write(mode, projectRoot: root, fileManager: fileManager)
+        } catch {
+            loadError = "Could not save project mode: \(error.localizedDescription)"
+            return
+        }
+        if let idx = projects.firstIndex(where: { $0.id == project.id }) {
+            projects[idx].mode = mode.rawValue
+        }
+        // Keep index row in sync when present.
+        if var index = try? MarkdownStore.parseIndex(at: indexURL),
+           let i = index.projects.firstIndex(where: { $0.id == project.id }) {
+            index.projects[i].mode = mode.rawValue
+            try? MarkdownStore.writeIndex(index, at: indexURL)
         }
     }
 

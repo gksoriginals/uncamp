@@ -125,17 +125,45 @@ private struct ProjectItemsCard: View {
     let agent: AgentKind
     @ObservedObject var model: AppModel
     @State private var showUnconfigureDialog = false
+    @State private var showIgnoredItems = false
+    @State private var confirmFullMode = false
+
+    private var selectedMode: ProjectMode {
+        project.projectMode
+    }
+
+    private var ignoredCount: Int {
+        model.suppressedItems(for: project).count
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Text(project.displayName).font(TraceType.section).lineLimit(1)
-                Spacer()
+                ProjectModeToggle(
+                    mode: selectedMode,
+                    onSelect: { newMode in
+                        if newMode == .full && selectedMode != .full {
+                            confirmFullMode = true
+                        } else if newMode != selectedMode {
+                            model.setProjectMode(newMode, for: project)
+                        }
+                    }
+                )
+                Spacer(minLength: 8)
                 AgentLogosRow(agents: project.detectedAgents, size: 16)
                 Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file))")
                     .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
 
                 Menu {
+                    Button {
+                        showIgnoredItems = true
+                    } label: {
+                        Label(
+                            ignoredCount > 0 ? "Ignored items (\(ignoredCount))" : "Ignored items…",
+                            systemImage: "eye.slash"
+                        )
+                    }
                     Button(role: .destructive) {
                         showUnconfigureDialog = true
                     } label: {
@@ -152,6 +180,7 @@ private struct ProjectItemsCard: View {
                 .menuIndicator(.hidden)
                 .help("Project options")
             }
+
             if items.isEmpty {
                 Text("No items recorded yet.")
                     .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
@@ -177,6 +206,126 @@ private struct ProjectItemsCard: View {
         } message: {
             Text("This disables Trace by removing rules and hooks from the coding agents for \(project.displayName). Prior recorded memories are preserved in .trace/memory, and your project files and git history are completely untouched.")
         }
+        .confirmationDialog(
+            "Switch \(project.displayName) to Full mode?",
+            isPresented: $confirmFullMode,
+            titleVisibility: .visible
+        ) {
+            Button("Enable Full") {
+                model.setProjectMode(.full, for: project)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Full allows Trash after you approve items (and may write Trace rules into tracked agent docs). Discovery never Trashes—agents only investigate and fill Item / Actions.")
+        }
+        .sheet(isPresented: $showIgnoredItems) {
+            IgnoredItemsSheet(project: project, model: model)
+        }
+    }
+}
+
+private struct IgnoredItemsSheet: View {
+    let project: ProjectIndexRow
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    private var entries: [SuppressedItems.Entry] {
+        model.suppressedItems(for: project)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Ignored items").font(TraceType.section)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            Text("Trace skills skip these until you restore them. Memory history is kept.")
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+            if entries.isEmpty {
+                Text("Nothing ignored.")
+                    .font(TraceType.body)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                List {
+                    ForEach(entries) { entry in
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(entry.displayName).font(TraceType.bodyMedium)
+                                Text(entry.location)
+                                    .font(TraceType.caption)
+                                    .foregroundStyle(TraceColor.textSecondary)
+                                    .lineLimit(2)
+                            }
+                            Spacer(minLength: 8)
+                            Button("Restore") {
+                                model.unsuppressItem(location: entry.location, project: project)
+                            }
+                            .font(TraceType.meta)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                .listStyle(.plain)
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 420, minHeight: 280)
+    }
+}
+
+/// Compact Discovery | Full control for the project card header.
+private struct ProjectModeToggle: View {
+    let mode: ProjectMode
+    let onSelect: (ProjectMode) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(ProjectMode.allCases) { option in
+                Button {
+                    onSelect(option)
+                } label: {
+                    Text(option.title)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(mode == option ? TraceColor.textPrimary : TraceColor.textSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(mode == option ? TraceColor.elevated : Color.clear)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(option.title)
+                .accessibilityAddTraits(mode == option ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Capsule(style: .continuous).fill(TraceColor.line.opacity(0.35)))
+        .help(mode.helpText)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Project mode")
+        .accessibilityValue(mode.title)
+    }
+}
+
+private extension ItemCategory {
+    var accent: Color {
+        switch id {
+        case "caches": return TraceColor.caches
+        case "builds": return TraceColor.builds
+        case "worktrees": return TraceColor.worktrees
+        case "containers": return TraceColor.containers
+        case "models": return TraceColor.models
+        case "data": return TraceColor.textSecondary
+        case "skills": return TraceColor.brand
+        case "apps": return TraceColor.brandFlowStart
+        case "tests": return TraceColor.review
+        default: return TraceColor.textSecondary
+        }
     }
 }
 
@@ -186,14 +335,32 @@ private struct ItemActionRow: View {
     @ObservedObject var model: AppModel
     @State private var editing = false
     @State private var draft = ""
+    @State private var confirmIgnore = false
 
     private var update: ItemMemoryUpdate? { model.itemUpdate?.item.id == item.id && model.itemUpdate?.project.id == project.id ? model.itemUpdate : nil }
 
+    private var category: ItemCategory {
+        CategoryRegistry.category(id: item.categoryId, projectRoot: model.store.projectRoot(for: project))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 20) {
-                Text(item.name).font(TraceType.bodyMedium).lineLimit(3)
-                    .frame(width: 180, alignment: .leading)
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: category.symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(category.accent)
+                    .frame(width: 18, height: 18)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name).font(TraceType.bodyMedium).lineLimit(2)
+                    if item.memberPaths.count > 1 {
+                        Text("\(item.memberPaths.count) locations")
+                            .font(TraceType.caption)
+                            .foregroundStyle(TraceColor.textSecondary)
+                    }
+                }
+                .frame(width: 160, alignment: .leading)
                 VStack(alignment: .leading, spacing: 6) {
                     if editing {
                         TextEditor(text: $draft).font(TraceType.body).frame(minHeight: 70, maxHeight: 100)
@@ -222,7 +389,7 @@ private struct ItemActionRow: View {
                         }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     if update?.busy == true {
                         ProgressView().controlSize(.small).accessibilityLabel("Updating memory for \(item.name)")
                         Button("Stop") { Task { await model.cancelItemUpdate() } }.font(TraceType.meta)
@@ -242,11 +409,39 @@ private struct ItemActionRow: View {
                             }
                             .accessibilityLabel("Edit action for \(item.name)")
                             .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
+                            Button {
+                                confirmIgnore = true
+                            } label: {
+                                Image(systemName: "minus.circle")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .frame(width: 16, height: 16)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Ignore \(item.name)")
+                            .help("Ignore this item — Trace skills will stop acting on it")
+                            .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
                         }
                     }
-                }.buttonStyle(.plain).font(TraceType.meta).foregroundStyle(TraceColor.brand)
+                }
+                .buttonStyle(.plain)
+                .font(TraceType.meta)
+                .foregroundStyle(TraceColor.brand)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
             }
             .padding(.vertical, 4)
+        }
+        .confirmationDialog(
+            "Ignore \(item.name)?",
+            isPresented: $confirmIgnore,
+            titleVisibility: .visible
+        ) {
+            Button("Ignore", role: .destructive) {
+                model.suppressItem(item, project: project)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Trace will hide this row and skills will not investigate, propose, or Trash it. Restore anytime from Ignored items in the project menu.")
         }
     }
 }

@@ -61,9 +61,22 @@ enum TrashService {
         if isNeverDelete(path, neverTouch: neverTouch) {
             return Result(path: path, outcome: .skipped, reason: "never-delete", trashURL: nil, fingerprintBefore: nil)
         }
+        // Discovery mode never Trash; Full still routes linked worktrees through the ADR-0009 helper.
+        if ProjectMode.read(projectRoot: root) == .discovery {
+            return Result(path: path, outcome: .skipped, reason: "discovery-only", trashURL: nil, fingerprintBefore: nil)
+        }
+        if TraceState.isProtected(canonical) {
+            return Result(path: path, outcome: .skipped, reason: "trace-state", trashURL: nil, fingerprintBefore: nil)
+        }
+        if SuppressedItems.isSuppressed(projectRoot: root, location: canonical) {
+            return Result(path: path, outcome: .skipped, reason: "suppressed", trashURL: nil, fingerprintBefore: nil)
+        }
         let url = URL(fileURLWithPath: path)
         guard FileManager.default.fileExists(atPath: url.path) else {
             return Result(path: path, outcome: .skipped, reason: "missing", trashURL: nil, fingerprintBefore: nil)
+        }
+        if isLinkedWorktreePath(path: canonical, root: root) {
+            return Result(path: path, outcome: .skipped, reason: "linked-worktree-use-remove-helper", trashURL: nil, fingerprintBefore: nil)
         }
         // Protect tracked source and dirty paths — not every build under a dirty repo (ADR-0009).
         if gitPathIsTrackedOrDirty(path: canonical, root: root) {
@@ -85,6 +98,41 @@ enum TrashService {
             )
         } catch {
             return Result(path: path, outcome: .failed, reason: error.localizedDescription, trashURL: nil, fingerprintBefore: before)
+        }
+    }
+
+    /// Linked worktrees must use the skill `remove_worktree` helper (journal + Trash + prune).
+    private static func isLinkedWorktreePath(path: String, root: String) -> Bool {
+        let output = gitOutput(root: root, args: ["worktree", "list", "--porcelain"])
+        guard !output.isEmpty else { return false }
+        var paths: [String] = []
+        for line in output.split(whereSeparator: \.isNewline).map(String.init) {
+            if line.hasPrefix("worktree ") {
+                paths.append(String(line.dropFirst("worktree ".count)))
+            }
+        }
+        // First porcelain path is the primary checkout; skip it.
+        for treePath in paths.dropFirst() {
+            let tree = URL(fileURLWithPath: treePath).resolvingSymlinksInPath().standardizedFileURL.path
+            if path == tree || path.hasPrefix(tree + "/") { return true }
+        }
+        return false
+    }
+
+    private static func gitOutput(root: String, args: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-C", root] + args
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return "" }
+            return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        } catch {
+            return ""
         }
     }
 

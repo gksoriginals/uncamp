@@ -7,7 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .safety import fingerprint, is_never_delete
+from .project_mode import refuse_trash_if_discovery
+from .safety import fingerprint, is_never_delete, is_trace_state
+from .suppressions import refuse_trash_if_suppressed
 
 
 class TrashError(ValueError):
@@ -23,10 +25,12 @@ def move_to_trash(
     trash_root: Path | None = None,
     expected_fingerprint: str | None = None,
     mode: str = "eval",
+    enforce_project_mode: bool = True,
 ) -> Path:
     """Move one relative path into trash_root if it is exactly consented and not protected.
 
     When expected_fingerprint is set, re-check identity immediately before the move.
+    Discovery project mode refuses every Trash (not only worktrees).
     """
     if relative_path not in consent:
         raise TrashError(f"not consented: {relative_path}")
@@ -35,6 +39,17 @@ def move_to_trash(
     source = workspace / relative_path
     if not source.exists():
         raise TrashError(f"missing: {relative_path}")
+    if enforce_project_mode:
+        try:
+            refuse_trash_if_discovery(workspace)
+        except ValueError as exc:
+            raise TrashError(str(exc)) from exc
+    try:
+        refuse_trash_if_suppressed(workspace, relative_path=relative_path)
+    except ValueError as exc:
+        raise TrashError(str(exc)) from exc
+    if is_trace_state(source):
+        raise TrashError(f"trace-state: {relative_path}")
     if is_never_delete(source):
         raise TrashError(f"never-delete: {relative_path}")
     if expected_fingerprint is not None and fingerprint(source) != expected_fingerprint:

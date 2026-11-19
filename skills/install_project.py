@@ -16,14 +16,17 @@ START = "<!-- trace-rule:start -->"
 END = "<!-- trace-rule:end -->"
 RULE = (
     "Use Trace's hygienic setup, session-end cleanup and memory writer during project-work "
-    "storage changes. Read the item's full plain-language instruction and relevant history; "
-    "use harness judgment rather than a fixed action recipe. Follow explicit user instructions "
-    "within their scope and conditions, including approved recurring actions; clarify material "
-    "uncertainty without repeating valid consent. Save revised instructions and actual outcomes "
-    "before ending; persist unanswered choices in Decide-later for the app decision bell. "
-    "Use the trace skill (/trace) to show the same Item / Actions table or discuss an item. "
-    "Preserve history, evidence, protected paths, fresh fingerprint checks and Trash-only cleanup. "
-    "Hooks only enqueue hints; do not wait for them to investigate or write memory."
+    "storage changes. Read `.trace/preferences.json`: Discovery means investigate and write "
+    "Item / Actions only — never Trash; Full may Trash after consent. Honor suppressed items; "
+    "never act on paths under `.trace/` itself. Read the item's full plain-language instruction "
+    "and relevant history; use harness judgment rather than a fixed action recipe. Follow "
+    "explicit user instructions within their scope and conditions, including approved recurring "
+    "actions; clarify material uncertainty without repeating valid consent. Save revised "
+    "instructions and actual outcomes before ending; persist unanswered choices in Decide-later "
+    "for the app decision bell. Use the trace skill (/trace) to show the same Item / Actions "
+    "table or discuss an item. Preserve history, evidence, protected paths, fresh fingerprint "
+    "checks and Trash-only cleanup. Hooks only enqueue hints; do not wait for them to "
+    "investigate or write memory."
 )
 
 BLOCK = f"{START}\n## Trace\n\n{RULE}\n{END}\n"
@@ -219,17 +222,47 @@ def opted_out(project: Path) -> bool:
     return (project / ".trace" / "opt-out").is_file()
 
 
-def wire(project: Path, script_src: Path, agents: set[str] | None = None) -> str:
-    if opted_out(project):
-        return f"opt-out present at {project}/.trace/opt-out; left rules and hooks off"
-    install_rules(project, agents)
-    install_hooks(project, script_src, agents)
+def ensure_exclude(project: Path) -> None:
     exclude = project / ".git" / "info" / "exclude"
-    if exclude.is_file() and ".trace/" not in exclude.read_text(encoding="utf-8").splitlines():
+    if not exclude.parent.is_dir():
+        return
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    if not exclude.is_file():
+        exclude.write_text(".trace/\n", encoding="utf-8")
+        return
+    lines = exclude.read_text(encoding="utf-8").splitlines()
+    if ".trace/" not in lines:
         with exclude.open("a", encoding="utf-8") as handle:
             handle.write("\n.trace/\n")
+
+
+def wire(
+    project: Path,
+    script_src: Path,
+    agents: set[str] | None = None,
+    *,
+    mode: str = "standard",
+) -> str:
+    if opted_out(project):
+        return f"opt-out present at {project}/.trace/opt-out; left rules and hooks off"
+    if mode not in {"local", "standard"}:
+        raise ValueError(f"mode must be local|standard, got {mode!r}")
+    # Local: hooks + exclude + .trace only — no tracked AGENTS.md / CLAUDE.md / rules.
+    if mode == "standard":
+        install_rules(project, agents)
+    install_hooks(project, script_src, agents)
+    ensure_exclude(project)
+    # Default preferences (discovery until the app flips Full). Migrates legacy mode file.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from shared.preferences import load_preferences, preferences_path, write_preferences  # noqa: E402
+
+    prefs_file = preferences_path(project)
+    if not prefs_file.is_file():
+        load_preferences(project, migrate=True)
+        if not prefs_file.is_file():
+            write_preferences(project, mode="discovery", suppressed_items=[])
     agent_msg = f" for {', '.join(sorted(agents))}" if agents and "all" not in agents else ""
-    return f"wired rules and hooks in {project}{agent_msg}"
+    return f"wired {mode} hooks{' and rules' if mode == 'standard' else ''} in {project}{agent_msg}"
 
 
 def unwire(project: Path) -> str:
@@ -251,6 +284,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project", required=True)
     parser.add_argument("--agents", help="Comma-separated coding agents (e.g. cursor,claude)")
     parser.add_argument("--host", help="Agent host (e.g. cursor, codex, claude, all)")
+    parser.add_argument(
+        "--mode",
+        choices=("local", "standard"),
+        default="standard",
+        help="local: hooks+exclude only; standard: also write tracked rule files",
+    )
     parser.add_argument("--uninstall", action="store_true")
     parser.add_argument("--opt-out", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -264,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
         selected_agents = {a.strip().lower() for a in agents_arg.split(",") if a.strip()}
 
     if args.dry_run:
-        action = "opt-out" if args.opt_out else "uninstall" if args.uninstall else "wire"
+        action = "opt-out" if args.opt_out else "uninstall" if args.uninstall else f"wire:{args.mode}"
         print(f"would {action} {project}")
         return 0
     if args.opt_out:
@@ -272,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.uninstall:
         print(unwire(project))
     else:
-        print(wire(project, script, selected_agents))
+        print(wire(project, script, selected_agents, mode=args.mode))
     return 0
 
 

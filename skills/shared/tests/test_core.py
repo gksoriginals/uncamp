@@ -131,6 +131,19 @@ class SharedCoreTests(unittest.TestCase):
             with self.assertRaises(TrashError):
                 move_to_trash(workspace, "missing.txt", consent=["missing.txt"])
 
+    def test_discovery_mode_blocks_all_trash(self):
+        from shared.project_mode import write_mode
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            write_mode(workspace, "discovery")
+            target = workspace / "build.o"
+            target.write_text("obj\n", encoding="utf-8")
+            with self.assertRaises(TrashError) as ctx:
+                move_to_trash(workspace, "build.o", consent=["build.o"])
+            self.assertIn("discovery-only", str(ctx.exception))
+            self.assertTrue(target.exists())
+
     def test_never_delete_env(self):
         self.assertTrue(is_never_delete(Path.home() / "Documents" / "note.txt"))
 

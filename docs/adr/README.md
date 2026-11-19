@@ -9,8 +9,8 @@ For current requirements, start with the [PRD](../prd.md) and [engineering direc
 - **Product boundary and locked rules:** [ADR-0002](0002-locked-product-decisions.md)
 - **Skill, rule, hook and plugin install unit:** [ADR-0014](0014-v1-install-unit.md)
 - **Trash, consent, attribution, and cleanup safety:** [ADR-0003](0003-attribution-and-cursor-pin.md), [ADR-0022](0022-review-first-agent-lifecycle.md), [ADR-0026](0026-no-in-app-restore.md)
-- **Memory refresh, user instructions and item identity:** [ADR-0028](0028-memory-is-context-not-authority.md), [ADR-0029](0029-resource-behavior-changes-trigger-memory-updates.md), [ADR-0030](0030-automatic-memory-refresh-without-ask.md), [ADR-0032](0032-plain-language-item-instructions.md), [ADR-0033](0033-one-current-row-per-item.md)
-- **Current Home and project lifecycle:** [ADR-0034](0034-project-discovery-and-retiring-run.md), [ADR-0038](0038-project-unconfigure-agent-modal-and-nested-discovery.md)
+- **Memory refresh, user instructions and item identity:** [ADR-0028](0028-memory-is-context-not-authority.md), [ADR-0029](0029-resource-behavior-changes-trigger-memory-updates.md), [ADR-0030](0030-automatic-memory-refresh-without-ask.md), [ADR-0032](0032-plain-language-item-instructions.md), [ADR-0033](0033-one-current-row-per-item.md), [ADR-0040](0040-kind-scoped-item-memory.md), [ADR-0041](0041-per-item-suppress.md), [ADR-0042](0042-preferences-and-trace-state.md) (preferences.json + `.trace/` hard exclude)
+- **Current Home and project lifecycle:** [ADR-0034](0034-project-discovery-and-retiring-run.md), [ADR-0038](0038-project-unconfigure-agent-modal-and-nested-discovery.md), [ADR-0039](0039-project-discovery-vs-full-mode.md) (Discovery vs Full; ADR-0009 execute gated)
 - **Current visual direction and agent identification:** [ADR-0035](0035-light-and-dark-mode-theme-system.md), [ADR-0036](0036-modal-settings-sonar-icon-and-clean-chrome.md), [ADR-0037](0037-project-coding-agent-identification-and-logos.md)
 
 The latest accepted record governs where it explicitly supersedes an earlier one. This map is a navigation aid; the PRD and firm rules remain the current product contract. ADR-0037 states that all decisions are accepted and no open items remain. Accordingly, there are currently **no proposed or pending ADRs**.
@@ -62,6 +62,8 @@ All numbered records are retained, including accepted, partially superseded, and
 - [ADR-0036: Modal settings and clean window chrome](0036-modal-settings-sonar-icon-and-clean-chrome.md)
 - [ADR-0037: Project agent identification and logos](0037-project-coding-agent-identification-and-logos.md)
 - [ADR-0038: Project unconfigure and nested discovery](0038-project-unconfigure-agent-modal-and-nested-discovery.md)
+- [ADR-0039: Per-project Discovery vs Full mode](0039-project-discovery-vs-full-mode.md)
+- [ADR-0040: Kind-scoped item memory and Home coalescing](0040-kind-scoped-item-memory.md)
 
 ## Adding a decision
 

@@ -1,6 +1,6 @@
 # ADR-0009: Git-aware worktree flow (Trash + prune + repair)
 
-- **Status:** accepted
+- **Status:** accepted (assessment + gated execute shipped; see [ADR-0039](0039-project-discovery-vs-full-mode.md) for Discovery vs Full)
 - **Date:** 2026-11-13
 - **Deciders:** Gopi
 

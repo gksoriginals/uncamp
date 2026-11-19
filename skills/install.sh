@@ -12,10 +12,11 @@ HOST="all"
 SKILLS_CSV=""
 UNINSTALL=0
 OPT_OUT=0
+PROJECT_MODE="standard"
 
 usage() {
   cat <<EOF
-Usage: ./skills/install.sh [--project DIR] [--host cursor|codex|claude|antigravity|all] [--skills a,b,c] [--dry-run]
+Usage: ./skills/install.sh [--project DIR] [--host cursor|codex|claude|antigravity|all] [--skills a,b,c] [--mode local|standard] [--dry-run]
        ./skills/install.sh --uninstall [--project DIR] [--host ...]
        ./skills/install.sh --opt-out --project DIR
 
@@ -26,8 +27,9 @@ Copies Trace Agent Skills into host folders:
   antigravity → ~/.gemini/antigravity/skills and .agents/skills
   all         → cursor and codex (default; matches the app)
 
-With --project, writes one idempotent rule into AGENTS.md, .cursor/rules/trace.mdc,
-and CLAUDE.md, and installs stop/session-end hooks that only enqueue work.
+With --project, installs stop/session-end hooks that only enqueue work.
+--mode standard (default) also writes AGENTS.md / CLAUDE.md / .cursor/rules.
+--mode local writes only hooks, .trace/, and .git/info/exclude (no tracked rules).
 --opt-out removes that project's rule and hooks and records .trace/opt-out.
 EOF
 }
@@ -37,6 +39,7 @@ while [[ $# -gt 0 ]]; do
     --project) PROJECT="${2:-}"; shift 2 ;;
     --host) HOST="${2:-}"; shift 2 ;;
     --skills) SKILLS_CSV="${2:-}"; shift 2 ;;
+    --mode) PROJECT_MODE="${2:-}"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --opt-out) OPT_OUT=1; shift ;;
@@ -172,7 +175,7 @@ COMMAND
 fi
 
 if [[ -n "$PROJECT" ]]; then
-  args=(python3 "$ROOT/install_project.py" --project "$PROJECT" --host "$HOST")
+  args=(python3 "$ROOT/install_project.py" --project "$PROJECT" --host "$HOST" --mode "$PROJECT_MODE")
   if [[ "$UNINSTALL" -eq 1 ]]; then
     args+=(--uninstall)
   fi

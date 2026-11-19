@@ -8,7 +8,7 @@ Project work leaves build outputs, environments, dependencies, worktrees, contai
 
 ## The app
 
-Home lists tracked projects and their **Item / Actions**: concise instructions that say what to do with each resource. The detailed memory behind an action remains available from the row. The app refreshes local project memory automatically; it does not need a model call to display Home. Project discovery is lightweight and identifies repositories and coding agents; the coding agent handles real resource inspection during project work.
+Home lists tracked projects and their **Item / Actions**: concise instructions that say what to do with each resource. Each project has a **Discovery | Full** mode: Discovery never Trashes—agents only investigate and fill Item / Actions; Full allows cleanup after you approve. The detailed memory behind an action remains available from the row. The app refreshes local project memory automatically; it does not need a model call to display Home. Project discovery is lightweight and identifies repositories and coding agents; the coding agent handles real resource inspection during project work.
 
 Use **Unconfigured** to review detected repositories. Configure a project for the agents you use, or dismiss it from the list. Configuration installs Trace guidance for selected agents; their first project session inspects actual resources and records project-specific memory.
 

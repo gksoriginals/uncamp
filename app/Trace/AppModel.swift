@@ -113,7 +113,10 @@ final class AppModel: ObservableObject {
     }
 
     func showItemMemory(_ item: ItemInstruction, project: ProjectIndexRow) {
-        let latest = ItemInstruction.current(events: store.events(for: project.id)).first { $0.id == item.id } ?? item
+        let latest = ItemInstruction.current(
+            events: store.events(for: project.id),
+            projectRoot: store.projectRoot(for: project)
+        ).first { $0.id == item.id } ?? item
         itemMemoryPresentation = ItemMemoryPresentation(item: latest, project: project)
     }
 
@@ -196,11 +199,11 @@ final class AppModel: ObservableObject {
         // 2. Add to selected roots and index
         store.addSelectedRoot(project.path)
 
-        // 3. Ensure project trace files exist
+        // 3. Ensure project trace files exist (defaults to Discovery only when missing)
         store.ensureProjectTraceFiles(at: project.path)
 
-        // 4. Configure Trace skills, rules, and hooks ONLY for this project's specific coding agents!
-        try? SkillInstaller.installForProject(at: project.path, agents: projectAgents)
+        // 4. Local wire by default: hooks + .trace only (no tracked AGENTS.md / CLAUDE.md).
+        try? SkillInstaller.installForProject(at: project.path, agents: projectAgents, installMode: "local")
 
         // 5. Refresh store so the newly created project appears immediately as an active project card
         await store.refreshAutomatically()
@@ -212,6 +215,48 @@ final class AppModel: ObservableObject {
                 configuringProject = nil
             }
         }
+    }
+
+    /// Hide an item from Home and stop skills from acting on it (`.trace/suppressed-items.json`).
+    func suppressItem(_ item: ItemInstruction, project: ProjectIndexRow) {
+        let root = store.projectRoot(for: project)
+        do {
+            try SuppressedItems.suppress(item, projectRoot: root)
+            store.refresh(reloadSettings: false)
+        } catch {
+            store.loadError = "Could not ignore item: \(error.localizedDescription)"
+        }
+    }
+
+    /// Restore a previously ignored item so it can reappear and skills may act again.
+    func unsuppressItem(location: String, project: ProjectIndexRow) {
+        let root = store.projectRoot(for: project)
+        do {
+            try SuppressedItems.unsuppress(location: location, projectRoot: root)
+            store.refresh(reloadSettings: false)
+        } catch {
+            store.loadError = "Could not restore item: \(error.localizedDescription)"
+        }
+    }
+
+    func suppressedItems(for project: ProjectIndexRow) -> [SuppressedItems.Entry] {
+        SuppressedItems.load(projectRoot: store.projectRoot(for: project))
+    }
+
+    /// Flip Discovery|Full on a configured project. Full may install standard tracked rules.
+    func setProjectMode(_ mode: ProjectMode, for project: ProjectIndexRow) {
+        let previous = project.projectMode
+        store.setProjectMode(mode, for: project)
+        if mode == .full && previous != .full {
+            try? SkillInstaller.installForProject(
+                at: store.projectRoot(for: project),
+                agents: project.detectedAgents,
+                installMode: "standard"
+            )
+            // Install must not leave mode stranded: re-assert after host wiring.
+            store.setProjectMode(.full, for: project)
+        }
+        store.refresh(reloadSettings: false)
     }
 
     /// Unconfigures a project: unwires rules/hooks from the repository, removes from project index, and refreshes.

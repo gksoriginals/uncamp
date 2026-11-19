@@ -28,7 +28,7 @@ def main():
         source = trace / "memory"
         if not source.exists():
             source = trace / "memory.jsonl"
-        items = current_items(read_events(source))
+        items = current_items(read_events(source), project_root=args.project_root)
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1

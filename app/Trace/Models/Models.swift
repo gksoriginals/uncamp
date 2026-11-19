@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct ProjectIndexFile: Codable {
@@ -14,6 +15,12 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
     var opt_out: Bool?
     var updated_at: String?
     var agents: [String]?
+    /// discovery | full — mirrored from `.trace/project-mode.json` for Home binding.
+    var mode: String?
+
+    var projectMode: ProjectMode {
+        ProjectMode(rawValue: mode ?? "") ?? .discovery
+    }
 
     /// Coding agents detected and configured for this specific project.
     var detectedAgents: [AgentKind] {
@@ -54,7 +61,7 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, display_name, roots, memory_log, memory_dir, opt_out, updated_at, agents
+        case id, display_name, roots, memory_log, memory_dir, opt_out, updated_at, agents, mode
     }
 
     init(from decoder: Decoder) throws {
@@ -69,9 +76,20 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
         opt_out = try c.decodeIfPresent(Bool.self, forKey: .opt_out)
         updated_at = try c.decodeIfPresent(String.self, forKey: .updated_at)
         agents = try c.decodeIfPresent([String].self, forKey: .agents)
+        mode = try c.decodeIfPresent(String.self, forKey: .mode)
     }
 
-    init(id: String, display_name: String? = nil, roots: [String]? = nil, memory_log: String, memory_dir: String? = nil, opt_out: Bool? = nil, updated_at: String? = nil, agents: [String]? = nil) {
+    init(
+        id: String,
+        display_name: String? = nil,
+        roots: [String]? = nil,
+        memory_log: String,
+        memory_dir: String? = nil,
+        opt_out: Bool? = nil,
+        updated_at: String? = nil,
+        agents: [String]? = nil,
+        mode: String? = nil
+    ) {
         self.id = id
         self.display_name = display_name
         self.roots = roots
@@ -80,6 +98,7 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
         self.opt_out = opt_out
         self.updated_at = updated_at
         self.agents = agents
+        self.mode = mode
     }
 }
 
@@ -423,6 +442,8 @@ struct UsageReport: Codable, Hashable {
 }
 
 /// A short projection of the full instruction; history remains in memory events.
+/// Kind-scoped memories (`category:<id>`) are preferred; same-kind path items with the same
+/// action coalesce into one Home row; divergent actions split out as separate rows.
 struct ItemInstruction: Identifiable, Hashable {
     let id: String
     let name: String
@@ -430,8 +451,14 @@ struct ItemInstruction: Identifiable, Hashable {
     let path: String
     let event: MemoryEvent
     let isLegacy: Bool
+    /// Resource kind id (builds, skills, …).
+    var categoryId: String = "other"
+    /// True when this row is the kind-scoped project policy (location `category:<id>`).
+    var isKindScoped: Bool = false
+    /// Filesystem paths represented by a coalesced row (empty for a single path item).
+    var memberPaths: [String] = []
 
-    static func current(events: [MemoryEvent]) -> [ItemInstruction] {
+    static func current(events: [MemoryEvent], projectRoot: String? = nil) -> [ItemInstruction] {
         let corrected = Set(events.compactMap(\.correction_of))
         let ordered = events.filter { !corrected.contains($0.id) && ($0.status == nil || $0.status == "active") }
             .sorted {
@@ -439,29 +466,148 @@ struct ItemInstruction: Identifiable, Hashable {
                 let right = ActivitySummary.date($1.created?.at) ?? .distantPast
                 return left == right ? $0.id < $1.id : left < right
             }
+
+        var kindScoped: [String: MemoryEvent] = [:]
+        var pathCurrent: [String: MemoryEvent] = [:]
         var legacy: [String: MemoryEvent] = [:]
-        var current: [String: MemoryEvent] = [:]
+
         for event in ordered {
-            guard let location = event.what?.location, location.hasPrefix("/") else { continue }
+            guard let location = event.what?.location, !location.isEmpty else { continue }
+            // Never surface Trace preference/state paths as actionable Home rows.
+            if TraceState.isProtected(location) { continue }
+            if CategoryRegistry.isKindLocation(location) {
+                guard event.event_type == "item_instruction" else { continue }
+                let kind = CategoryRegistry.kindId(fromLocation: location)
+                    ?? event.what?.kind
+                    ?? "other"
+                kindScoped[kind] = event
+                continue
+            }
+            guard location.hasPrefix("/") else { continue }
             let path = URL(fileURLWithPath: location).standardizedFileURL.path
             if event.event_type == "item_instruction" {
-                current[path] = event
+                pathCurrent[path] = event
             } else if ["artifact", "setup_change", "decision", "cleanup_proposal"].contains(event.event_type ?? ""),
                       event.cleanup?.outcome != "nothing_to_clean" {
                 legacy[path] = event
             }
         }
-        let covered = Set(current.keys)
-        let revisions = current.values.map { event in
-            ItemInstruction(id: event.what?.id ?? event.id, name: event.what?.name ?? "Item",
-                            action: event.action ?? "I’m not sure what to do with it.",
-                            path: event.what?.location ?? "", event: event, isLegacy: false)
+
+        let covered = Set(pathCurrent.keys)
+        var pathRows: [(kind: String, action: String, event: MemoryEvent, path: String, legacy: Bool)] = []
+        for (path, event) in pathCurrent {
+            let kind = resolvedKind(event: event, path: path, name: event.what?.name ?? "")
+            let action = event.action ?? "I’m not sure what to do with it."
+            pathRows.append((kind, action, event, path, false))
         }
-        let imported = legacy.filter { !covered.contains($0.key) }.map { path, event in
-            ItemInstruction(id: path, name: event.what?.name ?? URL(fileURLWithPath: path).lastPathComponent,
-                            action: "I’m not sure what to do with it. Review the recorded history to set an action.",
-                            path: path, event: event, isLegacy: true)
+        for (path, event) in legacy where !covered.contains(path) {
+            let kind = resolvedKind(event: event, path: path, name: event.what?.name ?? "")
+            pathRows.append((kind, "I’m not sure what to do with it. Review the recorded history to set an action.",
+                             event, path, true))
         }
-        return (revisions + imported).sorted { $0.name == $1.name ? $0.id < $1.id : $0.name < $1.name }
+
+        // Drop suppressed kinds/paths before projecting Home rows.
+        if let root = projectRoot {
+            kindScoped = kindScoped.filter { kind, event in
+                !SuppressedItems.isSuppressed(
+                    projectRoot: root,
+                    location: event.what?.location ?? CategoryRegistry.kindLocation(kind),
+                    whatId: event.what?.id,
+                    kind: kind,
+                    name: event.what?.name ?? ""
+                )
+            }
+            pathRows.removeAll { row in
+                SuppressedItems.isSuppressed(
+                    projectRoot: root,
+                    location: row.path,
+                    whatId: row.event.what?.id,
+                    kind: row.kind,
+                    name: row.event.what?.name ?? ""
+                )
+            }
+        }
+
+        var result: [ItemInstruction] = []
+
+        // Kind-scoped primary memories.
+        for (kind, event) in kindScoped {
+            let action = event.action ?? "I’m not sure what to do with it."
+            let cat = CategoryRegistry.category(id: kind, projectRoot: projectRoot ?? "/")
+            result.append(ItemInstruction(
+                id: event.what?.id ?? event.id,
+                name: event.what?.name ?? cat.title,
+                action: action,
+                path: event.what?.location ?? CategoryRegistry.kindLocation(kind),
+                event: event,
+                isLegacy: false,
+                categoryId: kind,
+                isKindScoped: true,
+                memberPaths: []
+            ))
+            let norm = CategoryRegistry.normalizeAction(action)
+            // Path items that merely inherit this kind policy are omitted from Home.
+            pathRows.removeAll { row in
+                row.kind == kind && CategoryRegistry.normalizeAction(row.action) == norm
+            }
+        }
+
+        // Remaining path items: coalesce by (kind, normalized action).
+        var buckets: [String: [(event: MemoryEvent, path: String, legacy: Bool, action: String, kind: String)]] = [:]
+        for row in pathRows {
+            let key = "\(row.kind)||\(CategoryRegistry.normalizeAction(row.action))"
+            buckets[key, default: []].append(
+                (row.event, row.path, row.legacy, row.action, row.kind)
+            )
+        }
+        for (_, members) in buckets {
+            guard let first = members.first else { continue }
+            let kind = first.kind
+            let cat = CategoryRegistry.category(id: kind, projectRoot: projectRoot ?? "/")
+            if members.count == 1 {
+                let m = members[0]
+                result.append(ItemInstruction(
+                    id: m.event.what?.id ?? m.event.id,
+                    name: m.event.what?.name ?? URL(fileURLWithPath: m.path).lastPathComponent,
+                    action: m.action,
+                    path: m.path,
+                    event: m.event,
+                    isLegacy: m.legacy,
+                    categoryId: kind,
+                    isKindScoped: false,
+                    memberPaths: [m.path]
+                ))
+            } else {
+                let paths = members.map(\.path).sorted()
+                let norm = CategoryRegistry.normalizeAction(first.action)
+                let digest = SHA256.hash(data: Data(norm.utf8)).prefix(4)
+                    .map { String(format: "%02x", $0) }.joined()
+                let id = "coalesce:\(kind):\(digest)"
+                result.append(ItemInstruction(
+                    id: id,
+                    name: cat.title,
+                    action: first.action,
+                    path: CategoryRegistry.kindLocation(kind),
+                    event: first.event,
+                    isLegacy: members.allSatisfy(\.legacy),
+                    categoryId: kind,
+                    isKindScoped: false,
+                    memberPaths: paths
+                ))
+            }
+        }
+
+        return result.sorted { lhs, rhs in
+            if lhs.categoryId != rhs.categoryId { return lhs.categoryId < rhs.categoryId }
+            if lhs.isKindScoped != rhs.isKindScoped { return lhs.isKindScoped && !rhs.isKindScoped }
+            return lhs.name == rhs.name ? lhs.id < rhs.id : lhs.name < rhs.name
+        }
+    }
+
+    private static func resolvedKind(event: MemoryEvent, path: String, name: String) -> String {
+        if let kind = event.what?.kind?.trimmingCharacters(in: .whitespacesAndNewlines), !kind.isEmpty {
+            return kind
+        }
+        return CategoryRegistry.suggestKind(name: name, path: path)
     }
 }

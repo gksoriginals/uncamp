@@ -28,7 +28,29 @@ NEVER_DELETE_HOME_SUFFIXES = (
 )
 
 
+def is_trace_state(path: Path | str) -> bool:
+    """True for Trace project state (`.trace/`) and the app's Application Support store.
+
+    These hold durable preferences and memory — never cleanup candidates.
+    Does not treat the global index home `~/.trace` specially beyond path shape:
+    any `.../.trace/...` segment is state, including project-local `.trace/`.
+    """
+    raw = str(Path(path).expanduser())
+    resolved = str(Path(path).expanduser().resolve()) if Path(path).expanduser().exists() else raw
+    for candidate in (raw, resolved):
+        parts = Path(candidate).parts
+        if ".trace" in parts:
+            return True
+        # macOS app-only database / journals
+        marker = "/Library/Application Support/Trace"
+        if marker in candidate or candidate.endswith("Application Support/Trace"):
+            return True
+    return False
+
+
 def is_never_delete(path: Path | str, never_touch: list[str] | None = None) -> bool:
+    if is_trace_state(path):
+        return True
     resolved = str(Path(path).expanduser().resolve()) if Path(path).exists() else str(Path(path).expanduser())
     for prefix in NEVER_DELETE_PREFIXES:
         if resolved == prefix or resolved.startswith(prefix + "/"):
@@ -39,7 +61,12 @@ def is_never_delete(path: Path | str, never_touch: list[str] | None = None) -> b
         if resolved == protected or resolved.startswith(protected + "/"):
             return True
     name = Path(resolved).name
-    if name in {".env", ".env.local", "id_rsa", "id_ed25519", "credentials", "credentials.json"}:
+    if (
+        name == ".env"
+        or name.endswith(".env")
+        or name.startswith("id_")
+        or name in {"credentials", "credentials.json"}
+    ):
         return True
     for item in never_touch or []:
         item_path = str(Path(item).expanduser())

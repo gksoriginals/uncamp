@@ -85,3 +85,35 @@ class HookTests(unittest.TestCase):
             self.assertTrue((project / "CLAUDE.md").exists())
             self.assertTrue((project / "AGENTS.md").exists())
             self.assertFalse((project / ".cursor" / "rules" / "trace.mdc").exists())
+
+    def test_install_project_local_mode_skips_tracked_rules(self):
+        installer = SCRIPT.parents[1] / "install_project.py"
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            (project / ".git" / "info").mkdir(parents=True)
+            (project / ".git" / "info" / "exclude").write_text("", encoding="utf-8")
+            (project / "AGENTS.md").write_text("# Existing\n", encoding="utf-8")
+            (project / "CLAUDE.md").write_text("# Existing Claude\n", encoding="utf-8")
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(installer),
+                    "--project",
+                    str(project),
+                    "--agents",
+                    "claude,codex,cursor",
+                    "--mode",
+                    "local",
+                ],
+                check=True,
+            )
+            self.assertEqual((project / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n")
+            self.assertEqual((project / "CLAUDE.md").read_text(encoding="utf-8"), "# Existing Claude\n")
+            self.assertFalse((project / ".cursor" / "rules" / "trace.mdc").exists())
+            self.assertTrue((project / ".claude" / "settings.local.json").exists())
+            self.assertTrue((project / ".cursor" / "hooks.json").exists())
+            self.assertTrue((project / ".codex" / "hooks.json").exists())
+            exclude = (project / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+            self.assertIn(".trace/", exclude)
+            prefs = json.loads((project / ".trace" / "preferences.json").read_text(encoding="utf-8"))
+            self.assertEqual(prefs["mode"], "discovery")
