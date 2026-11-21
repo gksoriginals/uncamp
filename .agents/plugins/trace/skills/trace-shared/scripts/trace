@@ -6,18 +6,25 @@ allow-rules can name `trace` once instead of a Homebrew python path.
 
   trace full-pass --project-root /project
   trace find-signals --write
+  trace doctor
   trace --version
+
+Not a second product: skills own find/decide/enact; this CLI is the stable
+entrypoint and permission target (ADR-0060).
 """
 
 from __future__ import annotations
 
+import json
+import os
 import runpy
+import shutil
 import sys
 from pathlib import Path
 
 # Marker so install/wake can recognize this binary (not an unrelated `trace`).
 TRACE_CLI_MARKER = "trace-helpers"
-TRACE_CLI_VERSION = "1.2.1"
+TRACE_CLI_VERSION = "1.2.2"
 
 # Subcommand → sibling script. Keep this a thin map; skills still own find/decide.
 COMMANDS: dict[str, str] = {
@@ -46,10 +53,108 @@ def _usage() -> str:
     names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k == "full-pass"}))
     return (
         f"usage: trace <command> [args…]\n"
+        f"       trace doctor [--json]\n"
         f"       trace --version\n"
-        f"commands: {names}\n"
-        f"Running a helper is not finished Trace work — walk Item / Actions and record."
+        f"commands: {names}, doctor\n"
+        f"Running a helper is not finished Trace work — walk Item / Actions and record.\n"
+        f"Allow-rule: permit `trace` (or python3 …/trace-shared/scripts/full_pass.py)."
     )
+
+
+def _host_shared_roots() -> list[tuple[str, Path]]:
+    home = Path.home()
+    return [
+        ("claude", home / ".claude" / "skills" / "trace-shared"),
+        ("cursor", home / ".cursor" / "skills" / "trace-shared"),
+        ("codex/agents", home / ".agents" / "skills" / "trace-shared"),
+        ("antigravity", home / ".gemini" / "antigravity" / "skills" / "trace-shared"),
+    ]
+
+
+def _doctor(*, as_json: bool = False) -> int:
+    """Packaging checks only — not a find/cleanup oracle."""
+    home = Path.home()
+    local_bin = home / ".local" / "bin"
+    cli_path = local_bin / "trace"
+    which_trace = shutil.which("trace")
+    which_python3 = shutil.which("python3")
+    path_dirs = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    local_on_path = any(p.resolve() == local_bin.resolve() for p in path_dirs if p.exists())
+
+    hosts: dict[str, dict] = {}
+    for name, root in _host_shared_roots():
+        full_pass = root / "scripts" / "full_pass.py"
+        hosts[name] = {
+            "shared_root": str(root),
+            "present": root.is_dir(),
+            "full_pass": str(full_pass) if full_pass.is_file() else None,
+        }
+
+    skills_source = None
+    src = home / ".trace" / "skills_source.txt"
+    if src.is_file():
+        try:
+            skills_source = src.read_text(encoding="utf-8").strip() or None
+        except OSError:
+            skills_source = None
+
+    ok_python = which_python3 is not None
+    ok_cli = cli_path.is_file() and TRACE_CLI_MARKER in cli_path.read_text(
+        encoding="utf-8", errors="ignore"
+    )
+    ok_path = bool(which_trace) or local_on_path
+    ok_host = any(h["full_pass"] for h in hosts.values())
+
+    advice: list[str] = []
+    if not ok_python:
+        advice.append("Install python3 on PATH (hooks call `python3 …`).")
+    if not ok_cli:
+        advice.append("Run ./skills/install.sh so ~/.local/bin/trace is installed.")
+    elif not which_trace:
+        advice.append("Add $HOME/.local/bin to PATH so `trace` resolves.")
+    if not ok_host:
+        advice.append("Install skills for your host: ./skills/install.sh --host claude|cursor|all")
+    advice.append(
+        "Harness allow-rule: permit `trace` once (preferred), or "
+        "`python3` + …/trace-shared/scripts/full_pass.py. "
+        "Do not require a Homebrew python3.x absolute interpreter."
+    )
+    advice.append(
+        "Helpers are not finished work: after full-pass, find/record Item / Actions "
+        "(skills + harness tools)."
+    )
+
+    payload = {
+        "ok": ok_python and ok_cli and ok_host,
+        "version": TRACE_CLI_VERSION,
+        "marker": TRACE_CLI_MARKER,
+        "python3": which_python3,
+        "trace_which": which_trace,
+        "trace_installed": str(cli_path) if ok_cli else None,
+        "local_bin_on_path": local_on_path,
+        "hosts": hosts,
+        "skills_source": skills_source,
+        "allow_rule": "trace",
+        "advice": advice,
+    }
+    if as_json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        status = "ok" if payload["ok"] else "needs attention"
+        print(f"trace doctor ({TRACE_CLI_VERSION}): {status}")
+        print(f"  python3: {which_python3 or 'MISSING'}")
+        print(f"  trace on PATH: {which_trace or 'no'}")
+        print(f"  installed CLI: {payload['trace_installed'] or 'MISSING'}")
+        print(f"  ~/.local/bin on PATH: {local_on_path}")
+        for name, row in hosts.items():
+            mark = "yes" if row["full_pass"] else ("dir only" if row["present"] else "no")
+            print(f"  skills[{name}]: {mark}")
+        if skills_source:
+            print(f"  skills_source (dev): {skills_source}")
+        print("advice:")
+        for line in advice:
+            print(f"  - {line}")
+    return 0 if payload["ok"] else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -60,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
     if args[0] in {"-V", "--version", "version"}:
         print(f"trace {TRACE_CLI_VERSION} ({TRACE_CLI_MARKER})")
         return 0
+    if args[0] == "doctor":
+        return _doctor(as_json="--json" in args[1:])
     cmd = args[0]
     script_name = COMMANDS.get(cmd)
     if script_name is None:
@@ -69,7 +176,6 @@ def main(argv: list[str] | None = None) -> int:
     if not script.is_file():
         print(f"missing helper script: {script}", file=sys.stderr)
         return 2
-    # Forward remaining args as the script's argv (script path at [0]).
     sys.argv = [str(script), *args[1:]]
     try:
         runpy.run_path(str(script), run_name="__main__")

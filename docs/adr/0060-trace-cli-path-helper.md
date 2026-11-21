@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-11-21
 - **Deciders:** Gopi
-- **Related:** [ADR-0014](0014-v1-install-unit.md), [ADR-0054](0054-harness-presentation-not-trace-ux.md), [ADR-0059](0059-collapse-discovery-full-record-only.md)
+- **Related:** [ADR-0014](0014-v1-install-unit.md), [ADR-0054](0054-what-why-harness-chooses-how.md), [ADR-0059](0059-collapse-discovery-full-record-only.md)
 
 ## Context
 
@@ -16,6 +16,7 @@ Live SessionStart wakes that embedded `sys.executable` (e.g. Homebrew `…/pytho
 3. **Wake `helper_command`** prefers PATH `trace full-pass …`, else absolute installed `trace`, else `python3 "/abs/…/full_pass.py"` under a **host skill install** (`~/.claude|cursor|agents/skills/trace-shared`), not the dogfood repo from `skills_source.txt`. Never emit `sys.executable`.
 4. **`full_pass` starts work, does not end it:** when Item / Actions is empty, return `inventory_work` facts from find_signals (top sizes + worktrees) plus a `next` that says record via `record.py`. Recording copy is identical across modes; removal is a separate line.
 5. **Helper output and skills** state that running the helper is not finished work — walk and record Item / Actions after.
+6. **`trace doctor`** checks packaging only (`python3`, CLI on PATH, host skill copies) and prints the allow-rule tip — not a find/cleanup oracle.
 
 ## Consequences
 

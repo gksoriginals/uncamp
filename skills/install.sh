@@ -27,7 +27,11 @@ Copies Trace Agent Skills into host folders:
   antigravity → ~/.gemini/antigravity/skills and .agents/skills
   all         → cursor and codex (default; matches the app)
 
-With --project, installs stop/session-end hooks that only enqueue work.
+Also installs the thin CLI → ~/.local/bin/trace (outside ~/.trace/).
+Run \`trace doctor\` afterward. Prefer harness allow-rule for \`trace\`.
+
+With --project, installs stop/session-end/SessionStart hooks that only enqueue
+or inject wake context.
 --mode standard (default) also writes AGENTS.md / CLAUDE.md / .cursor/rules.
 --mode local writes only hooks, .trace/, and .git/info/exclude (no tracked rules).
 --opt-out removes that project's rule and hooks and records .trace/opt-out.
