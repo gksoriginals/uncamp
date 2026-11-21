@@ -1,0 +1,29 @@
+# ADR-0059: Collapse Discovery/Full into default + optional record-only
+
+- **Status:** accepted
+- **Date:** 2026-11-21
+- **Deciders:** Gopi
+- **Related:** [ADR-0039](0039-project-discovery-vs-full-mode.md), [ADR-0049](0049-full-plugin-enact-loop.md), [ADR-0053](0053-find-rescue-consent-space-fingerprints.md), [ADR-0058](0058-harness-owned-consent-no-app-execute.md)
+
+## Context
+
+Live installed-product runs showed Discovery was read as “do nothing” (0/3 recorded). Full did not make agents run Trace on their own. Consent already gates every removal (exact path+fingerprint or this-turn yes; ADR-0053/0058). Discovery/Full therefore split the product into a confusing mode that blocked recording and duplicated “may remove” vs “must walk cues.”
+
+## Decision
+
+1. **One default behaviour:** always find, decide, and record Item / Actions. Removal only with item-level consent (harness ask or exact path+fingerprint). Cue/scheduling comes from hooks + SessionStart context + `find_signals --diff`, not from a mode named Full.
+2. **Optional `record_only`:** per-project setting that forbids Trash/tool-native removal (shared/team repos). Built on the same refuse path as old Discovery; suppressions and never-touch remain.
+3. **Migration:** `discovery` → `record_only`; `full` → `default`. New Configure writes `default`. App labels: “Record only” / “Clean up with consent” (stored as `record_only` / `default`).
+4. **ADR-0039** Discovery vs Full is superseded for product behaviour; keep the file as history.
+
+## Consequences
+
+- Skill/rule text drops Discovery/Full conditionals; positive “record what you find or create.”
+- `allows_cleanup` is false only for `record_only`.
+- Trash reason code is `record-only` (was `discovery-only`).
+- Standing approvals live on `item_instruction.approvals` and round-trip through markdown frontmatter; `consent_check` loads them from memory by default.
+- Live scenarios retarget modes; Claude SessionStart + Cursor `sessionStart` inject cue context when pending (Codex/Antigravity wake still enqueue-only until those hosts expose an equivalent).
+
+## What would change it
+
+Evidence that a third posture is needed (e.g. “propose only, never record without ask”) — then add a named setting, not a return of Discovery/Full as dual modes.

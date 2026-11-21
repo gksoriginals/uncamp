@@ -110,8 +110,8 @@ enum TrashService {
         if isNeverDelete(path, neverTouch: neverTouch) {
             return Result(path: path, outcome: .skipped, reason: "never-delete", trashURL: nil, fingerprintBefore: nil)
         }
-        if ProjectMode.read(projectRoot: root) == .discovery {
-            return Result(path: path, outcome: .skipped, reason: "discovery-only", trashURL: nil, fingerprintBefore: nil)
+        if ProjectMode.read(projectRoot: root) == .recordOnly {
+            return Result(path: path, outcome: .skipped, reason: "record-only", trashURL: nil, fingerprintBefore: nil)
         }
         if TraceState.isProtected(canonical) {
             return Result(path: path, outcome: .skipped, reason: "trace-state", trashURL: nil, fingerprintBefore: nil)

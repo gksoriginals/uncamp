@@ -200,7 +200,7 @@ final class AppModel: ObservableObject {
         store.setOptedOut(project.path, optedOut: false)
         store.addSelectedRoot(project.path)
 
-        // 3. Ensure project trace files exist (defaults to Discovery only when missing)
+        // 3. Ensure project trace files exist (defaults to default mode when missing)
         store.ensureProjectTraceFiles(at: project.path)
 
         // 4. Local wire by default: hooks + .trace only (no tracked AGENTS.md / CLAUDE.md).
@@ -244,18 +244,18 @@ final class AppModel: ObservableObject {
         SuppressedItems.load(projectRoot: store.projectRoot(for: project))
     }
 
-    /// Flip Discovery|Full on a configured project. Full may install standard tracked rules.
+    /// Flip record_only|default on a configured project. Default may install standard tracked rules.
     func setProjectMode(_ mode: ProjectMode, for project: ProjectIndexRow) {
         let previous = project.projectMode
         store.setProjectMode(mode, for: project)
-        if mode == .full && previous != .full {
+        if mode == .standard && previous != .standard {
             try? SkillInstaller.installForProject(
                 at: store.projectRoot(for: project),
                 agents: project.detectedAgents,
                 installMode: "standard"
             )
             // Install must not leave mode stranded: re-assert after host wiring.
-            store.setProjectMode(.full, for: project)
+            store.setProjectMode(.standard, for: project)
         }
         store.refresh(reloadSettings: false)
     }

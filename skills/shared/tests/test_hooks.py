@@ -229,4 +229,4 @@ class HookTests(unittest.TestCase):
             self.assertIn(".trace/", exclude)
             self.assertIn("CLAUDE.local.md", exclude)
             prefs = json.loads((project / ".trace" / "preferences.json").read_text(encoding="utf-8"))
-            self.assertEqual(prefs["mode"], "discovery")
+            self.assertEqual(prefs["mode"], "default")

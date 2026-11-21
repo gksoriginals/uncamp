@@ -1,6 +1,6 @@
 {
   "name": "trace",
   "description": "Trace skills, the project rule, and stop/session-end hooks that only enqueue work.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "hooks": "hooks/hooks.json"
 }

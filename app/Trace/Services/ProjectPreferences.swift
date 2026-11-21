@@ -23,8 +23,8 @@ enum ProjectPreferences {
         let url = fileURL(projectRoot: projectRoot)
         if let data = try? Data(contentsOf: url),
            let decoded = try? JSONDecoder().decode(File.self, from: data) {
-            let mode = ProjectMode(rawValue: decoded.mode)?.rawValue ?? ProjectMode.discovery.rawValue
-            return File(
+            let mode = ProjectMode.parse(decoded.mode).rawValue
+            let file = File(
                 schema_version: schemaVersion,
                 updated_at: decoded.updated_at,
                 mode: mode,
@@ -32,6 +32,11 @@ enum ProjectPreferences {
                     !$0.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 }
             )
+            // Persist canonical default|record_only when legacy discovery|full was on disk.
+            if decoded.mode != mode {
+                try? write(file, projectRoot: projectRoot, fileManager: fileManager)
+            }
+            return file
         }
 
         let mode = legacyMode(projectRoot: projectRoot, fileManager: fileManager)
@@ -42,11 +47,10 @@ enum ProjectPreferences {
             mode: mode.rawValue,
             suppressed_items: suppressed
         )
-        // Migrate when any legacy source exists.
         let root = URL(fileURLWithPath: projectRoot, isDirectory: true)
         let hasLegacy = fileManager.fileExists(atPath: root.appendingPathComponent(legacyModePath).path)
             || fileManager.fileExists(atPath: root.appendingPathComponent(legacySuppressPath).path)
-        if hasLegacy || mode != .discovery || !suppressed.isEmpty {
+        if hasLegacy || mode != .standard || !suppressed.isEmpty {
             try? write(file, projectRoot: projectRoot, fileManager: fileManager)
         }
         return file
@@ -72,15 +76,15 @@ enum ProjectPreferences {
         fileManager: FileManager = .default
     ) throws {
         var file = load(projectRoot: projectRoot, fileManager: fileManager)
-        let previous = ProjectMode(rawValue: file.mode) ?? .discovery
+        let previous = ProjectMode.parse(file.mode)
         if let mode { file.mode = mode.rawValue }
         if let suppressed { file.suppressed_items = suppressed }
         try write(file, projectRoot: projectRoot, fileManager: fileManager)
-        if let mode, previous == .discovery, mode == .full {
+        if let mode, previous == .recordOnly, mode == .standard {
             try ReconcileHint.request(
                 projectRoot: projectRoot,
-                fromMode: .discovery,
-                toMode: .full,
+                fromMode: .recordOnly,
+                toMode: .standard,
                 fileManager: fileManager
             )
         }
@@ -91,11 +95,10 @@ enum ProjectPreferences {
             .appendingPathComponent(legacyModePath)
         guard let data = try? Data(contentsOf: url),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let raw = obj["mode"] as? String,
-              let mode = ProjectMode(rawValue: raw) else {
-            return .discovery
+              let raw = obj["mode"] as? String else {
+            return .standard
         }
-        return mode
+        return ProjectMode.parse(raw)
     }
 
     private static func legacySuppressed(projectRoot: String, fileManager: FileManager) -> [SuppressedItems.Entry] {

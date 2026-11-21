@@ -1,6 +1,6 @@
 # ADR-0039: Per-project Discovery vs Full mode
 
-- **Status:** accepted
+- **Status:** superseded by [ADR-0059](0059-collapse-discovery-full-record-only.md) (product behaviour: `default` + optional `record_only`)
 - **Date:** 2026-11-19
 - **Deciders:** Gopi
 - **Related:** [ADR-0009](0009-git-aware-worktree-flow.md) (Trash + prune safety; assessor retired in [ADR-0048](0048-retire-worktree-assessor-scripts.md)), [ADR-0034](0034-project-discovery-and-retiring-run.md), [ADR-0047](0047-unknown-kind-research-and-lock.md)

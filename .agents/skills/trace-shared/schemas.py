@@ -65,6 +65,18 @@ def validate_memory_event(event: dict) -> dict:
     if event_type == "item_instruction":
         require_nonempty_str(what.get("name"), "what.name")
         require_nonempty_str(action, "action")
+        approvals = event.get("approvals")
+        if approvals is not None:
+            if not isinstance(approvals, list):
+                raise SchemaError("approvals must be a list")
+            for entry in approvals:
+                if not isinstance(entry, dict):
+                    raise SchemaError("approvals entries must be objects")
+                if not str(entry.get("path") or entry.get("location") or "").strip():
+                    raise SchemaError("approvals[].path is required")
+                if not str(entry.get("fingerprint") or entry.get("expected_fingerprint") or "").strip():
+                    raise SchemaError("approvals[].fingerprint is required")
+
     if event_type == "resource_behavior":
         words = what["kind"].replace("_", " ").replace("-", " ").split()
         if not 1 <= len(words) <= 2:

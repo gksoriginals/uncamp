@@ -16,6 +16,7 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
+from shared.approvals import approvals_from_event, load_project_approvals  # noqa: E402
 from shared.coverage_ledger import coverage_summary, record_pass  # noqa: E402
 from shared.hook_queue import drain_hooks  # noqa: E402
 from shared.items import current_items  # noqa: E402
@@ -33,7 +34,13 @@ def _items(root: Path) -> list[dict]:
         source = root / ".trace" / "memory.jsonl"
     if not source.exists():
         return []
-    return current_items(read_events(source), project_root=root)
+    events = read_events(source)
+    by_id = {e.get("event_id"): e for e in events if e.get("event_id")}
+    rows = current_items(events, project_root=root)
+    for row in rows:
+        event = by_id.get(row.get("event_id"))
+        row["approvals"] = approvals_from_event(event)
+    return rows
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -75,24 +82,25 @@ def main(argv: list[str] | None = None) -> int:
         "reconcile_hint": hint,
         "coverage": coverage,
         "trash_only_copy_risks": trash_risks,
+        "standing_approvals": load_project_approvals(root),
         "items": [
             {
                 "id": row.get("id"),
                 "name": row.get("name"),
                 "path": row.get("path"),
                 "action": row.get("action"),
+                "approvals": row.get("approvals") or [],
             }
             for row in items
         ],
         "next": (
-            "Discovery: lock Item / Actions only; never Trash. "
-            "Full: walk every item; enact clear approvals with fingerprint recheck; "
-            "ask in the coding harness on conflict; consume reconcile hint after the walk. "
-            "Do not park ordinary doubts in Decide-later. "
-            "Tool-native cleanup (Docker, caches, DerivedData): harness chooses how; "
-            "record tool_removed and measure after. Surface only_copy_in_trash risks before the user empties Trash."
-            if mode == "full"
-            else "Discovery: investigate and lock only; never destructive enact."
+            "Always find, decide, and record. Walk every item. "
+            "Enact only with harness ask or exact path+fingerprint (consent_check --from-memory). "
+            "record_only forbids Trash; default allows consented enact. "
+            "Consume reconcile hint after the walk. Tool-native cleanup: harness chooses how; "
+            "record tool_removed and measure after. Surface only_copy_in_trash risks."
+            if mode == "default"
+            else "record_only: find, decide, and record Item / Actions; never Trash or tool-native remove."
         ),
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))

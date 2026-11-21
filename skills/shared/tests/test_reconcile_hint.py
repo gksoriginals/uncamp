@@ -1,4 +1,4 @@
-"""Discovery→Full writes a pending reconcile hint; consume clears it."""
+"""record_only→default writes a pending reconcile hint; consume clears it."""
 
 from __future__ import annotations
 
@@ -16,18 +16,18 @@ from shared.reconcile_hint import consume_reconcile, peek_reconcile, reconcile_h
 
 
 class ReconcileHintTests(unittest.TestCase):
-    def test_discovery_to_full_requests_hint(self) -> None:
+    def test_record_only_to_default_requests_hint(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            write_mode(root, "discovery")
+            write_mode(root, "record_only")
             self.assertIsNone(peek_reconcile(root))
-            write_mode(root, "full")
+            write_mode(root, "default")
             pending = peek_reconcile(root)
             self.assertIsNotNone(pending)
             assert pending is not None
             self.assertEqual(pending["status"], "pending")
-            self.assertEqual(pending["from_mode"], "discovery")
-            self.assertEqual(pending["to_mode"], "full")
+            self.assertEqual(pending["from_mode"], "record_only")
+            self.assertEqual(pending["to_mode"], "default")
             consume_reconcile(root, agent="cursor", summary="reconciled")
             self.assertIsNone(peek_reconcile(root))
             data = json.loads(reconcile_hint_path(root).read_text(encoding="utf-8"))
@@ -36,10 +36,10 @@ class ReconcileHintTests(unittest.TestCase):
     def test_already_full_does_not_reissue_after_consume(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            write_mode(root, "full")
+            write_mode(root, "default")
             consume_reconcile(root, agent="test", summary="done")
             self.assertIsNone(peek_reconcile(root))
-            write_mode(root, "full")
+            write_mode(root, "default")
             self.assertIsNone(peek_reconcile(root))
 
 

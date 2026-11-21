@@ -331,10 +331,10 @@ final class TraceStore: ObservableObject {
         try? fileManager.createDirectory(at: memory, withIntermediateDirectories: true)
         let prefsURL = root.appendingPathComponent(ProjectPreferences.relativePath)
         if !fileManager.fileExists(atPath: prefsURL.path) {
-            // Migrate legacy mode/suppress files or seed Discovery defaults.
+            // Migrate legacy mode/suppress files or seed default mode.
             _ = ProjectPreferences.load(projectRoot: projectRoot, fileManager: fileManager)
             if !fileManager.fileExists(atPath: prefsURL.path) {
-                try? ProjectMode.write(.discovery, projectRoot: projectRoot, fileManager: fileManager)
+                try? ProjectMode.write(.standard, projectRoot: projectRoot, fileManager: fileManager)
             }
         }
         let exclude = root.appendingPathComponent(".git/info/exclude")
@@ -346,7 +346,7 @@ final class TraceStore: ObservableObject {
         }
     }
 
-    /// Persist Discovery|Full for one project and refresh Home binding.
+    /// Persist default|record_only for one project and refresh Home binding.
     func setProjectMode(_ mode: ProjectMode, for project: ProjectIndexRow) {
         let root = projectRoot(for: project)
         do {

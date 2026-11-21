@@ -1,6 +1,17 @@
 {
-  "description": "Trace stop and session-end hooks. They only enqueue work.",
+  "description": "Trace SessionStart context plus stop/session-end enqueue hooks.",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cue_context.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

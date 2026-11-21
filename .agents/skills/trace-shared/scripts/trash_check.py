@@ -44,7 +44,7 @@ def evaluate(
     if is_never_delete(target, never_touch=never_touch):
         return {**payload, "ok": False, "reason": "never-delete"}
     if not allows_cleanup(root):
-        return {**payload, "ok": False, "reason": "discovery-only"}
+        return {**payload, "ok": False, "reason": "record-only"}
     if is_trace_state(target):
         return {**payload, "ok": False, "reason": "trace-state"}
     if not target.exists():

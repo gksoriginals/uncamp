@@ -1,6 +1,7 @@
 {
   "version": 1,
   "hooks": {
+    "sessionStart": [{ "command": "python3 hooks/cue_context.py" }],
     "stop": [{ "command": "python3 hooks/enqueue.py --event stop --host cursor" }],
     "sessionEnd": [{ "command": "python3 hooks/enqueue.py --event sessionEnd --host cursor" }]
   }

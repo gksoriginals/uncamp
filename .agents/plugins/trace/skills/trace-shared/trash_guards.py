@@ -1,6 +1,6 @@
 """Shared Trash pre-checks used by skills and (via trash_check.py) the app.
 
-Keep reason codes stable: discovery-only, never-delete, trace-state, suppressed,
+Keep reason codes stable: record-only (was discovery-only), never-delete, trace-state, suppressed,
 fingerprint-mismatch, linked-worktree-agent-enact, tracked-or-dirty-source,
 outside-selected-project, missing, not-consented.
 """

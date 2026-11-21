@@ -20,12 +20,12 @@ from shared.safety import fingerprint  # noqa: E402
 
 
 class TrashCheckTests(unittest.TestCase):
-    def test_discovery_refuses(self) -> None:
+    def test_record_only_refuses(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp) / "proj"
             proj.mkdir()
             (proj / ".trace").mkdir()
-            write_preferences(proj, mode="discovery", configured=True)
+            write_preferences(proj, mode="record_only", configured=True)
             target = proj / "scratch.txt"
             target.write_text("x\n", encoding="utf-8")
             completed = subprocess.run(
@@ -45,14 +45,14 @@ class TrashCheckTests(unittest.TestCase):
             )
             self.assertEqual(completed.returncode, 2)
             payload = json.loads(completed.stdout)
-            self.assertEqual(payload["reason"], "discovery-only")
+            self.assertEqual(payload["reason"], "record-only")
 
     def test_ok_in_full_for_untracked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp) / "proj"
             proj.mkdir()
             (proj / ".trace").mkdir()
-            write_preferences(proj, mode="full", configured=True)
+            write_preferences(proj, mode="default", configured=True)
             target = proj / "scratch.txt"
             target.write_text("x\n", encoding="utf-8")
             fp = fingerprint(target)
@@ -93,7 +93,7 @@ class TrashCheckTests(unittest.TestCase):
             proj = Path(tmp) / "proj"
             proj.mkdir()
             (proj / ".trace").mkdir()
-            write_preferences(proj, mode="full", configured=True)
+            write_preferences(proj, mode="default", configured=True)
             target = proj / "a.txt"
             target.write_text("a\n", encoding="utf-8")
             completed = subprocess.run(

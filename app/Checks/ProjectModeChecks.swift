@@ -9,14 +9,18 @@ struct ProjectModeChecks {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        precondition(ProjectMode.read(projectRoot: root.path) == .discovery, "missing file defaults discovery")
-        try ProjectMode.write(.full, projectRoot: root.path)
-        precondition(ProjectMode.read(projectRoot: root.path) == .full, "write/read round-trip")
+        precondition(ProjectMode.read(projectRoot: root.path) == .standard, "missing file defaults default")
+        try ProjectMode.write(.recordOnly, projectRoot: root.path)
+        precondition(ProjectMode.read(projectRoot: root.path) == .recordOnly, "write/read record_only")
+        try ProjectMode.write(.standard, projectRoot: root.path)
+        precondition(ProjectMode.read(projectRoot: root.path) == .standard, "write/read default")
         let prefsURL = root.appendingPathComponent(ProjectPreferences.relativePath)
         precondition(FileManager.default.fileExists(atPath: prefsURL.path), "writes preferences.json")
         let hintURL = root.appendingPathComponent(ReconcileHint.relativePath)
-        precondition(FileManager.default.fileExists(atPath: hintURL.path), "discovery→full writes reconcile hint")
+        precondition(FileManager.default.fileExists(atPath: hintURL.path), "record_only→default writes reconcile hint")
         precondition(TraceState.isProtected(root.appendingPathComponent(".trace/preferences.json").path))
+        precondition(ProjectMode.parse("discovery") == .recordOnly)
+        precondition(ProjectMode.parse("full") == .standard)
 
         var row = ProjectIndexRow(
             id: "p",
@@ -25,14 +29,14 @@ struct ProjectModeChecks {
             memory_log: root.appendingPathComponent(".trace/memory").path,
             mode: nil
         )
-        precondition(row.projectMode == .discovery)
+        precondition(row.projectMode == .standard)
         row.mode = ProjectMode.read(projectRoot: root.path).rawValue
-        precondition(row.projectMode == .full, "overlay from disk restores Full")
+        precondition(row.projectMode == .standard, "overlay from disk restores default")
 
         // Index encode/decode must retain mode (regression: CodingKeys omitted it).
         let encoded = try JSONEncoder().encode(row)
         let decoded = try JSONDecoder().decode(ProjectIndexRow.self, from: encoded)
-        precondition(decoded.mode == "full", "index JSON must persist mode")
+        precondition(decoded.mode == "default", "index JSON must persist mode")
 
         let kindLoc = CategoryRegistry.kindLocation("skills")
         let events: [MemoryEvent] = [
@@ -95,7 +99,7 @@ struct ProjectModeChecks {
         // Trace state paths never become Home rows.
         var stateEvent = makeInstruction(
             id: "mode-persist",
-            name: "Discovery|Full mode persistence",
+            name: "default|record_only mode persistence",
             location: root.appendingPathComponent(".trace/preferences.json").path,
             kind: "apps",
             action: "Keep"

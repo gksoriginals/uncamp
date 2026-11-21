@@ -1,7 +1,7 @@
 """Project Trace preferences: one file under `.trace/preferences.json`.
 
-Holds Discovery|Full mode and suppressed items. App writes; skills read.
-Migrates legacy `project-mode.json` + `suppressed-items.json` on first read.
+Holds mode (`default` | `record_only`) and suppressed items. App writes; skills read.
+Migrates legacy Discovery/Full and `project-mode.json` + `suppressed-items.json` on read.
 """
 
 from __future__ import annotations
@@ -11,16 +11,29 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-Mode = Literal["discovery", "full"]
+Mode = Literal["default", "record_only"]
 PREFS_REL = Path(".trace") / "preferences.json"
 LEGACY_MODE_REL = Path(".trace") / "project-mode.json"
 LEGACY_SUPPRESS_REL = Path(".trace") / "suppressed-items.json"
-VALID_MODES = frozenset({"discovery", "full"})
+# Accept legacy discovery|full on read/write; always persist canonical names.
+VALID_MODES = frozenset({"default", "record_only", "discovery", "full"})
+CANONICAL_MODES = frozenset({"default", "record_only"})
 SCHEMA_VERSION = 1
 
 
 def preferences_path(project_root: Path | str) -> Path:
     return Path(project_root).expanduser() / PREFS_REL
+
+
+def normalize_mode(raw: Any) -> Mode:
+    """Map legacy Discovery/Full onto record_only/default (ADR-0059)."""
+    text = str(raw or "").strip().lower()
+    if text in {"record_only", "discovery"}:
+        return "record_only"
+    if text in {"default", "full"}:
+        return "default"
+    # Missing/unknown → default (consent still gates removal).
+    return "default"
 
 
 def _utc_now() -> str:
@@ -69,9 +82,8 @@ def _read_json(path: Path) -> dict[str, Any] | None:
 def _legacy_mode(project_root: Path) -> Mode:
     data = _read_json(project_root / LEGACY_MODE_REL)
     if not data:
-        return "discovery"
-    mode = data.get("mode")
-    return mode if mode in VALID_MODES else "discovery"
+        return "default"
+    return normalize_mode(data.get("mode"))
 
 
 def _legacy_suppressed(project_root: Path) -> list[dict[str, Any]]:
@@ -86,14 +98,22 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
     path = preferences_path(root)
     data = _read_json(path)
     if data is not None:
-        mode = data.get("mode") if data.get("mode") in VALID_MODES else "discovery"
-        return {
+        raw_mode = data.get("mode")
+        mode = normalize_mode(raw_mode)
+        prefs = {
             "schema_version": SCHEMA_VERSION,
             "updated_at": str(data.get("updated_at") or ""),
             "mode": mode,
             "configured": bool(data.get("configured", True)),
             "suppressed_items": _normalize_suppressed(data.get("suppressed_items")),
         }
+        # Rewrite legacy discovery|full names when migrating.
+        if migrate and raw_mode in {"discovery", "full"} and raw_mode != mode:
+            try:
+                write_preferences(root, mode=mode, suppressed_items=prefs["suppressed_items"])
+            except OSError:
+                pass
+        return prefs
 
     mode = _legacy_mode(root)
     suppressed = _legacy_suppressed(root)
@@ -104,7 +124,12 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
         "configured": True,
         "suppressed_items": suppressed,
     }
-    if migrate and ((root / LEGACY_MODE_REL).is_file() or (root / LEGACY_SUPPRESS_REL).is_file() or mode != "discovery" or suppressed):
+    if migrate and (
+        (root / LEGACY_MODE_REL).is_file()
+        or (root / LEGACY_SUPPRESS_REL).is_file()
+        or mode != "default"
+        or suppressed
+    ):
         try:
             write_preferences(root, mode=mode, suppressed_items=suppressed)
         except OSError:
@@ -115,18 +140,16 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
 def write_preferences(
     project_root: Path | str,
     *,
-    mode: Mode | None = None,
+    mode: str | None = None,
     suppressed_items: list[dict[str, Any]] | None = None,
     configured: bool | None = None,
 ) -> Path:
     root = Path(project_root).expanduser()
     current = load_preferences(root, migrate=False)
-    previous_mode: Mode = current["mode"]  # type: ignore[assignment]
-    next_mode: Mode = mode if mode in VALID_MODES else current["mode"]  # type: ignore[assignment]
+    previous_mode: Mode = normalize_mode(current["mode"])
     if mode is not None and mode not in VALID_MODES:
-        raise ValueError(f"mode must be discovery|full, got {mode!r}")
-    if mode is not None:
-        next_mode = mode
+        raise ValueError(f"mode must be default|record_only (or legacy discovery|full), got {mode!r}")
+    next_mode: Mode = normalize_mode(mode) if mode is not None else previous_mode
     next_items = (
         _normalize_suppressed(suppressed_items)
         if suppressed_items is not None
@@ -138,25 +161,22 @@ def write_preferences(
         "updated_at": _utc_now(),
         "mode": next_mode,
         "configured": next_configured,
-        "suppressed_items": [
-            {k: v for k, v in row.items() if v}
-            for row in next_items
-        ],
+        "suppressed_items": [{k: v for k, v in row.items() if v} for row in next_items],
     }
     path = _atomic_write(preferences_path(root), payload)
-    # Discovery → Full: wake skills to reconcile Item / Actions (not Trash consent).
-    if previous_mode == "discovery" and next_mode == "full":
+    # record_only → default: wake skills to reconcile Item / Actions (not Trash consent).
+    if previous_mode == "record_only" and next_mode == "default":
         from .reconcile_hint import request_reconcile
 
-        request_reconcile(root, from_mode="discovery", to_mode="full", reason="mode-changed")
+        request_reconcile(root, from_mode="record_only", to_mode="default", reason="mode-changed")
     return path
 
 
 def read_mode(project_root: Path | str) -> Mode:
-    return load_preferences(project_root)["mode"]  # type: ignore[return-value]
+    return normalize_mode(load_preferences(project_root)["mode"])
 
 
-def write_mode(project_root: Path | str, mode: Mode) -> Path:
+def write_mode(project_root: Path | str, mode: str) -> Path:
     return write_preferences(project_root, mode=mode)
 
 

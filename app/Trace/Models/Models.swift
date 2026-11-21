@@ -15,11 +15,11 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
     var opt_out: Bool?
     var updated_at: String?
     var agents: [String]?
-    /// discovery | full — mirrored from `.trace/project-mode.json` for Home binding.
+    /// default | record_only — mirrored from `.trace/preferences.json` for Home binding.
     var mode: String?
 
     var projectMode: ProjectMode {
-        ProjectMode(rawValue: mode ?? "") ?? .discovery
+        ProjectMode.parse(mode)
     }
 
     /// Coding agents detected and configured for this specific project.

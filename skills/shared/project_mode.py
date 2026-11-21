@@ -1,12 +1,9 @@
-"""Per-project Discovery vs Full mode (app writes; skills read).
+"""Per-project Trace mode: default (clean up with consent) vs record_only.
 
-Discovery: investigate and write Item / Actions only — never Trash
-anything (builds, caches, worktrees, scratch, or otherwise). Ask in-harness when unsure.
+default: find, decide, record; enact removals only with harness consent / exact path+fingerprint.
+record_only: same recording; never Trash or tool-native remove (ADR-0059).
 
-Full: same investigation, plus Trash after explicit consent and safety rechecks.
-Deferred Decide-later notes are optional; harness ask is primary.
-
-Canonical store: `.trace/preferences.json` (legacy `.trace/project-mode.json` migrated on read).
+Canonical store: `.trace/preferences.json` (legacy discovery|full migrated on read).
 """
 
 from __future__ import annotations
@@ -16,9 +13,9 @@ from typing import Literal
 
 from . import preferences as prefs
 
-Mode = Literal["discovery", "full"]
-MODE_REL = prefs.LEGACY_MODE_REL  # legacy path still used as a discovery marker
-VALID = prefs.VALID_MODES
+Mode = Literal["default", "record_only"]
+MODE_REL = prefs.LEGACY_MODE_REL
+VALID = prefs.CANONICAL_MODES
 
 
 def mode_path(project_root: Path | str) -> Path:
@@ -27,10 +24,7 @@ def mode_path(project_root: Path | str) -> Path:
 
 
 def find_project_root(start: Path | str) -> Path | None:
-    """Walk up for a *project* Trace folder — not the global `~/.trace` index home.
-
-    Uses the same markers as `project_root.is_project_trace_dir` (ADR-0052).
-    """
+    """Walk up for a *project* Trace folder — not the global `~/.trace` index home."""
     from .project_root import is_project_trace_dir
 
     cur = Path(start).expanduser().resolve()
@@ -49,19 +43,23 @@ def read_mode(project_root: Path | str) -> Mode:
     return prefs.read_mode(project_root)
 
 
-def write_mode(project_root: Path | str, mode: Mode) -> Path:
+def write_mode(project_root: Path | str, mode: str) -> Path:
     return prefs.write_mode(project_root, mode)
 
 
 def allows_cleanup(project_root: Path | str) -> bool:
-    """False in Discovery: no Trash of any project-work storage."""
-    return read_mode(project_root) == "full"
+    """False in record_only: no Trash of any project-work storage."""
+    return read_mode(project_root) == "default"
 
 
 def refuse_trash_if_discovery(start: Path | str) -> None:
-    """Raise ValueError when the enclosing project is in Discovery mode."""
+    """Raise when the enclosing project is record_only (legacy name kept for call sites)."""
     root = find_project_root(start)
     if root is None:
         return
     if not allows_cleanup(root):
-        raise ValueError("discovery-only: project mode forbids Trash; record Item/Actions only")
+        raise ValueError("record-only: project mode forbids Trash; record Item/Actions only")
+
+
+# Back-compat alias used by trash.py
+refuse_trash_if_record_only = refuse_trash_if_discovery

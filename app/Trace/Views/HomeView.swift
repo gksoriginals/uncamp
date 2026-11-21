@@ -126,7 +126,7 @@ private struct ProjectItemsCard: View {
     @ObservedObject var model: AppModel
     @State private var showUnconfigureDialog = false
     @State private var showIgnoredItems = false
-    @State private var confirmFullMode = false
+    @State private var confirmCleanupMode = false
 
     private var selectedMode: ProjectMode {
         project.projectMode
@@ -143,8 +143,8 @@ private struct ProjectItemsCard: View {
                 ProjectModeToggle(
                     mode: selectedMode,
                     onSelect: { newMode in
-                        if newMode == .full && selectedMode != .full {
-                            confirmFullMode = true
+                        if newMode == .standard && selectedMode != .standard {
+                            confirmCleanupMode = true
                         } else if newMode != selectedMode {
                             model.setProjectMode(newMode, for: project)
                         }
@@ -207,16 +207,16 @@ private struct ProjectItemsCard: View {
             Text("This disables Trace by removing rules and hooks from the coding agents for \(project.displayName). Prior recorded memories are preserved in .trace/memory, and your project files and git history are completely untouched.")
         }
         .confirmationDialog(
-            "Switch \(project.displayName) to Full mode?",
-            isPresented: $confirmFullMode,
+            "Allow cleanup with consent for \(project.displayName)?",
+            isPresented: $confirmCleanupMode,
             titleVisibility: .visible
         ) {
-            Button("Enable Full") {
-                model.setProjectMode(.full, for: project)
+            Button("Enable cleanup with consent") {
+                model.setProjectMode(.standard, for: project)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Full lets coding agents enact cleanup after they ask you in the harness (and may write Trace rules into tracked agent docs). This app does not Trash. Discovery never Trashes—agents only investigate and fill Item / Actions.")
+            Text("Coding agents may clean up after they ask you in the harness (or when an exact path and fingerprint are already approved). This app does not Trash. Record only never Trashes—agents only find, decide, and fill Item / Actions.")
         }
         .sheet(isPresented: $showIgnoredItems) {
             IgnoredItemsSheet(project: project, model: model)
@@ -277,7 +277,7 @@ private struct IgnoredItemsSheet: View {
     }
 }
 
-/// Compact Discovery | Full control for the project card header.
+/// Compact Record only | Clean up with consent control for the project card header.
 private struct ProjectModeToggle: View {
     let mode: ProjectMode
     let onSelect: (ProjectMode) -> Void
@@ -299,8 +299,9 @@ private struct ProjectModeToggle: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(option.title)
+                .accessibilityLabel(option.detailTitle)
                 .accessibilityAddTraits(mode == option ? .isSelected : [])
+                .help(option.helpText)
             }
         }
         .padding(2)
@@ -308,7 +309,7 @@ private struct ProjectModeToggle: View {
         .help(mode.helpText)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Project mode")
-        .accessibilityValue(mode.title)
+        .accessibilityValue(mode.detailTitle)
     }
 }
 

@@ -26,7 +26,7 @@ class FullPassTests(unittest.TestCase):
             proj = Path(tmp) / "proj"
             proj.mkdir()
             (proj / ".trace").mkdir()
-            write_preferences(proj, mode="full", configured=True)
+            write_preferences(proj, mode="default", configured=True)
             row = {
                 "schema_version": 1,
                 "kind": "hook",
@@ -51,10 +51,11 @@ class FullPassTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0, completed.stderr)
             payload = json.loads(completed.stdout)
             self.assertTrue(payload["ok"])
-            self.assertEqual(payload["mode"], "full")
+            self.assertEqual(payload["mode"], "default")
             self.assertEqual(len(payload["hooks_drained"]), 1)
             self.assertFalse((home / "hook-queue.jsonl").exists())
-            self.assertIn("ask in the coding harness", payload["next"].lower())
+            self.assertIn("harness ask", payload["next"].lower())
+            self.assertIn("consent_check", payload["next"].lower())
 
     def test_full_pass_refuses_unconfigured(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

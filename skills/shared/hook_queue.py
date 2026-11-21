@@ -84,6 +84,22 @@ def _normalize_event(event: Any) -> str:
     return text
 
 
+def list_pending_for_project(
+    project_root: Path | str,
+    *,
+    home: Path | str | None = None,
+) -> list[dict[str, Any]]:
+    """Read pending hook cues for a project without draining."""
+    root = trace_project_root(project_root)
+    home_root = Path(home or (Path.home() / ".trace")).expanduser()
+    rows: list[dict[str, Any]] = []
+    for path in (home_root / "hook-queue.jsonl", root / ".trace" / "hook-queue.jsonl"):
+        for row in _read_jsonl(path):
+            if _belongs(row, root):
+                rows.append(row)
+    return _dedupe(rows)
+
+
 def _session_key(row: dict[str, Any]) -> str:
     meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
     for key in ("session_id", "sessionId", "conversation_id", "thread_id"):

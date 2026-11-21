@@ -27,7 +27,7 @@ class ProjectScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "proj"
             root.mkdir()
-            write_preferences(root, mode="discovery", configured=True)
+            write_preferences(root, mode="record_only", configured=True)
             self.assertTrue(skills_may_act(root, index_path=Path(tmp) / "missing-index.md"))
 
     def test_index_allow(self) -> None:
@@ -45,7 +45,7 @@ class ProjectScopeTests(unittest.TestCase):
             root = Path(tmp) / "proj"
             (root / ".trace").mkdir(parents=True)
             (root / ".trace" / "opt-out").write_text("", encoding="utf-8")
-            write_preferences(root, mode="full", configured=True)
+            write_preferences(root, mode="default", configured=True)
             self.assertFalse(skills_may_act(root, index_path=Path(tmp) / "index.md"))
 
 

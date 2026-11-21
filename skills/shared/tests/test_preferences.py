@@ -40,15 +40,15 @@ class PreferencesTests(unittest.TestCase):
                 encoding="utf-8",
             )
             prefs = load_preferences(root, migrate=True)
-            self.assertEqual(prefs["mode"], "full")
+            self.assertEqual(prefs["mode"], "default")
             self.assertEqual(prefs["suppressed_items"][0]["location"], "category:builds")
             self.assertTrue(preferences_path(root).is_file())
-            self.assertEqual(read_mode(root), "full")
+            self.assertEqual(read_mode(root), "default")
 
     def test_trace_state_never_trash_or_table(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            write_mode(root, "full")
+            write_mode(root, "default")
             (root / ".trace" / "memory").mkdir(parents=True)
             target = root / ".trace" / "preferences.json"
             self.assertTrue(is_trace_state(target))
@@ -64,7 +64,7 @@ class PreferencesTests(unittest.TestCase):
                     "created": {"at": "2026-11-19T00:00:00Z"},
                     "what": {
                         "id": "mode",
-                        "name": "Discovery|Full mode persistence",
+                        "name": "default|record_only mode persistence",
                         "kind": "apps",
                         "location": str(target.resolve()),
                     },
@@ -93,7 +93,7 @@ class PreferencesTests(unittest.TestCase):
             root = Path(tmp)
             suppress(root, location="category:skills", name="Skills")
             data = json.loads(preferences_path(root).read_text(encoding="utf-8"))
-            self.assertEqual(data["mode"], "discovery")
+            self.assertEqual(data["mode"], "default")
             self.assertEqual(data["suppressed_items"][0]["location"], "category:skills")
 
 

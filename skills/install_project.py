@@ -17,16 +17,16 @@ START = "<!-- trace-rule:start -->"
 END = "<!-- trace-rule:end -->"
 RULE = (
     "Use Trace's hygienic setup, session-end cleanup and memory writer during project-work "
-    "storage changes. Linked worktrees share the primary checkout's `.trace/`. Read "
-    "`.trace/preferences.json`: Discovery means investigate and lock Item / Actions only — "
-    "never destructive enact; Full must drain hook/reconcile cues, walk locked Item / Actions, "
-    "and enact clear approvals (Trash, prune, replace, consolidate, or tool-native steps from "
-    "research—not Trash-only). Honor suppressed items; never act on paths under `.trace/` "
-    "itself. Ask in the coding harness when unsure or the situation changed; update locked "
-    "memory; do not rely on a multi-step Decide-later app flow. Emptying macOS Trash is the "
-    "user's job. Use /trace for the Item / Actions table. Preserve history, evidence, protected "
-    "paths, and fingerprint rechecks. Hooks only enqueue; in Full, session-end must drain and "
-    "enact—do not leave cues unconsumed."
+    "storage changes. Linked worktrees share the primary checkout's `.trace/`. Always find, "
+    "decide, and record what you find or create as Item / Actions — that is the work. Read "
+    "`.trace/preferences.json`: `default` may enact after harness ask or exact path+fingerprint; "
+    "`record_only` records but never Trashes. Drain hook/reconcile cues, walk locked Item / "
+    "Actions, and enact clear approvals (Trash, prune, replace, consolidate, or tool-native "
+    "steps—not Trash-only). Honor suppressed items; never act on paths under `.trace/` itself. "
+    "Ask in the coding harness when unsure; update locked memory; do not rely on Decide-later. "
+    "Emptying macOS Trash is the user's job. Use /trace for the Item / Actions table. Preserve "
+    "history, evidence, protected paths, and fingerprint rechecks. Hooks only enqueue; session "
+    "start/end must not leave cues unconsumed."
 )
 
 BLOCK = f"{START}\n## Trace\n\n{RULE}\n{END}\n"
@@ -349,7 +349,7 @@ def wire(
         install_local_rules(project, agents)
     install_hooks(project, script_src, agents)
     ensure_exclude(project)
-    # Default preferences (discovery until the app flips Full). Migrates legacy mode file.
+    # Default preferences (clean up with consent). Migrates legacy mode file.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from shared.preferences import load_preferences, preferences_path, write_preferences  # noqa: E402
 
@@ -357,7 +357,7 @@ def wire(
     if not prefs_file.is_file():
         load_preferences(project, migrate=True)
         if not prefs_file.is_file():
-            write_preferences(project, mode="discovery", suppressed_items=[])
+            write_preferences(project, mode="default", suppressed_items=[])
     agent_msg = f" for {', '.join(sorted(agents))}" if agents and "all" not in agents else ""
     rule_msg = " and rules" if mode == "standard" else " and local rules"
     return f"wired {mode} hooks{rule_msg} in {project}{agent_msg}"
