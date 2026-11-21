@@ -100,54 +100,55 @@ struct AppChrome<Content: View>: View {
     }
 
     private var topToolbar: some View {
-        HStack {
-            // Leading space reserved for window traffic lights
-            Color.clear
-                .frame(width: 80, height: 28)
+        ZStack {
+            HStack {
+                // Leading space reserved for window traffic lights
+                Color.clear
+                    .frame(width: 80, height: 28)
 
-            Spacer()
+                Spacer()
 
-            Spacer()
-
-            // Trailing controls: deferred notes + Settings
-            HStack(spacing: 12) {
-                decisionsBell
-                Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                        model.showSettingsWindow.toggle()
-                    }
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(model.showSettingsWindow ? TraceColor.brand : TraceColor.textSecondary)
-                            .frame(width: 28, height: 28)
-                        if !model.discoveredProjects.isEmpty {
-                            Circle()
-                                .fill(TraceColor.brandFlowStart)
-                                .frame(width: 7, height: 7)
-                                .offset(x: -2, y: 2)
+                // Trailing controls: deferred notes + Settings
+                HStack(spacing: 12) {
+                    decisionsBell
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            model.showSettingsWindow.toggle()
                         }
+                    } label: {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "gearshape")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(model.showSettingsWindow ? TraceColor.brand : TraceColor.textSecondary)
+                                .frame(width: 28, height: 28)
+                            if !model.discoveredProjects.isEmpty {
+                                Circle()
+                                    .fill(TraceColor.brandFlowStart)
+                                    .frame(width: 7, height: 7)
+                                    .offset(x: -2, y: 2)
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(model.discoveredProjects.isEmpty
+                        ? "Settings"
+                        : "Settings, \(model.discoveredProjects.count) unconfigured projects")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(model.discoveredProjects.isEmpty
-                    ? "Settings"
-                    : "Settings, \(model.discoveredProjects.count) unconfigured projects")
+                .traceGlassPill(interactive: true)
+                .fixedSize()
             }
-            .traceGlassPill(interactive: true)
-            .fixedSize()
+            .padding(.horizontal, TraceSpace.lg)
+
+            if model.destination == .home {
+                HomeSectionPicker(model: model)
+            }
         }
-        .padding(.horizontal, TraceSpace.lg)
+        .frame(maxWidth: .infinity)
     }
 
     private var bottomDock: some View {
         HStack(alignment: .center, spacing: TraceSpace.md) {
-            if model.destination == .home {
-                HomeSectionPicker(model: model)
-                    .layoutPriority(0)
-            }
             if store.isRefreshing || model.isScanningForProjects {
                 ProgressView().controlSize(.small)
                     .accessibilityLabel("Scanning projects and refreshing memory")
@@ -322,7 +323,7 @@ struct DecisionChecklistRow: View {
     }
 }
 
-/// Bottom-left destination switch for the two Home surfaces.
+/// Top-centered destination switch for the two Home surfaces.
 struct HomeSectionPicker: View {
     @ObservedObject var model: AppModel
 

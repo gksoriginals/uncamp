@@ -66,6 +66,12 @@
         },
         {
           "type": "source_reviewed",
+          "reference": "app/Trace/Views/Chrome.swift",
+          "checkedAt": "2026-11-22",
+          "note": "HomeSectionPicker is centered in the top control row per ADR-0067; rendered behavior remains unverified."
+        },
+        {
+          "type": "source_reviewed",
           "reference": "app/Trace/Models/Activity.swift",
           "checkedAt": "2026-11-14"
         },
@@ -83,6 +89,11 @@
           "type": "source_reviewed",
           "reference": "docs/adr/0065-home-projects-insights-settings-discoveries.md",
           "checkedAt": "2026-11-21"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0067-top-centered-home-navigation.md",
+          "checkedAt": "2026-11-22"
         },
         {
           "type": "source_reviewed",
@@ -111,7 +122,7 @@
       "guidanceFiles": [
         "skills/product-design/references/home-layout.md"
       ],
-      "gap": "The revised Insights content density and current Projects / Insights navigation have not been visually checked at standard or minimum window size; discovery settings also remain unverified.",
+      "gap": "The revised Insights content density and top-centered Projects / Insights navigation have not been visually checked at standard or minimum window size; discovery settings also remain unverified.",
       "statesObserved": [
         "populated"
       ],
