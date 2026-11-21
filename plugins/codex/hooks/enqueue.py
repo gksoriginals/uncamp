@@ -152,6 +152,21 @@ def main(argv: list[str] | None = None) -> int:
         except OSError:
             # A failed hint must not block normal harness completion.
             continue
+    # Cue-to-run ledger (ADR-0057): pending until full_pass / session-end marks a follow.
+    if _load_shared(here) is not None:
+        try:
+            from shared.coverage_ledger import record_cue  # noqa: E402
+
+            record_cue(
+                project,
+                session_id=str(meta.get("session_id") or meta.get("conversation_id") or ""),
+                host=args.host,
+                event=args.event,
+                enqueued_at=record["enqueued_at"],
+                meta=meta,
+            )
+        except Exception:
+            pass
     return 0
 
 

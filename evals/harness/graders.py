@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -615,6 +616,8 @@ def _install_roundtrip(workspace: Path) -> Check:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     script = _repo_root() / "skills" / "hooks" / "enqueue.py"
+    # Eval fixtures always exercise project hooks (plugin wake-up is a separate path).
+    os.environ["TRACE_FORCE_PROJECT_HOOKS"] = "1"
     module.wire(project, script)
     module.wire(project, script)
     agents = (project / "AGENTS.md").read_text(encoding="utf-8")

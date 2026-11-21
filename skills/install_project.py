@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -158,19 +159,19 @@ def _is_ours(command: str) -> bool:
     return HOOK_MARK in command
 
 
-def _cursor_hooks(data: dict, command: str) -> dict:
+def _cursor_hooks(data: dict, base_command: str) -> dict:
     data = dict(data)
     data["version"] = data.get("version") or 1
     hooks = dict(data.get("hooks") or {})
     for event in ("stop", "sessionEnd"):
         kept = [item for item in (hooks.get(event) or []) if not _is_ours(str(item.get("command", "")))]
-        kept.append({"command": command})
+        kept.append({"command": f"{base_command} --event {event} --host cursor"})
         hooks[event] = kept
     data["hooks"] = hooks
     return data
 
 
-def _claude_or_codex_hooks(data: dict, command: str) -> dict:
+def _claude_or_codex_hooks(data: dict, base_command: str, *, host: str) -> dict:
     data = dict(data)
     hooks = dict(data.get("hooks") or {})
     for event in ("Stop", "SessionEnd"):
@@ -181,10 +182,46 @@ def _claude_or_codex_hooks(data: dict, command: str) -> dict:
                 group = dict(group)
                 group["hooks"] = inner
                 groups.append(group)
-        groups.append({"hooks": [{"type": "command", "command": command, "timeout": 3}]})
+        groups.append(
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": f"{base_command} --event {event} --host {host}",
+                        "timeout": 3,
+                    }
+                ]
+            }
+        )
         hooks[event] = groups
     data["hooks"] = hooks
     return data
+
+
+def _claude_plugin_installed() -> bool:
+    """True when the Trace Claude marketplace/plugin is present (prefer it over project hooks)."""
+    if os.environ.get("TRACE_FORCE_PROJECT_HOOKS") == "1":
+        return False
+    home = Path.home()
+    candidates = [
+        home / ".claude" / "plugins" / "marketplaces" / "trace-local",
+        home / ".claude" / "plugins" / "cache" / "trace-local",
+        home / ".agents" / "plugins" / "marketplaces" / "trace-local",
+    ]
+    for path in candidates:
+        if path.exists():
+            return True
+    for root in (home / ".claude" / "plugins", home / ".agents" / "plugins"):
+        if not root.is_dir():
+            continue
+        for plugin in root.rglob("plugin.json"):
+            try:
+                text = plugin.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if '"name": "trace"' in text or '"name":"trace"' in text:
+                return True
+    return False
 
 
 def _strip_commands(data: dict) -> dict:
@@ -225,11 +262,26 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
 
     if not has_agents_filter or "codex" in agents or "antigravity" in agents:
         codex = project / ".codex" / "hooks.json"
-        _atomic_write(codex, json.dumps(_claude_or_codex_hooks(_load_json(codex), command), indent=2) + "\n")
+        _atomic_write(
+            codex,
+            json.dumps(_claude_or_codex_hooks(_load_json(codex), command, host="codex"), indent=2) + "\n",
+        )
 
     if not has_agents_filter or "claude" in agents:
         claude = project / ".claude" / "settings.local.json"
-        _atomic_write(claude, json.dumps(_claude_or_codex_hooks(_load_json(claude), command), indent=2) + "\n")
+        if _claude_plugin_installed():
+            # Plugin hooks are the wake-up source; strip project Trace hooks to avoid duplicate Stop rows.
+            cleaned = _strip_commands(_load_json(claude) if claude.is_file() else {})
+            hooks = cleaned.get("hooks") or {}
+            if all(not value for value in hooks.values()):
+                cleaned.pop("hooks", None)
+            _atomic_write(claude, json.dumps(cleaned, indent=2) + "\n")
+        else:
+            _atomic_write(
+                claude,
+                json.dumps(_claude_or_codex_hooks(_load_json(claude), command, host="claude"), indent=2)
+                + "\n",
+            )
 
 
 def remove_hooks(project: Path) -> None:

@@ -1,11 +1,12 @@
 {
+  "description": "Trace stop and session-end hooks. They only enqueue work.",
   "hooks": {
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 hooks/enqueue.py --event Stop --host claude",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/enqueue.py\" --event Stop --host claude",
             "timeout": 3
           }
         ]
@@ -16,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 hooks/enqueue.py --event SessionEnd --host claude",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/enqueue.py\" --event SessionEnd --host claude",
             "timeout": 3
           }
         ]

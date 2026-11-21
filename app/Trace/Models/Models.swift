@@ -139,6 +139,9 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
         var trash_destination: String?
         var scope_complete: Bool?
         var reviewed_paths: [String]?
+        /// True when unique content now lives only in macOS Trash (no Trace rescue copy).
+        var only_copy_in_trash: Bool? = nil
+        var rescued_copy_kept: Bool? = nil
     }
 
     var id: String { event_id }

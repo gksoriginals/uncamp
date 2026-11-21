@@ -69,6 +69,57 @@ class HookTests(unittest.TestCase):
         market = repo / "plugins" / "marketplaces" / "trace" / "hooks" / "enqueue.py"
         self.assertEqual(market.read_bytes(), SCRIPT.read_bytes())
 
+    def test_drain_dedupes_plugin_and_project_stop_for_same_session(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / "home"
+            home.mkdir()
+            proj = Path(directory) / "proj"
+            proj.mkdir()
+            (proj / ".trace").mkdir()
+            (proj / ".trace" / "preferences.json").write_text(
+                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                encoding="utf-8",
+            )
+            queue = home / "hook-queue.jsonl"
+            queue.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "kind": "hook",
+                        "event": "Stop",
+                        "host": "claude",
+                        "project": str(proj),
+                        "enqueued_at": "2026-01-01T00:00:00Z",
+                        "meta": {"session_id": "sess-1"},
+                    }
+                )
+                + "\n"
+                + json.dumps(
+                    {
+                        "schema_version": 1,
+                        "kind": "hook",
+                        "event": "stop",
+                        "host": "plugin",
+                        "project": str(proj),
+                        "enqueued_at": "2026-01-01T00:00:01Z",
+                        "meta": {"session_id": "sess-1"},
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            env = dict(os.environ, TRACE_HOME=str(home), TRACE_PROJECT=str(proj))
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--drain"],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=True,
+            )
+            rows = json.loads(proc.stdout)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["meta"]["session_id"], "sess-1")
+
     def test_drain_flag_preserves_other_projects(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory) / "home"
@@ -112,19 +163,36 @@ class HookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             # Only install for cursor
-            subprocess.run([sys.executable, str(installer), "--project", str(project), "--agents", "cursor"], check=True)
+            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1")
+            subprocess.run(
+                [sys.executable, str(installer), "--project", str(project), "--agents", "cursor"],
+                check=True,
+                env=env,
+            )
             self.assertTrue((project / ".cursor" / "rules" / "trace.mdc").exists())
-            self.assertTrue((project / ".cursor" / "hooks.json").exists())
+            hooks = json.loads((project / ".cursor" / "hooks.json").read_text(encoding="utf-8"))
+            stop_cmd = hooks["hooks"]["stop"][0]["command"]
+            self.assertIn("--event stop", stop_cmd)
+            self.assertIn("--host cursor", stop_cmd)
             self.assertFalse((project / "AGENTS.md").exists())
             self.assertFalse((project / "CLAUDE.md").exists())
 
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             # Install for multiple agents: claude and codex
-            subprocess.run([sys.executable, str(installer), "--project", str(project), "--agents", "claude,codex"], check=True)
+            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1")
+            subprocess.run(
+                [sys.executable, str(installer), "--project", str(project), "--agents", "claude,codex"],
+                check=True,
+                env=env,
+            )
             self.assertTrue((project / "CLAUDE.md").exists())
             self.assertTrue((project / "AGENTS.md").exists())
             self.assertFalse((project / ".cursor" / "rules" / "trace.mdc").exists())
+            claude = json.loads((project / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
+            cmd = claude["hooks"]["Stop"][0]["hooks"][0]["command"]
+            self.assertIn("--event Stop", cmd)
+            self.assertIn("--host claude", cmd)
 
     def test_install_project_local_mode_skips_tracked_rules(self):
         installer = SCRIPT.parents[1] / "install_project.py"

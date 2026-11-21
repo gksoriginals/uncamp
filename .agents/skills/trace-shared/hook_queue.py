@@ -77,14 +77,35 @@ def _belongs(row: dict[str, Any], root: Path) -> bool:
         return False
 
 
+def _normalize_event(event: Any) -> str:
+    text = str(event or "").strip().lower()
+    if text in {"stop", "sessionend", "session_end"}:
+        return "sessionend" if "session" in text else "stop"
+    return text
+
+
+def _session_key(row: dict[str, Any]) -> str:
+    meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+    for key in ("session_id", "sessionId", "conversation_id", "thread_id"):
+        value = meta.get(key) if isinstance(meta, dict) else None
+        if value:
+            return str(value)
+    # Fall back to second-precision enqueue time so plugin+project duplicates collapse.
+    enqueued = str(row.get("enqueued_at") or "")
+    return enqueued[:19]
+
+
 def _dedupe(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse exact duplicates and plugin+project double-fires for the same session cue."""
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
     for row in rows:
-        key = f"{row.get('enqueued_at')}|{row.get('event')}|{row.get('host')}|{row.get('project')}"
-        if key in seen:
+        exact = f"{row.get('enqueued_at')}|{row.get('event')}|{row.get('host')}|{row.get('project')}"
+        wake = f"{_normalize_event(row.get('event'))}|{row.get('project')}|{_session_key(row)}"
+        if exact in seen or wake in seen:
             continue
-        seen.add(key)
+        seen.add(exact)
+        seen.add(wake)
         out.append(row)
     return out
 

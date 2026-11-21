@@ -2,7 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// Identity recheck shared with `skills/shared/safety.py` fingerprint() (ADR-0051 / ADR-0053).
+/// Identity recheck shared with `skills/shared/safety.py` fingerprint() (ADR-0051 / ADR-0053 / ADR-0056).
 enum Fingerprint {
     private static let dirMaxEntries = 4096
     private static let dirSkipNames: Set<String> = [
@@ -62,17 +62,31 @@ enum Fingerprint {
         rows.sort { $0.rel < $1.rel }
 
         var hasher = SHA256()
-        var count = 0
+        var sampled = 0
+        var entriesTotal = 0
+        var bytesTotal: Int64 = 0
+        var newest: Int64 = 0
+        var truncated = false
         for row in rows {
-            if count >= dirMaxEntries {
-                hasher.update(data: Data("|truncated".utf8))
-                break
+            entriesTotal += 1
+            if row.kind == "file" {
+                bytesTotal += row.size
+            }
+            if row.mtimeNs > newest {
+                newest = row.mtimeNs
+            }
+            if sampled >= dirMaxEntries {
+                truncated = true
+                continue
             }
             let line = "|\(row.rel)|\(row.kind)|\(row.size)|\(row.mtimeNs)"
             hasher.update(data: Data(line.utf8))
-            count += 1
+            sampled += 1
         }
-        hasher.update(data: Data("|count:\(count)".utf8))
+        if truncated {
+            hasher.update(data: Data("|truncated".utf8))
+        }
+        hasher.update(data: Data("|entries:\(entriesTotal)|bytes:\(bytesTotal)|newest:\(newest)|sampled:\(sampled)".utf8))
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }

@@ -12,7 +12,12 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.find_signals import collect_find_signals, write_find_signals  # noqa: E402
+from shared.find_signals import (  # noqa: E402
+    collect_find_signals,
+    diff_find_signals,
+    load_find_signals,
+    write_find_signals,
+)
 from shared.project_root import trace_project_root  # noqa: E402
 from shared.project_scope import skills_may_act  # noqa: E402
 
@@ -21,11 +26,32 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--write", action="store_true", help="Write .trace/find-signals.json")
+    parser.add_argument(
+        "--diff",
+        action="store_true",
+        help="Compare a fresh snapshot to .trace/find-signals.json (or --against)",
+    )
+    parser.add_argument("--against", type=Path, default=None, help="Previous snapshot JSON path")
     args = parser.parse_args(argv)
     root = trace_project_root(args.project_root)
     if not skills_may_act(root):
         print(json.dumps({"ok": False, "error": "skills_may_act:false", "project_root": str(root)}))
         return 2
+    if args.diff:
+        previous_path = args.against or (root / ".trace" / "find-signals.json")
+        previous = load_find_signals(previous_path)
+        current = collect_find_signals(root)
+        payload = {
+            "ok": True,
+            "project_root": str(root),
+            "diff": diff_find_signals(current, previous),
+            "current": current,
+        }
+        if args.write:
+            path = write_find_signals(root)
+            payload["path"] = str(path)
+        print(json.dumps(payload, ensure_ascii=False))
+        return 0
     if args.write:
         path = write_find_signals(root)
         print(json.dumps({"ok": True, "path": str(path), "project_root": str(root)}))

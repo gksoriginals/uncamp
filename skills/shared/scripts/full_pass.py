@@ -16,6 +16,7 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
+from shared.coverage_ledger import coverage_summary, record_pass  # noqa: E402
 from shared.hook_queue import drain_hooks  # noqa: E402
 from shared.items import current_items  # noqa: E402
 from shared.memory import read_events  # noqa: E402
@@ -23,6 +24,7 @@ from shared.preferences import read_mode  # noqa: E402
 from shared.project_root import trace_project_root  # noqa: E402
 from shared.project_scope import skills_may_act  # noqa: E402
 from shared.reconcile_hint import peek_reconcile  # noqa: E402
+from shared.trash_ledger import open_only_copy_risks  # noqa: E402
 
 
 def _items(root: Path) -> list[dict]:
@@ -59,14 +61,20 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     mode = read_mode(root)
     hooks = drain_hooks(root) if args.drain else []
+    if hooks:
+        record_pass(root, drained=hooks, source="full_pass", status="started")
     hint = peek_reconcile(root)
     items = _items(root)
+    coverage = coverage_summary(root)
+    trash_risks = open_only_copy_risks(root)
     payload = {
         "ok": True,
         "project_root": str(root),
         "mode": mode,
         "hooks_drained": hooks,
         "reconcile_hint": hint,
+        "coverage": coverage,
+        "trash_only_copy_risks": trash_risks,
         "items": [
             {
                 "id": row.get("id"),
@@ -80,7 +88,9 @@ def main(argv: list[str] | None = None) -> int:
             "Discovery: lock Item / Actions only; never Trash. "
             "Full: walk every item; enact clear approvals with fingerprint recheck; "
             "ask in the coding harness on conflict; consume reconcile hint after the walk. "
-            "Do not park ordinary doubts in Decide-later."
+            "Do not park ordinary doubts in Decide-later. "
+            "Tool-native cleanup (Docker, caches, DerivedData): harness chooses how; "
+            "record tool_removed and measure after. Surface only_copy_in_trash risks before the user empties Trash."
             if mode == "full"
             else "Discovery: investigate and lock only; never destructive enact."
         ),

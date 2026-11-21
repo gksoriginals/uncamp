@@ -14,8 +14,10 @@ ensure_shared()
 
 from shared.project_root import trace_project_root  # noqa: E402
 from shared.project_scope import skills_may_act  # noqa: E402
+from shared.safety import fingerprint  # noqa: E402
 from shared.space import account_after_trash, allocated_bytes, free_space_bytes  # noqa: E402
 from shared.trash import TrashError, move_to_trash  # noqa: E402
+from shared.trash_ledger import content_sha256, record_trash_move  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,6 +31,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Fingerprint from locked memory / prior consent; rechecked before Trash",
     )
     parser.add_argument("--eval-trash", action="store_true", help="Eval trash under project (tests)")
+    parser.add_argument(
+        "--only-copy",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Mark only_copy_in_trash (default: true when no matching .trace/rescue copy)",
+    )
     args = parser.parse_args(argv)
     root = trace_project_root(args.project_root)
     if not skills_may_act(root):
@@ -39,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     source = root / rel
     allocated = allocated_bytes(source)
     free_before = free_space_bytes(source)
+    fp_before = args.expected_fingerprint or fingerprint(source)
+    digest_before = content_sha256(source)
     try:
         dest = move_to_trash(
             root,
@@ -56,6 +66,15 @@ def main(argv: list[str] | None = None) -> int:
         free_before=free_before,
         volume_hint=root,
     )
+    ledger = record_trash_move(
+        root,
+        source_path=str(source),
+        trash_destination=str(dest),
+        fingerprint_before=fp_before,
+        bytes_moved=account.get("bytes_moved_to_trash"),
+        only_copy=args.only_copy,
+        content_digest=digest_before,
+    )
     print(
         json.dumps(
             {
@@ -63,6 +82,9 @@ def main(argv: list[str] | None = None) -> int:
                 "trash": str(dest),
                 "project_root": str(root),
                 "account": account,
+                "only_copy_in_trash": ledger.get("only_copy_in_trash"),
+                "rescued_copy_kept": ledger.get("rescued_copy_kept"),
+                "trash_ledger": ledger,
             }
         )
     )

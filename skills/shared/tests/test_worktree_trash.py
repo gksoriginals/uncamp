@@ -64,6 +64,60 @@ class WorktreeTrashTests(unittest.TestCase):
             ).stdout
             self.assertNotIn(str(wt), listed)
 
+    def test_differing_env_blocks_as_unique_ignored(self) -> None:
+        env = dict(os.environ)
+        env.update(
+            {
+                "GIT_AUTHOR_NAME": "t",
+                "GIT_AUTHOR_EMAIL": "t@t",
+                "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@t",
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            primary = Path(tmp) / "primary"
+            primary.mkdir()
+            _git(primary, ["init", "-b", "main"], env)
+            (primary / "README.md").write_text("x\n", encoding="utf-8")
+            (primary / ".gitignore").write_text(".env\n", encoding="utf-8")
+            _git(primary, ["add", "README.md", ".gitignore"], env)
+            _git(primary, ["commit", "-m", "i"], env)
+            (primary / ".env").write_text("SECRET=primary\n", encoding="utf-8")
+            wt = Path(tmp) / "wt"
+            _git(primary, ["worktree", "add", str(wt), "HEAD"], env)
+            (wt / ".env").write_text("SECRET=worktree\n", encoding="utf-8")
+            assessment = assess_linked_worktree(wt, project_root=primary)
+            self.assertFalse(assessment["ok"])
+            self.assertIn("worktree-unique-ignored", assessment["blockers"])
+            self.assertTrue(any(".env" in row for row in assessment["unique_ignored"]))
+
+    def test_local_only_repo_unpushed_is_na(self) -> None:
+        env = dict(os.environ)
+        env.update(
+            {
+                "GIT_AUTHOR_NAME": "t",
+                "GIT_AUTHOR_EMAIL": "t@t",
+                "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@t",
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            primary = Path(tmp) / "primary"
+            primary.mkdir()
+            _git(primary, ["init", "-b", "main"], env)
+            (primary / "README.md").write_text("x\n", encoding="utf-8")
+            _git(primary, ["add", "README.md"], env)
+            _git(primary, ["commit", "-m", "i"], env)
+            wt = Path(tmp) / "wt"
+            _git(primary, ["worktree", "add", "-b", "feature", str(wt), "HEAD"], env)
+            (wt / "extra.txt").write_text("y\n", encoding="utf-8")
+            _git(wt, ["add", "extra.txt"], env)
+            _git(wt, ["commit", "-m", "local"], env)
+            assessment = assess_linked_worktree(wt, project_root=primary)
+            self.assertEqual(assessment["unpushed"]["status"], "n/a")
+            self.assertNotIn("worktree-unpushed", assessment.get("blockers") or [])
+            self.assertNotIn("worktree-unpushed-unknown", assessment.get("blockers") or [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -229,7 +229,8 @@ struct ActivitySummary {
                 path: event.what?.location,
                 why: event.why,
                 proposalReason: event.proposal?.reason,
-                bytes: bytes
+                bytes: bytes,
+                onlyCopyInTrash: event.cleanup?.only_copy_in_trash == true
             )
             guard !detail.isEmpty else { continue }
             let path = event.what?.location
@@ -488,7 +489,8 @@ struct ActivitySummary {
         path: String?,
         why: String?,
         proposalReason: String?,
-        bytes: Int?
+        bytes: Int?,
+        onlyCopyInTrash: Bool = false
     ) -> String {
         let name = path.map { URL(fileURLWithPath: $0).lastPathComponent }.flatMap { $0.isEmpty ? nil : $0 }
         let size = bytes.map { $0.byteLabel }
@@ -508,8 +510,11 @@ struct ActivitySummary {
         case .cleaned:
             let target = name ?? "an item"
             let sizeBit = size.map { " (\($0))" } ?? ""
-            if let plainWhy { return plainWhy }
-            return "Moved \(target)\(sizeBit) to Trash."
+            let risk = onlyCopyInTrash
+                ? " Only copy is in the Trash — emptying Trash may destroy it."
+                : ""
+            if let plainWhy { return plainWhy + risk }
+            return "Moved \(target)\(sizeBit) to Trash.\(risk)"
         case .restored:
             return plainWhy ?? "Restored \(name ?? "an item") to its original place."
         case .reviewed:

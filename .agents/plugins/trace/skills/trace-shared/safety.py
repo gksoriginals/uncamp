@@ -95,16 +95,24 @@ _DIR_FP_SKIP_NAMES = {".git", ".trace", "node_modules", ".venv", "venv", "__pyca
 
 
 def _dir_content_digest(root: Path) -> str:
+    """Sample up to N entries for detail, but always fold whole-tree totals (ADR-0056).
+
+    Edits past the sample cutoff still change entry count / total size / newest mtime.
+    """
     digest = hashlib.sha256()
-    count = 0
+    sampled = 0
+    entries_total = 0
+    bytes_total = 0
+    newest_mtime_ns = 0
+    truncated = False
     try:
-        entries = sorted(root.rglob("*"), key=lambda p: str(p.relative_to(root)).encode("utf-8", "surrogateescape"))
+        entries = sorted(
+            root.rglob("*"),
+            key=lambda p: str(p.relative_to(root)).encode("utf-8", "surrogateescape"),
+        )
     except OSError:
         return "unreadable"
     for child in entries:
-        if count >= _DIR_FP_MAX_ENTRIES:
-            digest.update(b"|truncated")
-            break
         try:
             rel = child.relative_to(root)
         except ValueError:
@@ -115,6 +123,14 @@ def _dir_content_digest(root: Path) -> str:
             st = child.lstat()
         except OSError:
             continue
+        entries_total += 1
+        if not (child.is_dir() and not child.is_symlink()):
+            bytes_total += int(st.st_size)
+        if st.st_mtime_ns > newest_mtime_ns:
+            newest_mtime_ns = int(st.st_mtime_ns)
+        if sampled >= _DIR_FP_MAX_ENTRIES:
+            truncated = True
+            continue
         kind = b"dir" if child.is_dir() and not child.is_symlink() else b"file"
         digest.update(b"|")
         digest.update(str(rel).encode("utf-8", "surrogateescape"))
@@ -124,8 +140,12 @@ def _dir_content_digest(root: Path) -> str:
         digest.update(str(st.st_size).encode())
         digest.update(b"|")
         digest.update(str(st.st_mtime_ns).encode())
-        count += 1
-    digest.update(f"|count:{count}".encode())
+        sampled += 1
+    if truncated:
+        digest.update(b"|truncated")
+    digest.update(
+        f"|entries:{entries_total}|bytes:{bytes_total}|newest:{newest_mtime_ns}|sampled:{sampled}".encode()
+    )
     return digest.hexdigest()
 
 

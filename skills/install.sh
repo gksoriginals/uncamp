@@ -193,15 +193,20 @@ register_codex_plugin() {
 
 register_claude_plugin() {
   if [[ "$DRY" -eq 1 ]]; then
-    echo "would register Claude plugin trace@trace-local"
+    echo "would reinstall Claude plugin trace@trace-local (version bump refresh)"
     return 0
   fi
   if command -v claude >/dev/null 2>&1; then
     claude plugin marketplace add "$MARKETPLACE_DEST" --scope user >/dev/null 2>&1 || true
+    # Claude caches by plugin version; uninstall+install after marketplace sync
+    # so hook path / version bumps are not stuck on an old 1.0.0 cache (ADR-0056).
+    claude plugin uninstall "trace@trace-local" --scope user >/dev/null 2>&1 || true
     if claude plugin install "trace@trace-local" --scope user >/dev/null 2>&1; then
       echo "installed Claude plugin trace@trace-local"
+    elif claude plugin update "trace@trace-local" --scope user >/dev/null 2>&1; then
+      echo "updated Claude plugin trace@trace-local"
     else
-      echo "Claude marketplace synced; run: claude plugin install trace@trace-local --scope user" >&2
+      echo "Claude marketplace synced; run: claude plugin uninstall trace@trace-local && claude plugin install trace@trace-local --scope user" >&2
     fi
   else
     echo "claude CLI not found; marketplace copied to $MARKETPLACE_DEST" >&2

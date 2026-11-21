@@ -1,11 +1,12 @@
 """Linked-worktree removal: safety checks, Trash, then git worktree prune.
 
-Never uses `git worktree remove` or permanent `rm` (ADR-0009 / ADR-0052).
+Never uses `git worktree remove` or permanent `rm` (ADR-0009 / ADR-0052 / ADR-0056).
 General move_to_trash still refuses linked worktrees; this helper is the enact path.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -22,6 +23,10 @@ class WorktreeTrashError(ValueError):
     pass
 
 
+_SECRET_NAME_HINTS = (".env", ".pem", ".key", "credentials", "secrets", "id_rsa", "id_ed25519")
+_IGNORED_SAMPLE_CAP = 400
+
+
 def _git(cwd: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(cwd), *args],
@@ -35,8 +40,25 @@ def _resolved(path: Path | str) -> Path:
     return Path(path).expanduser().resolve()
 
 
-def _processes_using(path: Path) -> list[str]:
-    """Best-effort: pids with cwd under path. Empty means none found (not proof of idle)."""
+def _file_digest(path: Path, *, limit: int = 256 * 1024) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        remaining = limit
+        while remaining > 0:
+            chunk = handle.read(min(65536, remaining))
+            if not chunk:
+                break
+            digest.update(chunk)
+            remaining -= len(chunk)
+    try:
+        digest.update(str(path.stat().st_size).encode())
+    except OSError:
+        pass
+    return digest.hexdigest()
+
+
+def _processes_using(path: Path) -> tuple[list[str], str]:
+    """Return (hits, status) where status is none|found|unknown."""
     try:
         completed = subprocess.run(
             ["lsof", "-Fpc", "+D", str(path)],
@@ -45,10 +67,12 @@ def _processes_using(path: Path) -> list[str]:
             check=False,
             timeout=20,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return []
+    except subprocess.TimeoutExpired:
+        return [], "unknown"
+    except OSError:
+        return [], "unknown"
     if completed.returncode not in (0, 1):
-        return []
+        return [], "unknown"
     hits: list[str] = []
     pid = ""
     cmd = ""
@@ -60,7 +84,66 @@ def _processes_using(path: Path) -> list[str]:
             if pid:
                 hits.append(f"{pid}:{cmd}")
             pid, cmd = "", ""
-    return hits[:20]
+    if hits:
+        return hits[:20], "found"
+    return [], "none"
+
+
+def _unpushed_commits(wt: Path, primary: Path) -> dict[str, Any]:
+    """Best-effort: commits in this worktree not on the fetched remote default."""
+    remotes = _git(primary, ["remote"])
+    if remotes.returncode != 0 or not (remotes.stdout or "").strip():
+        # Local-only repo: nothing to push against.
+        return {"status": "n/a", "compare": None, "count": 0}
+    remote_head = _git(primary, ["rev-parse", "--abbrev-ref", "origin/HEAD"])
+    default_ref = "origin/main"
+    if remote_head.returncode == 0 and (remote_head.stdout or "").strip():
+        line = remote_head.stdout.strip()
+        if "origin/" in line:
+            default_ref = "origin/" + line.split("origin/", 1)[-1]
+    upstream = _git(wt, ["rev-parse", "--abbrev-ref", "@{upstream}"])
+    compare = (upstream.stdout or "").strip() if upstream.returncode == 0 else default_ref
+    listed = _git(wt, ["rev-list", "--count", f"{compare}..HEAD"])
+    if listed.returncode != 0:
+        return {"status": "unknown", "compare": compare, "count": None, "stderr": (listed.stderr or "")[:300]}
+    try:
+        count = int((listed.stdout or "0").strip() or "0")
+    except ValueError:
+        return {"status": "unknown", "compare": compare, "count": None}
+    return {"status": "unpushed" if count > 0 else "ok", "compare": compare, "count": count}
+
+
+def _unique_ignored(wt: Path, primary: Path) -> list[str]:
+    """Ignored paths unique by absence *or* content vs primary (not existence alone)."""
+    ignored = _git(wt, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z"])
+    if ignored.returncode != 0:
+        return []
+    rels = [r for r in (ignored.stdout or "").split("\0") if r.strip()]
+    # Prefer secrets / env files first so the sample cap still catches them.
+    def rank(rel: str) -> tuple[int, str]:
+        name = Path(rel).name.lower()
+        secret = 0 if any(h in name for h in _SECRET_NAME_HINTS) else 1
+        return (secret, rel)
+
+    rels = sorted(set(rels), key=rank)
+    unique: list[str] = []
+    for rel in rels:
+        if len(unique) >= _IGNORED_SAMPLE_CAP:
+            break
+        here = wt / rel
+        other = primary / rel
+        if not here.exists():
+            continue
+        if not other.exists():
+            unique.append(rel)
+            continue
+        if here.is_file() and other.is_file():
+            try:
+                if _file_digest(here) != _file_digest(other):
+                    unique.append(rel)
+            except OSError:
+                unique.append(rel)
+    return unique
 
 
 def assess_linked_worktree(
@@ -87,27 +170,23 @@ def assess_linked_worktree(
         }
     status = _git(wt, ["status", "--porcelain"])
     dirty = bool((status.stdout or "").strip()) if status.returncode == 0 else True
-    in_use = _processes_using(wt)
-    # Unique ignored: files present only in worktree (best-effort sample).
-    unique_ignored: list[str] = []
-    ignored = _git(wt, ["ls-files", "--others", "--ignored", "--exclude-standard"])
-    if ignored.returncode == 0:
-        for rel in (ignored.stdout or "").splitlines()[:50]:
-            rel = rel.strip()
-            if not rel:
-                continue
-            other = listed_primary / rel
-            here = wt / rel
-            if here.exists() and not other.exists():
-                unique_ignored.append(rel)
+    in_use, in_use_status = _processes_using(wt)
+    unique_ignored = _unique_ignored(wt, listed_primary.resolve())
+    unpushed = _unpushed_commits(wt, listed_primary.resolve())
     fingerprint_now = fingerprint(wt)
     blockers: list[str] = []
     if dirty:
         blockers.append("worktree-dirty")
-    if in_use:
+    if in_use_status == "found":
         blockers.append("worktree-in-use")
+    elif in_use_status == "unknown":
+        blockers.append("worktree-in-use-unknown")
     if unique_ignored:
         blockers.append("worktree-unique-ignored")
+    if unpushed.get("status") == "unpushed":
+        blockers.append("worktree-unpushed")
+    elif unpushed.get("status") == "unknown":
+        blockers.append("worktree-unpushed-unknown")
     return {
         "ok": len(blockers) == 0,
         "reason": None if not blockers else ",".join(blockers),
@@ -116,11 +195,14 @@ def assess_linked_worktree(
         "primary": str(listed_primary.resolve()),
         "dirty": dirty,
         "in_use": in_use,
-        "unique_ignored": unique_ignored[:20],
+        "in_use_status": in_use_status,
+        "unique_ignored": unique_ignored[:40],
+        "unpushed": unpushed,
         "fingerprint": fingerprint_now,
         "note": (
-            "Merged-into-origin is not auto-proven here; agent must confirm merge "
-            "before --enact. Refuse dirty / in-use / unique-ignored."
+            "Unknown consumer/unpushed status blocks by default. "
+            "Unique ignored compares content with the primary, not path existence alone. "
+            "Refuse dirty / in-use / unique-ignored / unpushed (and unknowns)."
         ),
     }
 

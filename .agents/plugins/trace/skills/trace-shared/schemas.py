@@ -141,6 +141,13 @@ def validate_memory_event(event: dict) -> dict:
         delta = cleanup.get("free_space_delta_bytes")
         if delta is not None and not isinstance(delta, int):
             raise SchemaError("cleanup.free_space_delta_bytes must be an int")
+        only_copy = cleanup.get("only_copy_in_trash")
+        if only_copy is not None and not isinstance(only_copy, bool):
+            raise SchemaError("cleanup.only_copy_in_trash must be a bool")
+        rescued = cleanup.get("rescued_copy_kept")
+        if rescued is not None and not isinstance(rescued, bool):
+            raise SchemaError("cleanup.rescued_copy_kept must be a bool")
+
         if outcome == "nothing_to_clean":
             if what.get("bytes") not in (None, 0):
                 raise SchemaError("nothing_to_clean cannot claim cleaned bytes")

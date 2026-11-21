@@ -13,12 +13,12 @@ Trace is an installed skill/plugin: the coding agent decides **when** to use it.
 
 When mode is **Full** and any of these hold—pending `.trace/hook-queue.jsonl` / `~/.trace/hook-queue.jsonl` for this project, pending `.trace/reconcile-hint.json`, or session end—run this skill:
 
-1. **Wake-up (required):** `python3 <skills>/trace-shared/scripts/full_pass.py --project-root <cwd>` (source tree: `shared/scripts/full_pass.py`). It drains hooks, peeks the reconcile hint, and lists locked Item / Actions. Do not skip this when cues exist.
+1. **Wake-up (required):** `python3 <skills>/trace-shared/scripts/full_pass.py --project-root <cwd>` (source tree: `shared/scripts/full_pass.py`). It drains hooks, marks cue-to-run coverage, peeks the reconcile hint, lists locked Item / Actions, and surfaces `trash_only_copy_risks`. Do not skip this when cues exist.
 2. **Walk** every returned item (and any other current Item / Action).
-3. **Enact** clear approvals using harness tools. Kind locks are policy, not standing Trash consent for new paths — use `consent_check.py` (exact path + fingerprint) or this-turn yes. Before Trash of unique files, `rescue_paths.py --path …`. Then Trash (`trash_path.py --consent --expected-fingerprint <hash>`), prune, replace, consolidate, or tool-native steps (`cleanup.outcome: tool_removed`)—not Trash-only. For **linked worktrees**, do not improvise: `trash_worktree.py --assess-only` then `--consent --expected-fingerprint`. Never empty macOS Trash; never `git worktree remove` / permanent `rm`. Record moved-to-Trash vs free-space delta separately (`space_account.py` / trash_path `account`).
+3. **Enact** clear approvals using harness tools. Kind locks are policy, not standing Trash consent for new paths — use `consent_check.py` (exact path + fingerprint) or this-turn yes. Before Trash of unique files, `rescue_paths.py --path …`. Then Trash (`trash_path.py --consent --expected-fingerprint <hash>`), prune, replace, consolidate, or tool-native steps the **harness** chooses (`cleanup.outcome: tool_removed` + measure after)—not Trash-only and not Trace store adapters. For **linked worktrees**, do not improvise: `trash_worktree.py --assess-only` then `--consent --expected-fingerprint`. Never empty macOS Trash; never `git worktree remove` / permanent `rm`. Record moved-to-Trash vs free-space delta and `only_copy_in_trash` from trash_path. Mention open only-copy Trash risks in the short outcome.
 4. **Ask in the coding harness** when unsure or conditions changed; revise locked memory with `decision_reasoning`. Do not park ordinary doubts in a multi-click Decide-later flow; optional deferred note/notification only if the user postpones.
 5. **Consume** reconcile hint after the walk (`shared.reconcile_hint.consume_reconcile`).
-6. **Update memory** (outcomes, drop obsolete rows). Mode flip alone is not consent.
+6. **Update memory** (outcomes, drop obsolete rows). Mode flip alone is not consent. Coverage ledger: full_pass already records the skill follow for drained cues.
 
 ## Find, then decide, then enact
 

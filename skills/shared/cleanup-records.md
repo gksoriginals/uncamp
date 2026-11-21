@@ -20,8 +20,10 @@ Optional honest accounting fields on any cleanup object (never invent them):
 
 - `bytes_moved_to_trash` — pre-move allocated size that left the working set
 - `free_space_before` / `free_space_after` / `free_space_delta_bytes` — measured volume free space
+- `only_copy_in_trash` — true when this move left unique content only in macOS Trash (no matching `.trace/rescue/` copy). Trace never empties Trash; surface this so the user sees the risk before they do.
+- `rescued_copy_kept` — true when a Trace rescue copy still exists under `.trace/rescue/`
 
-Moved-to-Trash bytes are **not** free-space recovery. Disk images (OrbStack, Docker.raw) may not shrink until a separate compact step; record that as report-only when unknown.
+Moved-to-Trash bytes are **not** free-space recovery. Disk images (OrbStack, Docker.raw) may not shrink until a separate compact step; record that as report-only when unknown. Tool-native cleanup (Docker prune, package caches, DerivedData) is harness-chosen how (ADR-0054): record `tool_removed` and measure after acting — Trace does not ship store adapters.
 
 Current behavior belongs in the full `item_instruction` and its plain-language action; see [item memory](item-memory.md). Stop writing category-level `resource_behavior` summaries. Existing such notes remain historical context.
 

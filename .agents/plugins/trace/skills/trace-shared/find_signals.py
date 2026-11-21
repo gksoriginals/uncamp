@@ -203,3 +203,96 @@ def write_find_signals(project_root: Path | str, *, dest: Path | str | None = No
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return out
+
+
+def _lock_map(snapshot: dict[str, Any]) -> dict[str, str]:
+    return {
+        str(row.get("path")): str(row.get("sha256_prefix") or "")
+        for row in (snapshot.get("lockfiles") or [])
+        if row.get("path")
+    }
+
+
+def _worktree_paths(snapshot: dict[str, Any]) -> set[str]:
+    return {str(row.get("path")) for row in (snapshot.get("worktrees") or []) if row.get("path")}
+
+
+def _size_map(snapshot: dict[str, Any]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for row in snapshot.get("top_sizes") or []:
+        path = row.get("path")
+        if path is None:
+            continue
+        try:
+            out[str(path)] = int(row.get("bytes") or 0)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def diff_find_signals(
+    current: dict[str, Any],
+    previous: dict[str, Any] | None,
+    *,
+    grow_bytes: int = 1024 * 1024,
+) -> dict[str, Any]:
+    """Compare two find-signal snapshots. Facts only — no Trash policy."""
+    if not previous:
+        return {
+            "schema_version": 1,
+            "kind": "find_signals_diff",
+            "has_previous": False,
+            "changed": True,
+            "note": "No previous snapshot; treat current capture as the baseline.",
+        }
+    cur_locks = _lock_map(current)
+    prev_locks = _lock_map(previous)
+    lock_added = sorted(set(cur_locks) - set(prev_locks))
+    lock_removed = sorted(set(prev_locks) - set(cur_locks))
+    lock_changed = sorted(
+        path for path in set(cur_locks) & set(prev_locks) if cur_locks[path] != prev_locks[path]
+    )
+    cur_wt = _worktree_paths(current)
+    prev_wt = _worktree_paths(previous)
+    wt_added = sorted(cur_wt - prev_wt)
+    wt_removed = sorted(prev_wt - cur_wt)
+    cur_sizes = _size_map(current)
+    prev_sizes = _size_map(previous)
+    grown = sorted(
+        {
+            path
+            for path in set(cur_sizes) & set(prev_sizes)
+            if cur_sizes[path] - prev_sizes[path] >= grow_bytes
+        }
+    )
+    new_large = sorted(
+        path for path in set(cur_sizes) - set(prev_sizes) if cur_sizes[path] >= grow_bytes
+    )
+    changed = bool(lock_added or lock_removed or lock_changed or wt_added or wt_removed or grown or new_large)
+    return {
+        "schema_version": 1,
+        "kind": "find_signals_diff",
+        "has_previous": True,
+        "changed": changed,
+        "lockfiles_added": lock_added,
+        "lockfiles_removed": lock_removed,
+        "lockfiles_changed": lock_changed,
+        "worktrees_added": wt_added,
+        "worktrees_removed": wt_removed,
+        "sizes_grown": grown,
+        "sizes_new_large": new_large,
+        "previous_captured_at": previous.get("captured_at"),
+        "current_captured_at": current.get("captured_at"),
+        "note": "Facts only. Unchanged snapshots can skip a Full walk; never Trash consent.",
+    }
+
+
+def load_find_signals(path: Path | str) -> dict[str, Any] | None:
+    p = Path(path)
+    if not p.is_file():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
