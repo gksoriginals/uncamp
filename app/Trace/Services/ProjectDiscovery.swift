@@ -180,13 +180,31 @@ final class ProjectDiscovery {
         return false
     }
 
+    /// Stable path key for settings membership (dismiss / opt-out / selected roots).
+    static func canonicalPath(_ path: String) -> String {
+        URL(fileURLWithPath: path, isDirectory: true)
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
+            .path
+    }
+
+    private static func setContainsPath(_ paths: Set<String>, _ path: String) -> Bool {
+        let key = path.lowercased()
+        if paths.contains(where: { $0.lowercased() == key }) { return true }
+        let canonicalKey = canonicalPath(path).lowercased()
+        return paths.contains { canonicalPath($0).lowercased() == canonicalKey }
+    }
+
     private static func inspectCandidate(at url: URL, fileManager: FileManager, existing: Set<String>, optedOut: Set<String>, defaultAgent: AgentKind = .cursor) -> DiscoveredProject? {
         let canonical = url.standardizedFileURL.resolvingSymlinksInPath()
         let path = canonical.path
 
-        // Check if path is already tracked or opted out
-        if existing.contains(path) || optedOut.contains(path) { return nil }
-        if existing.contains(where: { path.hasPrefix($0) || $0.hasPrefix(path) }) { return nil }
+        // Check if path is already tracked or opted out (canonical / case-insensitive).
+        if setContainsPath(existing, path) || setContainsPath(optedOut, path) { return nil }
+        if existing.contains(where: {
+            let root = canonicalPath($0)
+            return path == root || path.hasPrefix(root + "/") || root.hasPrefix(path + "/")
+        }) { return nil }
 
         // If it already has active .trace memory, it's already tracked
         let traceMemory = canonical.appendingPathComponent(".trace/memory").path

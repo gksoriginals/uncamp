@@ -6,7 +6,7 @@
 
 ## Context
 
-A manual example cleanup on 13 November 2026 showed concrete checks a Git-aware flow might need, and a safety trap: `git worktree remove` deletes ignored files permanently and bypasses Trash (firm rule). Field notes from that run were development input only. The assessment flowchart below guided an early coded helper; that helper is retired ([ADR-0048](0048-retire-worktree-assessor-scripts.md)). What remains binding is Trash + prune (never `git worktree remove`); kind policy is locked Item / Actions ([ADR-0047](0047-unknown-kind-research-and-lock.md)).
+A manual multi-project cleanup on 13 November 2026 showed concrete checks a Git-aware flow might need, and a safety trap: `git worktree remove` deletes ignored files permanently and bypasses Trash (firm rule). Field notes from that run were development input only. The assessment flowchart below guided an early coded helper; that helper is retired ([ADR-0048](0048-retire-worktree-assessor-scripts.md)). What remains binding is Trash + prune (never `git worktree remove`); kind policy is locked Item / Actions ([ADR-0047](0047-unknown-kind-research-and-lock.md)).
 
 A disposable-repo spike tested recovery:
 

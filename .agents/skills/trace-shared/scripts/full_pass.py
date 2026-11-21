@@ -11,8 +11,10 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _shared_path import ensure_shared  # noqa: E402
+
+ensure_shared()
 
 from shared.hook_queue import drain_hooks  # noqa: E402
 from shared.items import current_items  # noqa: E402

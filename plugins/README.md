@@ -19,7 +19,7 @@ With `--project`, the installer also writes the rule into `AGENTS.md`, `.cursor/
 | Host | What install does |
 | --- | --- |
 | **Cursor** | Copies `plugins/cursor` → `~/.cursor/plugins/local/trace` (reload window if needed). |
-| **Codex / Claude** | Syncs `plugins/marketplaces/trace` → `~/.trace-plugins/marketplace`, then registers `trace@trace-local` via `codex` / `claude` CLIs when present. |
+| **Codex / Claude** | Syncs `plugins/marketplaces/trace` → `~/.trace-plugins/marketplace` (Stop/SessionEnd + `${CLAUDE_PLUGIN_ROOT}` only), then registers `trace@trace-local` via CLIs when present. |
 
 Project hooks from `install_project.py` remain the reliable enqueue path; plugin bundles are the host-native packaging surface ([ADR-0051](../docs/adr/0051-shared-trash-policy-and-host-plugins.md)).
 

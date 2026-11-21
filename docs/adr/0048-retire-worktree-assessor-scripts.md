@@ -7,7 +7,7 @@
 
 ## Context
 
-ADR-0009 described merge/clean/in-use/ignored checks and a `remove_worktree` helper. Those scripts became a footgun: broken in-use/regenerable checks overrode locked Item / Actions, and example readiness pressure pushed more kind-specific Python instead of agent research (ADR-0047).
+ADR-0009 described merge/clean/in-use/ignored checks and a `remove_worktree` helper. Those scripts became a footgun: broken in-use/regenerable checks overrode locked Item / Actions, and readiness pressure pushed more kind-specific Python instead of agent research (ADR-0047).
 
 The scripts were unused by the app and by live skills after the research→lock pivot; they only existed as importable helpers and unit tests.
 
@@ -20,6 +20,6 @@ The scripts were unused by the app and by live skills after the research→lock 
 
 ## Consequences
 
-- No coded worktree policy engine to maintain or example-specialize.
+- No coded worktree policy engine to maintain or project-specialize.
 - Eval cases that assumed the assessor spine remain historical / stub-scored until rewritten for research→lock behavior.
 - ADR-0009’s assessment flowchart is historical guidance for agents writing kind memory, not a shipped script contract.

@@ -19,7 +19,7 @@ from shared.project_scope import skills_may_act
 class ProjectScopeTests(unittest.TestCase):
     def test_unconfigured_tree_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "example"
+            root = Path(tmp) / "unconfigured-repo"
             root.mkdir()
             self.assertFalse(skills_may_act(root, index_path=Path(tmp) / "index.md"))
 

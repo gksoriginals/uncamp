@@ -1,0 +1,205 @@
+"""Cheap find signals: facts only, no decide/Trash policy (ADR-0053).
+
+Agents compare snapshots to notice new project-work storage. Never proposes,
+never Trashes, never invents kind policy.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+LOCKFILE_NAMES = (
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Cargo.lock",
+    "poetry.lock",
+    "Pipfile.lock",
+    "go.sum",
+    "Gemfile.lock",
+    "composer.lock",
+    "bun.lockb",
+    "Package.resolved",
+)
+
+SIZE_SKIP_DIR_NAMES = {
+    ".git",
+    ".trace",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".next",
+    "DerivedData",
+}
+
+
+def _run(cwd: Path, args: list[str], *, timeout: float = 30) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        args,
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+def _file_sha256(path: Path, *, limit: int = 256 * 1024) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        remaining = limit
+        while remaining > 0:
+            chunk = handle.read(min(65536, remaining))
+            if not chunk:
+                break
+            digest.update(chunk)
+            remaining -= len(chunk)
+    return digest.hexdigest()
+
+
+def worktree_list(project_root: Path | str) -> list[dict[str, Any]]:
+    root = Path(project_root).expanduser().resolve()
+    proc = _run(root, ["git", "worktree", "list", "--porcelain"])
+    if proc.returncode != 0:
+        return []
+    rows: list[dict[str, Any]] = []
+    current: dict[str, Any] = {}
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("worktree "):
+            if current:
+                rows.append(current)
+            current = {"path": line[len("worktree ") :]}
+        elif line.startswith("HEAD "):
+            current["head"] = line[len("HEAD ") :]
+        elif line.startswith("branch "):
+            current["branch"] = line[len("branch ") :]
+        elif line == "bare":
+            current["bare"] = True
+        elif line == "detached":
+            current["detached"] = True
+    if current:
+        rows.append(current)
+    return rows
+
+
+def lockfile_hashes(project_root: Path | str, *, max_files: int = 40) -> list[dict[str, str]]:
+    root = Path(project_root).expanduser().resolve()
+    found: list[dict[str, str]] = []
+    for path in sorted(root.rglob("*")):
+        if len(found) >= max_files:
+            break
+        if not path.is_file():
+            continue
+        if path.name not in LOCKFILE_NAMES:
+            continue
+        if any(part in SIZE_SKIP_DIR_NAMES for part in path.parts):
+            # Still include lockfiles under node_modules? No — project lockfiles only.
+            if "node_modules" in path.parts or ".git" in path.parts or ".trace" in path.parts:
+                continue
+        try:
+            rel = str(path.relative_to(root))
+            found.append({"path": rel, "sha256_prefix": _file_sha256(path)})
+        except OSError:
+            continue
+    return found
+
+
+def top_folder_sizes(
+    project_root: Path | str,
+    *,
+    depth: int = 1,
+    limit: int = 30,
+) -> list[dict[str, Any]]:
+    """Allocated size of immediate children (and optional second level). Facts only."""
+    root = Path(project_root).expanduser().resolve()
+    rows: list[dict[str, Any]] = []
+
+    def size_of(path: Path) -> int:
+        total = 0
+        if path.is_file():
+            try:
+                return path.stat().st_size
+            except OSError:
+                return 0
+        for child in path.rglob("*"):
+            if child.is_file():
+                try:
+                    total += child.stat().st_size
+                except OSError:
+                    continue
+        return total
+
+    children = [p for p in root.iterdir() if p.name not in {".git", ".trace"}]
+    for child in children:
+        try:
+            rows.append(
+                {
+                    "path": child.name,
+                    "bytes": size_of(child),
+                    "is_dir": child.is_dir(),
+                }
+            )
+        except OSError:
+            continue
+        if depth >= 2 and child.is_dir() and child.name not in SIZE_SKIP_DIR_NAMES:
+            for grand in list(child.iterdir())[:20]:
+                try:
+                    rows.append(
+                        {
+                            "path": f"{child.name}/{grand.name}",
+                            "bytes": size_of(grand),
+                            "is_dir": grand.is_dir(),
+                        }
+                    )
+                except OSError:
+                    continue
+    rows.sort(key=lambda r: int(r.get("bytes") or 0), reverse=True)
+    return rows[:limit]
+
+
+def docker_system_df() -> dict[str, Any] | None:
+    if not shutil.which("docker"):
+        return {"available": False, "reason": "docker-not-on-path"}
+    proc = _run(Path.cwd(), ["docker", "system", "df", "--format", "{{json .}}"], timeout=45)
+    if proc.returncode != 0:
+        return {"available": False, "reason": (proc.stderr or proc.stdout or "docker-df-failed")[:500]}
+    lines = [line for line in (proc.stdout or "").splitlines() if line.strip()]
+    parsed: list[Any] = []
+    for line in lines:
+        try:
+            parsed.append(json.loads(line))
+        except json.JSONDecodeError:
+            parsed.append({"raw": line})
+    return {"available": True, "rows": parsed}
+
+
+def collect_find_signals(project_root: Path | str) -> dict[str, Any]:
+    root = Path(project_root).expanduser().resolve()
+    return {
+        "schema_version": 1,
+        "kind": "find_signals",
+        "project_root": str(root),
+        "captured_at": datetime.now(timezone.utc).isoformat(),
+        "worktrees": worktree_list(root),
+        "lockfiles": lockfile_hashes(root),
+        "top_sizes": top_folder_sizes(root),
+        "docker_system_df": docker_system_df(),
+        "note": "Facts only. Compare to a prior snapshot; do not treat as Trash consent.",
+    }
+
+
+def write_find_signals(project_root: Path | str, *, dest: Path | str | None = None) -> Path:
+    root = Path(project_root).expanduser().resolve()
+    payload = collect_find_signals(root)
+    out = Path(dest) if dest else (root / ".trace" / "find-signals.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return out

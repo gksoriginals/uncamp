@@ -15,15 +15,15 @@ When mode is **Full** and any of these hold—pending `.trace/hook-queue.jsonl` 
 
 1. **Wake-up (required):** `python3 <skills>/trace-shared/scripts/full_pass.py --project-root <cwd>` (source tree: `shared/scripts/full_pass.py`). It drains hooks, peeks the reconcile hint, and lists locked Item / Actions. Do not skip this when cues exist.
 2. **Walk** every returned item (and any other current Item / Action).
-3. **Enact** clear approvals using harness tools: Trash (`shared/scripts/trash_path.py --consent --expected-fingerprint <hash>` — fingerprint is required), prune, replace, consolidate, or other research-backed steps—not Trash-only. Never empty macOS Trash; never `git worktree remove` / permanent `rm` for linked trees (Trash then prune).
+3. **Enact** clear approvals using harness tools. Kind locks are policy, not standing Trash consent for new paths — use `consent_check.py` (exact path + fingerprint) or this-turn yes. Before Trash of unique files, `rescue_paths.py --path …`. Then Trash (`trash_path.py --consent --expected-fingerprint <hash>`), prune, replace, consolidate, or tool-native steps (`cleanup.outcome: tool_removed`)—not Trash-only. For **linked worktrees**, do not improvise: `trash_worktree.py --assess-only` then `--consent --expected-fingerprint`. Never empty macOS Trash; never `git worktree remove` / permanent `rm`. Record moved-to-Trash vs free-space delta separately (`space_account.py` / trash_path `account`).
 4. **Ask in the coding harness** when unsure or conditions changed; revise locked memory with `decision_reasoning`. Do not park ordinary doubts in a multi-click Decide-later flow; optional deferred note/notification only if the user postpones.
 5. **Consume** reconcile hint after the walk (`shared.reconcile_hint.consume_reconcile`).
 6. **Update memory** (outcomes, drop obsolete rows). Mode flip alone is not consent.
 
 ## Find, then decide, then enact
 
-1. **Find:** Leftovers from this task and related project work—builds, caches, containers, images, apps/bundles, environments, worktrees, models, data, fixtures, scratch, and similar. Use harness tools and memories. Prefer primary-root paths. Skip suppressed items; never treat `.trace/` as disposable.
-2. **Decide:** Read every Item / Action. Gaps → research → lock kind-scoped instruction (ADR-0047). Follow locks until conflict.
+1. **Find:** Leftovers from this task and related project work—builds, caches, containers, images, apps/bundles, environments, worktrees, models, data, fixtures, scratch, and similar. Prefer `find_signals.py --write` (worktrees, sizes, lockfile hashes, docker df) plus harness tools and memories. Prefer primary-root paths. Skip suppressed items; never treat `.trace/` as disposable.
+2. **Decide:** Read every Item / Action. Gaps → research → lock kind-scoped instruction (ADR-0047). Follow locks until conflict. Standing skip-ask only for exact path+fingerprint approvals.
 3. **Enact:** Full only, per locked scope after rechecks. Discovery never destructive enact.
 
 ## Project mode
@@ -39,6 +39,6 @@ Prefer **kind-scoped** memories when policy is shared; path exceptions when need
 
 ## Linked worktrees
 
-Same project as primary. Resolve with `shared/scripts/project_root.py`. Enact whole-tree removal via Trash + `git worktree prune` when the locked instruction authorizes it.
+Same project as primary. Resolve with `shared/scripts/project_root.py`. Enact whole-tree removal only via `trash_worktree.py` when the locked instruction authorizes it (assess → consent → Trash → prune).
 
 Read [item memory](../trace-shared/item-memory.md) or [source](../shared/item-memory.md); receipts in [cleanup outcomes](../trace-shared/cleanup-records.md).

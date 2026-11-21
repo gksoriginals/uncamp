@@ -88,14 +88,61 @@ def is_never_delete(path: Path | str, never_touch: list[str] | None = None) -> b
     return False
 
 
+# Directory fingerprints sample children so a deep edit changes identity (ADR-0053).
+# Caps keep confirm-time checks bounded; format must stay aligned with Fingerprint.swift.
+_DIR_FP_MAX_ENTRIES = 4096
+_DIR_FP_SKIP_NAMES = {".git", ".trace", "node_modules", ".venv", "venv", "__pycache__"}
+
+
+def _dir_content_digest(root: Path) -> str:
+    digest = hashlib.sha256()
+    count = 0
+    try:
+        entries = sorted(root.rglob("*"), key=lambda p: str(p.relative_to(root)).encode("utf-8", "surrogateescape"))
+    except OSError:
+        return "unreadable"
+    for child in entries:
+        if count >= _DIR_FP_MAX_ENTRIES:
+            digest.update(b"|truncated")
+            break
+        try:
+            rel = child.relative_to(root)
+        except ValueError:
+            continue
+        if any(part in _DIR_FP_SKIP_NAMES for part in rel.parts):
+            continue
+        try:
+            st = child.lstat()
+        except OSError:
+            continue
+        kind = b"dir" if child.is_dir() and not child.is_symlink() else b"file"
+        digest.update(b"|")
+        digest.update(str(rel).encode("utf-8", "surrogateescape"))
+        digest.update(b"|")
+        digest.update(kind)
+        digest.update(b"|")
+        digest.update(str(st.st_size).encode())
+        digest.update(b"|")
+        digest.update(str(st.st_mtime_ns).encode())
+        count += 1
+    digest.update(f"|count:{count}".encode())
+    return digest.hexdigest()
+
+
 def fingerprint(path: Path | str) -> str:
-    """Stable identity for confirm-time re-check: type, size, mtime_ns, content hash for files."""
+    """Stable identity for confirm-time re-check.
+
+    Files: inode, size, mtime_ns, full content sha256.
+    Directories: inode, mtime_ns, nlink, plus a bounded content digest of
+    child relative paths / sizes / mtimes so deep edits invalidate consent.
+    """
     p = Path(path)
     if not p.exists():
         return "missing"
     stat = p.stat()
     if p.is_dir():
-        return f"dir:{stat.st_ino}:{stat.st_mtime_ns}:{stat.st_nlink}"
+        content = _dir_content_digest(p)
+        return f"dir:{stat.st_ino}:{stat.st_mtime_ns}:{stat.st_nlink}:{content}"
     digest = hashlib.sha256()
     with p.open("rb") as handle:
         while True:

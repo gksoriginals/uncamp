@@ -19,6 +19,15 @@ struct SettingsView: View {
         return set.sorted { $0.rawValue < $1.rawValue }
     }
 
+    /// Opt-outs that are not selected roots — typically Home "Dismiss" on unconfigured cards.
+    private var dismissedDiscoveries: [String] {
+        let selected = Set(store.settings.selectedRoots.map { ProjectDiscovery.canonicalPath($0).lowercased() })
+        return store.settings.optedOutProjects
+            .map(ProjectDiscovery.canonicalPath)
+            .filter { !selected.contains($0.lowercased()) }
+            .sorted()
+    }
+
     var body: some View {
         Form {
             Section("Appearance") {
@@ -78,11 +87,15 @@ struct SettingsView: View {
                         Text(root).font(.caption.monospaced())
                         Spacer()
                         Toggle("Opt out", isOn: Binding(
-                            get: { store.settings.optedOutProjects.contains(root) },
+                            get: {
+                                let key = ProjectDiscovery.canonicalPath(root)
+                                return store.settings.optedOutProjects.contains {
+                                    ProjectDiscovery.canonicalPath($0).compare(key, options: [.caseInsensitive, .literal]) == .orderedSame
+                                }
+                            },
                             set: { on in
-                                if on { store.settings.optedOutProjects.append(root) }
-                                else { store.settings.optedOutProjects.removeAll { $0 == root } }
-                                staged = true
+                                // Persist immediately — same store as Home "Dismiss" on discoveries.
+                                _ = store.setOptedOut(root, optedOut: on)
                             }
                         ))
                         .toggleStyle(.checkbox)
@@ -100,6 +113,24 @@ struct SettingsView: View {
                 Text("Categories: \(store.settings.categories.joined(separator: ", "))")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)
+            }
+
+            if !dismissedDiscoveries.isEmpty {
+                Section("Dismissed discoveries") {
+                    Text("Hidden from Unconfigured until restored or configured.")
+                        .font(.caption)
+                        .foregroundStyle(TraceColor.textSecondary)
+                    ForEach(dismissedDiscoveries, id: \.self) { path in
+                        HStack {
+                            Text(path).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Button("Restore") {
+                                _ = store.setOptedOut(path, optedOut: false)
+                                Task { await model.scanForProjects() }
+                            }
+                        }
+                    }
+                }
             }
 
             Section("Guardrails & retention") {
@@ -258,11 +289,20 @@ struct SettingsView: View {
 
     private func applyStaged() {
         store.skillsOptIn.save()
+        // Normalize opt-out paths so discovery matching stays stable across relaunch.
+        store.settings.optedOutProjects = Array(Set(store.settings.optedOutProjects.map(ProjectDiscovery.canonicalPath))).sorted()
         try? store.database.saveSettings(store.settings)
         do {
-            let project = store.settings.optedOutProjects.contains(store.settings.selectedRoots.first ?? "")
-                ? nil
-                : store.settings.selectedRoots.first
+            let firstRoot = store.settings.selectedRoots.first
+            let opted = firstRoot.map { ProjectDiscovery.canonicalPath($0) }
+            let project: String?
+            if let opted, store.settings.optedOutProjects.contains(where: {
+                ProjectDiscovery.canonicalPath($0).compare(opted, options: [.caseInsensitive, .literal]) == .orderedSame
+            }) {
+                project = nil
+            } else {
+                project = firstRoot
+            }
             let enabled = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
             _ = try SkillInstaller.install(optIn: store.skillsOptIn, enabledAgents: enabled, projectPath: project)
         } catch {
@@ -271,5 +311,6 @@ struct SettingsView: View {
         model.background.restart()
         staged = false
         store.refresh()
+        Task { await model.scanForProjects() }
     }
 }

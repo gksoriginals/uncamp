@@ -7,7 +7,7 @@
 
 ## Context
 
-example and other multi-session repos need a safe Trace trial: observe storage and fill Item / Actions without Trash and without writing tracked agent docs. Worktree (and every kind) policy is locked Item / Actions; Full-mode Trash stays gated by consent and safety rechecks. A single project-level mode is clearer than scattered “local install” and “refuse worktrees” switches.
+Multi-session repos need a safe Trace trial: observe storage and fill Item / Actions without Trash and without writing tracked agent docs. Worktree (and every kind) policy is locked Item / Actions; Full-mode Trash stays gated by consent and safety rechecks. A single project-level mode is clearer than scattered “local install” and “refuse worktrees” switches.
 
 ## Decision
 
@@ -18,7 +18,7 @@ example and other multi-session repos need a safe Trace trial: observe storage a
 
 ## Consequences
 
-- example trials: leave the project on Discovery; review Item / Actions; flip Full only when ready.
+- Early trials: leave the project on Discovery; review Item / Actions; flip Full only when ready.
 - Skills may investigate and lock kind memory in Discovery; Trash (including linked-worktree enact) only in Full after consent.
 - Downgrade Full → Discovery does not auto-strip tracked rules in v1.
 

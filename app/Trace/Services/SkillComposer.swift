@@ -18,9 +18,11 @@ enum SkillComposer {
            FileManager.default.fileExists(atPath: recorded + "/install.sh") {
             return URL(fileURLWithPath: recorded)
         }
+        // Any checkout / build layout — never a hardcoded user path.
         let candidates = [
             URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("skills"),
-            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("projects/trace/skills"),
+            Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("skills"),
         ]
         return candidates.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("install.sh").path) }
     }

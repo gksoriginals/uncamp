@@ -79,7 +79,7 @@ def upsert_project(
     projects: list[dict[str, Any]] = list(document.get("projects") or [])
     row = {
         "id": project_id,
-        "display_name": display_name or project_id,
+        "display_name": display_name or (Path(roots[0]).name if roots and roots[0] else project_id),
         "roots": list(roots or []),
         "memory_dir": memory_path,
         "memory_log": memory_path,  # compat for validators/readers

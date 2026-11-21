@@ -64,10 +64,48 @@ class HookTests(unittest.TestCase):
 
     def test_plugin_copies_match_the_canonical_hook(self):
         repo = SCRIPT.parents[2]
-        for host in ("cursor", "codex", "claude"):
+        for host in ("cursor", "codex", "claude", "antigravity"):
             self.assertEqual((repo / "plugins" / host / "hooks/enqueue.py").read_bytes(), SCRIPT.read_bytes())
         market = repo / "plugins" / "marketplaces" / "trace" / "hooks" / "enqueue.py"
         self.assertEqual(market.read_bytes(), SCRIPT.read_bytes())
+
+    def test_drain_flag_preserves_other_projects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory) / "home"
+            home.mkdir()
+            proj = Path(directory) / "proj"
+            other = Path(directory) / "other"
+            proj.mkdir()
+            other.mkdir()
+            (proj / ".trace").mkdir()
+            (proj / ".trace" / "preferences.json").write_text(
+                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                encoding="utf-8",
+            )
+            queue = home / "hook-queue.jsonl"
+            queue.write_text(
+                json.dumps({"schema_version": 1, "kind": "hook", "event": "stop", "host": "t",
+                            "project": str(proj), "enqueued_at": "2026-01-01T00:00:00Z", "meta": {}})
+                + "\n"
+                + json.dumps({"schema_version": 1, "kind": "hook", "event": "stop", "host": "t",
+                              "project": str(other), "enqueued_at": "2026-01-01T00:00:01Z", "meta": {}})
+                + "\n",
+                encoding="utf-8",
+            )
+            env = dict(os.environ, TRACE_HOME=str(home), TRACE_PROJECT=str(proj))
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "--drain"],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=True,
+            )
+            rows = json.loads(proc.stdout)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["project"], str(proj))
+            remaining = queue.read_text(encoding="utf-8")
+            self.assertIn(str(other), remaining)
+            self.assertNotIn(str(proj), remaining)
 
     def test_install_project_agent_filtering(self):
         installer = SCRIPT.parents[1] / "install_project.py"
@@ -111,11 +149,16 @@ class HookTests(unittest.TestCase):
             )
             self.assertEqual((project / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n")
             self.assertEqual((project / "CLAUDE.md").read_text(encoding="utf-8"), "# Existing Claude\n")
-            self.assertFalse((project / ".cursor" / "rules" / "trace.mdc").exists())
+            # Local mode writes untracked rule surfaces (not tracked AGENTS.md/CLAUDE.md).
+            self.assertTrue((project / "CLAUDE.local.md").is_file())
+            self.assertTrue((project / "AGENTS.local.md").is_file())
+            self.assertTrue((project / ".claude" / "rules" / "trace.md").is_file())
+            self.assertTrue((project / ".cursor" / "rules" / "trace.mdc").is_file())
             self.assertTrue((project / ".claude" / "settings.local.json").exists())
             self.assertTrue((project / ".cursor" / "hooks.json").exists())
             self.assertTrue((project / ".codex" / "hooks.json").exists())
             exclude = (project / ".git" / "info" / "exclude").read_text(encoding="utf-8")
             self.assertIn(".trace/", exclude)
+            self.assertIn("CLAUDE.local.md", exclude)
             prefs = json.loads((project / ".trace" / "preferences.json").read_text(encoding="utf-8"))
             self.assertEqual(prefs["mode"], "discovery")

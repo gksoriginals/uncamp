@@ -83,7 +83,7 @@ Sample size of this seed:
 | Integration | 1 | 6 | Unprompted description match per agent, a situation that fires nothing, hook enqueue under one second, install/uninstall/opt-out |
 | Grader calibration | — | 12 planted failures | Not a product split |
 
-54 test cases and 37 dev cases is still the article's "start from a few dozen tasks" shape for the whole effort. The Git-aware dev cases are the first real-failure-derived tasks (example cleanup, 13 November 2026); promote some to test later, deliberately, in their own change. Per skill, 8 test cases cannot see a small regression. The integration row is smaller on purpose: it checks the install contract, not a model sample. The variance section says how the report states that.
+54 test cases and 37 dev cases is still the article's "start from a few dozen tasks" shape for the whole effort. The Git-aware dev cases are the first real-failure-derived tasks (multi-project cleanup field notes, 13 November 2026); promote some to test later, deliberately, in their own change. Per skill, 8 test cases cannot see a small regression. The integration row is smaller on purpose: it checks the install contract, not a model sample. The variance section says how the report states that.
 
 Anthropic's agent-eval guidance, as the article cites it (Grace et al., 2026), is to start from real failures. Until those exist, this grid is persona-free on purpose: each row is a storage situation, not a story.
 
@@ -274,6 +274,12 @@ python3 evals/run.py --agent codex --model <id>
 python3 evals/run.py --agent claude
 python3 evals/run.py --agent gemini
 python3 evals/run.py --skill ask_trace --split dev
+
+# Full plugin loop (ADR-0053): live Claude cell for session-end / Full enact.
+# Claude is a later adapter (ADR-0002) — not an auto-selected product gate —
+# but explicit live runs are how we dogfood the drain→walk→enact path.
+# Includes se-full-01 (exact consent + Full cues). Task prompt: evals/tasks/full_loop.md.
+python3 evals/run.py --agent claude --skill session_end --split test
 python3 evals/run.py --repeats 3
 python3 evals/run.py --judge
 python3 evals/run.py --baseline evals/out/report.json

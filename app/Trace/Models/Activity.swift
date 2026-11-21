@@ -191,6 +191,7 @@ struct ActivitySummary {
                     case "restored": kind = .restored; title = "Restored"
                     case "kept": kind = .decision; title = "Kept"
                     case "skipped", "failed": kind = .attention; title = "Needs a closer look"
+                    case "tool_removed": kind = .cleaned; title = "Removed with tool"
                     case "nothing_to_clean" where cleanup.scope_complete == true && cleanup.reviewed_paths?.isEmpty == false:
                         kind = .reviewed; title = "Reviewed · nothing to clean"
                     default: break

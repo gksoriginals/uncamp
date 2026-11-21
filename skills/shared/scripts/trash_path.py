@@ -14,6 +14,7 @@ ensure_shared()
 
 from shared.project_root import trace_project_root  # noqa: E402
 from shared.project_scope import skills_may_act  # noqa: E402
+from shared.space import account_after_trash, allocated_bytes, free_space_bytes  # noqa: E402
 from shared.trash import TrashError, move_to_trash  # noqa: E402
 
 
@@ -35,6 +36,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     rel = args.relative
     consent = [rel, Path(rel).name] if args.consent else []
+    source = root / rel
+    allocated = allocated_bytes(source)
+    free_before = free_space_bytes(source)
     try:
         dest = move_to_trash(
             root,
@@ -46,7 +50,22 @@ def main(argv: list[str] | None = None) -> int:
     except TrashError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
-    print(json.dumps({"ok": True, "trash": str(dest), "project_root": str(root)}))
+    account = account_after_trash(
+        path_before=source,
+        allocated_before=allocated,
+        free_before=free_before,
+        volume_hint=root,
+    )
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "trash": str(dest),
+                "project_root": str(root),
+                "account": account,
+            }
+        )
+    )
     return 0
 
 

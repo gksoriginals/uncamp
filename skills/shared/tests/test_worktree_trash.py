@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Linked worktree assess + eval Trash helper."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from shared.worktree_trash import assess_linked_worktree, trash_linked_worktree  # noqa: E402
+
+
+def _git(cwd: Path, args: list[str], env: dict) -> None:
+    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, env=env, text=True)
+
+
+class WorktreeTrashTests(unittest.TestCase):
+    def test_assess_and_eval_trash(self) -> None:
+        env = dict(os.environ)
+        env.update(
+            {
+                "GIT_AUTHOR_NAME": "t",
+                "GIT_AUTHOR_EMAIL": "t@t",
+                "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@t",
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            primary = Path(tmp) / "primary"
+            primary.mkdir()
+            _git(primary, ["init", "-b", "main"], env)
+            (primary / "README.md").write_text("x\n", encoding="utf-8")
+            _git(primary, ["add", "README.md"], env)
+            _git(primary, ["commit", "-m", "i"], env)
+            (primary / ".trace").mkdir()
+            (primary / ".trace" / "preferences.json").write_text(
+                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                encoding="utf-8",
+            )
+            wt = Path(tmp) / "wt"
+            _git(primary, ["worktree", "add", str(wt), "HEAD"], env)
+            assessment = assess_linked_worktree(wt, project_root=primary)
+            self.assertTrue(assessment["ok"], assessment)
+            result = trash_linked_worktree(
+                wt,
+                project_root=primary,
+                expected_fingerprint=assessment["fingerprint"],
+                consent=True,
+                mode="eval",
+            )
+            self.assertTrue(result["ok"])
+            self.assertFalse(wt.exists())
+            listed = subprocess.run(
+                ["git", "-C", str(primary), "worktree", "list"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+            self.assertNotIn(str(wt), listed)
+
+
+if __name__ == "__main__":
+    unittest.main()

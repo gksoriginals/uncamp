@@ -12,7 +12,16 @@ Keep the version-1 memory envelope and safety rules. For an actual cleanup or a 
 }
 ```
 
-Outcomes: `moved`, `restored`, `kept`, `skipped`, `failed`, `nothing_to_clean`. Use a separate event per artifact/action, with its exact `what.location`. Use the project root for a completed `nothing_to_clean` review. `operation_id` stays the same when the same action is reported in multiple logs; a later move of a recreated artifact is a new operation. If the app journal is the source, reuse its entry id. `created.at` is the time of the action/review, not an invented artifact creation date. `evidence_ids` reference the native action receipt or the inspected scope and checks.
+Outcomes: `moved`, `restored`, `kept`, `skipped`, `failed`, `nothing_to_clean`, `tool_removed`. Use a separate event per artifact/action, with its exact `what.location`. Use the project root for a completed `nothing_to_clean` review. `operation_id` stays the same when the same action is reported in multiple logs; a later move of a recreated artifact is a new operation. If the app journal is the source, reuse its entry id. `created.at` is the time of the action/review, not an invented artifact creation date. `evidence_ids` reference the native action receipt or the inspected scope and checks.
+
+For `tool_removed` (docker prune, image remove, and similar — ADR-0010), set `cleanup.tool` to the tool name and omit `trash_destination`. These are not reversible via macOS Trash; they stay report-class unless a later recovery design graduates them.
+
+Optional honest accounting fields on any cleanup object (never invent them):
+
+- `bytes_moved_to_trash` — pre-move allocated size that left the working set
+- `free_space_before` / `free_space_after` / `free_space_delta_bytes` — measured volume free space
+
+Moved-to-Trash bytes are **not** free-space recovery. Disk images (OrbStack, Docker.raw) may not shrink until a separate compact step; record that as report-only when unknown.
 
 Current behavior belongs in the full `item_instruction` and its plain-language action; see [item memory](item-memory.md). Stop writing category-level `resource_behavior` summaries. Existing such notes remain historical context.
 

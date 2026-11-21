@@ -125,11 +125,11 @@ enum SkillInstaller {
             return URL(fileURLWithPath: recorded)
         }
         let bundle = Bundle.main.bundleURL
+        // skills_source.txt, then repo-relative to the app bundle / cwd — no hardcoded clone path.
         let candidates = [
             bundle.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("skills"),
             URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("skills"),
-            URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("projects/trace/skills"),
         ]
         return candidates.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("install.sh").path) }
     }

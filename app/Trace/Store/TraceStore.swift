@@ -235,6 +235,25 @@ final class TraceStore: ObservableObject {
         refresh()
     }
 
+    /// Persist a discovery dismiss / project opt-out so it survives relaunch (ADR-0038).
+    @discardableResult
+    func setOptedOut(_ path: String, optedOut: Bool) -> String {
+        let normalized = ProjectDiscovery.canonicalPath(path)
+        settings.optedOutProjects = settings.optedOutProjects
+            .map(ProjectDiscovery.canonicalPath)
+        if optedOut {
+            if !settings.optedOutProjects.contains(where: { $0.compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame }) {
+                settings.optedOutProjects.append(normalized)
+            }
+        } else {
+            settings.optedOutProjects.removeAll {
+                ProjectDiscovery.canonicalPath($0).compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame
+            }
+        }
+        try? database.saveSettings(settings)
+        return normalized
+    }
+
     /// Setup bootstrap: write selected roots into `~/.trace/index.md` so Home/Run have projects
     /// before skills have a chance to upsert. Skills remain the ongoing index writers.
     func seedProjectsFromSelectedRoots() {

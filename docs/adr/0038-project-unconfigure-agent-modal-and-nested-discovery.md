@@ -31,6 +31,10 @@
    - Recursively search up to depth 3 under developer roots to find repositories without doing heavy storage calculations.
    - For each repo, detect the coding agents present and surface the card with its stack and agent badges.
    - Configuring wires Trace for those agents. The coding agent's first run handles real resource inspection and memory updates.
+4. **Dismiss persists**:
+   - Home **Dismiss** on an unconfigured discovery writes the canonical path into app `settings.optedOutProjects` immediately and filters discovery with canonical/case-insensitive matching.
+   - An in-memory-only dismiss set is not allowed — relaunch must not resurrect dismissed cards.
+   - Settings lists dismissed discoveries (opt-outs that are not selected roots) with **Restore**. Configuring a project clears that path's opt-out.
 
 ## Consequences
 

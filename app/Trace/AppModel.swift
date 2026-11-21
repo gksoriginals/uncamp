@@ -44,7 +44,6 @@ final class AppModel: ObservableObject {
     @Published var homeTab: HomeTab = .tracked
     @Published var discoveredProjects: [DiscoveredProject] = []
     @Published var isScanningForProjects = false
-    private var dismissedProjectPaths = Set<String>()
 
     var appearanceMode: AppearanceMode {
         get { AppearanceMode(rawValue: store.settings.appearance) ?? .system }
@@ -163,7 +162,8 @@ final class AppModel: ObservableObject {
         await store.refreshAutomatically()
 
         let existingRoots = Set(store.projects.map { store.projectRoot(for: $0) })
-        let optedOut = Set(store.settings.optedOutProjects).union(dismissedProjectPaths)
+        // Dismissed discoveries persist in settings.optedOutProjects (not an in-memory set).
+        let optedOut = Set(store.settings.optedOutProjects.map(ProjectDiscovery.canonicalPath))
         let defaultAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
 
         let candidates = await ProjectDiscovery.shared.discoverProjects(
@@ -196,7 +196,8 @@ final class AppModel: ObservableObject {
             projectAgents = [defaultAgent]
         }
 
-        // 2. Add to selected roots and index
+        // 2. Add to selected roots and index; clear any prior dismiss/opt-out for this path
+        store.setOptedOut(project.path, optedOut: false)
         store.addSelectedRoot(project.path)
 
         // 3. Ensure project trace files exist (defaults to Discovery only when missing)
@@ -274,10 +275,19 @@ final class AppModel: ObservableObject {
         await scanForProjects()
     }
 
+    /// Hide an unconfigured discovery card permanently until the user clears opt-out in Settings
+    /// or configures the project. Writes `settings.optedOutProjects` immediately.
     func dismissDiscoveredProject(_ project: DiscoveredProject) {
-        dismissedProjectPaths.insert(project.path)
+        let normalized = store.setOptedOut(project.path, optedOut: true)
         withAnimation(.spring) {
-            discoveredProjects.removeAll { $0.id == project.id }
+            discoveredProjects.removeAll {
+                ProjectDiscovery.canonicalPath($0.path).compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame
+                    || $0.id == project.id
+            }
+            if let configuring = configuringProject,
+               ProjectDiscovery.canonicalPath(configuring.path).compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame {
+                configuringProject = nil
+            }
         }
     }
 

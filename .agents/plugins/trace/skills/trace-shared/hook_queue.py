@@ -1,0 +1,113 @@
+"""Drain Trace hook-queue hints for a project (Full enact wake-up).
+
+The home queue `~/.trace/hook-queue.jsonl` is shared across projects. Draining
+one project must rewrite other projects' rows back (ADR-0052).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import uuid
+from pathlib import Path
+from typing import Any
+
+from .io import atomic_write_text
+from .project_root import trace_project_root
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.is_file():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not rows:
+        path.unlink(missing_ok=True)
+        return
+    body = "\n".join(json.dumps(row, ensure_ascii=False, sort_keys=True) for row in rows) + "\n"
+    atomic_write_text(path, body)
+
+
+def _rotate(path: Path) -> list[dict[str, Any]]:
+    if not path.is_file():
+        return []
+    rotated = path.with_name(path.name + ".drain-" + uuid.uuid4().hex)
+    try:
+        path.rename(rotated)
+    except FileNotFoundError:
+        return []
+    try:
+        return _read_jsonl(rotated)
+    finally:
+        rotated.unlink(missing_ok=True)
+
+
+def _belongs(row: dict[str, Any], root: Path) -> bool:
+    """True only when the row is clearly for this Trace project.
+
+    Rows with no project field stay in the shared queue (rewritten back).
+    """
+    root_s = str(root.resolve())
+    proj = row.get("project")
+    if not proj:
+        return False
+    try:
+        p = Path(str(proj)).expanduser().resolve()
+    except OSError:
+        return False
+    if str(p) == root_s or str(p).startswith(root_s + os.sep):
+        return True
+    try:
+        return str(trace_project_root(p)) == root_s
+    except OSError:
+        return False
+
+
+def _dedupe(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        key = f"{row.get('enqueued_at')}|{row.get('event')}|{row.get('host')}|{row.get('project')}"
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(row)
+    return out
+
+
+def drain_hooks(
+    project_root: Path | str | None = None,
+    *,
+    home: Path | str | None = None,
+) -> list[dict[str, Any]]:
+    """Drain cues for this project; rewrite other projects' home-queue rows."""
+    root = trace_project_root(project_root)
+    home_path = Path(home or os.environ.get("TRACE_HOME", Path.home() / ".trace")).expanduser()
+    kept_for_project: list[dict[str, Any]] = []
+
+    home_queue = home_path / "hook-queue.jsonl"
+    home_rows = _rotate(home_queue)
+    others = [row for row in home_rows if not _belongs(row, root)]
+    mine = [row for row in home_rows if _belongs(row, root)]
+    kept_for_project.extend(mine)
+    # Critical: put other projects' rows back before touching the project queue.
+    _write_jsonl(home_queue, _dedupe(others))
+
+    project_queue = root / ".trace" / "hook-queue.jsonl"
+    kept_for_project.extend(_rotate(project_queue))
+
+    return _dedupe(kept_for_project)

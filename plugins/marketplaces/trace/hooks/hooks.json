@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${PLUGIN_ROOT}/hooks/enqueue.py --event Stop --host plugin",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/enqueue.py\" --event Stop --host plugin",
             "timeout": 3
           }
         ]
@@ -17,13 +17,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ${PLUGIN_ROOT}/hooks/enqueue.py --event SessionEnd --host plugin",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/enqueue.py\" --event SessionEnd --host plugin",
             "timeout": 3
           }
         ]
       }
-    ],
-    "stop": [{ "command": "python3 hooks/enqueue.py --event stop --host plugin" }],
-    "sessionEnd": [{ "command": "python3 hooks/enqueue.py --event sessionEnd --host plugin" }]
+    ]
   }
 }

@@ -7,7 +7,7 @@
 
 ## Context
 
-example dogfood showed Trace as a strong record/safety layer but not a self-running loop: hooks enqueued and were never consumed; agents did not run Trace unprompted; Decide-later added multi-step friction. The product moved from skills-only to a plugin with hooks, rules, and memory. Full mode should use those capabilities to enact locked hygiene plans.
+Dogfood showed Trace as a strong record/safety layer but not a self-running loop: hooks enqueued and were never consumed; agents did not run Trace unprompted; Decide-later added multi-step friction. The product moved from skills-only to a plugin with hooks, rules, and memory. Full mode should use those capabilities to enact locked hygiene plans.
 
 ## Decision
 

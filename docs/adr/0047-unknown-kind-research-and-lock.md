@@ -7,7 +7,7 @@
 
 ## Context
 
-example readiness pressure pushed Trace toward growing **kind-specific assessors** in shared Python (worktree unique-ignored twins, regenerable name lists as product truth, and similar). That duplicates what the coding agent already does well—research a new class of storage, read this repo and live evidence, and write Item / Actions—and does not scale to every project-work kind.
+Readiness pressure pushed Trace toward growing **kind-specific assessors** in shared Python (worktree unique-ignored twins, regenerable name lists as product truth, and similar). That duplicates what the coding agent already does well—research a new class of storage, read this repo and live evidence, and write Item / Actions—and does not scale to every project-work kind.
 
 ## Decision
 

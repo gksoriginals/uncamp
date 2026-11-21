@@ -97,8 +97,37 @@ def install_rules(project: Path, agents: set[str] | None = None) -> list[str]:
     return written
 
 
+def install_local_rules(project: Path, agents: set[str] | None = None) -> list[str]:
+    """Untracked rule surfaces for --mode local (ADR-0052). Never writes AGENTS.md/CLAUDE.md."""
+    project.mkdir(parents=True, exist_ok=True)
+    written: list[str] = []
+    has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
+
+    if not has_agents_filter or "claude" in agents:
+        claude_local = project / "CLAUDE.local.md"
+        current = claude_local.read_text(encoding="utf-8") if claude_local.is_file() else ""
+        _atomic_write(claude_local, _upsert(current))
+        written.append(str(claude_local))
+        claude_rule = project / ".claude" / "rules" / "trace.md"
+        _atomic_write(claude_rule, BLOCK)
+        written.append(str(claude_rule))
+
+    if not has_agents_filter or "cursor" in agents or "windsurf" in agents or "copilot" in agents:
+        rule = project / ".cursor" / "rules" / "trace.mdc"
+        _cursor_rule(rule)
+        written.append(str(rule))
+
+    if not has_agents_filter or "codex" in agents or "antigravity" in agents:
+        agents_local = project / "AGENTS.local.md"
+        current = agents_local.read_text(encoding="utf-8") if agents_local.is_file() else ""
+        _atomic_write(agents_local, _upsert(current))
+        written.append(str(agents_local))
+
+    return written
+
+
 def remove_rules(project: Path) -> None:
-    for rel in ("AGENTS.md", "CLAUDE.md"):
+    for rel in ("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.local.md"):
         path = project / rel
         if not path.is_file():
             continue
@@ -107,9 +136,12 @@ def remove_rules(project: Path) -> None:
             _atomic_write(path, stripped if stripped.endswith("\n") else stripped + "\n")
         else:
             path.unlink()
-    rule = project / ".cursor" / "rules" / "trace.mdc"
-    if rule.is_file() and START in rule.read_text(encoding="utf-8"):
-        rule.unlink()
+    for rule in (
+        project / ".cursor" / "rules" / "trace.mdc",
+        project / ".claude" / "rules" / "trace.md",
+    ):
+        if rule.is_file() and START in rule.read_text(encoding="utf-8"):
+            rule.unlink()
 
 
 def _load_json(path: Path) -> dict:
@@ -221,18 +253,29 @@ def opted_out(project: Path) -> bool:
     return (project / ".trace" / "opt-out").is_file()
 
 
+_LOCAL_EXCLUDE = (
+    ".trace/",
+    "CLAUDE.local.md",
+    "AGENTS.local.md",
+    ".cursor/rules/trace.mdc",
+    ".claude/rules/trace.md",
+)
+
+
 def ensure_exclude(project: Path) -> None:
     exclude = project / ".git" / "info" / "exclude"
     if not exclude.parent.is_dir():
         return
     exclude.parent.mkdir(parents=True, exist_ok=True)
-    if not exclude.is_file():
-        exclude.write_text(".trace/\n", encoding="utf-8")
+    existing = exclude.read_text(encoding="utf-8").splitlines() if exclude.is_file() else []
+    missing = [line for line in _LOCAL_EXCLUDE if line not in existing]
+    if not missing:
         return
-    lines = exclude.read_text(encoding="utf-8").splitlines()
-    if ".trace/" not in lines:
-        with exclude.open("a", encoding="utf-8") as handle:
-            handle.write("\n.trace/\n")
+    with exclude.open("a" if exclude.is_file() else "w", encoding="utf-8") as handle:
+        if exclude.is_file() and existing and existing[-1] != "":
+            handle.write("\n")
+        for line in missing:
+            handle.write(line + "\n")
 
 
 def wire(
@@ -246,9 +289,12 @@ def wire(
         return f"opt-out present at {project}/.trace/opt-out; left rules and hooks off"
     if mode not in {"local", "standard"}:
         raise ValueError(f"mode must be local|standard, got {mode!r}")
-    # Local: hooks + exclude + .trace only — no tracked AGENTS.md / CLAUDE.md / rules.
+    # Standard: tracked AGENTS.md / CLAUDE.md / .cursor/rules.
+    # Local: untracked CLAUDE.local.md / AGENTS.local.md / .claude/rules / .cursor/rules + exclude.
     if mode == "standard":
         install_rules(project, agents)
+    else:
+        install_local_rules(project, agents)
     install_hooks(project, script_src, agents)
     ensure_exclude(project)
     # Default preferences (discovery until the app flips Full). Migrates legacy mode file.
@@ -261,7 +307,8 @@ def wire(
         if not prefs_file.is_file():
             write_preferences(project, mode="discovery", suppressed_items=[])
     agent_msg = f" for {', '.join(sorted(agents))}" if agents and "all" not in agents else ""
-    return f"wired {mode} hooks{' and rules' if mode == 'standard' else ''} in {project}{agent_msg}"
+    rule_msg = " and rules" if mode == "standard" else " and local rules"
+    return f"wired {mode} hooks{rule_msg} in {project}{agent_msg}"
 
 
 def unwire(project: Path) -> str:
@@ -287,7 +334,7 @@ def main(argv: list[str] | None = None) -> int:
         "--mode",
         choices=("local", "standard"),
         default="standard",
-        help="local: hooks+exclude only; standard: also write tracked rule files",
+        help="local: hooks+exclude+untracked local rules; standard: tracked AGENTS.md/CLAUDE.md/rules",
     )
     parser.add_argument("--uninstall", action="store_true")
     parser.add_argument("--opt-out", action="store_true")

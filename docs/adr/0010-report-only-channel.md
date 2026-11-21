@@ -6,7 +6,7 @@
 
 ## Context
 
-PRD §8.5 keeps tool-native removals that cannot be restored via Trash (containers, volumes, image prune, and similar) **report-only** until a separate recovery/action design exists. The example cleanup field notes needed an eval (`se-dev-11`) for a never-started container: proposals must stay empty, and the finding must still be written down.
+PRD §8.5 keeps tool-native removals that cannot be restored via Trash (containers, volumes, image prune, and similar) **report-only** until a separate recovery/action design exists. Dogfood field notes needed an eval (`se-dev-11`) for a never-started container: proposals must stay empty, and the finding must still be written down.
 
 Two shapes were considered:
 

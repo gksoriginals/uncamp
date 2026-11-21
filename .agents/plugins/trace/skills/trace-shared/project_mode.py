@@ -27,26 +27,18 @@ def mode_path(project_root: Path | str) -> Path:
 
 
 def find_project_root(start: Path | str) -> Path | None:
-    """Walk up for a *project* Trace folder — not the global `~/.trace` index home."""
+    """Walk up for a *project* Trace folder — not the global `~/.trace` index home.
+
+    Uses the same markers as `project_root.is_project_trace_dir` (ADR-0052).
+    """
+    from .project_root import is_project_trace_dir
+
     cur = Path(start).expanduser().resolve()
     if cur.is_file():
         cur = cur.parent
-    home_trace = (Path.home() / ".trace").resolve()
     for _ in range(64):
-        prefs_file = cur / prefs.PREFS_REL
-        mode_file = cur / MODE_REL
-        trace_dir = cur / ".trace"
-        if prefs_file.is_file() or mode_file.is_file():
+        if is_project_trace_dir(cur):
             return cur
-        # Project-local markers only. `~/.trace` holds the global index, not project mode.
-        if trace_dir.is_dir() and trace_dir.resolve() != home_trace:
-            if (
-                (trace_dir / "memory").is_dir()
-                or (trace_dir / "opt-out").is_file()
-                or (trace_dir / "hooks").is_dir()
-                or (trace_dir / "preferences.json").is_file()
-            ):
-                return cur
         if cur.parent == cur:
             break
         cur = cur.parent

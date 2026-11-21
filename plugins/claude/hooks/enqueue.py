@@ -2,7 +2,7 @@
 """Stop / session-end hook. Append one queue line and exit.
 
 Does not scan the tree, read credential files, or delete anything.
-The app or the next session drains ~/.trace/hook-queue.jsonl.
+Session-end / full_pass drains via shared.hook_queue (rewrites other projects).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import os
 import select
 import sys
 import stat
-import uuid
+import types
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -51,32 +51,83 @@ def _append(path: Path, line: str) -> None:
         os.close(fd)
 
 
+def _package_roots(here: Path) -> list[Path]:
+    """Candidate roots for the portable `shared` / `trace-shared` package.
+
+    Works from repo `skills/hooks`, project `.trace/hooks`, and host plugin hooks —
+    never assumes a particular clone path.
+    """
+    home = Path.home()
+    roots: list[Path] = [
+        here.parents[1] / "shared",  # skills/hooks → skills/shared
+        here.parents[2] / "shared",
+        here.parents[1] / "trace-shared",
+        here.parents[2] / "trace-shared",
+        here.parents[1] / "skills" / "trace-shared",
+        home / ".cursor" / "skills" / "trace-shared",
+        home / ".agents" / "skills" / "trace-shared",
+        home / ".claude" / "skills" / "trace-shared",
+        home / ".gemini" / "antigravity" / "skills" / "trace-shared",
+    ]
+    src = home / ".trace" / "skills_source.txt"
+    if src.is_file():
+        try:
+            recorded = Path(src.read_text(encoding="utf-8").strip()).expanduser()
+            if recorded.is_dir():
+                roots.append(recorded / "shared")
+                roots.append(recorded.parent / "skills" / "shared")
+        except OSError:
+            pass
+    return roots
+
+
+def _load_shared(here: Path) -> Path | None:
+    for package_root in _package_roots(here):
+        if (package_root / "project_root.py").is_file() or (package_root / "hook_queue.py").is_file():
+            pkg = types.ModuleType("shared")
+            pkg.__path__ = [str(package_root)]
+            sys.modules["shared"] = pkg
+            return package_root
+    return None
+
+
+def _resolve_project(cwd: Path, here: Path) -> Path:
+    """Primary Trace project for this cwd (linked worktrees → primary)."""
+    if _load_shared(here) is not None:
+        from shared.project_root import trace_project_root  # noqa: E402
+
+        return trace_project_root(cwd)
+    return cwd
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Enqueue a Trace hook event")
     parser.add_argument("--event", default="stop")
     parser.add_argument("--host", default=os.environ.get("TRACE_HOST", "unknown"))
-    parser.add_argument("--drain", action="store_true")
+    parser.add_argument(
+        "--drain",
+        action="store_true",
+        help="Drain this project's cues via shared.hook_queue (rewrites other projects)",
+    )
     args = parser.parse_args(argv)
 
     home = Path(os.environ.get("TRACE_HOME", str(Path.home() / ".trace"))).expanduser()
-    project = Path(os.environ.get("TRACE_PROJECT", Path.cwd())).expanduser()
-    if (project / ".trace" / "opt-out").is_file():
-        return 0
-    shared = home / "hook-queue.jsonl"
+    cwd = Path(os.environ.get("TRACE_PROJECT", Path.cwd())).expanduser()
+    here = Path(__file__).resolve()
+    project = _resolve_project(cwd, here)
 
     if args.drain:
-        if not shared.is_file():
-            print("[]")
+        # Always go through the shared drain so other projects' rows are preserved.
+        if _load_shared(here) is not None:
+            from shared.hook_queue import drain_hooks  # noqa: E402
+
+            rows = drain_hooks(project, home=home)
+            print(json.dumps(rows))
             return 0
-        rotated = shared.with_name(shared.name + ".drain-" + uuid.uuid4().hex)
-        try:
-            shared.rename(rotated)
-        except FileNotFoundError:
-            print("[]")
-            return 0
-        lines = rotated.read_text(encoding="utf-8").splitlines()
-        rotated.unlink()
-        print(json.dumps(lines))
+        print("[]")
+        return 0
+
+    if (project / ".trace" / "opt-out").is_file():
         return 0
 
     # Stop hooks must not create Trace state in an unrelated working folder.
@@ -95,12 +146,11 @@ def main(argv: list[str] | None = None) -> int:
         "note": "drain in the app or the next session; do not clean up in the hook",
     }
     line = json.dumps(record, ensure_ascii=False) + "\n"
-    for queue in (shared, project / ".trace" / "hook-queue.jsonl"):
+    for queue in (home / "hook-queue.jsonl", project / ".trace" / "hook-queue.jsonl"):
         try:
             _append(queue, line)
         except OSError:
-            # A failed hint must not block normal harness completion. Another
-            # writable queue can still preserve it; no scan or retry is started.
+            # A failed hint must not block normal harness completion.
             continue
     return 0
 
