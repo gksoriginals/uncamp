@@ -7,7 +7,7 @@ from typing import Any
 
 from .consent import normalize_approval, standing_approvals
 from .items import current_items
-from .memory import read_events
+from .memory import default_memory_dir, default_memory_log, read_events
 
 
 def approvals_from_event(event: dict[str, Any] | None) -> list[dict[str, str]]:
@@ -19,22 +19,30 @@ def approvals_from_event(event: dict[str, Any] | None) -> list[dict[str, str]]:
     return standing_approvals(raw if isinstance(raw, list) else [])
 
 
+def _memory_source(root: Path) -> Path | None:
+    mem = default_memory_dir(root)
+    if mem.exists():
+        return mem
+    log = default_memory_log(root)
+    return log if log.exists() else None
+
+
 def load_project_approvals(project_root: Path | str) -> list[dict[str, str]]:
-    """Union of standing approvals from every current item_instruction."""
+    """Union of standing approvals from *current* item_instruction revisions only.
+
+    Superseded revisions (correction_of chains / replaced same-path heads) must
+    not keep a revoked exact approval alive for consent_check.
+    """
     root = Path(project_root).expanduser().resolve()
-    source = root / ".trace" / "memory"
-    if not source.exists():
-        source = root / ".trace" / "memory.jsonl"
-    if not source.exists():
+    source = _memory_source(root)
+    if source is None:
         return []
     events = read_events(source)
+    by_id = {e.get("event_id"): e for e in events if e.get("event_id")}
     seen: set[tuple[str, str]] = set()
     out: list[dict[str, str]] = []
-    for event in events:
-        if event.get("event_type") != "item_instruction":
-            continue
-        if event.get("status", "active") != "active":
-            continue
+    for row in current_items(events, project_root=root):
+        event = by_id.get(row.get("event_id"))
         for approval in approvals_from_event(event):
             key = (approval["path"], approval["fingerprint"])
             if key in seen:

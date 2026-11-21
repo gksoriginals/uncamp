@@ -18,9 +18,10 @@ ensure_shared()
 
 from shared.approvals import approvals_from_event, load_project_approvals  # noqa: E402
 from shared.coverage_ledger import coverage_summary, record_pass  # noqa: E402
+from shared.find_signals import evaluate_find_signals  # noqa: E402
 from shared.hook_queue import drain_hooks  # noqa: E402
 from shared.items import current_items  # noqa: E402
-from shared.memory import read_events  # noqa: E402
+from shared.memory import default_memory_dir, default_memory_log, read_events  # noqa: E402
 from shared.preferences import read_mode  # noqa: E402
 from shared.project_root import trace_project_root  # noqa: E402
 from shared.project_scope import skills_may_act  # noqa: E402
@@ -29,9 +30,9 @@ from shared.trash_ledger import open_only_copy_risks  # noqa: E402
 
 
 def _items(root: Path) -> list[dict]:
-    source = root / ".trace" / "memory"
+    source = default_memory_dir(root)
     if not source.exists():
-        source = root / ".trace" / "memory.jsonl"
+        source = default_memory_log(root)
     if not source.exists():
         return []
     events = read_events(source)
@@ -74,6 +75,12 @@ def main(argv: list[str] | None = None) -> int:
     items = _items(root)
     coverage = coverage_summary(root)
     trash_risks = open_only_copy_risks(root)
+    # Refresh the find-signals snapshot so SessionStart only wakes on real diffs.
+    try:
+        signals = evaluate_find_signals(root, write_baseline=True, refresh=True)
+        signals_path = signals.get("path")
+    except Exception:
+        signals_path = None
     payload = {
         "ok": True,
         "project_root": str(root),
@@ -82,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         "reconcile_hint": hint,
         "coverage": coverage,
         "trash_only_copy_risks": trash_risks,
+        "find_signals_path": signals_path,
         "standing_approvals": load_project_approvals(root),
         "items": [
             {

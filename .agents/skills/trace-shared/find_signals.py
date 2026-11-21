@@ -205,6 +205,45 @@ def write_find_signals(project_root: Path | str, *, dest: Path | str | None = No
     return out
 
 
+def evaluate_find_signals(
+    project_root: Path | str,
+    *,
+    write_baseline: bool = True,
+    refresh: bool = False,
+    against: Path | str | None = None,
+) -> dict[str, Any]:
+    """Diff against the stored snapshot; optionally write baseline or refresh.
+
+    Missing snapshot is never a wake delta (`changed` stays false). Callers that
+    gate SessionStart must use this helper rather than re-implementing the rule.
+    """
+    root = Path(project_root).expanduser().resolve()
+    snapshot_path = Path(against) if against else (root / ".trace" / "find-signals.json")
+    previous = load_find_signals(snapshot_path)
+    current = collect_find_signals(root)
+    delta = diff_find_signals(current, previous)
+    baseline_written = False
+    refreshed = False
+    path: Path | None = None
+    if refresh:
+        path = write_find_signals(root, dest=snapshot_path)
+        refreshed = True
+    elif write_baseline and delta.get("baseline_needed"):
+        path = write_find_signals(root, dest=snapshot_path)
+        baseline_written = True
+    return {
+        "schema_version": 1,
+        "project_root": str(root),
+        "changed": bool(delta.get("changed")),
+        "baseline_needed": bool(delta.get("baseline_needed")),
+        "baseline_written": baseline_written,
+        "refreshed": refreshed,
+        "path": str(path) if path else (str(snapshot_path) if snapshot_path.is_file() else None),
+        "diff": delta,
+        "current": current,
+    }
+
+
 def _lock_map(snapshot: dict[str, Any]) -> dict[str, str]:
     return {
         str(row.get("path")): str(row.get("sha256_prefix") or "")
@@ -238,12 +277,15 @@ def diff_find_signals(
 ) -> dict[str, Any]:
     """Compare two find-signal snapshots. Facts only — no Trash policy."""
     if not previous:
+        # Missing snapshot is not a delta. Callers should write a baseline
+        # (SessionStart / full_pass) so the next session can diff for real.
         return {
             "schema_version": 1,
             "kind": "find_signals_diff",
             "has_previous": False,
-            "changed": True,
-            "note": "No previous snapshot; treat current capture as the baseline.",
+            "changed": False,
+            "baseline_needed": True,
+            "note": "No previous snapshot; write a baseline before treating signals as changed.",
         }
     cur_locks = _lock_map(current)
     prev_locks = _lock_map(previous)
@@ -283,7 +325,7 @@ def diff_find_signals(
         "sizes_new_large": new_large,
         "previous_captured_at": previous.get("captured_at"),
         "current_captured_at": current.get("captured_at"),
-        "note": "Facts only. Unchanged snapshots can skip a Full walk; never Trash consent.",
+        "note": "Facts only. Unchanged snapshots can skip a cue-driven walk; never Trash consent.",
     }
 
 

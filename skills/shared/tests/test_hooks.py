@@ -64,10 +64,18 @@ class HookTests(unittest.TestCase):
 
     def test_plugin_copies_match_the_canonical_hook(self):
         repo = SCRIPT.parents[2]
+        hooks_dir = SCRIPT.parent
+        names = ("enqueue.py", "cue_context.py", "resolve_shared.py")
         for host in ("cursor", "codex", "claude", "antigravity"):
-            self.assertEqual((repo / "plugins" / host / "hooks/enqueue.py").read_bytes(), SCRIPT.read_bytes())
-        market = repo / "plugins" / "marketplaces" / "trace" / "hooks" / "enqueue.py"
-        self.assertEqual(market.read_bytes(), SCRIPT.read_bytes())
+            for name in names:
+                self.assertEqual(
+                    (repo / "plugins" / host / "hooks" / name).read_bytes(),
+                    (hooks_dir / name).read_bytes(),
+                    f"{host}/hooks/{name}",
+                )
+        market = repo / "plugins" / "marketplaces" / "trace" / "hooks"
+        for name in names:
+            self.assertEqual((market / name).read_bytes(), (hooks_dir / name).read_bytes(), name)
 
     def test_drain_dedupes_plugin_and_project_stop_for_same_session(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -58,6 +58,48 @@ class ApprovalsTests(unittest.TestCase):
             self.assertEqual(len(loaded), 1)
             self.assertEqual(loaded[0]["fingerprint"], "fp-dist")
 
+    def test_revoked_approval_on_superseded_revision_is_ignored(self) -> None:
+        """Safety: correcting away approvals must stop consent_check skip-ask."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_preferences(root, mode="default", configured=True)
+            mem = root / ".trace" / "memory"
+            location = str(root / "dist")
+            v1 = {
+                "schema_version": 1,
+                "event_id": "v1",
+                "event_type": "item_instruction",
+                "status": "active",
+                "what": {"id": "dist", "kind": "builds", "location": location, "name": "dist"},
+                "action": "Approved: move to Trash.",
+                "why": "was approved",
+                "approvals": [{"path": location, "fingerprint": "fp-old"}],
+                "claim": "observed",
+                "agent": {"harness": "test", "session_id": "s1"},
+                "project": {"id": "p", "consumers": []},
+                "created": {"at": "2026-01-01T00:00:00Z", "source": "observed"},
+                "can_go_when": "approved",
+                "evidence_ids": ["setup"],
+                "correction_of": None,
+            }
+            v2 = {
+                **v1,
+                "event_id": "v2",
+                "action": "Ask before Trash.",
+                "why": "approval revoked",
+                "approvals": [],
+                "created": {"at": "2026-01-02T00:00:00Z", "source": "observed"},
+                "correction_of": "v1",
+                "agent": {"harness": "test", "session_id": "s2"},
+            }
+            write_events_markdown(mem, [v1, v2])
+            loaded = load_project_approvals(root)
+            self.assertEqual(
+                loaded,
+                [],
+                f"revoked approval from superseded v1 must not count; got {loaded!r}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

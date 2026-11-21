@@ -22,7 +22,8 @@ Live installed-product runs showed Discovery was read as “do nothing” (0/3 r
 - `allows_cleanup` is false only for `record_only`.
 - Trash reason code is `record-only` (was `discovery-only`).
 - Standing approvals live on `item_instruction.approvals` and round-trip through markdown frontmatter; `consent_check` loads them from memory by default.
-- Live scenarios retarget modes; Claude SessionStart + Cursor `sessionStart` inject cue context when pending (Codex/Antigravity wake still enqueue-only until those hosts expose an equivalent).
+- Live scenarios retarget modes; SessionStart adapters call shared `wake.assess_project_wake` and emit dual Claude/Cursor JSON shapes when cues or real signal diffs are pending (Codex/Antigravity wake still enqueue-only until those hosts expose an equivalent).
+- Missing `find-signals.json` writes a baseline without waking; `full_pass` refreshes via `evaluate_find_signals`. Standing approvals load only from `current_items` heads.
 
 ## What would change it
 

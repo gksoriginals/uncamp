@@ -56,6 +56,8 @@ class FullPassTests(unittest.TestCase):
             self.assertFalse((home / "hook-queue.jsonl").exists())
             self.assertIn("harness ask", payload["next"].lower())
             self.assertIn("consent_check", payload["next"].lower())
+            self.assertTrue((proj / ".trace" / "find-signals.json").is_file())
+            self.assertTrue(str(payload.get("find_signals_path") or "").endswith("find-signals.json"))
 
     def test_full_pass_refuses_unconfigured(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -14,8 +14,7 @@ ensure_shared()
 
 from shared.find_signals import (  # noqa: E402
     collect_find_signals,
-    diff_find_signals,
-    load_find_signals,
+    evaluate_find_signals,
     write_find_signals,
 )
 from shared.project_root import trace_project_root  # noqa: E402
@@ -38,19 +37,26 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"ok": False, "error": "skills_may_act:false", "project_root": str(root)}))
         return 2
     if args.diff:
-        previous_path = args.against or (root / ".trace" / "find-signals.json")
-        previous = load_find_signals(previous_path)
-        current = collect_find_signals(root)
-        payload = {
-            "ok": True,
-            "project_root": str(root),
-            "diff": diff_find_signals(current, previous),
-            "current": current,
-        }
-        if args.write:
-            path = write_find_signals(root)
-            payload["path"] = str(path)
-        print(json.dumps(payload, ensure_ascii=False))
+        result = evaluate_find_signals(
+            root,
+            write_baseline=True,
+            refresh=bool(args.write),
+            against=args.against,
+        )
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "project_root": result["project_root"],
+                    "diff": result["diff"],
+                    "current": result["current"],
+                    "path": result.get("path"),
+                    "baseline_written": result.get("baseline_written"),
+                    "refreshed": result.get("refreshed"),
+                },
+                ensure_ascii=False,
+            )
+        )
         return 0
     if args.write:
         path = write_find_signals(root)

@@ -13,9 +13,14 @@ import os
 import select
 import sys
 import stat
-import types
 from datetime import datetime, timezone
 from pathlib import Path
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from resolve_shared import load_shared  # noqa: E402
 
 SAFE_KEYS = ("hook_event_name", "conversation_id", "session_id", "cwd", "event")
 
@@ -47,70 +52,8 @@ def _append(path: Path, line: str) -> None:
         os.close(fd)
 
 
-def _package_roots(here: Path) -> list[Path]:
-    home = Path.home()
-    roots: list[Path] = [
-        here.parents[1] / "shared",
-        here.parents[2] / "shared",
-        here.parents[1] / "trace-shared",
-        here.parents[2] / "trace-shared",
-        here.parents[1] / "skills" / "trace-shared",
-        home / ".cursor" / "skills" / "trace-shared",
-        home / ".agents" / "skills" / "trace-shared",
-        home / ".claude" / "skills" / "trace-shared",
-        home / ".gemini" / "antigravity" / "skills" / "trace-shared",
-    ]
-    src = home / ".trace" / "skills_source.txt"
-    if src.is_file():
-        try:
-            recorded = Path(src.read_text(encoding="utf-8").strip()).expanduser()
-            if recorded.is_dir():
-                roots.append(recorded / "shared")
-                roots.append(recorded.parent / "skills" / "shared")
-        except OSError:
-            pass
-    return roots
-
-
-def _version_score(root: Path) -> int:
-    score = 0
-    if (root / "coverage_ledger.py").is_file():
-        score += 100_000
-    if (root / "approvals.py").is_file():
-        score += 10_000
-    ver = root / "VERSION"
-    if ver.is_file():
-        try:
-            parts = [int(p) for p in ver.read_text(encoding="utf-8").strip().split(".")[:3]]
-            while len(parts) < 3:
-                parts.append(0)
-            score += parts[0] * 1_000_000 + parts[1] * 1_000 + parts[2]
-        except ValueError:
-            pass
-    return score
-
-
-def _load_shared(here: Path) -> Path | None:
-    """Prefer the newest shared copy that has coverage_ledger (avoid stale host installs)."""
-    ranked = sorted(
-        (
-            (_version_score(root), str(root), root)
-            for root in _package_roots(here)
-            if (root / "project_root.py").is_file() or (root / "hook_queue.py").is_file()
-        ),
-        reverse=True,
-    )
-    if not ranked:
-        return None
-    root = ranked[0][2]
-    pkg = types.ModuleType("shared")
-    pkg.__path__ = [str(root)]
-    sys.modules["shared"] = pkg
-    return root
-
-
 def _resolve_project(cwd: Path, here: Path) -> Path:
-    if _load_shared(here) is not None:
+    if load_shared(here) is not None:
         from shared.project_root import trace_project_root  # noqa: E402
 
         return trace_project_root(cwd)
@@ -131,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     home = Path(os.environ.get("TRACE_HOME", str(Path.home() / ".trace"))).expanduser()
     cwd = Path(os.environ.get("TRACE_PROJECT", Path.cwd())).expanduser()
     here = Path(__file__).resolve()
-    shared_root = _load_shared(here)
+    shared_root = load_shared(here)
     project = _resolve_project(cwd, here)
 
     if args.drain:
@@ -192,12 +135,17 @@ def main(argv: list[str] | None = None) -> int:
                 pass
     else:
         try:
-            diag = project / ".trace" / "diagnostics.log"
-            diag.parent.mkdir(parents=True, exist_ok=True)
-            with diag.open("a", encoding="utf-8") as handle:
-                handle.write(f"{record['enqueued_at']} shared package not found for enqueue\n")
-        except OSError:
-            pass
+            from shared.diagnostics import append_diagnostic  # noqa: E402
+
+            append_diagnostic(project, "shared package not found for enqueue")
+        except Exception:
+            try:
+                diag = project / ".trace" / "diagnostics.log"
+                diag.parent.mkdir(parents=True, exist_ok=True)
+                with diag.open("a", encoding="utf-8") as handle:
+                    handle.write(f"{record['enqueued_at']} shared package not found for enqueue\n")
+            except OSError:
+                pass
     return 0
 
 
