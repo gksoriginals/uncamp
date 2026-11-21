@@ -20,8 +20,10 @@ from .items import current_items
 from .memory import default_memory_dir, default_memory_log, read_events
 from .preferences import read_mode
 
-# Subcommand name for the thin PATH CLI (skills/shared/scripts/trace).
+# Subcommand name for the thin PATH CLI (skills/shared/scripts/tracectl).
+# Named tracectl — macOS ships /usr/bin/trace.
 _FULL_PASS_CLI = "full-pass"
+_TRACE_CLI_NAME = "tracectl"
 _TRACE_CLI_MARKER = "trace-helpers"
 
 
@@ -77,13 +79,13 @@ def _is_trace_cli(path: Path) -> bool:
 
 
 def resolve_trace_cli() -> Path | None:
-    """Installed or packaged `trace` CLI suitable for harness allow-rules."""
+    """Installed or packaged `tracectl` suitable for harness allow-rules."""
     home = Path.home()
     candidates: list[Path] = [
-        home / ".local" / "bin" / "trace",
-        Path(__file__).resolve().parent / "scripts" / "trace",
+        home / ".local" / "bin" / _TRACE_CLI_NAME,
+        Path(__file__).resolve().parent / "scripts" / _TRACE_CLI_NAME,
     ]
-    which = shutil.which("trace")
+    which = shutil.which(_TRACE_CLI_NAME)
     if which:
         candidates.append(Path(which))
     seen: set[str] = set()
@@ -96,10 +98,9 @@ def resolve_trace_cli() -> Path | None:
         if key in seen:
             continue
         seen.add(key)
-        if path.is_file() and os.access(path, os.X_OK) and _is_trace_cli(path):
-            return path
-        # Packaged copy may not be +x yet; still usable via python3.
-        if path.is_file() and _is_trace_cli(path) and path.name == "trace":
+        if not path.is_file() or not _is_trace_cli(path):
+            continue
+        if os.access(path, os.X_OK) or path.name == _TRACE_CLI_NAME:
             return path
     return None
 
@@ -107,19 +108,19 @@ def resolve_trace_cli() -> Path | None:
 def helper_command(project_root: Path | str, *, script: str = "full_pass.py") -> str | None:
     """Shell-ready wake helper invocation (packaging, not policy).
 
-    Prefer PATH/`~/.local/bin` `trace` (stable allow-rule). Else
-    `python3` + absolute `full_pass.py` — never `sys.executable` (Homebrew
-    python3.x paths fail headless allowlists that only permit `python3`).
+    Prefer PATH/`~/.local/bin` `tracectl` (stable allow-rule; not macOS
+    `/usr/bin/trace`). Else `python3` + absolute `full_pass.py` — never
+    `sys.executable`.
     """
     root = Path(project_root).expanduser().resolve()
     want_full_pass = script in {"full_pass.py", "full_pass", "full-pass"}
     if want_full_pass:
-        which = shutil.which("trace")
+        which = shutil.which(_TRACE_CLI_NAME)
         if which:
             which_path = Path(which)
             if _is_trace_cli(which_path):
-                return f'trace {_FULL_PASS_CLI} --project-root "{root}"'
-        known = Path.home() / ".local" / "bin" / "trace"
+                return f'{_TRACE_CLI_NAME} {_FULL_PASS_CLI} --project-root "{root}"'
+        known = Path.home() / ".local" / "bin" / _TRACE_CLI_NAME
         if known.is_file() and _is_trace_cli(known):
             return f'"{known}" {_FULL_PASS_CLI} --project-root "{root}"'
 
@@ -263,7 +264,7 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
         )
     else:
         helper_hint = (
-            "Next: run `trace full-pass` if on PATH, else "
+            "Next: run `tracectl full-pass` if on PATH, else "
             f'`python3` + absolute `full_pass.py` with `--project-root "{root}"`. '
             "The helper is not finished work — then find, decide, and record per Trace skills."
         )

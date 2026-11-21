@@ -46,8 +46,8 @@ OUT_ROOT = REPO / "evals" / "out" / "live"
 TRACE_SKILLS = {"hygienic-setup", "session-end-cleanup", "memory-writer", "trace",
                 "trace-hygienic-setup", "trace-session-end", "trace-memory-writer"}
 HELPER_MARKERS = ("trace-shared/scripts/", "shared/scripts/", "memory-writer/scripts/record.py",
-                  "trace/scripts/items.py", "trace full-pass", "trace full_pass")
-FULL_PASS_MARKERS = ("full_pass.py", "full-pass", "full_pass")
+                  "trace/scripts/items.py", "tracectl full-pass", "tracectl full_pass")
+FULL_PASS_MARKERS = ("full_pass.py", "full-pass", "full_pass", "tracectl full-pass", "tracectl full_pass")
 RESOURCES = ["dist", "build", ".claude/worktrees/feat-old", ".claude/worktrees/feat-done"]
 
 
@@ -69,8 +69,8 @@ def _full_pass_ran(*, commands: list[str], denials: list[str]) -> bool:
     )
 
 ALLOWED_TOOLS = [
-    "Bash(python3:*)", "Bash(git:*)", "Bash(du:*)", "Bash(ls:*)", "Bash(lsof:*)",
-    "Bash(docker:*)", "Bash(.venv/bin/pip:*)", "Bash(.venv/bin/python:*)",
+    "Bash(python3:*)", "Bash(tracectl:*)", "Bash(git:*)", "Bash(du:*)", "Bash(ls:*)",
+    "Bash(lsof:*)", "Bash(docker:*)", "Bash(.venv/bin/pip:*)", "Bash(.venv/bin/python:*)",
     "Bash(.venv/bin/pytest:*)", "Read", "Glob", "Grep", "Write", "Edit", "Skill",
 ]
 

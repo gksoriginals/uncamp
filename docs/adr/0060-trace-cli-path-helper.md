@@ -1,4 +1,4 @@
-# ADR-0060: Thin `trace` CLI on PATH for wake helpers
+# ADR-0060: Thin `tracectl` CLI on PATH for wake helpers
 
 - **Status:** accepted
 - **Date:** 2026-11-21
@@ -7,23 +7,24 @@
 
 ## Context
 
-Live SessionStart wakes that embedded `sys.executable` (e.g. Homebrew `…/python3.15`) were refused by headless allowlists that only permit `python3`. Agents then treated a failed or merely attempted `full_pass` as enough and skipped recording. A bare `full_pass.py` filename was also hard to resolve.
+Live SessionStart wakes that embedded `sys.executable` (e.g. Homebrew `…/python3.15`) were refused by headless allowlists that only permit `python3`. A bare `full_pass.py` was hard to resolve. Installing a CLI named `trace` clashes with macOS `/usr/bin/trace`, and copying the CLI alone to `~/.local/bin` made helpers resolve as `~/.local/bin/full_pass.py` (missing).
 
 ## Decision
 
-1. **Ship a thin `trace` CLI** beside shared scripts (`skills/shared/scripts/trace`). It only dispatches to existing helpers (`full-pass`, `find-signals`, …). Not a second product surface; skills still own find/decide/enact (ADR-0054).
-2. **`./skills/install.sh` installs** `~/.local/bin/trace` (outside `~/.trace/` so Trash is allowed, ADR-0051), marks it with `TRACE_CLI_MARKER`, and prints an allow-rule tip for `trace` (or `python3 …/full_pass.py`).
-3. **Wake `helper_command`** prefers PATH `trace full-pass …`, else absolute installed `trace`, else `python3 "/abs/…/full_pass.py"` under a **host skill install** (`~/.claude|cursor|agents/skills/trace-shared`), not the dogfood repo from `skills_source.txt`. Never emit `sys.executable`.
-4. **`full_pass` starts work, does not end it:** when Item / Actions is empty, return `inventory_work` facts from find_signals (top sizes + worktrees) plus a `next` that says record via `record.py`. Recording copy is identical across modes; removal is a separate line.
-5. **Helper output and skills** state that running the helper is not finished work — walk and record Item / Actions after.
-6. **`trace doctor`** checks packaging only (`python3`, CLI on PATH, host skill copies) and prints the allow-rule tip — not a find/cleanup oracle.
+1. **Ship a thin `tracectl` CLI** (`skills/shared/scripts/tracectl`). It only dispatches to existing helpers (`full-pass`, `find-signals`, …). Not a second product surface; skills still own find/decide/enact (ADR-0054).
+2. **Name is `tracectl`**, not `trace`, so PATH and allow-rules never hit Apple’s `/usr/bin/trace`. Installer retires a prior Trace-owned `~/.local/bin/trace` if present.
+3. **`./skills/install.sh` installs** `~/.local/bin/tracectl` (outside `~/.trace/`, ADR-0051) and prints an allow-rule tip for `tracectl` (or `python3 …/full_pass.py`).
+4. **When installed to `~/.local/bin`, helpers resolve from host skill trees** (`~/.<host>/skills/trace-shared/scripts`), not beside the CLI binary.
+5. **Wake `helper_command`** prefers PATH `tracectl full-pass …`, else absolute installed `tracectl`, else `python3 "/abs/…/full_pass.py"` under a **host skill install**. Never emit `sys.executable`.
+6. **`full_pass` starts work:** empty Item / Actions → `inventory_work` facts + record-next. Recording copy is mode-identical; removal is a separate line.
+7. **`tracectl doctor`** checks packaging (`python3`, CLI, helper resolution, host skills) — not a find oracle.
+8. **Live eval** allowlists `Bash(tracectl:*)`.
 
 ## Consequences
 
-- Stable allow-rule target for Claude/Cursor headless runs and for real users.
-- Install may note when `~/.local/bin` is missing from PATH.
-- Uninstall removes only marker-tagged Trace CLI files.
+- Stable allow-rule target; no macOS name clash.
+- Reinstall required after this ADR so `~/.local/bin/tracectl` replaces a broken `trace` copy.
 
 ## What would change it
 
-A host that cannot run user PATH binaries from SessionStart — then keep `python3` + absolute script as the only form. Evidence that a fuller CLI (config, TUI) is needed — then a separate ADR; do not grow this wrapper into an app.
+A host that cannot run user PATH binaries from SessionStart — then keep `python3` + absolute script as the only form.

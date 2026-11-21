@@ -27,8 +27,8 @@ Copies Trace Agent Skills into host folders:
   antigravity → ~/.gemini/antigravity/skills and .agents/skills
   all         → cursor and codex (default; matches the app)
 
-Also installs the thin CLI → ~/.local/bin/trace (outside ~/.trace/).
-Run \`trace doctor\` afterward. Prefer harness allow-rule for \`trace\`.
+Also installs the thin CLI → ~/.local/bin/tracectl (not macOS /usr/bin/trace).
+Run \`tracectl doctor\` afterward. Prefer harness allow-rule for \`tracectl\`.
 
 With --project, installs stop/session-end/SessionStart hooks that only enqueue
 or inject wake context.
@@ -151,10 +151,11 @@ COPY
   echo "synced plugin marketplace -> $MARKETPLACE_DEST"
 }
 
-# Thin PATH CLI so wake/agents can call `trace full-pass` (stable allow-rule).
-# Keep outside ~/.trace/ so installer Trash is not blocked as Trace state (ADR-0051).
-TRACE_CLI_SRC="$ROOT/shared/scripts/trace"
-TRACE_CLI_DEST="$HOME/.local/bin/trace"
+# Thin PATH CLI so wake/agents can call `tracectl full-pass` (stable allow-rule).
+# Named tracectl — macOS ships /usr/bin/trace. Keep outside ~/.trace/ (ADR-0051).
+TRACE_CLI_SRC="$ROOT/shared/scripts/tracectl"
+TRACE_CLI_DEST="$HOME/.local/bin/tracectl"
+TRACE_CLI_LEGACY="$HOME/.local/bin/trace"
 
 install_trace_cli() {
   if [[ ! -f "$TRACE_CLI_SRC" ]]; then
@@ -166,7 +167,12 @@ install_trace_cli() {
     return 0
   fi
   mkdir -p "$(dirname "$TRACE_CLI_DEST")"
-  if [[ -e "$TRACE_CLI_DEST" ]] && ! grep -q 'TRACE_CLI_MARKER' "$TRACE_CLI_DEST" 2>/dev/null; then
+  # Retire the short name if we installed it (clashes with /usr/bin/trace).
+  if [[ -f "$TRACE_CLI_LEGACY" ]] && grep -q 'TRACE_CLI_MARKER\|trace-helpers' "$TRACE_CLI_LEGACY" 2>/dev/null; then
+    trash_existing "$TRACE_CLI_LEGACY"
+    echo "removed legacy Trace CLI $TRACE_CLI_LEGACY (use tracectl)"
+  fi
+  if [[ -e "$TRACE_CLI_DEST" ]] && ! grep -q 'TRACE_CLI_MARKER\|trace-helpers' "$TRACE_CLI_DEST" 2>/dev/null; then
     echo "Existing non-Trace binary left unchanged: $TRACE_CLI_DEST" >&2
     return 0
   fi
@@ -174,21 +180,23 @@ install_trace_cli() {
   cp "$TRACE_CLI_SRC" "$TRACE_CLI_DEST"
   chmod +x "$TRACE_CLI_DEST"
   echo "installed Trace CLI -> $TRACE_CLI_DEST"
-  if ! command -v trace >/dev/null 2>&1; then
-    echo "Note: add \$HOME/.local/bin to PATH so \`trace full-pass\` resolves (wake prefers it)." >&2
+  if ! command -v tracectl >/dev/null 2>&1; then
+    echo "Note: add \$HOME/.local/bin to PATH so \`tracectl full-pass\` resolves (wake prefers it)." >&2
   fi
-  echo "Allow-rule tip: permit \`trace\` (or python3 …/trace-shared/scripts/full_pass.py). Never require a Homebrew python3.x path."
+  echo "Allow-rule tip: permit \`tracectl\` (or python3 …/trace-shared/scripts/full_pass.py). Never \`trace\` (macOS) or Homebrew python3.x."
 }
 
 remove_trace_cli() {
-  if [[ -f "$TRACE_CLI_DEST" ]] && grep -q 'TRACE_CLI_MARKER' "$TRACE_CLI_DEST" 2>/dev/null; then
-    if [[ "$DRY" -eq 1 ]]; then
-      echo "would remove Trace CLI $TRACE_CLI_DEST"
-    else
-      trash_existing "$TRACE_CLI_DEST"
-      echo "removed Trace CLI $TRACE_CLI_DEST"
+  for dest in "$TRACE_CLI_DEST" "$TRACE_CLI_LEGACY"; do
+    if [[ -f "$dest" ]] && grep -q 'TRACE_CLI_MARKER\|trace-helpers' "$dest" 2>/dev/null; then
+      if [[ "$DRY" -eq 1 ]]; then
+        echo "would remove Trace CLI $dest"
+      else
+        trash_existing "$dest"
+        echo "removed Trace CLI $dest"
+      fi
     fi
-  fi
+  done
 }
 
 install_cursor_local_plugin() {

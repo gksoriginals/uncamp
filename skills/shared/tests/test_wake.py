@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -47,20 +48,23 @@ class WakeTests(unittest.TestCase):
             self.assertIn("--project-root", cmd)
 
     def test_helper_command_uses_python3_not_sys_executable(self) -> None:
+        """Must not leak the developer's real ~/.local/bin/tracectl into the assertion."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with mock.patch("shared.wake.shutil.which", return_value=None):
-                with mock.patch("shared.wake.resolve_trace_cli", return_value=None):
-                    # Force fallback through resolve_helper_script only.
-                    cmd = helper_command(root)
+            fake_home = Path(tmp) / "home"
+            fake_home.mkdir()
+            with mock.patch.dict(os.environ, {"HOME": str(fake_home)}, clear=False):
+                with mock.patch("shared.wake.Path.home", return_value=fake_home):
+                    with mock.patch("shared.wake.shutil.which", return_value=None):
+                        cmd = helper_command(root)
             self.assertIsNotNone(cmd)
             assert cmd is not None
             self.assertTrue(cmd.startswith("python3 "), msg=cmd)
             self.assertNotIn(sys.executable, cmd)
-            script = resolve_helper_script()
-            self.assertIsNotNone(script)
-            assert script is not None
-            self.assertIn(str(script), cmd)
+            self.assertNotIn("tracectl", cmd)
+            self.assertIn("full_pass.py", cmd)
+            # Under a temp HOME with no host installs, fall back to this checkout's scripts.
+            self.assertIn("/skills/shared/scripts/full_pass.py", cmd.replace("\\", "/"))
 
     def test_lockfile_hashes_does_not_walk_dependency_trees(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
