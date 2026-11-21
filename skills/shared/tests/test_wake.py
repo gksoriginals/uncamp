@@ -11,32 +11,52 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.find_signals import collect_find_signals, evaluate_find_signals
+from shared.find_signals import collect_find_signals, evaluate_find_signals, lockfile_hashes
 from shared.preferences import write_preferences
-from shared.wake import assess_project_wake, format_wake_hook_output
+from shared.wake import assess_project_wake, format_wake_hook_output, resolve_helper_script
 
 
 class WakeTests(unittest.TestCase):
-    def test_missing_snapshot_writes_cheap_baseline_without_wake(self) -> None:
+    def test_missing_snapshot_writes_cheap_baseline_and_inventory_wake(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_preferences(root, mode="default", configured=True)
             (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
+            (root / "dist").mkdir()
+            (root / "dist" / "bundle.bin").write_bytes(b"\0" * 2048)
             first = evaluate_find_signals(
                 root, write_baseline=True, refresh=False, profile="cheap"
             )
             self.assertFalse(first["changed"])
             self.assertTrue(first["baseline_written"])
-            self.assertEqual(first["profile"], "cheap")
-            self.assertTrue(Path(first["path"]).is_file())
-            snap = json.loads(Path(first["path"]).read_text(encoding="utf-8"))
-            self.assertEqual(snap.get("profile"), "cheap")
-            self.assertEqual(snap.get("top_sizes"), [])
-            # Empty project still wakes for first-run inventory.
             assessment = assess_project_wake(root)
             self.assertTrue(assessment["wake"])
             self.assertTrue(assessment["needs_inventory"])
-            self.assertTrue(any("inventory" in r for r in assessment["reasons"]))
+            message = assessment["message"]
+            self.assertIn("Not about your current edit", message)
+            self.assertIn("does not prescribe folder names", message)
+            self.assertIn("Independent of the current user request", message)
+            # Wake must not invent a per-stack folder taxonomy in code.
+            self.assertNotIn("dist/ ", message)
+            cmd = assessment.get("helper_command") or ""
+            self.assertTrue(cmd.startswith(sys.executable))
+            self.assertIn(str(resolve_helper_script()), cmd)
+            self.assertIn(str(root), cmd)
+
+    def test_lockfile_hashes_does_not_walk_dependency_trees(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_preferences(root, mode="default", configured=True)
+            (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
+            nested = root / "node_modules" / "pkg"
+            nested.mkdir(parents=True)
+            (nested / "package-lock.json").write_text("{}\n", encoding="utf-8")
+            for i in range(200):
+                (nested / f"f{i}.js").write_text("x\n", encoding="utf-8")
+            rows = lockfile_hashes(root)
+            paths = {row["path"] for row in rows}
+            self.assertIn("package-lock.json", paths)
+            self.assertFalse(any("node_modules" in p for p in paths))
 
     def test_cheap_profile_skips_sizing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -52,11 +72,10 @@ class WakeTests(unittest.TestCase):
             self.assertEqual(full["profile"], "full")
             self.assertTrue(any(row.get("path") == "big" for row in full["top_sizes"]))
 
-    def test_pending_cue_message_is_specific_and_dual_host(self) -> None:
+    def test_pending_cue_message_uses_absolute_helper(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_preferences(root, mode="default", configured=True)
-            # Seed one item so inventory is not the wake reason.
             mem = root / ".trace" / "memory"
             mem.mkdir(parents=True)
             from shared.memory import write_events_markdown
@@ -103,12 +122,10 @@ class WakeTests(unittest.TestCase):
             assessment = assess_project_wake(root)
             self.assertTrue(assessment["wake"])
             self.assertFalse(assessment["needs_inventory"])
-            self.assertGreaterEqual(assessment["pending_hooks"], 1)
-            message = assessment["message"].lower()
-            self.assertIn("pending hook cue", message)
-            self.assertIn("about a second", message)
-            self.assertIn("full_pass.py", message)
-            self.assertIn("not a full disk scan", message)
+            message = assessment["message"]
+            self.assertIn("pending hook cue", message.lower())
+            self.assertIn(str(resolve_helper_script()), message)
+            self.assertIn(str(root), message)
             payload = format_wake_hook_output(assessment, host="claude")
             self.assertEqual(
                 payload["hookSpecificOutput"]["additionalContext"],

@@ -13,16 +13,17 @@ Trace is an installed skill/plugin: the coding agent decides **when** to use it.
 
 When any of these hold—pending `.trace/hook-queue.jsonl` / `~/.trace/hook-queue.jsonl` for this project, pending `.trace/reconcile-hint.json`, SessionStart wake context, or session end—run this skill:
 
-1. **Wake-up (required):** `python3 <skills>/trace-shared/scripts/full_pass.py --project-root <cwd>` (source tree: `shared/scripts/full_pass.py`). It drains hooks, marks cue-to-run coverage, peeks the reconcile hint, lists locked Item / Actions with `approvals`, and surfaces `trash_only_copy_risks`. Do not skip this when cues exist.
-2. **Walk** every returned item (and any other current Item / Action).
-3. **Enact** clear approvals using harness tools. Kind locks are policy, not standing Trash consent for new paths — use `consent_check.py --from-memory` (exact path + fingerprint) or this-turn yes. Before Trash of unique files, `rescue_paths.py --path …`. Then Trash (`trash_path.py --consent --expected-fingerprint <hash>`), prune, replace, consolidate, or tool-native steps the **harness** chooses (`cleanup.outcome: tool_removed` + measure after)—not Trash-only. For **linked worktrees**, do not improvise: `trash_worktree.py --assess-only` then `--consent --expected-fingerprint`. Never empty macOS Trash; never `git worktree remove` / permanent `rm`. Record moved-to-Trash vs free-space delta and `only_copy_in_trash` from trash_path.
-4. **Ask in the coding harness** when unsure or conditions changed; revise locked memory with `decision_reasoning`. Optional deferred note only if the user postpones.
-5. **Consume** reconcile hint after the walk (`shared.reconcile_hint.consume_reconcile`).
-6. **Update memory** (outcomes, drop obsolete rows). Mode flip alone is not consent.
+1. **Wake-up (required):** Prefer the **absolute** `full_pass.py` command from SessionStart wake context when present. Otherwise run `python3 <skills>/trace-shared/scripts/full_pass.py --project-root <project>` (source tree: `shared/scripts/full_pass.py`). It drains hooks, marks cue-to-run coverage, peeks the reconcile hint, lists locked Item / Actions with `approvals`, and surfaces `trash_only_copy_risks`. Do not skip because a relative helper path was hard to find.
+2. **First inventory:** If wake (or memory) says there are **no Item / Actions yet**, that inventory is **independent of the current user request**. Do not skip with “this edit didn’t create build/cache/env storage.” Find existing project-work storage with **harness tools** and `find_signals.py --write` / `--diff` — Trace does not ship a fixed folder name list; stacks differ.
+3. **Walk** every returned item (and any other current Item / Action).
+4. **Enact** clear approvals using harness tools. Kind locks are policy, not standing Trash consent for new paths — use `consent_check.py --from-memory` (exact path + fingerprint) or this-turn yes. Before Trash of unique files, `rescue_paths.py --path …`. Then Trash (`trash_path.py --consent --expected-fingerprint <hash>`), prune, replace, consolidate, or tool-native steps the **harness** chooses (`cleanup.outcome: tool_removed` + measure after)—not Trash-only. For **linked worktrees**, do not improvise: `trash_worktree.py --assess-only` then `--consent --expected-fingerprint`. Never empty macOS Trash; never `git worktree remove` / permanent `rm`. Record moved-to-Trash vs free-space delta and `only_copy_in_trash` from trash_path.
+5. **Ask in the coding harness** when unsure or conditions changed; revise locked memory with `decision_reasoning`. Optional deferred note only if the user postpones.
+6. **Consume** reconcile hint after the walk (`shared.reconcile_hint.consume_reconcile`).
+7. **Update memory** (outcomes, drop obsolete rows). Mode flip alone is not consent.
 
 ## Find, then decide, then enact
 
-1. **Find:** Leftovers from this task and related project work—**and** repeated expensive agent work worth making cheap next time. Prefer `find_signals.py --write` / `--diff` plus harness tools and memories. Skip suppressed items; never treat `.trace/` as disposable.
+1. **Find:** Leftovers from this task **and** existing project-work storage (first inventory, linked worktrees, caches, builds, envs — whatever this repo actually has)—**and** repeated expensive agent work worth making cheap next time. Prefer `find_signals.py --write` / `--diff` plus harness tools and memories. Skip suppressed items; never treat `.trace/` as disposable.
 2. **Decide:** Read every Item / Action. Gaps → research → lock kind-scoped instruction (ADR-0047). Standing skip-ask only for exact path+fingerprint approvals on the item (`approvals` field).
 3. **Enact:** When mode is `default`, after rechecks—Trash, prune, replace, consolidate, or tool-native steps. `record_only` never destructive enact. Trace supplies short outcomes; the harness chooses how (ADR-0054).
 

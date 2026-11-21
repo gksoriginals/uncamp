@@ -2,15 +2,18 @@
 
 Trace owns *whether* a session should notice pending work and the *what/why*
 message. Host hooks only format that message for their SessionStart shape.
+Harness skills decide *how* to find and enact — wake does not invent a folder
+taxonomy or lock the agent into a scripted cleanup.
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
 from .coverage_ledger import coverage_summary
-from .find_signals import evaluate_find_signals
+from .find_signals import evaluate_find_signals, first_run_inventory_reason, worktree_list
 from .hook_queue import list_pending_for_project
 from .items import current_items
 from .memory import default_memory_dir, default_memory_log, read_events
@@ -31,12 +34,47 @@ def count_current_items(project_root: Path | str) -> int:
         return 0
 
 
+def resolve_helper_script(name: str = "full_pass.py") -> Path | None:
+    """Absolute path to a shared helper script shipped beside this package."""
+    candidate = Path(__file__).resolve().parent / "scripts" / name
+    return candidate if candidate.is_file() else None
+
+
+def helper_command(project_root: Path | str, *, script: str = "full_pass.py") -> str | None:
+    """Shell-ready absolute invocation for the thin wake helper (packaging, not policy)."""
+    path = resolve_helper_script(script)
+    if path is None:
+        return None
+    root = Path(project_root).expanduser().resolve()
+    py = sys.executable or "python3"
+    return f'{py} "{path}" --project-root "{root}"'
+
+
+def _linked_worktree_count(project_root: Path) -> int:
+    try:
+        rows = worktree_list(project_root)
+    except Exception:
+        return 0
+    root = project_root.resolve()
+    n = 0
+    for row in rows:
+        raw = str(row.get("path") or "")
+        if not raw:
+            continue
+        try:
+            if Path(raw).expanduser().resolve() != root:
+                n += 1
+        except OSError:
+            continue
+    return n
+
+
 def _wake_reasons(
     *,
     pending_hooks: int,
     pending_coverage: int,
     signals_changed: bool,
-    needs_inventory: bool,
+    inventory_reason: str | None,
 ) -> list[str]:
     reasons: list[str] = []
     if pending_hooks:
@@ -51,11 +89,8 @@ def _wake_reasons(
         )
     if signals_changed:
         reasons.append("cheap find_signals diff (worktrees/lockfiles) changed since last snapshot")
-    if needs_inventory:
-        reasons.append(
-            "configured project has no Item / Actions yet — one-time inventory of existing "
-            "project-work storage (builds, caches, envs, worktrees, …)"
-        )
+    if inventory_reason:
+        reasons.append(inventory_reason)
     return reasons
 
 
@@ -64,26 +99,33 @@ def build_wake_message(
     mode: str,
     reasons: list[str],
     helper_hint: str | None = None,
+    needs_inventory: bool = False,
 ) -> str:
-    """Compose a short, specific, cheap-sounding what/why message.
+    """Compose a short what/why message (ADR-0054).
 
-    States the outcome and one thin helper path; the harness still chooses how
-    to present and enact (ADR-0054).
+    States outcome and where the thin helper lives; skills + harness choose how
+    to find storage and enact.
     """
     lines = [
         "Trace wake-up — do this now (about a second; not a full disk scan).",
         "Why: " + ("; ".join(reasons) if reasons else "pending Trace work."),
         f"Mode: {mode}. Always find, decide, and record Item / Actions — that is the work.",
-        "Outcome: drain pending cues, then walk locked Item / Actions"
-        + (
-            "; for a first inventory, record what already exists before deciding cleanup"
-            if any("inventory" in r for r in reasons)
-            else ""
-        )
-        + ".",
-        "Remove only after harness ask or exact path+fingerprint approval "
-        "(record_only never Trashes).",
     ]
+    if needs_inventory:
+        lines.append(
+            "Outcome: one-time inventory of existing project-work storage as Item / Actions. "
+            "Independent of the current user request — follow session-end / hygienic-setup skills; "
+            "do not skip because this edit did not create storage."
+        )
+    else:
+        lines.append(
+            "Outcome: drain pending cues, then walk locked Item / Actions "
+            "(session-end skill; harness chooses how)."
+        )
+    lines.append(
+        "Remove only after harness ask or exact path+fingerprint approval "
+        "(record_only never Trashes)."
+    )
     if helper_hint:
         lines.append(helper_hint)
     return "\n".join(lines)
@@ -114,19 +156,41 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
     signals_changed = bool(signals.get("changed"))
     item_count = count_current_items(root)
     needs_inventory = item_count == 0
+    inventory_reason: str | None = None
+    if needs_inventory:
+        inventory_reason = first_run_inventory_reason(
+            worktree_count=_linked_worktree_count(root)
+        )
+
     reasons = _wake_reasons(
         pending_hooks=pending_hooks,
         pending_coverage=pending_coverage,
         signals_changed=signals_changed,
-        needs_inventory=needs_inventory,
+        inventory_reason=inventory_reason,
     )
     wake = bool(reasons)
 
-    helper_hint = (
-        "Next: run the thin wake helper `full_pass.py --project-root .` "
-        "(drains cues, lists items; ~1s), then walk Item / Actions."
+    cmd = helper_command(root)
+    if cmd:
+        helper_hint = (
+            f"Next: prefer `{cmd}` to drain cues / list items, then follow Trace skills "
+            "to find and record (harness tools welcome)."
+        )
+    else:
+        helper_hint = (
+            "Next: resolve the installed Trace `full_pass.py` beside trace-shared/scripts "
+            f'(absolute path + `--project-root "{root}"`), then follow Trace skills.'
+        )
+    message = (
+        build_wake_message(
+            mode=mode,
+            reasons=reasons,
+            helper_hint=helper_hint,
+            needs_inventory=needs_inventory,
+        )
+        if wake
+        else ""
     )
-    message = build_wake_message(mode=mode, reasons=reasons, helper_hint=helper_hint) if wake else ""
 
     return {
         "schema_version": 1,
@@ -138,6 +202,7 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
         "signals_changed": signals_changed,
         "item_count": item_count,
         "needs_inventory": needs_inventory,
+        "helper_command": cmd,
         "reasons": reasons,
         "signals": {
             "changed": signals_changed,

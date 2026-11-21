@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 
+# Well-known lockfile basenames for cheap change detection (facts only).
+# Not a find taxonomy — SessionStart hashes these when git or the project root lists them.
 LOCKFILE_NAMES = (
     "package-lock.json",
     "pnpm-lock.yaml",
@@ -29,15 +31,11 @@ LOCKFILE_NAMES = (
     "Package.resolved",
 )
 
+# When sizing trees (full profile), do not recurse into VCS/Trace state.
+# Dependency trees are left to the harness; cheap SessionStart never walks them.
 SIZE_SKIP_DIR_NAMES = {
     ".git",
     ".trace",
-    "node_modules",
-    ".venv",
-    "venv",
-    "__pycache__",
-    ".next",
-    "DerivedData",
 }
 
 
@@ -90,26 +88,70 @@ def worktree_list(project_root: Path | str) -> list[dict[str, Any]]:
     return rows
 
 
+def _hash_lockfile(root: Path, rel: str) -> dict[str, str] | None:
+    path = root / rel
+    if not path.is_file():
+        return None
+    # Never treat Trace/VCS internals as project lockfile signals.
+    if any(part in {".git", ".trace"} for part in Path(rel).parts):
+        return None
+    try:
+        return {"path": rel, "sha256_prefix": _file_sha256(path)}
+    except OSError:
+        return None
+
+
 def lockfile_hashes(project_root: Path | str, *, max_files: int = 40) -> list[dict[str, str]]:
+    """Hash project lockfiles without walking the tree.
+
+    Prefer `git ls-files` (ignore rules decide what belongs to the project). Also
+    include top-level lockfiles (often untracked). Never rglob or invent a
+    per-ecosystem skip list — SessionStart must stay cheap on any stack.
+    """
     root = Path(project_root).expanduser().resolve()
     found: list[dict[str, str]] = []
-    for path in sorted(root.rglob("*")):
-        if len(found) >= max_files:
-            break
-        if not path.is_file():
-            continue
-        if path.name not in LOCKFILE_NAMES:
-            continue
-        if any(part in SIZE_SKIP_DIR_NAMES for part in path.parts):
-            # Still include lockfiles under node_modules? No — project lockfiles only.
-            if "node_modules" in path.parts or ".git" in path.parts or ".trace" in path.parts:
+    seen: set[str] = set()
+
+    def add(rel: str) -> None:
+        if len(found) >= max_files or rel in seen:
+            return
+        row = _hash_lockfile(root, rel)
+        if row is None:
+            return
+        seen.add(rel)
+        found.append(row)
+
+    proc = _run(root, ["git", "ls-files", "-z"], timeout=10)
+    if proc.returncode == 0:
+        for rel in (proc.stdout or "").split("\0"):
+            if not rel:
                 continue
-        try:
-            rel = str(path.relative_to(root))
-            found.append({"path": rel, "sha256_prefix": _file_sha256(path)})
-        except OSError:
-            continue
+            if Path(rel).name in LOCKFILE_NAMES:
+                add(rel.replace("\\", "/"))
+
+    # Top-level only when git is absent or lockfiles are untracked — no tree walk.
+    for name in LOCKFILE_NAMES:
+        add(name)
     return found
+
+
+def first_run_inventory_reason(*, worktree_count: int = 0) -> str:
+    """What/why for an empty Item / Actions table — no folder taxonomy.
+
+    The harness finds what exists (find_signals, tools, memories). Trace only
+    states that inventory is required and independent of the current edit.
+    """
+    extra = ""
+    if worktree_count > 0:
+        extra = (
+            f" Git reports {worktree_count} linked worktree"
+            f"{'s' if worktree_count != 1 else ''}."
+        )
+    return (
+        "Not about your current edit: this configured project has no Item / Actions yet. "
+        "One-time inventory of existing project-work storage — use harness tools "
+        f"(and find_signals); Trace does not prescribe folder names.{extra}"
+    )
 
 
 def top_folder_sizes(
