@@ -1,4 +1,4 @@
-"""Standing exact-path approvals on item_instruction events (ADR-0059 live gap)."""
+"""Standing exact-path approvals on current item_instruction revisions (ADR-0059)."""
 
 from __future__ import annotations
 

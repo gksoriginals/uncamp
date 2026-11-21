@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Full-mode wake-up: drain hooks, peek reconcile hint, list locked Item / Actions.
+"""Wake helper: drain hooks, peek reconcile hint, list locked Item / Actions.
 
 Does not enact. The coding agent walks the returned items and enacts clear
 approvals (Trash via trash_path.py with --expected-fingerprint, prune, etc.).
+Also refreshes the full find-signals snapshot for later cheap SessionStart diffs.
 """
 from __future__ import annotations
 
@@ -75,9 +76,11 @@ def main(argv: list[str] | None = None) -> int:
     items = _items(root)
     coverage = coverage_summary(root)
     trash_risks = open_only_copy_risks(root)
-    # Refresh the find-signals snapshot so SessionStart only wakes on real diffs.
+    # Full refresh so SessionStart cheap diffs have a complete baseline afterward.
     try:
-        signals = evaluate_find_signals(root, write_baseline=True, refresh=True)
+        signals = evaluate_find_signals(
+            root, write_baseline=True, refresh=True, profile="full"
+        )
         signals_path = signals.get("path")
     except Exception:
         signals_path = None

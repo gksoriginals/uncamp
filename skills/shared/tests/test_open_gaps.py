@@ -113,7 +113,7 @@ class OpenGapTests(unittest.TestCase):
             root = Path(tmp)
             (root / ".trace").mkdir()
             (root / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"discovery","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"record_only","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             (root / "package-lock.json").write_text('{"lockfileVersion":3}\n', encoding="utf-8")

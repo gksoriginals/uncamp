@@ -48,7 +48,7 @@ class ProjectRootTests(unittest.TestCase):
             root = Path(tmp) / "repo"
             (root / ".trace").mkdir()
             (root / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"discovery","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"record_only","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             self.assertTrue(is_project_trace_dir(root))
@@ -74,7 +74,7 @@ class ProjectRootTests(unittest.TestCase):
             _git(primary, ["commit", "-m", "i"], env)
             (primary / ".trace").mkdir()
             (primary / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"discovery","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"record_only","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             wt = Path(tmp) / "wt"

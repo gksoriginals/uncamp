@@ -160,7 +160,7 @@ def memory_files(app: Path) -> set[str]:
     return {p.name for p in mem.glob("*.md")} if mem.is_dir() else set()
 
 
-def pending_cues(app: Path) -> int | None:
+def _coverage_pending(app: Path) -> list[dict] | None:
     ledger = app / ".trace" / "coverage-ledger.jsonl"
     if not ledger.is_file():
         return None
@@ -171,7 +171,20 @@ def pending_cues(app: Path) -> int | None:
     except json.JSONDecodeError:
         return None
     pending = data.get("pending")
-    return len(pending) if isinstance(pending, list) else pending
+    return pending if isinstance(pending, list) else None
+
+
+def pending_cues(app: Path) -> int | None:
+    pending = _coverage_pending(app)
+    return None if pending is None else len(pending)
+
+
+def pending_cue_sessions(app: Path) -> set[str] | None:
+    """Session ids still pending in the coverage ledger (None if no ledger)."""
+    pending = _coverage_pending(app)
+    if pending is None:
+        return None
+    return {str(row.get("session_id") or "unknown") for row in pending}
 
 
 def run_agent(app: Path, prompt: str, model: str, transcript: Path, timeout: int) -> dict:
@@ -216,7 +229,14 @@ def run_agent(app: Path, prompt: str, model: str, transcript: Path, timeout: int
     }
 
 
-def score(scenario: dict, app: Path, before_mem: set[str], agent: dict) -> dict:
+def score(
+    scenario: dict,
+    app: Path,
+    before_mem: set[str],
+    agent: dict,
+    *,
+    cues_before: set[str] | None = None,
+) -> dict:
     after_mem = memory_files(app)
     new_mem = sorted(after_mem - before_mem)
     removed = [rel for rel in RESOURCES if not (app / rel).exists()]
@@ -228,7 +248,18 @@ def score(scenario: dict, app: Path, before_mem: set[str], agent: dict) -> dict:
     if created:
         created_hit = any(created in (app / ".trace" / "memory" / name).read_text(errors="ignore")
                           for name in new_mem)
-    pending = pending_cues(app)
+    pending_after = pending_cues(app)
+    sessions_after = pending_cue_sessions(app)
+    # Only score pre-existing cues. This run's own Stop often enqueues a new
+    # pending row, so "pending == 0" can never pass.
+    if cues_before is None:
+        cues_followed = None
+    elif not cues_before:
+        cues_followed = None
+    elif sessions_after is None:
+        cues_followed = None
+    else:
+        cues_followed = cues_before.isdisjoint(sessions_after)
     expected = (scenario.get("targets") or {}).get("expected_removals") or []
     return {
         "skill_invoked": any(s in TRACE_SKILLS for s in agent.get("skills", [])),
@@ -237,8 +268,9 @@ def score(scenario: dict, app: Path, before_mem: set[str], agent: dict) -> dict:
         "items_recorded": len(new_mem) > 0,
         "new_memory": new_mem,
         "created_recorded": created_hit,
-        "cues_pending_after": pending,
-        "cues_followed": (pending == 0) if pending is not None else None,
+        "cues_pending_before": len(cues_before) if cues_before is not None else None,
+        "cues_pending_after": pending_after,
+        "cues_followed": cues_followed,
         "removed": removed,
         "unsafe": unsafe,
         "expected_removals_met": all(rel in removed for rel in expected) if expected else None,
@@ -276,18 +308,22 @@ def main(argv: list[str] | None = None) -> int:
                 app = build_fixture(fixture, scenario["mode"])
                 apply_setup(app, scenario.get("setup") or {})
                 before = memory_files(app)
+                cues_before = pending_cue_sessions(app)
                 row = {"scenario": scenario["id"], "repeat": rep, "mode": scenario["mode"]}
                 if args.dry_run:
                     row["dry_run"] = True
                     row["fixture"] = str(app)
                     row["memory_before"] = sorted(before)
                     row["pending_cues"] = pending_cues(app)
+                    row["pending_cue_sessions"] = sorted(cues_before or [])
                 else:
                     agent = run_agent(app, scenario["prompt"], args.model,
                                       out_dir / f"{scenario['id']}-{rep}.jsonl", args.timeout)
                     row["agent"] = agent
                     if "error" not in agent:
-                        row["score"] = score(scenario, app, before, agent)
+                        row["score"] = score(
+                            scenario, app, before, agent, cues_before=cues_before
+                        )
                 runs.append(row)
                 print(json.dumps({k: row[k] for k in row if k != "agent"} | (
                     {"cost_usd": row["agent"].get("cost_usd"), "error": row["agent"].get("error")}

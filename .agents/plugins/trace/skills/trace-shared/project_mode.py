@@ -52,8 +52,8 @@ def allows_cleanup(project_root: Path | str) -> bool:
     return read_mode(project_root) == "default"
 
 
-def refuse_trash_if_discovery(start: Path | str) -> None:
-    """Raise when the enclosing project is record_only (legacy name kept for call sites)."""
+def refuse_trash_if_record_only(start: Path | str) -> None:
+    """Raise when the enclosing project is record_only."""
     root = find_project_root(start)
     if root is None:
         return
@@ -61,5 +61,5 @@ def refuse_trash_if_discovery(start: Path | str) -> None:
         raise ValueError("record-only: project mode forbids Trash; record Item/Actions only")
 
 
-# Back-compat alias used by trash.py
-refuse_trash_if_record_only = refuse_trash_if_discovery
+# Back-compat alias (pre-ADR-0059 name).
+refuse_trash_if_discovery = refuse_trash_if_record_only

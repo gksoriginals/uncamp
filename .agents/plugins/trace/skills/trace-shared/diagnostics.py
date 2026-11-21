@@ -1,4 +1,4 @@
-"""Fail-open diagnostics for hooks and helpers (ADR-0059 live gap 4)."""
+"""Fail-open diagnostics for hooks and helpers (ADR-0059)."""
 
 from __future__ import annotations
 

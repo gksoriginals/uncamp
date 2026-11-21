@@ -31,6 +31,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Compare a fresh snapshot to .trace/find-signals.json (or --against)",
     )
     parser.add_argument("--against", type=Path, default=None, help="Previous snapshot JSON path")
+    parser.add_argument(
+        "--profile",
+        choices=("full", "cheap"),
+        default="full",
+        help="full includes sizes/docker; cheap is worktrees+lockfiles (SessionStart)",
+    )
     args = parser.parse_args(argv)
     root = trace_project_root(args.project_root)
     if not skills_may_act(root):
@@ -42,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
             write_baseline=True,
             refresh=bool(args.write),
             against=args.against,
+            profile=args.profile,
         )
         print(
             json.dumps(
@@ -59,10 +66,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     if args.write:
-        path = write_find_signals(root)
-        print(json.dumps({"ok": True, "path": str(path), "project_root": str(root)}))
+        path = write_find_signals(root, profile=args.profile)
+        print(json.dumps({"ok": True, "path": str(path), "project_root": str(root), "profile": args.profile}))
         return 0
-    print(json.dumps(collect_find_signals(root), ensure_ascii=False))
+    print(json.dumps(collect_find_signals(root, profile=args.profile), ensure_ascii=False))
     return 0
 
 

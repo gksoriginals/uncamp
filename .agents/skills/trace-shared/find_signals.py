@@ -181,24 +181,47 @@ def docker_system_df() -> dict[str, Any] | None:
     return {"available": True, "rows": parsed}
 
 
-def collect_find_signals(project_root: Path | str) -> dict[str, Any]:
+def collect_find_signals(
+    project_root: Path | str,
+    *,
+    profile: str = "full",
+) -> dict[str, Any]:
+    """Gather find-signal facts.
+
+    Profiles:
+      full  — worktrees, lockfiles, folder sizes, docker df (for full_pass / --write)
+      cheap — worktrees + lockfiles only (SessionStart wake; stays under hook timeouts)
+    """
     root = Path(project_root).expanduser().resolve()
-    return {
+    mode = "cheap" if profile == "cheap" else "full"
+    payload: dict[str, Any] = {
         "schema_version": 1,
         "kind": "find_signals",
+        "profile": mode,
         "project_root": str(root),
         "captured_at": datetime.now(timezone.utc).isoformat(),
         "worktrees": worktree_list(root),
         "lockfiles": lockfile_hashes(root),
-        "top_sizes": top_folder_sizes(root),
-        "docker_system_df": docker_system_df(),
         "note": "Facts only. Compare to a prior snapshot; do not treat as Trash consent.",
     }
+    if mode == "full":
+        payload["top_sizes"] = top_folder_sizes(root)
+        payload["docker_system_df"] = docker_system_df()
+    else:
+        # Keep keys stable for diffs; empty sizes mean SessionStart does not gate on du.
+        payload["top_sizes"] = []
+        payload["docker_system_df"] = None
+    return payload
 
 
-def write_find_signals(project_root: Path | str, *, dest: Path | str | None = None) -> Path:
+def write_find_signals(
+    project_root: Path | str,
+    *,
+    dest: Path | str | None = None,
+    profile: str = "full",
+) -> Path:
     root = Path(project_root).expanduser().resolve()
-    payload = collect_find_signals(root)
+    payload = collect_find_signals(root, profile=profile)
     out = Path(dest) if dest else (root / ".trace" / "find-signals.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -211,29 +234,32 @@ def evaluate_find_signals(
     write_baseline: bool = True,
     refresh: bool = False,
     against: Path | str | None = None,
+    profile: str = "full",
 ) -> dict[str, Any]:
     """Diff against the stored snapshot; optionally write baseline or refresh.
 
     Missing snapshot is never a wake delta (`changed` stays false). Callers that
     gate SessionStart must use this helper rather than re-implementing the rule.
+    Use profile=\"cheap\" for SessionStart; \"full\" for full_pass / explicit --write.
     """
     root = Path(project_root).expanduser().resolve()
     snapshot_path = Path(against) if against else (root / ".trace" / "find-signals.json")
     previous = load_find_signals(snapshot_path)
-    current = collect_find_signals(root)
+    current = collect_find_signals(root, profile=profile)
     delta = diff_find_signals(current, previous)
     baseline_written = False
     refreshed = False
     path: Path | None = None
     if refresh:
-        path = write_find_signals(root, dest=snapshot_path)
+        path = write_find_signals(root, dest=snapshot_path, profile=profile)
         refreshed = True
     elif write_baseline and delta.get("baseline_needed"):
-        path = write_find_signals(root, dest=snapshot_path)
+        path = write_find_signals(root, dest=snapshot_path, profile=profile)
         baseline_written = True
     return {
         "schema_version": 1,
         "project_root": str(root),
+        "profile": "cheap" if profile == "cheap" else "full",
         "changed": bool(delta.get("changed")),
         "baseline_needed": bool(delta.get("baseline_needed")),
         "baseline_written": baseline_written,

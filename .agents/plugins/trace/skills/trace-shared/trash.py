@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .project_mode import refuse_trash_if_discovery
+from .project_mode import refuse_trash_if_record_only
 from .safety import fingerprint, is_never_delete, is_trace_state
 from .suppressions import refuse_trash_if_suppressed
 from .trash_guards import (
@@ -52,7 +52,7 @@ def move_to_trash(
         raise TrashError(f"outside-selected-project: {relative_path}")
     if enforce_project_mode:
         try:
-            refuse_trash_if_discovery(workspace)
+            refuse_trash_if_record_only(workspace)
         except ValueError as exc:
             raise TrashError(str(exc)) from exc
     try:

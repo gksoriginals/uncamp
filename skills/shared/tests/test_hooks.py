@@ -85,7 +85,7 @@ class HookTests(unittest.TestCase):
             proj.mkdir()
             (proj / ".trace").mkdir()
             (proj / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             queue = home / "hook-queue.jsonl"
@@ -138,7 +138,7 @@ class HookTests(unittest.TestCase):
             other.mkdir()
             (proj / ".trace").mkdir()
             (proj / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             queue = home / "hook-queue.jsonl"

@@ -40,7 +40,7 @@ class WorktreeTrashTests(unittest.TestCase):
             _git(primary, ["commit", "-m", "i"], env)
             (primary / ".trace").mkdir()
             (primary / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             wt = Path(tmp) / "wt"

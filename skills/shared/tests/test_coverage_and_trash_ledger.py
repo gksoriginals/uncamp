@@ -61,7 +61,7 @@ class CoverageAndTrashLedgerTests(unittest.TestCase):
             root = Path(tmp)
             (root / ".trace").mkdir()
             (root / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             target = root / "scratch" / "solo.txt"
@@ -85,7 +85,7 @@ class CoverageAndTrashLedgerTests(unittest.TestCase):
             root = Path(tmp)
             (root / ".trace").mkdir()
             (root / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             target = root / "scratch" / "solo.txt"
@@ -124,7 +124,7 @@ class CoverageAndTrashLedgerTests(unittest.TestCase):
             root.mkdir()
             (root / ".trace").mkdir()
             (root / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"full","configured":true,"suppressed_items":[]}\n',
+                '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
             record_cue(root, session_id="s-full", host="claude", event="Stop")
