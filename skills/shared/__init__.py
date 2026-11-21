@@ -17,14 +17,11 @@ from .safety import fingerprint, fingerprint_matches, is_never_delete, is_trace_
 from .suppressions import is_suppressed, load_suppressions, suppress, unsuppress
 from .trash import TrashError, move_to_trash
 from .project_scope import skills_may_act
-from .worktrees import assess_all, assess_worktree, remove_worktree
 
 __all__ = [
     "TrashError",
     "allows_cleanup",
     "append_events",
-    "assess_all",
-    "assess_worktree",
     "default_index_path",
     "default_memory_dir",
     "default_memory_log",
@@ -42,7 +39,6 @@ __all__ = [
     "move_to_trash",
     "read_mode",
     "redact_text",
-    "remove_worktree",
     "skills_may_act",
     "suggest_kind",
     "suppress",

@@ -38,7 +38,7 @@ Follow the user's approved action when its scope and conditions still hold **and
 
 ## Linked worktrees (enact only)
 
-Worktrees are one kind among many: policy comes from locked Item / Actions (ADR-0047), not from a coded assessor. When a Full-mode instruction already authorizes removing a linked worktree, enact with Trash-safe helpers (ADR-0009)—never `git worktree remove` or permanent `rm`. Discovery never Trashes.
+Worktrees are one kind among many: policy comes from locked Item / Actions (ADR-0047). There is no separate worktree assessor script. When a Full-mode instruction authorizes removing a linked worktree, enact with the harness the usual way: Trash (`shared.trash.move_to_trash` or macOS Trash) with fingerprint/consent checks, then `git worktree prune` as needed—never `git worktree remove` or permanent `rm` (ADR-0009 safety). Discovery never Trashes.
 
 ## Other resources (Full only)
 

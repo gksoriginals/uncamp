@@ -20,5 +20,5 @@ example readiness pressure pushed Trace toward growing **kind-specific assessors
 ## Consequences
 
 - Skills and `item-memory.md` spell the gap → research → lock → reopen loop.
-- ADR-0009 worktree mechanics (never `git worktree remove`; Trash + journal when authorized) remain enact helpers, not silent policy oracles.
+- ADR-0009 safety remains (never `git worktree remove`; Trash then prune). Coded assessor/remove scripts are removed ([ADR-0048](0048-retire-worktree-assessor-scripts.md)).
 - Mole and other whole-Mac cleaners stay out of identification (ADR-0046).

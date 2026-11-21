@@ -9,7 +9,7 @@ For current requirements, start with the [PRD](../prd.md) and [engineering direc
 - **Product boundary and locked rules:** [ADR-0002](0002-locked-product-decisions.md)
 - **Skill, rule, hook and plugin install unit:** [ADR-0014](0014-v1-install-unit.md)
 - **Trash, consent, attribution, and cleanup safety:** [ADR-0003](0003-attribution-and-cursor-pin.md), [ADR-0022](0022-review-first-agent-lifecycle.md), [ADR-0026](0026-no-in-app-restore.md), [ADR-0046](0046-mole-not-trace-cleanup.md) (Mole is not Trace’s cleanup backend)
-- **Memory refresh, user instructions and item identity:** [ADR-0028](0028-memory-is-context-not-authority.md), [ADR-0029](0029-resource-behavior-changes-trigger-memory-updates.md), [ADR-0030](0030-automatic-memory-refresh-without-ask.md), [ADR-0032](0032-plain-language-item-instructions.md), [ADR-0033](0033-one-current-row-per-item.md), [ADR-0040](0040-kind-scoped-item-memory.md), [ADR-0041](0041-per-item-suppress.md), [ADR-0042](0042-preferences-and-trace-state.md) (preferences.json + `.trace/` hard exclude), [ADR-0043](0043-decision-reasoning-log.md) (`.trace/decision-log.jsonl`, not UI), [ADR-0044](0044-install-app-no-trash.md) (app install overwrite, no Trash), [ADR-0047](0047-unknown-kind-research-and-lock.md) (unknown kinds: research → lock → reopen on conflict)
+- **Memory refresh, user instructions and item identity:** [ADR-0028](0028-memory-is-context-not-authority.md), [ADR-0029](0029-resource-behavior-changes-trigger-memory-updates.md), [ADR-0030](0030-automatic-memory-refresh-without-ask.md), [ADR-0032](0032-plain-language-item-instructions.md), [ADR-0033](0033-one-current-row-per-item.md), [ADR-0040](0040-kind-scoped-item-memory.md), [ADR-0041](0041-per-item-suppress.md), [ADR-0042](0042-preferences-and-trace-state.md) (preferences.json + `.trace/` hard exclude), [ADR-0043](0043-decision-reasoning-log.md) (`.trace/decision-log.jsonl`, not UI), [ADR-0044](0044-install-app-no-trash.md) (app install overwrite, no Trash), [ADR-0047](0047-unknown-kind-research-and-lock.md) (unknown kinds: research → lock → reopen on conflict), [ADR-0048](0048-retire-worktree-assessor-scripts.md) (retire coded worktree assessor)
 - **Current Home and project lifecycle:** [ADR-0034](0034-project-discovery-and-retiring-run.md), [ADR-0038](0038-project-unconfigure-agent-modal-and-nested-discovery.md), [ADR-0039](0039-project-discovery-vs-full-mode.md) (Discovery vs Full; ADR-0009 execute gated), [ADR-0045](0045-full-mode-reconcile-hint.md) (Discovery→Full reconcile hint)
 - **Current visual direction and agent identification:** [ADR-0035](0035-light-and-dark-mode-theme-system.md), [ADR-0036](0036-modal-settings-sonar-icon-and-clean-chrome.md), [ADR-0037](0037-project-coding-agent-identification-and-logos.md)
 
@@ -66,6 +66,7 @@ All numbered records are retained, including accepted, partially superseded, and
 - [ADR-0040: Kind-scoped item memory and Home coalescing](0040-kind-scoped-item-memory.md)
 - [ADR-0046: Mole is not Trace’s cleanup backend](0046-mole-not-trace-cleanup.md)
 - [ADR-0047: Unknown kinds — research, lock memory, reopen on conflict](0047-unknown-kind-research-and-lock.md)
+- [ADR-0048: Retire coded worktree assessor / remove scripts](0048-retire-worktree-assessor-scripts.md)
 
 ## Adding a decision
 

@@ -61,7 +61,7 @@ enum TrashService {
         if isNeverDelete(path, neverTouch: neverTouch) {
             return Result(path: path, outcome: .skipped, reason: "never-delete", trashURL: nil, fingerprintBefore: nil)
         }
-        // Discovery mode never Trash; Full still routes linked worktrees through the ADR-0009 helper.
+        // Discovery mode never Trash. Linked worktrees are coding-agent enact (Trash + prune).
         if ProjectMode.read(projectRoot: root) == .discovery {
             return Result(path: path, outcome: .skipped, reason: "discovery-only", trashURL: nil, fingerprintBefore: nil)
         }
@@ -76,9 +76,9 @@ enum TrashService {
             return Result(path: path, outcome: .skipped, reason: "missing", trashURL: nil, fingerprintBefore: nil)
         }
         if isLinkedWorktreePath(path: canonical, root: root) {
-            return Result(path: path, outcome: .skipped, reason: "linked-worktree-use-remove-helper", trashURL: nil, fingerprintBefore: nil)
+            return Result(path: path, outcome: .skipped, reason: "linked-worktree-agent-enact", trashURL: nil, fingerprintBefore: nil)
         }
-        // Protect tracked source and dirty paths — not every build under a dirty repo (ADR-0009).
+        // Protect tracked source and dirty paths — not every build under a dirty repo.
         if gitPathIsTrackedOrDirty(path: canonical, root: root) {
             return Result(path: path, outcome: .skipped, reason: "tracked-or-dirty-source", trashURL: nil, fingerprintBefore: nil)
         }
@@ -101,7 +101,7 @@ enum TrashService {
         }
     }
 
-    /// Linked worktrees must use the skill `remove_worktree` helper (journal + Trash + prune).
+    /// Linked worktrees are not half-removed from the app; the coding agent Trashes + prunes per locked Item instruction.
     private static func isLinkedWorktreePath(path: String, root: String) -> Bool {
         let output = gitOutput(root: root, args: ["worktree", "list", "--porcelain"])
         guard !output.isEmpty else { return false }
