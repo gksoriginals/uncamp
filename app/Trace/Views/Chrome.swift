@@ -131,9 +131,7 @@ struct AppChrome<Content: View>: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Settings")
             }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 5)
-            .traceFloatingGlass(in: Capsule(), interactive: true)
+            .traceGlassPill(interactive: true)
             .fixedSize()
         }
         .padding(.horizontal, TraceSpace.lg)
@@ -144,9 +142,7 @@ struct AppChrome<Content: View>: View {
             if model.destination == .home {
                 HomeStatusDock(store: store)
                     .layoutPriority(0)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .traceFloatingGlass(in: Capsule())
+                    .traceGlassPill()
             }
             if store.isRefreshing || model.isScanningForProjects {
                 ProgressView().controlSize(.small)
@@ -374,7 +370,7 @@ struct HomeSegmentedPicker: View {
             }
         }
         .padding(3)
-        .traceFloatingGlass(in: Capsule(), interactive: true)
+        .traceGlassPill(interactive: true)
     }
 
     private func segmentButton(title: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {

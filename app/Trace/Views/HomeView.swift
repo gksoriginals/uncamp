@@ -138,6 +138,8 @@ private extension String {
 }
 
 private struct ProjectItemsCard: View {
+    @Namespace private var itemIconNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let project: ProjectIndexRow
     let items: [ItemInstruction]
     let reclaimed: Int64
@@ -175,24 +177,54 @@ private struct ProjectItemsCard: View {
         model.suppressedItems(for: project).count
     }
 
+    private var compactItems: [ItemInstruction] {
+        var seenSymbols = Set<String>()
+        let projectRoot = model.store.projectRoot(for: project)
+        return items.filter { item in
+            let symbol = CategoryRegistry.category(id: item.categoryId, projectRoot: projectRoot).symbol
+            return seenSymbols.insert(symbol).inserted
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: isExpanded ? 14 : 0) {
             HStack(spacing: 10) {
                 Button {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88)) {
                         isExpanded.toggle()
                     }
                 } label: {
                     HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 9) {
                             Text(project.displayName)
                                 .font(TraceType.section)
                                 .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Label("\(items.count) items", systemImage: "square.stack.3d.up")
-                                .font(TraceType.caption)
-                                .foregroundStyle(TraceColor.textSecondary)
+                            if !isExpanded && !items.isEmpty {
+                                ViewThatFits(in: .horizontal) {
+                                    ForEach((1...compactItems.count).reversed(), id: \.self) { visibleCount in
+                                        HStack(spacing: 5) {
+                                            ForEach(Array(compactItems.prefix(visibleCount))) { item in
+                                                ItemGlyph(
+                                                    item: item,
+                                                    projectRoot: model.store.projectRoot(for: project),
+                                                    namespace: itemIconNamespace,
+                                                    size: 18
+                                                )
+                                            }
+                                            let hiddenItemCount = items.count - visibleCount
+                                            if hiddenItemCount > 0 {
+                                                Text("+\(hiddenItemCount)")
+                                                    .font(TraceType.meta.monospacedDigit())
+                                                    .foregroundStyle(TraceColor.textSecondary)
+                                                    .accessibilityLabel("and \(hiddenItemCount) more items")
+                                            }
+                                        }
+                                    }
+                                }
+                                .transition(.opacity)
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Spacer(minLength: 8)
                         AgentLogosRow(agents: project.detectedAgents, size: 16)
                             .accessibilityHidden(true)
@@ -211,7 +243,7 @@ private struct ProjectItemsCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(project.displayName), \(items.count) items, \(unknown > 0 ? "at least " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file)) reclaimed")
+                .accessibilityLabel("\(project.displayName), items: \(items.map(\.name).joined(separator: ", ")), \(unknown > 0 ? "at least " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file)) reclaimed")
                 .accessibilityHint(isExpanded ? "Collapse project details" : "Expand project details")
                 .accessibilityAddTraits(.isButton)
 
@@ -258,7 +290,7 @@ private struct ProjectItemsCard: View {
                             .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
                     } else {
                         ForEach(items) { item in
-                            ItemActionRow(item: item, project: project, model: model)
+                            ItemActionRow(item: item, project: project, model: model, iconNamespace: itemIconNamespace)
                         }
                     }
                 }
@@ -270,7 +302,7 @@ private struct ProjectItemsCard: View {
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(TraceGlassCard())
-        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: isExpanded)
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: isExpanded)
         .confirmationDialog(
             "Unconfigure \(project.displayName) from Trace?",
             isPresented: $showUnconfigureDialog,
@@ -387,25 +419,38 @@ private struct ItemActionRow: View {
     let item: ItemInstruction
     let project: ProjectIndexRow
     @ObservedObject var model: AppModel
-    @State private var editing = false
-    @State private var draft = ""
+    let iconNamespace: Namespace.ID
     @State private var confirmIgnore = false
 
     private var update: ItemMemoryUpdate? { model.itemUpdate?.item.id == item.id && model.itemUpdate?.project.id == project.id ? model.itemUpdate : nil }
 
-    private var category: ItemCategory {
-        CategoryRegistry.category(id: item.categoryId, projectRoot: model.store.projectRoot(for: project))
+    private var actionSummary: String {
+        let action = item.action.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sentenceBoundary = try? NSRegularExpression(pattern: #"[.!?](?=\s+[A-Z])"#)
+        func firstSentence(in text: String) -> (String, String?) {
+            guard let sentenceBoundary,
+                  let match = sentenceBoundary.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range, in: text) else { return (text, nil) }
+            return (String(text[..<range.upperBound]), String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+
+        let (first, remainder) = firstSentence(in: action)
+        let statusPrefixes = ["removed on ", "deleted on ", "trashed on ", "none left.", "no items left.", "already removed."]
+        let firstIsPastStatus = statusPrefixes.contains { first.lowercased().hasPrefix($0) }
+        guard firstIsPastStatus, let remainder, !remainder.isEmpty else { return first }
+        return firstSentence(in: remainder).0
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: category.symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(category.accent)
-                    .frame(width: 18, height: 18)
-                    .padding(.top, 2)
-                    .accessibilityHidden(true)
+                ItemGlyph(
+                    item: item,
+                    projectRoot: model.store.projectRoot(for: project),
+                    namespace: iconNamespace,
+                    size: 18
+                )
+                .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name).font(TraceType.bodyMedium).lineLimit(2)
                     if item.memberPaths.count > 1 {
@@ -416,23 +461,14 @@ private struct ItemActionRow: View {
                 }
                 .frame(width: 160, alignment: .leading)
                 VStack(alignment: .leading, spacing: 6) {
-                    if editing {
-                        TextEditor(text: $draft).font(TraceType.body).frame(minHeight: 70, maxHeight: 100)
-                            .scrollContentBackground(.hidden).scrollIndicators(.never).padding(6)
-                            .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
-                            .accessibilityLabel("Action for \(item.name)")
-                        HStack {
-                            Button("Save") {
-                                model.updateItem(item, project: project, action: draft, memory: nil)
-                                editing = false
-                            }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft == item.action)
-                            Button("Cancel") { editing = false }
-                        }.font(TraceType.meta)
-                    } else {
-                        Text(item.action).font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
-                            .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    Text(actionSummary)
+                        .font(TraceType.bodyMedium)
+                        .foregroundStyle(TraceColor.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(item.action)
                     if let update {
                         if let error = update.error {
                             Text(error).font(TraceType.caption).foregroundStyle(TraceColor.review)
@@ -454,27 +490,17 @@ private struct ItemActionRow: View {
                             TraceMemoryLedgerGlyph(saved: update?.saved == true, size: 14)
                         }
                         .accessibilityLabel("Read detailed memory for \(item.name)")
-                        if !editing {
-                            Button {
-                                draft = item.action
-                                editing = true
-                            } label: {
-                                TraceEditGlyph(size: 13)
-                            }
-                            .accessibilityLabel("Edit action for \(item.name)")
-                            .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
-                            Button {
-                                confirmIgnore = true
-                            } label: {
-                                Image(systemName: "minus.circle")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .frame(width: 16, height: 16)
-                                    .contentShape(Rectangle())
-                            }
-                            .accessibilityLabel("Ignore \(item.name)")
-                            .help("Ignore this item — Trace skills will stop acting on it")
-                            .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
+                        Button {
+                            confirmIgnore = true
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .font(.system(size: 13, weight: .semibold))
+                                .frame(width: 16, height: 16)
+                                .contentShape(Rectangle())
                         }
+                        .accessibilityLabel("Ignore \(item.name)")
+                        .help("Ignore this item — Trace skills will stop acting on it")
+                        .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
                     }
                 }
                 .buttonStyle(.plain)
@@ -497,6 +523,27 @@ private struct ItemActionRow: View {
         } message: {
             Text("Trace will hide this row and skills will not investigate, propose, or Trash it. Restore anytime from Ignored items in the project menu.")
         }
+    }
+}
+
+private struct ItemGlyph: View {
+    let item: ItemInstruction
+    let projectRoot: String
+    let namespace: Namespace.ID
+    let size: CGFloat
+
+    private var category: ItemCategory {
+        CategoryRegistry.category(id: item.categoryId, projectRoot: projectRoot)
+    }
+
+    var body: some View {
+        Image(systemName: category.symbol)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(category.accent)
+            .frame(width: size, height: size)
+            .matchedGeometryEffect(id: item.id, in: namespace)
+            .help(item.name)
+            .accessibilityLabel(item.name)
     }
 }
 

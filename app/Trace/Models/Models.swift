@@ -472,7 +472,6 @@ struct ItemInstruction: Identifiable, Hashable {
 
         var kindScoped: [String: MemoryEvent] = [:]
         var pathCurrent: [String: MemoryEvent] = [:]
-        var legacy: [String: MemoryEvent] = [:]
 
         for event in ordered {
             guard let location = event.what?.location, !location.isEmpty else { continue }
@@ -490,25 +489,15 @@ struct ItemInstruction: Identifiable, Hashable {
             let path = URL(fileURLWithPath: location).standardizedFileURL.path
             if event.event_type == "item_instruction" {
                 pathCurrent[path] = event
-            } else if ["artifact", "setup_change", "decision", "cleanup_proposal"].contains(event.event_type ?? ""),
-                      event.cleanup?.outcome != "nothing_to_clean" {
-                legacy[path] = event
             }
         }
 
-        let covered = Set(pathCurrent.keys)
         var pathRows: [(kind: String, action: String, event: MemoryEvent, path: String, legacy: Bool)] = []
         for (path, event) in pathCurrent {
             let kind = resolvedKind(event: event, path: path, name: event.what?.name ?? "")
             let action = event.action ?? "I’m not sure what to do with it."
             pathRows.append((kind, action, event, path, false))
         }
-        for (path, event) in legacy where !covered.contains(path) {
-            let kind = resolvedKind(event: event, path: path, name: event.what?.name ?? "")
-            pathRows.append((kind, "I’m not sure what to do with it. Review the recorded history to set an action.",
-                             event, path, true))
-        }
-
         // Drop suppressed kinds/paths before projecting Home rows.
         if let root = projectRoot {
             kindScoped = kindScoped.filter { kind, event in

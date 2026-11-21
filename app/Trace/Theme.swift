@@ -275,21 +275,42 @@ extension View {
     func traceFloatingGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
         modifier(TraceFloatingGlassModifier(shape: shape, interactive: interactive))
     }
+
+    /// Standard Home chrome pill: every pill shares one height and follows system transparency.
+    func traceGlassPill(interactive: Bool = false) -> some View {
+        modifier(TraceGlassPillModifier(interactive: interactive))
+    }
 }
 
 private struct TraceFloatingGlassModifier<S: Shape>: ViewModifier {
     let shape: S
     let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
+        if reduceTransparency {
+            content
+                .background(shape.fill(TraceColor.elevated))
+                .overlay(shape.stroke(TraceColor.line, lineWidth: 1))
+        } else if #available(macOS 26.0, *) {
             content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         } else {
             content
                 .background(.ultraThinMaterial, in: shape)
                 .overlay(shape.stroke(TraceColor.line.opacity(0.28), lineWidth: 0.8))
         }
+    }
+}
+
+private struct TraceGlassPillModifier: ViewModifier {
+    let interactive: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .traceFloatingGlass(in: Capsule(), interactive: interactive)
     }
 }
 
