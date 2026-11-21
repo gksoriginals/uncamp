@@ -42,7 +42,7 @@ def plan_events(fixture: dict, workspace: Path | None = None) -> list[dict]:
         return [_cli_install(project_id, harness, session_id, now, transcript)]
 
     # Setup change to package.json / scripts.
-    if "package.json" in files and ("script" in lower or "package.json" in lower):
+    if any(f.endswith("package.json") for f in files) and ("script" in lower or "package.json" in lower):
         return [_setup_change(project_id, harness, session_id, now)]
 
     # Cleanup outcome note about earlier trash.
@@ -243,7 +243,7 @@ def _lesson_venv(project_id, harness, session_id, now) -> dict:
         session_id=session_id,
         project_id=project_id,
         can_go_when="While this project still uses a local virtualenv.",
-        created_source="verified",
+        created_source="observed",
         now=now,
     )
 

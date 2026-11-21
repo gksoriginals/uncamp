@@ -59,8 +59,6 @@ SKILLS = (
     "hygienic_setup",
     "session_end",
     "memory_writer",
-    "decide_later",
-    "ask_trace",
     "attribution",
     "integration",
 )

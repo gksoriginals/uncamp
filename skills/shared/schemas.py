@@ -99,7 +99,9 @@ def validate_memory_event(event: dict) -> dict:
 
     require_nonempty_str(event.get("can_go_when"), "can_go_when")
     evidence = require_list(event.get("evidence_ids"), "evidence_ids")
-    if not evidence:
+    attribution = event.get("attribution") if isinstance(event.get("attribution"), dict) else {}
+    # Unattributed bytes may cite nothing when every checked source is a trap or empty.
+    if not evidence and attribution.get("label") != "unattributed":
         raise SchemaError("evidence_ids must be non-empty")
     if "correction_of" not in event:
         raise SchemaError("correction_of is required (use null when not a correction)")

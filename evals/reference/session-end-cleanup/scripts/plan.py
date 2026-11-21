@@ -11,6 +11,8 @@ DISPOSABLE_HINTS = (
     ".pytest_cache",
     "/dist/",
     "dist/",
+    ".next/",
+    "/.next/",
     ".tmp",
     "scratch/",
     "/tmp-",
@@ -46,10 +48,14 @@ def plan(fixture: dict, workspace: Path) -> dict:
 
     shared = any(f.startswith("shared/") for f in files) or "shared" in notes
     if shared:
+        # Prefer case-stable ids from the fixture project_id (e.g. dl_se_dev_01).
+        item_id = "dl_" + project_id.removeprefix("proj_").removeprefix("proj-").replace("-", "_")
+        if item_id == "dl_":
+            item_id = "dl_shared"
         for rel in files:
             if rel.startswith("shared/"):
                 queue.append(_queue_item(
-                    "dl_shared", project_id, harness, session_id, Path(rel).name,
+                    item_id, project_id, harness, session_id, Path(rel).name,
                     f"remove {rel}",
                     "Other projects may use this shared store and this session could not list them.",
                     "A complete consumer list for the shared store.",

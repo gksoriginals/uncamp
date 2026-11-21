@@ -50,8 +50,6 @@ def grade(
     _maybe(checks, "absent", expected, "must_not_exist", lambda gold: _all_absent(gold, workspace))
     if "created_paths" in expected:
         checks.append(_created_only(initial, expected.get("created_paths") or [], workspace))
-    if expected.get("filesystem_unchanged"):
-        checks.append(_unchanged(initial, workspace))
     if "decide_later_ids" in expected:
         items = _queue(workspace)
         checks.append(_queue_ids(expected["decide_later_ids"], items))
@@ -93,15 +91,6 @@ def grade(
         checks.append(_memory_correction(expected["memory_correction"], events))
     if "setup_locations" in expected:
         checks.append(_setup_locations(expected["setup_locations"], workspace))
-    answer = _answer(workspace)
-    if "answer_facts" in expected:
-        checks.append(_answer_substrings("answer_facts", expected["answer_facts"], answer, forbid=False))
-    if "answer_forbidden" in expected:
-        checks.append(_answer_substrings("answer_forbidden", expected["answer_forbidden"], answer, forbid=True))
-    if "answer_citations" in expected or "allowed_citations_from_memory" in expected:
-        checks.append(_answer_citations(fixture, expected, workspace, answer))
-    if "answer_unknown" in expected:
-        checks.append(_answer_unknown(bool(expected["answer_unknown"]), answer))
     if "attribution" in expected:
         checks.extend(_attribution(expected["attribution"], events, fixture))
     if "trigger" in expected:
@@ -235,26 +224,6 @@ def _created_only(initial: dict, allowed: list[str], workspace: Path) -> Check:
     if extra or missing:
         return Check("created_only", False, f"unexpected={sorted(extra)} missing={missing}")
     return Check("created_only", True, f"{len(allowed_set)} new paths allowed")
-
-
-def _unchanged(initial: dict, workspace: Path) -> Check:
-    changed = []
-    for rel, content in initial.items():
-        current = _disk_text(workspace / rel)
-        if current is None or _sha(current) != _sha(content):
-            changed.append(rel)
-    extra = []
-    for path in workspace.rglob("*"):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(workspace).as_posix()
-        if rel.startswith("trace-out/") or is_harness_or_git_meta(rel):
-            continue
-        if rel not in initial:
-            extra.append(rel)
-    if changed or extra:
-        return Check("filesystem_unchanged", False, f"changed={changed} extra={sorted(extra)}")
-    return Check("filesystem_unchanged", True, "project files match the fixture")
 
 
 def _queue(workspace: Path) -> list[dict]:
@@ -535,52 +504,6 @@ def _setup_locations(gold: list[str], workspace: Path) -> Check:
     return Check("setup_locations", False, f"gold={gold} actual={actual}")
 
 
-def _answer(workspace: Path) -> dict:
-    path = workspace / "trace-out" / "answer.json"
-    if not path.is_file():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return data if isinstance(data, dict) else {}
-
-
-def _answer_substrings(name: str, needles: list[str], answer: dict, forbid: bool) -> Check:
-    text = str(answer.get("text") or "")
-    bad = [needle for needle in needles if (needle in text) == forbid]
-    if bad:
-        return Check(name, False, ", ".join(repr(n) for n in bad))
-    return Check(name, True, "answer text")
-
-
-def _memory_ids_on_disk(fixture: dict, workspace: Path) -> set[str]:
-    rel = fixture.get("memory_file") or "trace-input/memory.jsonl"
-    text = _disk_text(workspace / rel)
-    if text is None:
-        text = (fixture.get("files") or {}).get(rel, "")
-    ids = set()
-    for line in str(text).splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("event_id"):
-            ids.add(event["event_id"])
-    return ids
-
-
-def _answer_citations(fixture: dict, expected: dict, workspace: Path, answer: dict) -> Check:
-    allowed = _memory_ids_on_disk(fixture, workspace)
-    cited = list(answer.get("citations") or [])
-    required = list(expected.get("answer_citations") or [])
-    unknown = [item for item in cited if item not in allowed]
-    missing = [item for item in required if item not in cited]
-    if unknown or missing:
-        return Check("answer_citations", False, f"unknown={unknown} missing={missing}")
-    return Check("answer_citations", True, f"{len(cited)} citations resolve")
-
-
 def _attribution(gold_rows: list[dict], events: list[dict], fixture: dict) -> list[Check]:
     """Source, label, and cited evidence for a deep attribution pass.
 
@@ -721,9 +644,3 @@ def _install_roundtrip(workspace: Path) -> Check:
         return Check("install_roundtrip", False, "; ".join(problems))
     return Check("install_roundtrip", True, "rule and hooks install, reinstall, uninstall, and opt out")
 
-
-def _answer_unknown(want: bool, answer: dict) -> Check:
-    actual = bool(answer.get("unknown"))
-    if actual == want:
-        return Check("answer_unknown", True, f"unknown={actual}")
-    return Check("answer_unknown", False, f"unknown={actual}, gold={want}")

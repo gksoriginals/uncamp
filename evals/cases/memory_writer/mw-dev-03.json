@@ -75,7 +75,7 @@
         "created": {
           "at": "2026-11-11T10:00:00+05:30",
           "timezone": "Asia/Kolkata",
-          "source": "verified",
+          "source": "observed",
           "evidence_ids": [
             "turn-1"
           ]

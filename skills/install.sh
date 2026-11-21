@@ -300,6 +300,11 @@ COPY
       if [[ -f "$dest/prepare-home/SKILL.md" ]] && grep -q 'name: trace-prepare-home' "$dest/prepare-home/SKILL.md"; then
         trash_existing "$dest/prepare-home"
       fi
+      for stale in ask-trace decide-later attribution; do
+        if [[ -d "$dest/$stale" ]]; then
+          trash_existing "$dest/$stale"
+        fi
+      done
     fi
     for skill in "${SKILLS[@]}"; do
       skill="$(echo "$skill" | tr -d '[:space:]')"

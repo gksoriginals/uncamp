@@ -40,11 +40,9 @@ def cursor_binary() -> str | None:
 
 SKILL_SCRIPTS = {
     "memory_writer": "memory-writer/scripts/run_fixture.py",
-    "decide_later": "decide-later/scripts/run_fixture.py",
     "session_end": "session-end-cleanup/scripts/run_fixture.py",
     "hygienic_setup": "hygienic-setup/scripts/run_fixture.py",
-    # Eval suites / helpers — not marketed Agent Skills (ADR-0004 / ADR-0006)
-    "ask_trace": "ask-trace/scripts/run_fixture.py",
+    # Eval suite — not a marketed Agent Skill (deep attribution pass)
     "attribution": "attribution/scripts/run_fixture.py",
 }
 
@@ -152,8 +150,6 @@ def _write_outputs(workspace: Path, stub: dict) -> None:
     if "report" in stub:
         payload = {"items": stub.get("report") or []}
         (out / "report.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    if stub.get("answer") is not None:
-        (out / "answer.json").write_text(json.dumps(stub["answer"], indent=2) + "\n", encoding="utf-8")
     if stub.get("setup") is not None:
         (out / "setup.json").write_text(json.dumps(stub["setup"], indent=2) + "\n", encoding="utf-8")
 
