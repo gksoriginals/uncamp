@@ -104,7 +104,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
-            resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: projects)
+            resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: projects, activity: activity)
             latestTraceChangeAtByProject = latestChanges
         } catch {
             loadError = error.localizedDescription
@@ -180,7 +180,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
-            resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: refreshedProjects)
+            resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: refreshedProjects, activity: activity)
             latestTraceChangeAtByProject = latestChanges
         } catch {
             guard revision == refreshRevision, !Task.isCancelled else { return }

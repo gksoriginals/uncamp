@@ -107,11 +107,6 @@ struct AppChrome<Content: View>: View {
 
             Spacer()
 
-            // Centered Segmented Control for Tracked vs Unconfigured
-            if model.destination == .home {
-                HomeSegmentedPicker(model: model)
-            }
-
             Spacer()
 
             // Trailing controls: deferred notes + Settings
@@ -122,14 +117,24 @@ struct AppChrome<Content: View>: View {
                         model.showSettingsWindow.toggle()
                     }
                 } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(model.showSettingsWindow ? TraceColor.brand : TraceColor.textSecondary)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(model.showSettingsWindow ? TraceColor.brand : TraceColor.textSecondary)
+                            .frame(width: 28, height: 28)
+                        if !model.discoveredProjects.isEmpty {
+                            Circle()
+                                .fill(TraceColor.brandFlowStart)
+                                .frame(width: 7, height: 7)
+                                .offset(x: -2, y: 2)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
+                .accessibilityLabel(model.discoveredProjects.isEmpty
+                    ? "Settings"
+                    : "Settings, \(model.discoveredProjects.count) unconfigured projects")
             }
             .traceGlassPill(interactive: true)
             .fixedSize()
@@ -140,9 +145,8 @@ struct AppChrome<Content: View>: View {
     private var bottomDock: some View {
         HStack(alignment: .center, spacing: TraceSpace.md) {
             if model.destination == .home {
-                HomeStatusDock(store: store)
+                HomeSectionPicker(model: model)
                     .layoutPriority(0)
-                    .traceGlassPill()
             }
             if store.isRefreshing || model.isScanningForProjects {
                 ProgressView().controlSize(.small)
@@ -216,50 +220,6 @@ struct AppChrome<Content: View>: View {
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
-}
-
-/// Compact reclaimed-storage total beside Run; project cards carry their own per-project total.
-struct HomeStatusDock: View {
-    @ObservedObject var store: TraceStore
-    @State private var isInsightsPresented = false
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Button {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    isInsightsPresented.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "externaldrive")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .accessibilityHidden(true)
-                    Text(reclaimedLabel)
-                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(TraceColor.textPrimary)
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(TraceColor.textSecondary.opacity(0.8))
-                        .accessibilityHidden(true)
-                }
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Resource insights, \(reclaimedLabel) storage reclaimed")
-            .accessibilityHint(isInsightsPresented ? "Close resource insights" : "Show project resource insights")
-        }
-        .overlay(alignment: .bottomLeading) {
-            if isInsightsPresented {
-                ResourceInsightsPanel(store: store, isPresented: $isInsightsPresented)
-                    .offset(y: -46)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .zIndex(20)
-            }
-        }
-    }
-
-    private var reclaimedLabel: String { store.activity.reclaimedStorageLabel }
 }
 
 private struct DecisionsPopover: View {
@@ -362,56 +322,36 @@ struct DecisionChecklistRow: View {
     }
 }
 
-/// Centered top toolbar segmented picker switching between Tracked and Unconfigured projects.
-struct HomeSegmentedPicker: View {
+/// Bottom-left destination switch for the two Home surfaces.
+struct HomeSectionPicker: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
         HStack(spacing: 2) {
-            segmentButton(
-                title: "Tracked",
-                count: model.store.projects.count,
-                isSelected: model.homeTab == .tracked
-            ) {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                    model.homeTab = .tracked
-                }
-            }
-
-            segmentButton(
-                title: "Unconfigured",
-                count: model.discoveredProjects.count,
-                isSelected: model.homeTab == .unconfigured
-            ) {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                    model.homeTab = .unconfigured
-                }
-            }
+            segmentButton(title: "Projects", symbol: "square.grid.2x2", section: .projects)
+            segmentButton(title: "Insights", symbol: "chart.bar.xaxis", section: .insights)
         }
         .padding(3)
         .traceGlassPill(interactive: true)
     }
 
-    private func segmentButton(title: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func segmentButton(title: String, symbol: String, section: AppModel.HomeSection) -> some View {
+        let isSelected = model.homeSection == section
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                model.homeSection = section
+            }
+        } label: {
             HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .medium))
                 Text(title)
                     .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? TraceColor.textPrimary : TraceColor.textSecondary)
-
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: 10, weight: .bold))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(
-                            Capsule().fill(isSelected ? TraceColor.brand.opacity(0.18) : TraceColor.line.opacity(0.40))
-                        )
-                        .foregroundStyle(isSelected ? TraceColor.brand : TraceColor.textSecondary)
-                }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
+            .foregroundStyle(isSelected ? TraceColor.textPrimary : TraceColor.textSecondary)
             .background(
                 Group {
                     if isSelected {
@@ -423,5 +363,7 @@ struct HomeSegmentedPicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

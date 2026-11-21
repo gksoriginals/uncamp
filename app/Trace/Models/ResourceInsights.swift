@@ -54,9 +54,32 @@ struct ResourceInsightReading: Identifiable, Equatable {
 
 struct ResourceInsightSummary {
     let latestByDimension: [ResourceDimension: ResourceInsightReading]
+    let completedActionsByKind: [ResourceActionCount]
+    let retiredCount: Int
+    let stoppedCount: Int
+    let setupChangesCount: Int
 
-    static func make(events: [MemoryEvent], projects: [ProjectIndexRow]) -> ResourceInsightSummary {
+    init(
+        latestByDimension: [ResourceDimension: ResourceInsightReading],
+        completedActionsByKind: [ResourceActionCount] = [],
+        retiredCount: Int = 0,
+        stoppedCount: Int = 0,
+        setupChangesCount: Int = 0
+    ) {
+        self.latestByDimension = latestByDimension
+        self.completedActionsByKind = completedActionsByKind
+        self.retiredCount = retiredCount
+        self.stoppedCount = stoppedCount
+        self.setupChangesCount = setupChangesCount
+    }
+
+    static func make(
+        events: [MemoryEvent],
+        projects: [ProjectIndexRow],
+        activity: ActivitySummary
+    ) -> ResourceInsightSummary {
         let projectNames = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0.displayName) })
+        let projectRoots = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0.roots?.first ?? "/") })
         var latest: [ResourceDimension: ResourceInsightReading] = [:]
 
         for event in events where event.event_type == "resource_observation"
@@ -84,6 +107,60 @@ struct ResourceInsightSummary {
                 }
             }
         }
-        return ResourceInsightSummary(latestByDimension: latest)
+        var actionGroups: [String: ResourceActionCount] = [:]
+        var retiredCount = 0
+        var stoppedCount = 0
+        for item in activity.items where item.kind == .cleaned || item.kind == .stopped {
+            let rawKind = item.resourceKind?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let kind = (rawKind?.isEmpty == false ? rawKind! : "other")
+            let key = kind.lowercased()
+            let root = item.projectId.flatMap { projectRoots[$0] } ?? "/"
+            let title = CategoryRegistry.category(id: kind.lowercased(), projectRoot: root).title
+            var group = actionGroups[key] ?? ResourceActionCount(kind: key, title: title)
+            if item.kind == .cleaned {
+                group.retired += 1
+                retiredCount += 1
+            } else {
+                group.stopped += 1
+                stoppedCount += 1
+            }
+            actionGroups[key] = group
+        }
+
+        let corrected = Set(events.filter { $0.event_type != "item_instruction" }.compactMap(\.correction_of))
+        let setupChangesCount = Set(events.compactMap { event -> String? in
+            guard event.event_type == "setup_change",
+                  event.claim == "observed" || event.claim == "verified",
+                  !corrected.contains(event.event_id) else { return nil }
+            return event.event_id
+        }).count
+
+        return ResourceInsightSummary(
+            latestByDimension: latest,
+            completedActionsByKind: actionGroups.values.sorted {
+                if $0.total != $1.total { return $0.total > $1.total }
+                return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            },
+            retiredCount: retiredCount,
+            stoppedCount: stoppedCount,
+            setupChangesCount: setupChangesCount
+        )
+    }
+}
+
+struct ResourceActionCount: Identifiable {
+    let kind: String
+    let title: String
+    var retired = 0
+    var stopped = 0
+
+    var id: String { kind }
+    var total: Int { retired + stopped }
+
+    var detail: String {
+        [retired > 0 ? "\(retired) retired" : nil,
+         stopped > 0 ? "\(stopped) stopped" : nil]
+            .compactMap { $0 }
+            .joined(separator: " · ")
     }
 }

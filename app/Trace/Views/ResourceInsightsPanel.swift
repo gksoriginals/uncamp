@@ -1,94 +1,172 @@
 import SwiftUI
 
-struct ResourceInsightsPanel: View {
+struct ResourceInsightsView: View {
     @ObservedObject var store: TraceStore
-    @Binding var isPresented: Bool
 
-    private var trackedProjectsLabel: String {
-        "Across \(store.projects.count) tracked project\(store.projects.count == 1 ? "" : "s")"
-    }
+    private let columns = [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Resource insights")
-                        .font(TraceType.section)
-                        .foregroundStyle(TraceColor.textPrimary)
-                    Text("\(trackedProjectsLabel) · recorded readings, not live")
-                        .font(TraceType.caption)
-                        .foregroundStyle(TraceColor.textSecondary)
-                }
-                Spacer(minLength: 0)
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                        isPresented = false
-                    }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close resource insights")
-            }
+        VStack(alignment: .leading, spacing: TraceSpace.xl) {
+            TraceScreenHeader(
+                title: "Resource insights"
+            )
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                metric(
-                    title: "Storage reclaimed",
+            outcomesSection
+            resourceTypesSection
+            measurementsSection
+        }
+        .tracePageColumn()
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var outcomesSection: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.md) {
+            sectionHeading("Outcomes")
+            LazyVGrid(columns: columns, spacing: TraceSpace.sm) {
+                outcomeCard(
+                    title: "Retirements",
+                    value: "\(store.resourceInsights.retiredCount)",
+                    symbol: "archivebox"
+                )
+                outcomeCard(
+                    title: "Workloads stopped",
+                    value: "\(store.resourceInsights.stoppedCount)",
+                    symbol: "stop.circle"
+                )
+                outcomeCard(
+                    title: "Setup changes",
+                    value: "\(store.resourceInsights.setupChangesCount)",
+                    symbol: "slider.horizontal.3"
+                )
+                outcomeCard(
+                    title: "Storage moved to Trash",
                     value: store.activity.reclaimedStorageLabel,
-                    detail: "Across tracked projects",
+                    detail: "Free space not measured",
                     symbol: "externaldrive"
                 )
-                ForEach(ResourceDimension.allCases) { dimension in
-                    let reading = store.resourceInsights.latestByDimension[dimension]
-                    metric(
-                        title: dimension.title,
-                        value: reading?.formattedValue ?? "Not recorded",
-                        detail: reading.map {
-                            [
-                                $0.name,
-                                $0.qualifier.map { "Qualifier: \($0)" },
-                                $0.projectName,
-                                $0.scope,
-                                $0.observedLabel,
-                                $0.source,
-                            ].compactMap { $0 }.joined(separator: " · ")
-                        } ?? "No task reading recorded yet",
-                        symbol: dimension.symbol
-                    )
+            }
+        }
+    }
+
+    private var resourceTypesSection: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.md) {
+            sectionHeading("By resource type")
+            if store.resourceInsights.completedActionsByKind.isEmpty {
+                Text("No completed resource actions recorded yet.")
+                    .font(TraceType.body)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(TraceSpace.lg)
+                    .traceCard(elevated: true)
+            } else {
+                LazyVGrid(columns: columns, spacing: TraceSpace.sm) {
+                    ForEach(store.resourceInsights.completedActionsByKind) { count in
+                        HStack(spacing: TraceSpace.md) {
+                            Image(systemName: CategoryRegistry.category(id: count.kind, projectRoot: "/").symbol)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(TraceColor.brand)
+                                .frame(width: 24)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(count.title)
+                                    .font(TraceType.bodyMedium)
+                                    .foregroundStyle(TraceColor.textPrimary)
+                                Text(count.detail)
+                                    .font(TraceType.meta)
+                                    .foregroundStyle(TraceColor.textSecondary)
+                            }
+                            Spacer(minLength: 0)
+                            Text("\(count.total)")
+                                .font(TraceType.section.monospacedDigit())
+                                .foregroundStyle(TraceColor.textPrimary)
+                        }
+                        .padding(TraceSpace.md)
+                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                        .traceCard(elevated: true)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
             }
         }
-        .padding(16)
-        .frame(width: 356, height: 344, alignment: .topLeading)
-        .background(TraceGlassCard(radius: 16))
-        .accessibilityElement(children: .contain)
     }
 
-    private func metric(title: String, value: String, detail: String, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+    private var measurementsSection: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.md) {
+            sectionHeading("System readings", detail: "Task-scoped · recorded")
+            LazyVGrid(columns: columns, spacing: TraceSpace.sm) {
+                ForEach(ResourceDimension.allCases) { dimension in
+                    measurementCard(dimension)
+                }
+            }
+        }
+    }
+
+    private func sectionHeading(_ title: String, detail: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: TraceSpace.xs) {
+            Text(title)
+                .font(TraceType.section)
+                .foregroundStyle(TraceColor.textPrimary)
+            if let detail {
+                Text(detail)
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func outcomeCard(title: String, value: String, detail: String? = nil, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: TraceSpace.sm) {
             Label(title, systemImage: symbol)
-                .font(TraceType.meta)
+                .font(TraceType.caption)
                 .foregroundStyle(TraceColor.textSecondary)
-                .lineLimit(1)
             Text(value)
+                .font(TraceType.screen.monospacedDigit())
+                .foregroundStyle(TraceColor.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if let detail {
+                Text(detail)
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+        .padding(TraceSpace.md)
+        .traceCard(elevated: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func measurementCard(_ dimension: ResourceDimension) -> some View {
+        let reading = store.resourceInsights.latestByDimension[dimension]
+        return VStack(alignment: .leading, spacing: TraceSpace.sm) {
+            Label(dimension.title, systemImage: dimension.symbol)
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+            Text(reading?.formattedValue ?? "Not recorded")
                 .font(TraceType.section.monospacedDigit())
                 .foregroundStyle(TraceColor.textPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Text(detail)
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-                .lineLimit(1)
-                .help(detail)
+                .minimumScaleFactor(0.75)
+            if let reading {
+                Text("\(reading.projectName) · \(reading.observedLabel)")
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text("\(reading.source) · \(reading.scope)")
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Text("Not recorded")
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .background(TraceColor.elevated.opacity(0.78), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
+        .padding(TraceSpace.md)
+        .traceCard(elevated: true)
         .accessibilityElement(children: .combine)
     }
 }

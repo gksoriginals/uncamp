@@ -2,7 +2,8 @@
   "name": "Trace",
   "version": "0.1.1",
   "surfaces": [
-    "Home and app chrome"
+    "Home and app chrome",
+    "Resource insights"
   ],
   "setupStatus": "usable_partial",
   "setupPolicy": {
@@ -21,7 +22,7 @@
       "Other surfaces",
       "Outdated Pencil design"
     ],
-    "coverageTarget": "Item / Actions cards with wrapped summaries, inline action editing and local detailed-memory editing; no chat UI",
+    "coverageTarget": "Projects / Insights Home navigation, outcome-first resource insights, project Item / Actions cards, and unconfigured discoveries in Settings; no chat UI",
     "requiredCoverage": [
       "home-layout"
     ]
@@ -79,10 +80,26 @@
           "checkedAt": "2026-11-14"
         },
         {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0065-home-projects-insights-settings-discoveries.md",
+          "checkedAt": "2026-11-21"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
+          "checkedAt": "2026-11-21",
+          "note": "Source reviewed after owner feedback established the Insights content-density rule; rendered behavior remains unverified."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "app/Trace/Models/ResourceInsights.swift",
+          "checkedAt": "2026-11-21"
+        },
+        {
           "type": "rendered",
           "reference": "docs/adr/0020-ambient-green-glow.md",
           "checkedAt": "2026-11-14",
-          "note": "Prior Release checked populated Home before session-card redesign; new layout not yet re-rendered."
+          "note": "Prior layout only; does not verify the current Projects / Insights navigation or full-page Insights."
         },
         {
           "type": "rendered",
@@ -94,11 +111,42 @@
       "guidanceFiles": [
         "skills/product-design/references/home-layout.md"
       ],
-      "gap": "Minimum-size rendering and Cursor live save not exercised; final follow-up fixes have focused checks.",
+      "gap": "The revised Insights content density and current Projects / Insights navigation have not been visually checked at standard or minimum window size; discovery settings also remain unverified.",
       "statesObserved": [
         "populated"
       ],
-      "journey": "Home item actions, inline editing, local detailed memory and agent-backed save"
+      "journey": "Switch Projects and Insights, review outcome summaries and task-scoped readings, then find unconfigured projects in Settings"
+    },
+    {
+      "id": "resource-insights",
+      "app": "Trace",
+      "surface": "Resource insights",
+      "status": "source_reviewed",
+      "evidence": [
+        {
+          "type": "source_reviewed",
+          "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
+          "checkedAt": "2026-11-21"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "app/Trace/Models/ResourceInsights.swift",
+          "checkedAt": "2026-11-21"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0065-home-projects-insights-settings-discoveries.md",
+          "checkedAt": "2026-11-21"
+        }
+      ],
+      "guidanceFiles": [
+        "skills/product-design/references/insights.md"
+      ],
+      "gap": "The revised content density has not yet been visually checked in the running app.",
+      "statesObserved": [
+        "populated"
+      ],
+      "journey": "Review completed resource outcomes and task-scoped system readings"
     }
   ]
 }

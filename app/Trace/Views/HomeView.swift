@@ -31,11 +31,11 @@ struct HomeView: View {
                 }
                 agentBanner
 
-                switch model.homeTab {
-                case .tracked:
+                switch model.homeSection {
+                case .projects:
                     trackedProjectsView
-                case .unconfigured:
-                    unconfiguredProjectsView
+                case .insights:
+                    ResourceInsightsView(store: store)
                 }
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
@@ -51,16 +51,12 @@ struct HomeView: View {
             VStack(spacing: 10) {
                 Text("No tracked projects yet.")
                     .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
-                if !model.discoveredProjects.isEmpty {
-                    Button("View \(model.discoveredProjects.count) unconfigured projects") {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            model.homeTab = .unconfigured
-                        }
-                    }
-                    .font(TraceType.caption)
-                    .buttonStyle(.plain)
-                    .foregroundStyle(TraceColor.brand)
+                Button("Add a project in Settings") {
+                    model.showSettingsWindow = true
                 }
+                .font(TraceType.caption)
+                .buttonStyle(.plain)
+                .foregroundStyle(TraceColor.brand)
             }
             .frame(maxWidth: .infinity, minHeight: 180)
         } else {
@@ -75,29 +71,6 @@ struct HomeView: View {
                     model: model,
                     startsExpanded: index == 0
                 )
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var unconfiguredProjectsView: some View {
-        if model.discoveredProjects.isEmpty {
-            VStack(spacing: 10) {
-                Text("All discovered projects are configured.")
-                    .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
-                Button("Back to Tracked Projects") {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        model.homeTab = .tracked
-                    }
-                }
-                .font(TraceType.caption)
-                .buttonStyle(.plain)
-                .foregroundStyle(TraceColor.brand)
-            }
-            .frame(maxWidth: .infinity, minHeight: 180)
-        } else {
-            ForEach(model.discoveredProjects) { discovered in
-                DiscoveredProjectCard(project: discovered, model: model)
             }
         }
     }
@@ -544,71 +517,5 @@ private struct ItemGlyph: View {
             .matchedGeometryEffect(id: item.id, in: namespace)
             .help(item.name)
             .accessibilityLabel(item.name)
-    }
-}
-
-private struct DiscoveredProjectCard: View {
-    let project: DiscoveredProject
-    @ObservedObject var model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(project.displayName).font(TraceType.section).lineLimit(1)
-                        Text(project.stack)
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(TraceColor.brand.opacity(0.18), in: Capsule())
-                            .foregroundStyle(TraceColor.brand)
-                        AgentLogosRow(agents: project.detectedAgents, size: 16)
-                    }
-                    Text(project.path)
-                        .font(TraceType.caption)
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer()
-            }
-
-            HStack {
-                Spacer()
-                Button("Dismiss") {
-                    model.dismissDiscoveredProject(project)
-                }
-                .buttonStyle(.plain)
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-
-                Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        model.configuringProject = project
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        if project.isConfiguring {
-                            ProgressView().controlSize(.small)
-                            Text("Configuring…")
-                        } else {
-                            TraceInitializeGlyph(size: 13, color: TraceColor.onBrand)
-                            Text("Configure Trace…")
-                        }
-                    }
-                }
-                .buttonStyle(.traceGlowing)
-                .disabled(project.isConfiguring)
-            }
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(TraceColor.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(TraceColor.brand.opacity(0.35), lineWidth: 1)
-                )
-        )
     }
 }

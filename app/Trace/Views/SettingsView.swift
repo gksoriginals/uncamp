@@ -112,6 +112,36 @@ struct SettingsView: View {
                 }
             }
 
+            Section {
+                HStack {
+                    Text(model.discoveredProjects.isEmpty
+                        ? "Discover projects not configured in Trace."
+                        : "Choose which discovered projects Trace should manage.")
+                        .font(.caption)
+                        .foregroundStyle(TraceColor.textSecondary)
+                    Spacer(minLength: 8)
+                    Button {
+                        Task { await model.scanForProjects() }
+                    } label: {
+                        Label(model.isScanningForProjects ? "Scanning…" : "Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(model.isScanningForProjects)
+                }
+
+                if model.discoveredProjects.isEmpty {
+                    Text("No unconfigured projects found.")
+                        .font(TraceType.body)
+                        .foregroundStyle(TraceColor.textSecondary)
+                        .padding(.vertical, 4)
+                } else {
+                    ForEach(model.discoveredProjects) { project in
+                        DiscoveredProjectSettingsRow(project: project, model: model)
+                    }
+                }
+            } header: {
+                Text("Unconfigured projects (\(model.discoveredProjects.count))")
+            }
+
             if !dismissedDiscoveries.isEmpty {
                 Section("Dismissed discoveries") {
                     Text("Hidden from Unconfigured until restored or configured.")
@@ -203,6 +233,48 @@ struct SettingsView: View {
             Toggle("Memory writer", isOn: skillBinding(kind, \.memoryWriter))
         }
         .padding(.vertical, 4)
+    }
+
+    private struct DiscoveredProjectSettingsRow: View {
+        let project: DiscoveredProject
+        @ObservedObject var model: AppModel
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(project.displayName)
+                        .font(TraceType.bodyMedium)
+                        .lineLimit(1)
+                    Text(project.stack)
+                        .font(TraceType.meta)
+                        .foregroundStyle(TraceColor.brand)
+                    AgentLogosRow(agents: project.detectedAgents, size: 14)
+                    Spacer(minLength: 0)
+                }
+                Text(project.path)
+                    .font(TraceType.meta.monospaced())
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                HStack {
+                    Button("Dismiss") {
+                        model.dismissDiscoveredProject(project)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    Spacer()
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            model.configuringProject = project
+                        }
+                    } label: {
+                        Label(project.isConfiguring ? "Configuring…" : "Configure Trace…", systemImage: "plus.circle")
+                    }
+                    .disabled(project.isConfiguring)
+                }
+            }
+            .padding(.vertical, 6)
+        }
     }
 
     private func skillBinding(_ kind: AgentKind, _ keyPath: WritableKeyPath<AgentSkillsOptIn, Bool>) -> Binding<Bool> {

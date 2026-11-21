@@ -12,9 +12,9 @@ final class AppModel: ObservableObject {
         case settings
     }
 
-    enum HomeTab: String, CaseIterable, Identifiable {
-        case tracked = "Tracked"
-        case unconfigured = "Unconfigured"
+    enum HomeSection: String, CaseIterable, Identifiable {
+        case projects = "Projects"
+        case insights = "Insights"
 
         var id: String { rawValue }
     }
@@ -41,7 +41,7 @@ final class AppModel: ObservableObject {
     @Published var itemUpdate: ItemMemoryUpdate?
     private var itemUpdateSubscription: AnyCancellable?
     @Published var destination: Destination = .home
-    @Published var homeTab: HomeTab = .tracked
+    @Published var homeSection: HomeSection = .projects
     @Published var discoveredProjects: [DiscoveredProject] = []
     @Published var isScanningForProjects = false
 
