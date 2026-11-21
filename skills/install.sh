@@ -147,6 +147,46 @@ COPY
   echo "synced plugin marketplace -> $MARKETPLACE_DEST"
 }
 
+# Thin PATH CLI so wake/agents can call `trace full-pass` (stable allow-rule).
+# Keep outside ~/.trace/ so installer Trash is not blocked as Trace state (ADR-0051).
+TRACE_CLI_SRC="$ROOT/shared/scripts/trace"
+TRACE_CLI_DEST="$HOME/.local/bin/trace"
+
+install_trace_cli() {
+  if [[ ! -f "$TRACE_CLI_SRC" ]]; then
+    echo "missing Trace CLI source: $TRACE_CLI_SRC" >&2
+    return 1
+  fi
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "would install Trace CLI -> $TRACE_CLI_DEST"
+    return 0
+  fi
+  mkdir -p "$(dirname "$TRACE_CLI_DEST")"
+  if [[ -e "$TRACE_CLI_DEST" ]] && ! grep -q 'TRACE_CLI_MARKER' "$TRACE_CLI_DEST" 2>/dev/null; then
+    echo "Existing non-Trace binary left unchanged: $TRACE_CLI_DEST" >&2
+    return 0
+  fi
+  trash_existing "$TRACE_CLI_DEST"
+  cp "$TRACE_CLI_SRC" "$TRACE_CLI_DEST"
+  chmod +x "$TRACE_CLI_DEST"
+  echo "installed Trace CLI -> $TRACE_CLI_DEST"
+  if ! command -v trace >/dev/null 2>&1; then
+    echo "Note: add \$HOME/.local/bin to PATH so \`trace full-pass\` resolves (wake prefers it)." >&2
+  fi
+  echo "Allow-rule tip: permit \`trace\` (or python3 …/trace-shared/scripts/full_pass.py). Never require a Homebrew python3.x path."
+}
+
+remove_trace_cli() {
+  if [[ -f "$TRACE_CLI_DEST" ]] && grep -q 'TRACE_CLI_MARKER' "$TRACE_CLI_DEST" 2>/dev/null; then
+    if [[ "$DRY" -eq 1 ]]; then
+      echo "would remove Trace CLI $TRACE_CLI_DEST"
+    else
+      trash_existing "$TRACE_CLI_DEST"
+      echo "removed Trace CLI $TRACE_CLI_DEST"
+    fi
+  fi
+}
+
 install_cursor_local_plugin() {
   local dest="$HOME/.cursor/plugins/local/trace"
   local src="$REPO_ROOT/plugins/cursor"
@@ -289,6 +329,7 @@ if [[ "$UNINSTALL" -eq 1 ]]; then
     fi
   done
   remove_host_plugins
+  remove_trace_cli
   if [[ "$DRY" -eq 0 && -f "$HOME/.trace/skills_source.txt" ]]; then
     rm -f "$HOME/.trace/skills_source.txt"
   fi
@@ -322,6 +363,7 @@ COPY
     echo "$ROOT" > "$HOME/.trace/skills_source.txt"
   fi
   install_host_plugins
+  install_trace_cli
 fi
 
 if [[ "$DRY" -eq 0 && ( "$HOST" == "cursor" || "$HOST" == "all" ) ]]; then

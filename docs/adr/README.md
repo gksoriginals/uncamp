@@ -78,6 +78,7 @@ All numbered records are retained, including accepted, partially superseded, and
 - [ADR-0057: Cue-to-run coverage, Trash only-copy risk, harness-owned tool cleanup](0057-coverage-ledger-trash-risk-harness-tools.md)
 - [ADR-0058: Harness-owned consent; no app Execute Trash](0058-harness-owned-consent-no-app-execute.md)
 - [ADR-0059: Collapse Discovery/Full into default + optional record-only](0059-collapse-discovery-full-record-only.md)
+- [ADR-0060: Thin `trace` CLI on PATH for wake helpers](0060-trace-cli-path-helper.md)
 
 ## Adding a decision
 

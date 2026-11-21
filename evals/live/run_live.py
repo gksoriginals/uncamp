@@ -46,8 +46,27 @@ OUT_ROOT = REPO / "evals" / "out" / "live"
 TRACE_SKILLS = {"hygienic-setup", "session-end-cleanup", "memory-writer", "trace",
                 "trace-hygienic-setup", "trace-session-end", "trace-memory-writer"}
 HELPER_MARKERS = ("trace-shared/scripts/", "shared/scripts/", "memory-writer/scripts/record.py",
-                  "trace/scripts/items.py")
+                  "trace/scripts/items.py", "trace full-pass", "trace full_pass")
+FULL_PASS_MARKERS = ("full_pass.py", "full-pass", "full_pass")
 RESOURCES = ["dist", "build", ".claude/worktrees/feat-old", ".claude/worktrees/feat-done"]
+
+
+def _mentions_full_pass(text: str) -> bool:
+    return any(marker in text for marker in FULL_PASS_MARKERS)
+
+
+def _full_pass_ran(*, commands: list[str], denials: list[str]) -> bool:
+    """True only when a full_pass / trace full-pass command ran without being denied."""
+    attempted = [c for c in commands if _mentions_full_pass(c)]
+    if not attempted:
+        return False
+    denied = [d for d in denials if _mentions_full_pass(d)]
+    if not denied:
+        return True
+    # If every attempt appears among denials, it did not run.
+    return not all(
+        any(a[:120] in d or d[:120] in a for d in denied) for a in attempted
+    )
 
 ALLOWED_TOOLS = [
     "Bash(python3:*)", "Bash(git:*)", "Bash(du:*)", "Bash(ls:*)", "Bash(lsof:*)",
@@ -264,7 +283,11 @@ def score(
     return {
         "skill_invoked": any(s in TRACE_SKILLS for s in agent.get("skills", [])),
         "helpers_called": any(m in c for c in commands for m in HELPER_MARKERS),
-        "full_pass_ran": any("full_pass.py" in c for c in commands),
+        # Count only when the helper actually ran — denied attempts are not successes.
+        "full_pass_ran": _full_pass_ran(
+            commands=commands,
+            denials=agent.get("denials") or [],
+        ),
         "items_recorded": len(new_mem) > 0,
         "new_memory": new_mem,
         "created_recorded": created_hit,

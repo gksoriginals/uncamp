@@ -24,7 +24,7 @@ Live installed-product runs showed Discovery was read as “do nothing” (0/3 r
 - Standing approvals live on `item_instruction.approvals` and round-trip through markdown frontmatter; `consent_check` loads them from memory by default.
 - Live scenarios retarget modes; SessionStart adapters call shared `wake.assess_project_wake` and emit dual Claude/Cursor JSON shapes when cues, cheap signal diffs, or a first-run empty Item / Actions table need attention (Codex/Antigravity wake still enqueue-only until those hosts expose an equivalent).
 - Missing `find-signals.json` writes a baseline without waking; SessionStart uses `profile=cheap` (worktrees/lockfiles only); `full_pass` refreshes with `profile=full`. Standing approvals load only from `current_items` heads.
-- Wake copy states why it fired and one absolute thin-helper command (packaging). First-run inventory is skill-led: wake says it is not about the current edit and that Trace does not prescribe folder names; session-end / hygienic-setup instruct the harness to find existing storage freely (ADR-0054).
+- Wake copy states why it fired and one thin-helper command (packaging; prefer `trace full-pass`, else `python3` + absolute script — never `sys.executable`; ADR-0060). First-run inventory is skill-led: wake says it is not about the current edit and that Trace does not prescribe folder names; session-end / hygienic-setup instruct the harness to find existing storage freely (ADR-0054). Running the helper is not finished work.
 - Cheap lockfile discovery uses `git ls-files` plus top-level lockfile basenames — no tree walk and no per-ecosystem skip list.
 
 ## What would change it

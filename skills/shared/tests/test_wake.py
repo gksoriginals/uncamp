@@ -7,13 +7,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from shared.find_signals import collect_find_signals, evaluate_find_signals, lockfile_hashes
 from shared.preferences import write_preferences
-from shared.wake import assess_project_wake, format_wake_hook_output, resolve_helper_script
+from shared.wake import assess_project_wake, format_wake_hook_output, helper_command, resolve_helper_script
 
 
 class WakeTests(unittest.TestCase):
@@ -36,12 +37,30 @@ class WakeTests(unittest.TestCase):
             self.assertIn("Not about your current edit", message)
             self.assertIn("does not prescribe folder names", message)
             self.assertIn("Independent of the current user request", message)
-            # Wake must not invent a per-stack folder taxonomy in code.
             self.assertNotIn("dist/ ", message)
             cmd = assessment.get("helper_command") or ""
-            self.assertTrue(cmd.startswith(sys.executable))
-            self.assertIn(str(resolve_helper_script()), cmd)
-            self.assertIn(str(root), cmd)
+            self.assertTrue(
+                cmd.startswith("python3 ") or cmd.startswith("trace ") or cmd.startswith('"'),
+                msg=cmd,
+            )
+            self.assertNotIn(sys.executable, cmd)
+            self.assertIn("--project-root", cmd)
+
+    def test_helper_command_uses_python3_not_sys_executable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch("shared.wake.shutil.which", return_value=None):
+                with mock.patch("shared.wake.resolve_trace_cli", return_value=None):
+                    # Force fallback through resolve_helper_script only.
+                    cmd = helper_command(root)
+            self.assertIsNotNone(cmd)
+            assert cmd is not None
+            self.assertTrue(cmd.startswith("python3 "), msg=cmd)
+            self.assertNotIn(sys.executable, cmd)
+            script = resolve_helper_script()
+            self.assertIsNotNone(script)
+            assert script is not None
+            self.assertIn(str(script), cmd)
 
     def test_lockfile_hashes_does_not_walk_dependency_trees(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,8 +143,8 @@ class WakeTests(unittest.TestCase):
             self.assertFalse(assessment["needs_inventory"])
             message = assessment["message"]
             self.assertIn("pending hook cue", message.lower())
-            self.assertIn(str(resolve_helper_script()), message)
-            self.assertIn(str(root), message)
+            self.assertIn("not finished work", message.lower())
+            self.assertIn("Removals (separate)", message)
             payload = format_wake_hook_output(assessment, host="claude")
             self.assertEqual(
                 payload["hookSpecificOutput"]["additionalContext"],

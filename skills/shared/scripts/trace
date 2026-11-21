@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Thin Trace helper CLI (packaging only).
+
+Wraps the shared scripts beside this file. Prefer this on PATH so harness
+allow-rules can name `trace` once instead of a Homebrew python path.
+
+  trace full-pass --project-root /project
+  trace find-signals --write
+  trace --version
+"""
+
+from __future__ import annotations
+
+import runpy
+import sys
+from pathlib import Path
+
+# Marker so install/wake can recognize this binary (not an unrelated `trace`).
+TRACE_CLI_MARKER = "trace-helpers"
+TRACE_CLI_VERSION = "1.2.1"
+
+# Subcommand → sibling script. Keep this a thin map; skills still own find/decide.
+COMMANDS: dict[str, str] = {
+    "full-pass": "full_pass.py",
+    "full_pass": "full_pass.py",
+    "find-signals": "find_signals.py",
+    "find_signals": "find_signals.py",
+    "drain-hooks": "drain_hooks.py",
+    "drain_hooks": "drain_hooks.py",
+    "consent-check": "consent_check.py",
+    "trash-check": "trash_check.py",
+    "trash-path": "trash_path.py",
+    "trash-worktree": "trash_worktree.py",
+    "rescue-paths": "rescue_paths.py",
+    "space-account": "space_account.py",
+    "coverage-report": "coverage_report.py",
+    "project-root": "project_root.py",
+}
+
+
+def _scripts_dir() -> Path:
+    return Path(__file__).resolve().parent
+
+
+def _usage() -> str:
+    names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k == "full-pass"}))
+    return (
+        f"usage: trace <command> [args…]\n"
+        f"       trace --version\n"
+        f"commands: {names}\n"
+        f"Running a helper is not finished Trace work — walk Item / Actions and record."
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in {"-h", "--help", "help"}:
+        print(_usage())
+        return 0 if args else 2
+    if args[0] in {"-V", "--version", "version"}:
+        print(f"trace {TRACE_CLI_VERSION} ({TRACE_CLI_MARKER})")
+        return 0
+    cmd = args[0]
+    script_name = COMMANDS.get(cmd)
+    if script_name is None:
+        print(f"unknown command: {cmd}\n{_usage()}", file=sys.stderr)
+        return 2
+    script = _scripts_dir() / script_name
+    if not script.is_file():
+        print(f"missing helper script: {script}", file=sys.stderr)
+        return 2
+    # Forward remaining args as the script's argv (script path at [0]).
+    sys.argv = [str(script), *args[1:]]
+    try:
+        runpy.run_path(str(script), run_name="__main__")
+    except SystemExit as exc:
+        code = exc.code
+        if code is None:
+            return 0
+        if isinstance(code, int):
+            return code
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

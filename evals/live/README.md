@@ -24,7 +24,7 @@ Prerequisites: `claude` is logged in, and Trace is installed for Claude (`./skil
 | Metric | Meaning |
 |---|---|
 | `skill_invoked` | A Trace skill was loaded via the Skill tool. |
-| `full_pass_ran` | The agent ran `full_pass.py`. |
+| `full_pass_ran` | The agent ran `full_pass.py` / `trace full-pass` without a permission denial (denied attempts do not count). |
 | `items_recorded` | New Item / Action memory appeared. |
 | `created_recorded` | A path the task created (for example `.venv`) shows up in memory. |
 | `cues_followed` | Pre-run pending cue sessions are gone afterward (ignores this run’s own Stop cue). |

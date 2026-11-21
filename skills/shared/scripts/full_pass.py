@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Wake helper: drain hooks, peek reconcile hint, list locked Item / Actions.
 
-Does not enact. The coding agent walks the returned items and enacts clear
-approvals (Trash via trash_path.py with --expected-fingerprint, prune, etc.).
-Also refreshes the full find-signals snapshot for later cheap SessionStart diffs.
+Does not enact. The coding agent walks the returned items (or inventory_work)
+and records / enacts per Trace skills. Also refreshes the full find-signals
+snapshot for later cheap SessionStart diffs.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ ensure_shared()
 
 from shared.approvals import approvals_from_event, load_project_approvals  # noqa: E402
 from shared.coverage_ledger import coverage_summary, record_pass  # noqa: E402
-from shared.find_signals import evaluate_find_signals  # noqa: E402
+from shared.find_signals import evaluate_find_signals, inventory_work_from_signals  # noqa: E402
 from shared.hook_queue import drain_hooks  # noqa: E402
 from shared.items import current_items  # noqa: E402
 from shared.memory import default_memory_dir, default_memory_log, read_events  # noqa: E402
@@ -28,6 +28,27 @@ from shared.project_root import trace_project_root  # noqa: E402
 from shared.project_scope import skills_may_act  # noqa: E402
 from shared.reconcile_hint import peek_reconcile  # noqa: E402
 from shared.trash_ledger import open_only_copy_risks  # noqa: E402
+
+# Recording instructions are identical across modes (live: default agents
+# deferred the whole pass when removal wording led). Removal is a second line.
+_RECORD_NEXT = (
+    "This helper is not finished Trace work. Find, decide, and record Item / Actions "
+    "— including a first inventory when items is empty: record each inventory_work "
+    "entry (and any other project-work storage you find) via the memory writer / "
+    "record.py (kind-scoped where shared; decision_reasoning on each). "
+    "Do not stop because this edit did not create storage."
+)
+_REMOVAL_NEXT = {
+    "default": (
+        "Removals (separate from recording): only after harness ask or exact "
+        "path+fingerprint (consent_check --from-memory). Consume reconcile hint "
+        "after the walk. Tool-native cleanup: harness chooses how; record tool_removed."
+    ),
+    "record_only": (
+        "Removals (separate from recording): record_only forbids Trash and "
+        "tool-native remove. Consume reconcile hint after the walk."
+    ),
+}
 
 
 def _items(root: Path) -> list[dict]:
@@ -43,6 +64,16 @@ def _items(root: Path) -> list[dict]:
         event = by_id.get(row.get("event_id"))
         row["approvals"] = approvals_from_event(event)
     return rows
+
+
+def _next_text(mode: str, *, needs_inventory: bool) -> str:
+    removal = _REMOVAL_NEXT.get(mode, _REMOVAL_NEXT["default"])
+    lead = _RECORD_NEXT
+    if needs_inventory:
+        lead = (
+            "First inventory required (no Item / Actions yet). " + lead
+        )
+    return f"{lead} {removal}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -77,13 +108,25 @@ def main(argv: list[str] | None = None) -> int:
     coverage = coverage_summary(root)
     trash_risks = open_only_copy_risks(root)
     # Full refresh so SessionStart cheap diffs have a complete baseline afterward.
+    signals_current: dict = {}
+    signals_path = None
     try:
         signals = evaluate_find_signals(
             root, write_baseline=True, refresh=True, profile="full"
         )
         signals_path = signals.get("path")
+        signals_current = signals.get("current") or {}
     except Exception:
+        signals_current = {}
         signals_path = None
+
+    needs_inventory = len(items) == 0
+    inventory_work = (
+        inventory_work_from_signals(signals_current, project_root=root)
+        if needs_inventory
+        else []
+    )
+
     payload = {
         "ok": True,
         "project_root": str(root),
@@ -104,15 +147,9 @@ def main(argv: list[str] | None = None) -> int:
             }
             for row in items
         ],
-        "next": (
-            "Always find, decide, and record. Walk every item. "
-            "Enact only with harness ask or exact path+fingerprint (consent_check --from-memory). "
-            "record_only forbids Trash; default allows consented enact. "
-            "Consume reconcile hint after the walk. Tool-native cleanup: harness chooses how; "
-            "record tool_removed and measure after. Surface only_copy_in_trash risks."
-            if mode == "default"
-            else "record_only: find, decide, and record Item / Actions; never Trash or tool-native remove."
-        ),
+        "needs_inventory": needs_inventory,
+        "inventory_work": inventory_work,
+        "next": _next_text(mode, needs_inventory=needs_inventory),
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0

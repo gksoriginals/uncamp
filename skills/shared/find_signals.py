@@ -154,6 +154,69 @@ def first_run_inventory_reason(*, worktree_count: int = 0) -> str:
     )
 
 
+def inventory_work_from_signals(
+    signals: dict[str, Any],
+    *,
+    project_root: Path | str | None = None,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """Facts the harness should consider recording when Item / Actions is empty.
+
+    Built from find_signals (top folder sizes + linked worktrees) — not a
+    hard-coded folder taxonomy. Paths are project-relative when possible.
+    """
+    root = Path(project_root).expanduser().resolve() if project_root else None
+    work: list[dict[str, Any]] = []
+    for row in signals.get("top_sizes") or []:
+        path = str(row.get("path") or "").strip()
+        if not path or path in {".", ".git", ".trace"}:
+            continue
+        try:
+            nbytes = int(row.get("bytes") or 0)
+        except (TypeError, ValueError):
+            nbytes = 0
+        work.append(
+            {
+                "path": path,
+                "bytes": nbytes,
+                "is_dir": bool(row.get("is_dir")),
+                "source": "find_signals.top_sizes",
+            }
+        )
+        if len(work) >= limit:
+            break
+    for row in signals.get("worktrees") or []:
+        raw = str(row.get("path") or "").strip()
+        if not raw:
+            continue
+        try:
+            wt = Path(raw).expanduser().resolve()
+        except OSError:
+            continue
+        if root is not None and wt == root:
+            continue
+        rel = str(wt)
+        if root is not None:
+            try:
+                rel = str(wt.relative_to(root))
+            except ValueError:
+                rel = str(wt)
+        if any(str(w.get("path")) == rel for w in work):
+            continue
+        work.append(
+            {
+                "path": rel,
+                "bytes": None,
+                "is_dir": True,
+                "branch": row.get("branch"),
+                "source": "find_signals.worktrees",
+            }
+        )
+        if len(work) >= limit:
+            break
+    return work
+
+
 def top_folder_sizes(
     project_root: Path | str,
     *,
