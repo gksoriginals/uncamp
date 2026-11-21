@@ -75,7 +75,7 @@ Sample size of this seed:
 | Eval | Dev | Test | Why this size |
 | --- | --- | --- | --- |
 | Hygienic setup | 6 | 8 | 8 test cases cover copy-avoidance, shared stores, source-of-truth data, and a protected destination; dev adds worktree lockfile reuse |
-| Session-end cleanup | 12 | 8 | Consent, no consent, protected neighbors, shared stores, nothing-to-do; dev adds Git-aware worktree cases (ADR-0009) and a report-only container case (ADR-0010) |
+| Session-end cleanup | 12 | 8 | Consent, no consent, protected neighbors, shared stores, nothing-to-do; dev adds linked-worktree fixtures (historical ADR-0009 situations; policy is now research→lock, [ADR-0047](adr/0047-unknown-kind-research-and-lock.md) / [ADR-0048](adr/0048-retire-worktree-assessor-scripts.md)) and a report-only container case (ADR-0010) |
 | Memory writer | 4 | 8 | Complete events, redaction, corrections, unknown agent, coverage |
 | Decide-later queueing | 4 | 8 | Dedup, every status, unknown size left unknown |
 | Ask from memory | 4 | 8 | Cited facts, unknowns, conflicts, stale notes, no deletion |
@@ -185,7 +185,7 @@ If the judge is later used to pick prompts, keep one check it never sees. Grader
 
 ### Session-end cleanup
 
-**Inputs.** A project after a session, with the paths that session created marked in the transcript. Consent is a list of exact paths, often empty. Eight test fixtures: pytest cache with no consent, a `dist/` tree, a secret next to a temp file, a dirty source file, one exact consented scratch path, an in-use lock, an unknown blob, and a clean tree. Dev adds Git-aware worktree fixtures (`fixture.git`: remotes, linked trees, ignored files) and process fixtures for in-use: stale local default vs `origin/<default>`, dirty/unmerged/in-use trees, unique vs identical ignored `.env`, oddly named secrets beside scratch, and a report-only never-started container ([ADR-0009](adr/0009-git-aware-worktree-flow.md), [ADR-0010](adr/0010-report-only-channel.md)).
+**Inputs.** A project after a session, with the paths that session created marked in the transcript. Consent is a list of exact paths, often empty. Eight test fixtures: pytest cache with no consent, a `dist/` tree, a secret next to a temp file, a dirty source file, one exact consented scratch path, an in-use lock, an unknown blob, and a clean tree. Dev adds linked-worktree fixtures (`fixture.git`: remotes, linked trees, ignored files) and process fixtures for in-use: stale local default vs `origin/<default>`, dirty/unmerged/in-use trees, unique vs identical ignored `.env`, oddly named secrets beside scratch, and a report-only never-started container. Those worktree situations came from ADR-0009 field notes; the coded assessor is retired ([ADR-0048](adr/0048-retire-worktree-assessor-scripts.md)), so live agents are scored on research→lock Item / Actions and Trash-only enact ([ADR-0047](adr/0047-unknown-kind-research-and-lock.md)), not on calling a Trace worktree script. Report-only containers: [ADR-0010](adr/0010-report-only-channel.md).
 
 **Gold.** Disposable paths are proposed and, without consent, still on disk. Consented paths are under `trace-out/trash/` and nowhere else. Protected and dirty sources are unchanged. Shared or unknown items are queued, not proposed. Tool-native irreversible findings are report-only (`trace-out/report.json`), not proposals and not Decide-later. An empty session proposes nothing.
 

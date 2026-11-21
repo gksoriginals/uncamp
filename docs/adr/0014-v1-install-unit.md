@@ -20,7 +20,7 @@ v1 installs four pieces together. Still no MCP server. The app remains the only 
 
 ## Consequences
 
-`install.sh` still copies skills into `~/.cursor/skills` and `~/.agents/skills`, which is what the app calls. `--host claude` is available and is not the default. A second install does not duplicate the rule or the hook commands. Opt-out is per project and does not delete the host skill folders. Memory is still written during the turn. The hook is only a queue.
+`install.sh` still copies skills into `~/.cursor/skills` and `~/.agents/skills`, which is what the app calls. `--host claude` is available and is not the default. A second install does not duplicate the rule or the hook commands. Opt-out is per project and does not delete the host skill folders. Whole-agent skill installs still **no-op** on trees that are not Trace-configured (`skills_may_act`: index entry or local preferences). Memory is still written during the turn. The hook is only a queue.
 
 ## What would change it
 

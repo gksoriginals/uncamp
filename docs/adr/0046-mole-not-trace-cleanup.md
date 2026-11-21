@@ -11,7 +11,7 @@
 
 ## Decision
 
-1. **Trace does not use Mole as its item identification or cleanup spine.** Trace stays project-work find→decide→enact with Item / Actions, Discovery|Full, Trash+fingerprint consent, and ADR-0009 worktrees.
+1. **Trace does not use Mole as its item identification or cleanup spine.** Trace stays project-work find→decide→enact with Item / Actions, Discovery|Full, Trash+fingerprint consent, and kind-memory research→lock (including worktrees via ADR-0047; Trash + prune safety from ADR-0009).
 2. Mole’s permanent deletes, age/path heuristics, and whole-Mac scope conflict with Trace firm rules (Trash-only defaults, provenance, no age-as-disposability).
 3. A thin, post-authorization adapter to a Trash-safe Mole path may be reconsidered later; it is not part of example readiness.
 

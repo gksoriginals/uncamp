@@ -3,11 +3,11 @@
 - **Status:** accepted
 - **Date:** 2026-11-19
 - **Deciders:** Gopi
-- **Related:** [ADR-0009](0009-git-aware-worktree-flow.md) (worktree assess/execute), [ADR-0034](0034-project-discovery-and-retiring-run.md)
+- **Related:** [ADR-0009](0009-git-aware-worktree-flow.md) (Trash + prune safety; assessor retired in [ADR-0048](0048-retire-worktree-assessor-scripts.md)), [ADR-0034](0034-project-discovery-and-retiring-run.md), [ADR-0047](0047-unknown-kind-research-and-lock.md)
 
 ## Context
 
-example and other multi-session repos need a safe Trace trial: observe storage and fill Item / Actions without Trash and without writing tracked agent docs. ADR-0009 defines when a linked worktree may be proposed for removal; that execute path must stay gated. A single project-level mode is clearer than scattered “local install” and “refuse worktrees” switches.
+example and other multi-session repos need a safe Trace trial: observe storage and fill Item / Actions without Trash and without writing tracked agent docs. Worktree (and every kind) policy is locked Item / Actions; Full-mode Trash stays gated by consent and safety rechecks. A single project-level mode is clearer than scattered “local install” and “refuse worktrees” switches.
 
 ## Decision
 
@@ -19,7 +19,7 @@ example and other multi-session repos need a safe Trace trial: observe storage a
 ## Consequences
 
 - example trials: leave the project on Discovery; review Item / Actions; flip Full only when ready.
-- ADR-0009 assessment runs in both modes; execute only in Full.
+- Skills may investigate and lock kind memory in Discovery; Trash (including linked-worktree enact) only in Full after consent.
 - Downgrade Full → Discovery does not auto-strip tracked rules in v1.
 
 ## What would change it
