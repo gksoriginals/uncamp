@@ -52,7 +52,13 @@ enum SuppressedItems {
                 return true
             }
             guard !loc.isEmpty else { continue }
-            if row.location == loc { return true }
+            if row.location == loc {
+                if CategoryRegistry.isKindLocation(loc) { return true }
+                if let rowId = row.what_id, !rowId.isEmpty {
+                    continue
+                }
+                return true
+            }
             if let suppressedKind = CategoryRegistry.kindId(fromLocation: row.location) {
                 let targetKind: String?
                 if CategoryRegistry.isKindLocation(loc) {
@@ -66,7 +72,7 @@ enum SuppressedItems {
                 }
                 if targetKind == suppressedKind { return true }
             }
-            if loc.hasPrefix("/"), row.location.hasPrefix("/") {
+            if row.what_id == nil, loc.hasPrefix("/"), row.location.hasPrefix("/") {
                 let suppressed = row.location.hasSuffix("/") ? String(row.location.dropLast()) : row.location
                 if loc == suppressed || loc.hasPrefix(suppressed + "/") {
                     return true
@@ -101,15 +107,14 @@ enum SuppressedItems {
                 Entry(what_id: nil, location: $0, name: item.name, suppressed_at: now)
             }
         }
-        let whatId = item.id.hasPrefix("coalesce:") ? nil : item.id
+        let whatId = item.isLegacy ? item.event.what?.id : (item.id.hasPrefix("coalesce:") ? nil : item.id)
         return [Entry(what_id: whatId, location: item.path, name: item.name, suppressed_at: now)]
     }
 
     static func suppress(_ item: ItemInstruction, projectRoot: String, fileManager: FileManager = .default) throws {
         var items = load(projectRoot: projectRoot, fileManager: fileManager)
         for key in keys(for: item) {
-            if let idx = items.firstIndex(where: { $0.location == key.location }) {
-                if let wid = key.what_id { items[idx].what_id = wid }
+            if let idx = items.firstIndex(where: { $0.location == key.location && $0.what_id == key.what_id }) {
                 if let name = key.name { items[idx].name = name }
                 items[idx].suppressed_at = key.suppressed_at
             } else {
@@ -119,9 +124,13 @@ enum SuppressedItems {
         try write(items, projectRoot: projectRoot, fileManager: fileManager)
     }
 
-    static func unsuppress(location: String, projectRoot: String, fileManager: FileManager = .default) throws {
+    static func unsuppress(location: String, whatID: String? = nil, projectRoot: String, fileManager: FileManager = .default) throws {
         var items = load(projectRoot: projectRoot, fileManager: fileManager)
-        items.removeAll { $0.location == location }
+        if let whatID {
+            items.removeAll { $0.what_id == whatID }
+        } else {
+            items.removeAll { $0.location == location }
+        }
         try write(items, projectRoot: projectRoot, fileManager: fileManager)
     }
 }

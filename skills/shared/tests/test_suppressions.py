@@ -38,6 +38,17 @@ class SuppressionTests(unittest.TestCase):
             self.assertTrue(is_suppressed(root, location="/repo/build/out.o"))
             self.assertFalse(is_suppressed(root, location="/repo/builds"))
 
+    def test_item_suppression_is_scoped_by_id_when_findings_share_a_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            location = "/repo/docker-compose.yml"
+            suppress(root, location=location, what_id="compose-api-restart", name="API restart policy")
+            self.assertTrue(is_suppressed(root, location=location, what_id="compose-api-restart"))
+            self.assertFalse(is_suppressed(root, location=location, what_id="compose-worker-image"))
+            self.assertFalse(is_suppressed(root, location="/repo/docker-compose.yml/nearby", what_id="other"))
+            unsuppress(root, what_id="compose-api-restart")
+            self.assertFalse(is_suppressed(root, location=location, what_id="compose-api-restart"))
+
     def test_trash_refuses_suppressed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)

@@ -230,10 +230,10 @@ final class AppModel: ObservableObject {
     }
 
     /// Restore a previously ignored item so it can reappear and skills may act again.
-    func unsuppressItem(location: String, project: ProjectIndexRow) {
+    func unsuppressItem(location: String, whatID: String? = nil, project: ProjectIndexRow) {
         let root = store.projectRoot(for: project)
         do {
-            try SuppressedItems.unsuppress(location: location, projectRoot: root)
+            try SuppressedItems.unsuppress(location: location, whatID: whatID, projectRoot: root)
             store.refresh(reloadSettings: false)
         } catch {
             store.loadError = "Could not restore item: \(error.localizedDescription)"

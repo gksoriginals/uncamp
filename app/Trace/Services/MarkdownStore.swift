@@ -66,11 +66,15 @@ enum MarkdownStore {
                 status: status,
                 what: .init(
                     id: meta["what.id"],
+                    anchor: meta["what.anchor"].flatMap { $0 == "null" ? nil : $0 },
                     kind: meta["what.kind"],
                     location: meta["what.location"],
                     bytes: meta["what.bytes"].flatMap { Int($0) },
                     completeness: meta["what.completeness"],
-                    name: meta["what.name"].flatMap { $0 == "null" ? nil : $0 }.map { raw in (try? JSONDecoder().decode(String.self, from: Data(raw.utf8))) ?? raw }
+                    name: meta["what.name"].flatMap { $0 == "null" ? nil : $0 }.map { raw in (try? JSONDecoder().decode(String.self, from: Data(raw.utf8))) ?? raw },
+                    runtime_identity: meta["what.runtime_identity"].flatMap { value in
+                        try? JSONDecoder().decode(MemoryEvent.RuntimeIdentity.self, from: Data(value.utf8))
+                    }
                 ),
                 why: body.trimmingCharacters(in: .whitespacesAndNewlines),
                 claim: meta["claim"],
@@ -184,10 +188,23 @@ enum MarkdownStore {
             "event_type: \(event.event_type ?? "item_instruction")",
             "status: \(event.status ?? "active")",
             "action: \(event.action ?? "")",
+            "what.id: \(event.what?.id ?? "")",
+            "what.anchor: \(event.what?.anchor ?? "null")",
+            "what.kind: \(event.what?.kind ?? "")",
             "what.name: \(event.what?.name ?? event.event_id)",
             "what.location: \(event.what?.location ?? "")",
+            "what.runtime_identity: \(jsonString(event.what?.runtime_identity))",
+            "cleanup: \(jsonString(event.cleanup))",
+            "why: \(jsonString(event.why))",
+            "claim: \(event.claim ?? "")",
+            "agent.harness: \(event.agent?.harness ?? "")",
+            "agent.session_id: \(event.agent?.session_id ?? "")",
+            "project.id: \(event.project?.id ?? "")",
             "created.at: \(event.created?.at ?? "")",
             "created.source: \(event.created?.source ?? "trace-discovery")",
+            "can_go_when: \(jsonString(event.can_go_when))",
+            "evidence_ids: \(jsonString(event.evidence_ids))",
+            "correction_of: \(event.correction_of ?? "null")",
             "---",
             "",
             event.why ?? "",
@@ -195,5 +212,12 @@ enum MarkdownStore {
         ]
         let md = lines.joined(separator: "\n")
         try md.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    private static func jsonString<T: Encodable>(_ value: T?) -> String {
+        guard let value,
+              let data = try? JSONEncoder().encode(value),
+              let string = String(data: data, encoding: .utf8) else { return "null" }
+        return string
     }
 }

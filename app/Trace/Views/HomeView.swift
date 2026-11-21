@@ -356,7 +356,7 @@ private struct IgnoredItemsSheet: View {
                             }
                             Spacer(minLength: 8)
                             Button("Restore") {
-                                model.unsuppressItem(location: entry.location, project: project)
+                                model.unsuppressItem(location: entry.location, whatID: entry.what_id, project: project)
                             }
                             .font(TraceType.meta)
                         }
@@ -426,6 +426,13 @@ private struct ItemActionRow: View {
                 .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name).font(TraceType.bodyMedium).lineLimit(2)
+                    if let anchor = item.anchor, !anchor.isEmpty {
+                        Text(anchor)
+                            .font(TraceType.caption)
+                            .foregroundStyle(TraceColor.textSecondary)
+                            .lineLimit(1)
+                            .help(anchor)
+                    }
                     if item.memberPaths.count > 1 {
                         Text("\(item.memberPaths.count) locations")
                             .font(TraceType.caption)

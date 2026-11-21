@@ -115,7 +115,7 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(before, (index.read_bytes(), index.stat().st_mtime_ns))
         self.assertEqual(current_items(read_events(self.memory))[0]['event_id'], 'instruction-1')
 
-    def test_duplicate_ids_for_same_location_show_one_latest_item(self):
+    def test_legacy_unanchored_collision_still_projects_newest_item(self):
         newer = copy.deepcopy(self.event)
         newer.update(event_id='other-id', action='Keep until the user asks.')
         newer['what']['id'] = 'different-id'
@@ -127,6 +127,62 @@ class ItemTests(unittest.TestCase):
         write_events_markdown(self.memory, [self.event])
         with self.assertRaises(SchemaError):
             write_events_markdown(self.memory, [newer])
+
+    def test_distinct_anchored_findings_share_one_file_and_keep_identity(self):
+        first = copy.deepcopy(self.event)
+        first['event_id'] = 'compose-api-restart'
+        first['what'].update(id='compose-api-restart', anchor='services.api.restart', name='API restart policy', kind='setup')
+        second = copy.deepcopy(self.event)
+        second['event_id'] = 'compose-worker-image'
+        second['what'].update(id='compose-worker-image', anchor='services.worker.image', name='Worker image tag', kind='setup')
+        write_events_markdown(self.memory, [first, second])
+        rows = current_items(read_events(self.memory))
+        self.assertEqual({row['id'] for row in rows}, {'compose-api-restart', 'compose-worker-image'})
+        self.assertEqual({row['anchor'] for row in rows}, {'services.api.restart', 'services.worker.image'})
+        self.assertEqual({row['path'] for row in rows}, {'/fixture/build'})
+
+    def test_same_location_requires_unique_anchors(self):
+        first = copy.deepcopy(self.event)
+        first['what']['anchor'] = 'compose.services.api'
+        second = copy.deepcopy(first)
+        second['event_id'] = 'another-finding'
+        second['what']['id'] = 'another-finding'
+        with self.assertRaisesRegex(SchemaError, 'unique'):
+            write_events_markdown(self.memory, [first, second])
+
+    def test_revision_cannot_reuse_another_current_anchor(self):
+        first = copy.deepcopy(self.event)
+        first['event_id'] = 'first-finding'
+        first['what'].update(id='first-finding', anchor='services.api.restart')
+        second = copy.deepcopy(self.event)
+        second['event_id'] = 'second-finding'
+        second['what'].update(id='second-finding', anchor='services.worker.image')
+        write_events_markdown(self.memory, [first, second])
+        revised = copy.deepcopy(second)
+        revised['event_id'] = 'second-finding-r2'
+        revised['correction_of'] = 'second-finding'
+        revised['what']['anchor'] = 'services.api.restart'
+        with self.assertRaisesRegex(SchemaError, 'unique'):
+            write_events_markdown(self.memory, [revised])
+
+    def test_tilde_location_is_expanded_before_recording(self):
+        event = copy.deepcopy(self.event)
+        event['what']['location'] = '~/Library/Developer/DerivedData'
+        write_events_markdown(self.memory, [event])
+        row = current_items(read_events(self.memory))[0]
+        self.assertEqual(row['path'], str(Path.home() / 'Library/Developer/DerivedData'))
+
+    def test_runtime_item_is_projected_without_becoming_a_file_path(self):
+        event = copy.deepcopy(self.event)
+        event['what'].update(
+            id='container-abc123', kind='containers', name='API development container',
+            location='runtime://container/abc123',
+            runtime_identity={'kind': 'container', 'id': 'abc123', 'name': 'API development container'},
+        )
+        write_events_markdown(self.memory, [event])
+        row = current_items(read_events(self.memory))[0]
+        self.assertEqual(row['path'], 'runtime://container/abc123')
+        self.assertEqual(row['runtime_identity']['id'], 'abc123')
 
     def test_same_name_at_different_locations_is_not_the_same_item(self):
         other = copy.deepcopy(self.event)

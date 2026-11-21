@@ -12,7 +12,7 @@ struct ItemTableChecks {
             precondition(item.id == expected.id && item.name == expected.name && item.action == expected.action)
         }
         precondition(items.first?.event.why?.contains("Never touch original source") == true)
-        precondition(fixture.events.count == 5, "Current projections do not destroy history")
+        precondition(fixture.events.count == 8, "Current projections do not destroy history")
         print("Swift item table matches shared contract fixture")
     }
 }

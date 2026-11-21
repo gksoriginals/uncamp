@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 TRACE_CLI_MARKER = "trace-helpers"
-TRACE_CLI_VERSION = "1.2.3"
+TRACE_CLI_VERSION = "1.2.4"
 TRACE_CLI_NAME = "tracectl"
 
 
@@ -42,6 +42,7 @@ COMMANDS: dict[str, str] = {
     "space-account": "space_account.py",
     "coverage-report": "coverage_report.py",
     "project-root": "project_root.py",
+    "setup-change-cue": "setup_change_cue.py",
 }
 
 

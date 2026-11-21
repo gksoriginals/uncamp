@@ -9,11 +9,65 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .io import atomic_write_text
 from .project_root import trace_project_root
+from .project_scope import skills_may_act
+
+
+def enqueue_setup_review(
+    project_root: Path | str,
+    *,
+    changed_path: str,
+    host: str = "unknown",
+    session_id: str = "",
+    home: Path | str | None = None,
+) -> dict[str, Any] | None:
+    """Queue an agent-observed setup-file change; inspect and decide in the harness."""
+    root = trace_project_root(project_root)
+    if not (root / ".trace").is_dir() or not skills_may_act(root):
+        return None
+    relative = Path(changed_path)
+    if relative.is_absolute() or not relative.parts or relative.as_posix() == "." or ".." in relative.parts:
+        raise ValueError("changed_path must be a project-relative path")
+    if ".trace" in relative.parts:
+        raise ValueError("Trace state is not a setup review target")
+    resolved_root = root.resolve()
+    resolved_target = (root / relative).resolve(strict=False)
+    if resolved_target != resolved_root and resolved_root not in resolved_target.parents:
+        raise ValueError("changed_path resolves outside the project")
+    now = datetime.now(timezone.utc).isoformat()
+    meta = {"changed_path": relative.as_posix()}
+    if session_id:
+        meta["session_id"] = session_id[:200]
+    record = {
+        "schema_version": 1,
+        "kind": "hook",
+        "event": "setup-file-change",
+        "host": host or "unknown",
+        "project": str(root),
+        "enqueued_at": now,
+        "meta": meta,
+        "note": "agent-observed setup edit; review in the coding harness; no scan or action",
+    }
+    home_root = Path(home or (Path.home() / ".trace")).expanduser()
+    for queue in (home_root / "hook-queue.jsonl", root / ".trace" / "hook-queue.jsonl"):
+        queue.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(queue, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NONBLOCK, 0o600)
+        try:
+            os.write(fd, (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8"))
+        finally:
+            os.close(fd)
+    try:
+        from .coverage_ledger import record_cue
+
+        record_cue(root, session_id=session_id, host=host, event="setup-file-change", enqueued_at=now, meta=meta)
+    except OSError:
+        pass
+    return record
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -117,7 +171,10 @@ def _dedupe(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for row in rows:
         exact = f"{row.get('enqueued_at')}|{row.get('event')}|{row.get('host')}|{row.get('project')}"
-        wake = f"{_normalize_event(row.get('event'))}|{row.get('project')}|{_session_key(row)}"
+        event = _normalize_event(row.get("event"))
+        meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+        path_key = f"|{meta.get('changed_path')}" if event == "setup-file-change" else ""
+        wake = f"{event}|{row.get('project')}|{_session_key(row)}{path_key}"
         if exact in seen or wake in seen:
             continue
         seen.add(exact)

@@ -19,6 +19,23 @@ from shared.wake import assess_project_wake, format_wake_hook_output, helper_com
 
 
 class WakeTests(unittest.TestCase):
+    def test_setup_change_cue_wakes_harness_with_path_and_no_scanner(self) -> None:
+        from shared.hook_queue import enqueue_setup_review
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            root.mkdir()
+            write_preferences(root, mode="default", configured=True)
+            home = Path(tmp) / "home"
+            enqueue_setup_review(root, changed_path="compose.yaml", session_id="s1", home=home)
+            with mock.patch("shared.hook_queue.Path.home", return_value=home):
+                assessment = assess_project_wake(root)
+            self.assertTrue(assessment["wake"])
+            self.assertEqual(assessment["setup_review_paths"], ["compose.yaml"])
+            self.assertIn("compose.yaml", " ".join(assessment["reasons"]))
+            self.assertIn("harness chooses how", assessment["message"])
+            self.assertNotIn("setup-file scan", assessment["message"].lower())
+
     def test_missing_items_wakes_for_harness_led_inventory_without_signal_scan(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -107,6 +107,13 @@ def main(argv: list[str] | None = None) -> int:
     coverage = coverage_summary(root)
     trash_risks = open_only_copy_risks(root)
     needs_inventory = len(items) == 0
+    setup_review_paths = sorted({
+        str((hook.get("meta") or {}).get("changed_path"))
+        for hook in hooks
+        if hook.get("event") == "setup-file-change"
+        and isinstance(hook.get("meta"), dict)
+        and (hook.get("meta") or {}).get("changed_path")
+    })
     # Keep this compatibility field empty: inventory discovery belongs to the
     # harness, not an implicit fixed Trace scanner.
     inventory_work: list[dict] = []
@@ -127,12 +134,16 @@ def main(argv: list[str] | None = None) -> int:
                 "path": row.get("path"),
                 "action": row.get("action"),
                 "approvals": row.get("approvals") or [],
+                "anchor": row.get("anchor"),
+                "runtime_identity": row.get("runtime_identity"),
             }
             for row in items
         ],
         "needs_inventory": needs_inventory,
+        "setup_review_paths": setup_review_paths,
         "inventory_work": inventory_work,
-        "next": _next_text(mode, needs_inventory=needs_inventory),
+        "next": _next_text(mode, needs_inventory=needs_inventory)
+        + (" Review agent-observed setup changes: " + ", ".join(setup_review_paths) + "." if setup_review_paths else ""),
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0

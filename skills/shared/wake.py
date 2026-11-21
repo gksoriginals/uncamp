@@ -145,6 +145,7 @@ def _wake_reasons(
     pending_coverage: int,
     reconcile_pending: bool,
     inventory_reason: str | None,
+    setup_review_paths: list[str] | None = None,
 ) -> list[str]:
     reasons: list[str] = []
     if pending_hooks:
@@ -152,6 +153,8 @@ def _wake_reasons(
             f"{pending_hooks} pending hook cue{'s' if pending_hooks != 1 else ''} "
             "from earlier session stops"
         )
+    if setup_review_paths:
+        reasons.append("agent-observed project setup changes need harness review: " + ", ".join(setup_review_paths))
     if pending_coverage:
         reasons.append(
             f"{pending_coverage} coverage-ledger session"
@@ -224,6 +227,13 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
     except Exception:
         reconcile_pending = False
     pending_hooks = len(pending_queue) if isinstance(pending_queue, list) else 0
+    setup_review_paths = sorted({
+        str((row.get("meta") or {}).get("changed_path"))
+        for row in pending_queue
+        if row.get("event") == "setup-file-change"
+        and isinstance(row.get("meta"), dict)
+        and (row.get("meta") or {}).get("changed_path")
+    })
     pending_coverage = int(coverage.get("pending_cues") or 0)
     item_count = count_current_items(root)
     needs_inventory = item_count == 0
@@ -236,6 +246,7 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
         pending_coverage=pending_coverage,
         reconcile_pending=reconcile_pending,
         inventory_reason=inventory_reason,
+        setup_review_paths=setup_review_paths,
     )
     wake = bool(reasons)
 
@@ -268,6 +279,7 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
         "mode": mode,
         "project_root": str(root),
         "pending_hooks": pending_hooks,
+        "setup_review_paths": setup_review_paths,
         "pending_coverage": pending_coverage,
         "reconcile_pending": reconcile_pending,
         "item_count": item_count,

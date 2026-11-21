@@ -158,17 +158,28 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
         /// True when unique content now lives only in macOS Trash (no Trace rescue copy).
         var only_copy_in_trash: Bool? = nil
         var rescued_copy_kept: Bool? = nil
+        var runtime_identity: RuntimeIdentity? = nil
+    }
+
+    struct RuntimeIdentity: Codable, Hashable {
+        var kind: String
+        var id: String
+        var started_at: String?
+        var executable: String?
+        var name: String?
     }
 
     var id: String { event_id }
 
     struct What: Codable, Hashable {
         var id: String?
+        var anchor: String? = nil
         var kind: String?
         var location: String?
         var bytes: Int?
         var completeness: String?
         var name: String? = nil
+        var runtime_identity: RuntimeIdentity? = nil
     }
 
     struct AgentRef: Codable, Hashable {
@@ -476,6 +487,8 @@ struct ItemInstruction: Identifiable, Hashable {
     var isKindScoped: Bool = false
     /// Filesystem paths represented by a coalesced row (empty for a single path item).
     var memberPaths: [String] = []
+    /// Stable finding anchor within a shared source file.
+    var anchor: String? = nil
 
     static func current(events: [MemoryEvent], projectRoot: String? = nil) -> [ItemInstruction] {
         let corrected = Set(events.compactMap(\.correction_of))
@@ -487,10 +500,14 @@ struct ItemInstruction: Identifiable, Hashable {
             }
 
         var kindScoped: [String: MemoryEvent] = [:]
-        var pathCurrent: [String: MemoryEvent] = [:]
+        var itemCurrent: [String: MemoryEvent] = [:]
+        var legacyByPath: [String: MemoryEvent] = [:]
 
         for event in ordered {
-            guard let location = event.what?.location, !location.isEmpty else { continue }
+            guard let rawLocation = event.what?.location, !rawLocation.isEmpty else { continue }
+            let location = rawLocation.hasPrefix("~")
+                ? (rawLocation as NSString).expandingTildeInPath
+                : rawLocation
             // Never surface Trace preference/state paths as actionable Home rows.
             if TraceState.isProtected(location) { continue }
             if CategoryRegistry.isKindLocation(location) {
@@ -501,15 +518,45 @@ struct ItemInstruction: Identifiable, Hashable {
                 kindScoped[kind] = event
                 continue
             }
-            guard location.hasPrefix("/") else { continue }
-            let path = URL(fileURLWithPath: location).standardizedFileURL.path
-            if event.event_type == "item_instruction" {
-                pathCurrent[path] = event
+            if event.event_type == "item_instruction", location.hasPrefix("runtime://") {
+                itemCurrent[event.what?.id ?? event.id] = event
+            } else if event.event_type == "item_instruction", location.hasPrefix("/") {
+                itemCurrent[event.what?.id ?? event.id] = event
+            } else if location.hasPrefix("/"),
+                      ["artifact", "setup_change", "decision", "cleanup_proposal"].contains(event.event_type ?? ""),
+                      event.cleanup?.outcome != "nothing_to_clean" {
+                let path = URL(fileURLWithPath: location).standardizedFileURL.path
+                legacyByPath[path] = event
+            }
+        }
+
+        var visibleItemIDs = Set(itemCurrent.keys)
+        let pathGroups = Dictionary(grouping: itemCurrent.values.compactMap { event -> (String, MemoryEvent)? in
+            guard let location = event.what?.location,
+                  location.hasPrefix("/") || location.hasPrefix("~/") else { return nil }
+            let expanded = (location as NSString).expandingTildeInPath
+            return (URL(fileURLWithPath: expanded).standardizedFileURL.path, event)
+        }, by: \.0)
+        for group in pathGroups.values where group.count > 1 {
+            let anchors = group.compactMap { $0.1.what?.anchor?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            if anchors.count != group.count || Set(anchors).count != anchors.count {
+                let newest = group.max {
+                    let lhs = ActivitySummary.date($0.1.created?.at) ?? .distantPast
+                    let rhs = ActivitySummary.date($1.1.created?.at) ?? .distantPast
+                    return lhs == rhs ? $0.1.id < $1.1.id : lhs < rhs
+                }
+                for (_, event) in group where event.id != newest?.1.id {
+                    visibleItemIDs.remove(event.what?.id ?? event.id)
+                }
             }
         }
 
         var pathRows: [(kind: String, action: String, event: MemoryEvent, path: String, legacy: Bool)] = []
-        for (path, event) in pathCurrent {
+        for (identity, event) in itemCurrent where visibleItemIDs.contains(identity) {
+            guard let rawLocation = event.what?.location else { continue }
+            let path = rawLocation.hasPrefix("~")
+                ? (rawLocation as NSString).expandingTildeInPath
+                : rawLocation
             let kind = resolvedKind(event: event, path: path, name: event.what?.name ?? "")
             let action = event.action ?? "I’m not sure what to do with it."
             pathRows.append((kind, action, event, path, false))
@@ -556,14 +603,20 @@ struct ItemInstruction: Identifiable, Hashable {
             let norm = CategoryRegistry.normalizeAction(action)
             // Path items that merely inherit this kind policy are omitted from Home.
             pathRows.removeAll { row in
-                row.kind == kind && CategoryRegistry.normalizeAction(row.action) == norm
+                row.kind == kind && row.event.what?.anchor == nil && row.path.hasPrefix("/")
+                    && CategoryRegistry.normalizeAction(row.action) == norm
             }
         }
 
         // Remaining path items: coalesce by (kind, normalized action).
         var buckets: [String: [(event: MemoryEvent, path: String, legacy: Bool, action: String, kind: String)]] = [:]
         for row in pathRows {
-            let key = "\(row.kind)||\(CategoryRegistry.normalizeAction(row.action))"
+            let key: String
+            if row.event.what?.anchor != nil || row.path.hasPrefix("runtime://") {
+                key = "item:\(row.event.what?.id ?? row.event.id)"
+            } else {
+                key = "\(row.kind)||\(CategoryRegistry.normalizeAction(row.action))"
+            }
             buckets[key, default: []].append(
                 (row.event, row.path, row.legacy, row.action, row.kind)
             )
@@ -583,7 +636,8 @@ struct ItemInstruction: Identifiable, Hashable {
                     isLegacy: m.legacy,
                     categoryId: kind,
                     isKindScoped: false,
-                    memberPaths: [m.path]
+                    memberPaths: [m.path],
+                    anchor: m.event.what?.anchor
                 ))
             } else {
                 let paths = members.map(\.path).sorted()
@@ -600,9 +654,46 @@ struct ItemInstruction: Identifiable, Hashable {
                     isLegacy: members.allSatisfy(\.legacy),
                     categoryId: kind,
                     isKindScoped: false,
-                    memberPaths: paths
+                    memberPaths: paths,
+                    anchor: nil
                 ))
             }
+        }
+
+        let coveredPaths = Set(itemCurrent.values.compactMap { event -> String? in
+            guard let location = event.what?.location, location.hasPrefix("/") || location.hasPrefix("~") else { return nil }
+            let expanded = (location as NSString).expandingTildeInPath
+            return URL(fileURLWithPath: expanded).standardizedFileURL.path
+        })
+        for (path, event) in legacyByPath where !coveredPaths.contains(path) {
+            let name = event.what?.name ?? URL(fileURLWithPath: path).lastPathComponent
+            let kind = resolvedKind(event: event, path: path, name: name)
+            if let root = projectRoot {
+                let pathSuppressed = SuppressedItems.isSuppressed(
+                    projectRoot: root,
+                    location: path,
+                    whatId: event.what?.id,
+                    kind: kind,
+                    name: name
+                )
+                let kindSuppressed = SuppressedItems.isSuppressed(
+                    projectRoot: root,
+                    location: CategoryRegistry.kindLocation(kind),
+                    kind: kind
+                )
+                if pathSuppressed || kindSuppressed { continue }
+            }
+            result.append(ItemInstruction(
+                id: path,
+                name: name,
+                action: "I’m not sure what to do with it. Review the recorded history to set an action.",
+                path: path,
+                event: event,
+                isLegacy: true,
+                categoryId: kind,
+                isKindScoped: false,
+                memberPaths: [path]
+            ))
         }
 
         return result.sorted { lhs, rhs in

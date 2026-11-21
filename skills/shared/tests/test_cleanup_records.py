@@ -31,6 +31,23 @@ class CleanupRecordsTests(unittest.TestCase):
         self.assertEqual(result["cleanup"], event["cleanup"])
         self.assertEqual(result["what"]["bytes"], 100)
 
+    def test_anchor_and_runtime_identity_survive_markdown(self):
+        event = self.event()
+        event["event_type"] = "item_instruction"
+        event["action"] = "Ask before stopping."
+        event.pop("cleanup")
+        event["what"].update(
+            id="container-abc123", kind="containers", name="API container",
+            location="runtime://container/abc123", bytes=None, completeness="unknown",
+            anchor="compose.services.api",
+            runtime_identity={"kind": "container", "id": "abc123", "name": "API container"},
+        )
+        validate_memory_event(event)
+        meta, body = event_to_frontmatter(event)
+        result = frontmatter_to_event(*load_frontmatter(dump_frontmatter(meta, body)))
+        self.assertEqual(result["what"]["anchor"], "compose.services.api")
+        self.assertEqual(result["what"]["runtime_identity"], event["what"]["runtime_identity"])
+
     def test_incomplete_review_cannot_claim_nothing_to_clean(self):
         event = self.event()
         event["what"]["bytes"] = 0
@@ -53,20 +70,25 @@ class CleanupRecordsTests(unittest.TestCase):
             id="dev-server-session-42",
             kind="process",
             name="Project development server",
-            location="process://pid/4242/start/2026-11-21T12:00:00Z",
+            location="runtime://process/4242",
             bytes=None,
             completeness="unknown",
+            runtime_identity={"kind": "process", "id": "4242", "started_at": "2026-11-21T12:00:00Z", "executable": "/usr/local/bin/node"},
         )
         event["action"] = "Stopped"
         event["why"] = "Stopped only after the harness rechecked this session-owned process instance and found no consumer. Restart with the project dev task."
         event["evidence_ids"] = ["native-stop-receipt-1", "session-launch-turn-2"]
-        event["cleanup"] = {"outcome": "stopped", "operation_id": "stop-op-1", "tool": "project dev task"}
+        event["cleanup"] = {
+            "outcome": "stopped", "operation_id": "stop-op-1", "tool": "project dev task",
+            "runtime_identity": copy.deepcopy(event["what"]["runtime_identity"]),
+        }
         validate_memory_event(event)
         meta, body = event_to_frontmatter(event)
         decoded_meta, decoded_body = load_frontmatter(dump_frontmatter(meta, body))
         result = frontmatter_to_event(decoded_meta, decoded_body)
         self.assertEqual(result["cleanup"]["outcome"], "stopped")
         self.assertEqual(result["what"]["location"], event["what"]["location"])
+        self.assertEqual(result["cleanup"]["runtime_identity"], event["cleanup"]["runtime_identity"])
 
     def test_stopped_workload_cannot_claim_reclaimed_storage(self):
         event = self.stopped_workload_event()
@@ -78,8 +100,22 @@ class CleanupRecordsTests(unittest.TestCase):
         event = self.event()
         event["what"].update(
             id="dev-server-session-42", kind="process", name="Project development server",
-            location="process://pid/4242/start/2026-11-21T12:00:00Z", bytes=None, completeness="unknown",
+            location="runtime://process/4242", bytes=None, completeness="unknown",
+            runtime_identity={"kind": "process", "id": "4242", "started_at": "2026-11-21T12:00:00Z", "executable": "/usr/local/bin/node"},
         )
         event["action"] = "Stopped"
-        event["cleanup"] = {"outcome": "stopped", "operation_id": "stop-op-1"}
+        event["cleanup"] = {
+            "outcome": "stopped", "operation_id": "stop-op-1",
+            "runtime_identity": copy.deepcopy(event["what"]["runtime_identity"]),
+        }
         return event
+
+    def test_stopped_outcome_requires_matching_runtime_identity(self):
+        event = self.stopped_workload_event()
+        event["cleanup"].pop("runtime_identity")
+        with self.assertRaisesRegex(SchemaError, "require cleanup.runtime_identity"):
+            validate_memory_event(event)
+        event = self.stopped_workload_event()
+        event["cleanup"]["runtime_identity"]["id"] = "reused-pid"
+        with self.assertRaisesRegex(SchemaError, "must match"):
+            validate_memory_event(event)
