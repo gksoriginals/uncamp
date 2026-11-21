@@ -41,7 +41,9 @@ class WakeTests(unittest.TestCase):
             self.assertNotIn("dist/ ", message)
             cmd = assessment.get("helper_command") or ""
             self.assertTrue(
-                cmd.startswith("python3 ") or cmd.startswith("trace ") or cmd.startswith('"'),
+                cmd.startswith("python3 ")
+                or cmd.startswith("tracectl ")
+                or cmd.startswith('"'),
                 msg=cmd,
             )
             self.assertNotIn(sys.executable, cmd)
