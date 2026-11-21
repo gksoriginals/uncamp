@@ -22,9 +22,9 @@ When mode is **Full** and any of these hold—pending `.trace/hook-queue.jsonl` 
 
 ## Find, then decide, then enact
 
-1. **Find:** Leftovers from this task and related project work—builds, caches, containers, images, apps/bundles, environments, worktrees, models, data, fixtures, scratch, and similar. Prefer `find_signals.py --write` (worktrees, sizes, lockfile hashes, docker df) plus harness tools and memories. Prefer primary-root paths. Skip suppressed items; never treat `.trace/` as disposable.
-2. **Decide:** Read every Item / Action. Gaps → research → lock kind-scoped instruction (ADR-0047). Follow locks until conflict. Standing skip-ask only for exact path+fingerprint approvals.
-3. **Enact:** Full only, per locked scope after rechecks. Discovery never destructive enact.
+1. **Find:** Leftovers from this task and related project work—builds, caches, containers, images, apps/bundles, environments, worktrees, models, data, fixtures, scratch, and similar—**and** repeated expensive agent work that should become a cheap re-run next time. Prefer `find_signals.py --write` (worktrees, sizes, lockfile hashes, docker df) plus harness tools and memories. Prefer primary-root paths. Skip suppressed items; never treat `.trace/` as disposable.
+2. **Decide:** Read every Item / Action. Gaps → research → lock kind-scoped instruction (ADR-0047). Lock outcomes (including “make this pass cheap next time”); the harness chooses how from its capabilities and repo design (ADR-0054). Follow locks until conflict. Standing skip-ask only for exact path+fingerprint approvals.
+3. **Enact:** Full only, per locked scope after rechecks—Trash, prune, replace, consolidate, or tool-native steps the harness picks using its available capabilities. Discovery never destructive enact. Trace supplies short, clear outcomes; the harness chooses how to present them—no hardcoded UX surface.
 
 ## Project mode
 
