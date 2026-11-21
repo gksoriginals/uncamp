@@ -5,7 +5,7 @@ description: Preserve current plain-language item instructions, revisions, evide
 
 # Trace — memory writer
 
-**Configured projects only:** if `shared.project_scope.skills_may_act(project_root)` is false, stop — do not create `.trace/` or append memory on unconfigured repos.
+**Configured projects only:** resolve `shared.project_root.trace_project_root(cwd)` first (linked worktrees → primary). Then if `shared.project_scope.skills_may_act(project_root)` is false, stop — do not create `.trace/` or append memory on unconfigured repos.
 
 Use one current item instruction with full detailed context and a concise table action. Keep the user decision, caveats, consumers, conditions and evidence together. User edits and chat corrections are instructions; preserve their scope and follow them when applicable. Do not invent permission or convert an old outcome into an enduring rule. When the agent researches a previously unknown kind (any project-work class), persist the resulting kind-scoped instruction with `decision_reasoning` so later sessions treat it as **locked** until conflict (ADR-0047)—do not leave policy only in chat.
 

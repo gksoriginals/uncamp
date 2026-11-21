@@ -7,7 +7,7 @@ description: Prevent avoidable project-work storage during builds, installs, env
 
 Trace is an installed skill/plugin like any other: the coding agent decides **when** to use it (before builds/installs/environments/caches/containers/models/data work, when memory says so, or when the user asks). Opening the agent alone does not force a run. Hooks only enqueue hints; they never clean up or start this skill.
 
-**Configured projects only:** if `shared.project_scope.skills_may_act(project_root)` is false, stop — do not create `.trace/` or write Item / Actions on unconfigured repos.
+**Configured projects only:** resolve `shared.project_root.trace_project_root(cwd)` first (linked worktrees → primary). Then if `shared.project_scope.skills_may_act(project_root)` is false, stop — do not create `.trace/` or write Item / Actions on unconfigured repos.
 
 ## Find, then decide, then enact
 

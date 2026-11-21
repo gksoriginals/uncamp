@@ -14,11 +14,11 @@ After Discovery fills Item / Actions, flipping Full should wake the coding agent
 1. When preferences mode flips **discovery → full**, write `<project>/.trace/reconcile-hint.json` with `status: pending` (app + Python `write_preferences`).
 2. Skills peek the hint on the next **Trace skill run** (not merely opening the coding agent). Hooks stay enqueue-only.
 3. In **Full**, every session-end (and relevant hygienic) pass **walks every current Item / Action**, follows clear approvals, asks otherwise; the hint is an extra wake-up after a mode flip, then `status: consumed`.
-4. **Enact** is natural plugin use: the coding agent decides when to run Trace and how to carry out decided work with its own methods. Trace does not ship a dedicated script rewriter or force a run on IDE open.
+4. **Enact** is plugin use under [ADR-0049](0049-full-plugin-enact-loop.md): Full-mode rule + session-end **must** drain hooks/reconcile and enact locked approvals. Trace does not force a run merely by opening the IDE, but must not leave Full cues unconsumed across session end.
 5. The mode flip is **not** Trash consent.
 
 ## Consequences
 
 - Dogfood can flip Full and observe a reconcile pass without silent mass deletion.
 - Hint lives under `.trace/` (hard-excluded from cleanup).
-- example-style “next Claude session applies decisions” means: when Trace skills run under Full, walk all items and enact with the harness’s normal practices—not auto-start on IDE open.
+- Full session-end drains cues and walks all items; ask in harness on conflict (ADR-0049).

@@ -17,6 +17,8 @@ from .safety import fingerprint, fingerprint_matches, is_never_delete, is_trace_
 from .suppressions import is_suppressed, load_suppressions, suppress, unsuppress
 from .trash import TrashError, move_to_trash
 from .project_scope import skills_may_act
+from .project_root import trace_project_root
+from .hook_queue import drain_hooks
 
 __all__ = [
     "TrashError",
@@ -26,6 +28,7 @@ __all__ = [
     "default_memory_dir",
     "default_memory_log",
     "default_queue_path",
+    "drain_hooks",
     "ensure_seed",
     "fingerprint",
     "fingerprint_matches",
@@ -40,6 +43,7 @@ __all__ = [
     "read_mode",
     "redact_text",
     "skills_may_act",
+    "trace_project_root",
     "suggest_kind",
     "suppress",
     "unsuppress",

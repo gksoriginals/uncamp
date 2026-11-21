@@ -13,6 +13,7 @@ if (root / "trace-shared").is_dir():
 sys.path.insert(0, str(root))
 from shared.decision_log import decisions_for_item, read_decisions
 from shared.items import current_items
+from shared.project_root import trace_project_root
 from shared.memory import read_events
 
 
@@ -31,7 +32,8 @@ def main():
         help="With --review, filter by what.id or location",
     )
     args = parser.parse_args()
-    trace = args.project_root / ".trace"
+    project = trace_project_root(args.project_root)
+    trace = project / ".trace"
     if (trace / "opt-out").exists():
         print("Trace is opted out for this project.")
         return 0
@@ -39,26 +41,26 @@ def main():
         source = trace / "memory"
         if not source.exists():
             source = trace / "memory.jsonl"
-        items = current_items(read_events(source), project_root=args.project_root)
+        items = current_items(read_events(source), project_root=project)
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1
     if args.review:
         if args.item:
             rows = decisions_for_item(
-                args.project_root, what_id=args.item, location=args.item
+                project, what_id=args.item, location=args.item
             )
             if not rows:
                 # Allow matching by current item name.
                 match = next((i for i in items if i.get("name") == args.item or i.get("id") == args.item), None)
                 if match:
                     rows = decisions_for_item(
-                        args.project_root,
+                        project,
                         what_id=match.get("id"),
                         location=match.get("path"),
                     )
         else:
-            rows = read_decisions(args.project_root)
+            rows = read_decisions(project)
         if args.json:
             print(json.dumps(rows, ensure_ascii=False, indent=2))
             return 0
