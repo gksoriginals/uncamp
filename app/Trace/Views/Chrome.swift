@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Transparent window controls share one treatment; Run uses the bottom-right dock.
+/// Floating controls sit over the canvas without a toolbar or dock background.
 struct AppChrome<Content: View>: View {
     @ObservedObject var model: AppModel
     let content: Content
@@ -13,18 +13,15 @@ struct AppChrome<Content: View>: View {
 
     var body: some View {
         ZStack {
+            content
+                .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 48) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 48) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
             VStack(spacing: 0) {
-                // 1. Top Toolbar (Height: 48pt)
-                topToolbar
-                    .frame(height: 48)
-
-                // 2. Main Scrollable Content
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                // 3. Bottom Dock (Height: 48pt)
-                bottomDock
-                    .frame(height: 48)
+                topToolbar.frame(height: 48)
+                Spacer(minLength: 0)
+                bottomDock.frame(height: 48)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -117,8 +114,8 @@ struct AppChrome<Content: View>: View {
 
             Spacer()
 
-            // Trailing controls: Notifications Bell + Settings
-            HStack(spacing: 16) {
+            // Trailing controls: deferred notes + Settings
+            HStack(spacing: 12) {
                 decisionsBell
                 Button {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
@@ -134,7 +131,10 @@ struct AppChrome<Content: View>: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Settings")
             }
-            .frame(width: 80, alignment: .trailing)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .traceFloatingGlass(in: Capsule(), interactive: true)
+            .fixedSize()
         }
         .padding(.horizontal, TraceSpace.lg)
     }
@@ -144,26 +144,15 @@ struct AppChrome<Content: View>: View {
             if model.destination == .home {
                 HomeStatusDock(store: store)
                     .layoutPriority(0)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .traceFloatingGlass(in: Capsule())
             }
             if store.isRefreshing || model.isScanningForProjects {
                 ProgressView().controlSize(.small)
                     .accessibilityLabel("Scanning projects and refreshing memory")
             }
             Spacer(minLength: TraceSpace.lg)
-            Button {
-                Task { await model.scanForProjects() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(TraceColor.brand)
-                    .rotationEffect(.degrees(model.isScanningForProjects ? 360 : 0))
-                    .animation(model.isScanningForProjects ? .linear(duration: 1.0).repeatForever(autoreverses: false) : .default, value: model.isScanningForProjects)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Scan for projects")
-            .disabled(model.isScanningForProjects)
         }
         .padding(.horizontal, TraceSpace.lg)
     }
@@ -190,7 +179,7 @@ struct AppChrome<Content: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(decisionCount == 0 ? "Notifications" : "Notifications, \(decisionCount)")
+        .accessibilityLabel(decisionCount == 0 ? "Deferred notes" : "Deferred notes, \(decisionCount)")
         .popover(isPresented: $model.showDecisionsPopover, arrowEdge: .top) {
             DecisionsPopover(model: model)
         }
@@ -233,21 +222,22 @@ struct AppChrome<Content: View>: View {
     }
 }
 
-/// Compact Home totals beside Run; project cards carry their own per-project total.
+/// Compact reclaimed-storage total beside Run; project cards carry their own per-project total.
 struct HomeStatusDock: View {
     @ObservedObject var store: TraceStore
 
     var body: some View {
-        HStack(spacing: TraceSpace.md) {
-            statusFigure(value: "\(resourceCount)", label: "items")
-            statusFigure(value: reclaimedLabel, label: "reclaimed")
+        HStack(spacing: 6) {
+            Image(systemName: "externaldrive")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(TraceColor.textSecondary)
+                .accessibilityHidden(true)
+            Text(reclaimedLabel)
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .foregroundStyle(TraceColor.textPrimary)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(resourceCount) items, \(reclaimedLabel) reclaimed")
-    }
-
-    private var resourceCount: Int {
-        store.itemsByProject.values.reduce(0) { $0 + $1.count }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(reclaimedLabel) storage reclaimed")
     }
 
     private var reclaimedLabel: String {
@@ -255,17 +245,6 @@ struct HomeStatusDock: View {
         let unknown = store.activity.reclaimedByProject.values.reduce(0) { $0 + $1.unknownCount }
         let value = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
         return unknown > 0 ? (bytes > 0 ? "≥ \(value)" : "Unknown") : value
-    }
-
-    private func statusFigure(value: String, label: String) -> some View {
-        HStack(spacing: 5) {
-            Text(value)
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(TraceColor.textPrimary)
-            Text(label)
-                .font(TraceType.caption)
-                .foregroundStyle(TraceColor.textSecondary)
-        }
     }
 }
 private struct DecisionsPopover: View {
@@ -314,6 +293,7 @@ private struct DecisionsPopover: View {
                         }
                     }
                 }
+                .scrollIndicators(.never)
                 .frame(minWidth: 420, maxHeight: 280)
             }
         }
@@ -394,14 +374,7 @@ struct HomeSegmentedPicker: View {
             }
         }
         .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(TraceColor.elevated)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(TraceColor.line.opacity(0.35), lineWidth: 1)
-                )
-        )
+        .traceFloatingGlass(in: Capsule(), interactive: true)
     }
 
     private func segmentButton(title: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -428,8 +401,7 @@ struct HomeSegmentedPicker: View {
                 Group {
                     if isSelected {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(TraceColor.surface)
-                            .shadow(color: Color.black.opacity(0.10), radius: 2, y: 1)
+                            .fill(TraceColor.elevated)
                     }
                 }
             )

@@ -41,6 +41,7 @@ struct HomeView: View {
             .padding(.horizontal, 20).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollIndicators(.never)
         .background(Color.clear)
     }
 
@@ -63,14 +64,16 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 180)
         } else {
-            ForEach(trackedProjectsByRecentTraceChange) { project in
+            ForEach(Array(trackedProjectsByRecentTraceChange.enumerated()), id: \.element.id) { entry in
+                let (index, project) = entry
                 ProjectItemsCard(
                     project: project,
                     items: store.itemsByProject[project.id] ?? [],
                     reclaimed: store.activity.reclaimedByProject[project.id]?.bytes ?? 0,
                     unknown: store.activity.reclaimedByProject[project.id]?.unknownCount ?? 0,
                     agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor,
-                    model: model
+                    model: model,
+                    startsExpanded: index == 0
                 )
             }
         }
@@ -144,6 +147,25 @@ private struct ProjectItemsCard: View {
     @State private var showUnconfigureDialog = false
     @State private var showIgnoredItems = false
     @State private var confirmCleanupMode = false
+    @State private var isExpanded: Bool
+
+    init(
+        project: ProjectIndexRow,
+        items: [ItemInstruction],
+        reclaimed: Int64,
+        unknown: Int,
+        agent: AgentKind,
+        model: AppModel,
+        startsExpanded: Bool = false
+    ) {
+        self.project = project
+        self.items = items
+        self.reclaimed = reclaimed
+        self.unknown = unknown
+        self.agent = agent
+        self.model = model
+        _isExpanded = State(initialValue: startsExpanded)
+    }
 
     private var selectedMode: ProjectMode {
         project.projectMode
@@ -154,13 +176,44 @@ private struct ProjectItemsCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: isExpanded ? 14 : 0) {
             HStack(spacing: 10) {
-                Text(project.displayName).font(TraceType.section).lineLimit(1)
-                Spacer(minLength: 8)
-                AgentLogosRow(agents: project.detectedAgents, size: 16)
-                Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file))")
-                    .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
+                Button {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+                        isExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(project.displayName)
+                                .font(TraceType.section)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Label("\(items.count) items", systemImage: "square.stack.3d.up")
+                                .font(TraceType.caption)
+                                .foregroundStyle(TraceColor.textSecondary)
+                        }
+                        Spacer(minLength: 8)
+                        AgentLogosRow(agents: project.detectedAgents, size: 16)
+                            .accessibilityHidden(true)
+                        HStack(spacing: 5) {
+                            Image(systemName: "externaldrive")
+                                .font(.system(size: 11, weight: .medium))
+                            Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file))")
+                                .font(TraceType.meta.monospacedDigit())
+                        }
+                        .foregroundStyle(TraceColor.textSecondary)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(TraceColor.textSecondary.opacity(0.8))
+                            .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(project.displayName), \(items.count) items, \(unknown > 0 ? "at least " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file)) reclaimed")
+                .accessibilityHint(isExpanded ? "Collapse project details" : "Expand project details")
+                .accessibilityAddTraits(.isButton)
 
                 Menu {
                     Section("Project mode") {
@@ -198,17 +251,26 @@ private struct ProjectItemsCard: View {
                 .help("Project options")
             }
 
-            if items.isEmpty {
-                Text("No items recorded yet.")
-                    .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
-            } else {
-                ForEach(items) { item in
-                    ItemActionRow(item: item, project: project, model: model)
+            if isExpanded {
+                Group {
+                    if items.isEmpty {
+                        Text("No items recorded yet.")
+                            .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                    } else {
+                        ForEach(items) { item in
+                            ItemActionRow(item: item, project: project, model: model)
+                        }
+                    }
                 }
+                .transition(.asymmetric(
+                    insertion: .opacity.combined(with: .move(edge: .top)),
+                    removal: .opacity
+                ))
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(TraceGlassCard())
+        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: isExpanded)
         .confirmationDialog(
             "Unconfigure \(project.displayName) from Trace?",
             isPresented: $showUnconfigureDialog,
@@ -356,7 +418,7 @@ private struct ItemActionRow: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if editing {
                         TextEditor(text: $draft).font(TraceType.body).frame(minHeight: 70, maxHeight: 100)
-                            .scrollContentBackground(.hidden).padding(6)
+                            .scrollContentBackground(.hidden).scrollIndicators(.never).padding(6)
                             .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
                             .accessibilityLabel("Action for \(item.name)")
                         HStack {

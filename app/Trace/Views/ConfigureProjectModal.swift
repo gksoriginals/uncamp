@@ -38,6 +38,7 @@ struct ConfigureProjectModal: View {
                     }
                     .padding(20)
                 }
+                .scrollIndicators(.never)
 
                 Divider().overlay(TraceColor.line.opacity(0.25))
 

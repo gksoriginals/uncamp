@@ -33,6 +33,7 @@ struct ItemMemoryView: View {
             }
             TextEditor(text: $text).font(TraceType.body)
                 .scrollContentBackground(.hidden).padding(10)
+                .scrollIndicators(.never)
                 .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityLabel("Detailed item memory")
                 .disabled(update?.busy == true)

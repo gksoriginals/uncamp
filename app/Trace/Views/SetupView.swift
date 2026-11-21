@@ -22,6 +22,7 @@ struct SetupView: View {
             // Match AppChrome: room for traffic lights in the unified title bar.
             Color.clear.frame(height: TraceSpace.md)
         }
+        .scrollIndicators(.never)
         .background(TraceAmbientBackground())
         .task { await redetect() }
     }
@@ -29,7 +30,7 @@ struct SetupView: View {
     private var header: some View {
         TraceScreenHeader(
             title: "Setup Trace",
-            subtitle: "Configure coding agent hygiene skills, project directories, and safety guardrails."
+            subtitle: "Choose coding agents, project roots, and safety guardrails for Trace."
         )
     }
 
@@ -123,7 +124,7 @@ struct SetupView: View {
 
             if !agents.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Preferred agent for deep analysis")
+                    Text("Agent for Trace sessions")
                         .font(TraceType.caption)
                         .foregroundStyle(TraceColor.textSecondary)
                     Picker("", selection: draft.preferredAgent) {
@@ -195,7 +196,7 @@ struct SetupView: View {
                 Text("Projects & scope")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(TraceColor.textPrimary)
-                Text("Select root directories containing your repositories. Trace discovers projects with high storage footprints.")
+                Text("Select repository roots for Trace. Your agents record project storage as work happens; Trace does not limit reviews to a fixed category list.")
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textSecondary)
             }
@@ -245,7 +246,7 @@ struct SetupView: View {
                         Image(systemName: "folder")
                         Text(path).font(.caption.monospaced())
                         Spacer()
-                        Toggle("Opt out of skill line", isOn: Binding(
+                        Toggle("Opt out of Trace", isOn: Binding(
                             get: { draft.wrappedValue.optedOutProjects.contains(path) },
                             set: { on in
                                 if on { draft.wrappedValue.optedOutProjects.append(path) }
@@ -262,41 +263,6 @@ struct SetupView: View {
                 }
             }
 
-            Text("Categories (all on = inspect/manage)")
-                .font(.system(size: 15, weight: .semibold))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
-                ForEach(StorageCategory.allCases) { cat in
-                    let on = draft.wrappedValue.enabledCategories.contains(cat.rawValue)
-                    Button {
-                        if on {
-                            draft.wrappedValue.enabledCategories.removeAll { $0 == cat.rawValue }
-                        } else {
-                            draft.wrappedValue.enabledCategories.append(cat.rawValue)
-                        }
-                    } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: cat.symbol)
-                                .foregroundStyle(cat.accent)
-                                .frame(width: 20)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(cat.title).fontWeight(.semibold).foregroundStyle(TraceColor.textPrimary)
-                                if cat == .caches {
-                                    Text("Shared")
-                                        .font(.caption2)
-                                        .foregroundStyle(TraceColor.review)
-                                }
-                            }
-                            Spacer()
-                            Image(systemName: on ? "checkmark.square.fill" : "square")
-                                .foregroundStyle(on ? TraceColor.brand : TraceColor.line)
-                        }
-                        .traceCard(selected: on)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(on ? "On" : "Off")
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
         }
     }
 
@@ -306,7 +272,7 @@ struct SetupView: View {
                 Text("Guardrails")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(TraceColor.textPrimary)
-                Text("Configure protected paths, memory retention, and background review settings.")
+                Text("Configure protected paths and optional background review.")
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textSecondary)
             }
@@ -321,26 +287,17 @@ struct SetupView: View {
                 ))
                 .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
+                .scrollIndicators(.never)
                 .padding(8)
                 .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 6))
                 .frame(minHeight: 100)
             }
             .traceCard()
 
-            let agents = draft.wrappedValue.enabledAgents.sorted { $0.rawValue < $1.rawValue }
-            if !agents.isEmpty {
-                Picker("App run agent", selection: draft.preferredAgent) {
-                    ForEach(agents) { Text($0.title).tag($0) }
-                }
-            }
-
-            Stepper("Memory retention: \(draft.wrappedValue.retentionDays) days", value: draft.retentionDays, in: 7...365)
-
-            Toggle("Decide-later notifications (opt-in)", isOn: draft.notifyDecideLater)
-            Toggle("Optional background review while app running", isOn: draft.backgroundReview)
+            Toggle("Hourly review while Trace is open", isOn: draft.backgroundReview)
 
             DisclosureGroup("Advanced") {
-                Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace never deletes permanently and always moves to Trash. Quit ends owned work and any optional background review.")
+                Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace's app does not enact cleanup; coding agents move approved files to Trash. Quit ends optional background review.")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)
                     .padding(.top, 8)
@@ -366,7 +323,6 @@ struct SetupView: View {
                 }
                 summaryRow("Agent", draft.wrappedValue.preferredAgent.title)
                 summaryRow("Roots", draft.wrappedValue.projectPaths.isEmpty ? "None yet" : draft.wrappedValue.projectPaths.joined(separator: "\n"))
-                summaryRow("Categories", draft.wrappedValue.enabledCategories.joined(separator: ", "))
                 summaryRow("Opt-outs", draft.wrappedValue.optedOutProjects.isEmpty ? "None" : draft.wrappedValue.optedOutProjects.joined(separator: "\n"))
                 summaryRow("Provider boundary", "Invoking Cursor/Codex may send minimized scope to that provider. Local memory stays on this Mac.")
             }
@@ -414,7 +370,7 @@ struct SetupView: View {
                 .keyboardShortcut(.defaultAction)
             } else {
                 Button {
-                    Task { await model.finishSetup(runFirstPass: true) }
+                    Task { await model.finishSetup() }
                 } label: {
                     HStack(spacing: 6) {
                         TraceBeaconGlyph(size: 13)

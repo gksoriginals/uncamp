@@ -73,7 +73,7 @@ struct SettingsView: View {
                             .tag(agent)
                         }
                     }
-                    Text("Used for discovery and basic Trace tasks only. Projects are managed by their own detected coding agents.")
+                    Text("Used for Trace-initiated agent sessions and optional background review. Project wiring follows each project's selected agents.")
                         .font(.caption)
                         .foregroundStyle(TraceColor.textSecondary)
                 }
@@ -110,9 +110,6 @@ struct SettingsView: View {
                 } label: {
                     Label("Add folder…", systemImage: "folder.badge.plus")
                 }
-                Text("Categories: \(store.settings.categories.joined(separator: ", "))")
-                    .font(.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
             }
 
             if !dismissedDiscoveries.isEmpty {
@@ -133,7 +130,7 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Guardrails & retention") {
+            Section("Guardrails") {
                 Text("Never touch these paths")
                     .font(TraceType.bodyMedium)
                 TextEditor(text: Binding(
@@ -146,22 +143,11 @@ struct SettingsView: View {
                 .accessibilityLabel("Never touch paths, one per line")
                 .font(.system(.body, design: .monospaced))
                 .frame(minHeight: 80)
-                Stepper(
-                    "Memory retention: \(store.settings.memoryRetentionDays) days",
-                    value: Binding(
-                        get: { store.settings.memoryRetentionDays },
-                        set: { store.settings.memoryRetentionDays = $0; staged = true }
-                    ),
-                    in: 7...365
-                )
+                .scrollIndicators(.never)
             }
 
-            Section("Notifications") {
-                Toggle("Decide-later notifications", isOn: Binding(
-                    get: { store.settings.notificationsDecideLater },
-                    set: { store.settings.notificationsDecideLater = $0; staged = true }
-                ))
-                Toggle("Background review while app running", isOn: Binding(
+            Section("Background review") {
+                Toggle("Hourly review while Trace is open", isOn: Binding(
                     get: { store.settings.backgroundReviewEnabled },
                     set: { store.settings.backgroundReviewEnabled = $0; staged = true }
                 ))
@@ -175,6 +161,7 @@ struct SettingsView: View {
 
         }
         .formStyle(.grouped)
+        .scrollIndicators(.never)
         .preferredColorScheme(model.appearanceMode.colorScheme)
         .scrollContentBackground(.hidden)
         .tint(TraceColor.brand)

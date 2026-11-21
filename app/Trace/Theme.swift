@@ -270,6 +270,27 @@ extension View {
         self.focusable()
             .focusEffectDisabled(false)
     }
+
+    /// Compact floating controls use Liquid Glass on macOS 26+ and a quiet fallback below it.
+    func traceFloatingGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        modifier(TraceFloatingGlassModifier(shape: shape, interactive: interactive))
+    }
+}
+
+private struct TraceFloatingGlassModifier<S: Shape>: ViewModifier {
+    let shape: S
+    let interactive: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(TraceColor.line.opacity(0.28), lineWidth: 0.8))
+        }
+    }
 }
 
 enum TraceSymbol {

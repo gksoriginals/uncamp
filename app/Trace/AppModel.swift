@@ -316,7 +316,7 @@ final class AppModel: ObservableObject {
         lastRunOutcome = nil
     }
 
-    func finishSetup(runFirstPass: Bool) async {
+    func finishSetup() async {
         applySetupDraft()
         do {
             let enabled = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
@@ -343,12 +343,8 @@ final class AppModel: ObservableObject {
         store.skillsOptIn = setupDraft.skillsOptIn
         store.settings.preferredAgent = setupDraft.preferredAgent.rawValue
         store.settings.selectedRoots = setupDraft.projectPaths
-        store.settings.categories = setupDraft.enabledCategories
         store.settings.neverTouch = setupDraft.neverTouch
         store.settings.backgroundReviewEnabled = setupDraft.backgroundReview
-        store.settings.notificationsDecideLater = setupDraft.notifyDecideLater
-        store.settings.memoryRetentionDays = setupDraft.retentionDays
-        store.settings.freedSound = setupDraft.freedSound
         store.settings.optedOutProjects = setupDraft.optedOutProjects
         store.settings.enabledAgents = setupDraft.enabledAgents.map(\.rawValue).sorted()
         try? store.database.saveSettings(store.settings)
@@ -372,12 +368,8 @@ struct SetupDraft {
     var codexVersion: String?
     var projectPaths: [String] = []
     var suggestedPaths: [String] = []
-    var enabledCategories: [String] = StorageCategory.allCases.map(\.rawValue)
     var neverTouch: [String] = []
     var backgroundReview = false
-    var notifyDecideLater = false
-    var retentionDays = 90
-    var freedSound = true
     var optedOutProjects: [String] = []
     var lastMessage = ""
 
@@ -428,12 +420,8 @@ struct SetupDraft {
         d.enabledAgents = Set(saved.isEmpty ? AgentKind.allCases : saved)
         d.preferredAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
         d.projectPaths = store.settings.selectedRoots
-        d.enabledCategories = store.settings.categories
         d.neverTouch = store.settings.neverTouch
         d.backgroundReview = store.settings.backgroundReviewEnabled
-        d.notifyDecideLater = store.settings.notificationsDecideLater
-        d.retentionDays = store.settings.memoryRetentionDays
-        d.freedSound = store.settings.freedSound
         d.optedOutProjects = store.settings.optedOutProjects
         return d
     }
