@@ -32,8 +32,7 @@ open Trace.xcodeproj    # Run (⌘R) on My Mac
 - **Setup:** initial agents/skills and project selection, guardrails, Save & first review.
 - **Automatic refresh:** full local memory catch-up on launch/foreground and every five seconds while active, with a small dock loading indicator; no model call.
 - **Trace:** Item / Actions cards with wrapped instructions, scoped agent editing and reclaimed totals; reads local records with no model call and shows no run logs.
-- **Review sheet:** Reviewing → Actions → Execute with Stop, permissions, exact cleanup consent and temporary results.
-- Cleanup actions move selected items to macOS Trash after explicit consent. Trace has no in-app Restore action; recovery is managed through macOS Trash.
+- **Consent / Trash:** the coding agent harness asks and enacts. This app does not Execute Trash or show Move-to-Trash controls ([ADR-0058](../docs/adr/0058-harness-owned-consent-no-app-execute.md)). Trace has no in-app Restore; recovery is macOS Trash when agents moved something.
 - **Settings:** project selection/removal/opt-outs, agents/skills, protected paths, retention and essential preferences; no Light/Dark/System switch.
 
 No History, project-detail, raw-memory or separate queue/result/recovery destinations. Preserve the single fixed Forest / Steel glow theme and transparent window controls; no tooltips. Current Actions layout: [ADR-0025](../docs/adr/0025-home-rectangle-cards.md).
@@ -41,12 +40,19 @@ No History, project-detail, raw-memory or separate queue/result/recovery destina
 Focused activity contract checks:
 
 ```bash
-swiftc app/Trace/Models/Models.swift app/Trace/Models/Activity.swift app/Checks/ActivityChecks.swift -o build/activity-checks
+swiftc app/Trace/Models/Models.swift app/Trace/Models/Activity.swift \
+  app/Trace/Services/ProjectMode.swift app/Trace/Services/ProjectPreferences.swift \
+  app/Trace/Services/TraceState.swift app/Trace/Services/SuppressedItems.swift \
+  app/Trace/Services/CategoryRegistry.swift app/Trace/Services/ProjectDiscovery.swift \
+  app/Trace/Services/ReconcileHint.swift app/Checks/ActivityChecks.swift \
+  -framework CryptoKit -o build/activity-checks
 ./build/activity-checks
 
 swiftc app/Trace/Models/Models.swift app/Trace/Models/Activity.swift \
-  app/Trace/Services/ProjectMode.swift app/Trace/Services/CategoryRegistry.swift \
-  app/Trace/Services/ProjectDiscovery.swift app/Checks/ProjectModeChecks.swift \
+  app/Trace/Services/ProjectMode.swift app/Trace/Services/ProjectPreferences.swift \
+  app/Trace/Services/TraceState.swift app/Trace/Services/SuppressedItems.swift \
+  app/Trace/Services/CategoryRegistry.swift app/Trace/Services/ProjectDiscovery.swift \
+  app/Trace/Services/ReconcileHint.swift app/Checks/ProjectModeChecks.swift \
   -framework CryptoKit -o build/project-mode-checks
 ./build/project-mode-checks
 

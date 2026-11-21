@@ -216,7 +216,7 @@ private struct ProjectItemsCard: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Full allows Trash after you approve items (and may write Trace rules into tracked agent docs). Discovery never Trashes—agents only investigate and fill Item / Actions.")
+            Text("Full lets coding agents enact cleanup after they ask you in the harness (and may write Trace rules into tracked agent docs). This app does not Trash. Discovery never Trashes—agents only investigate and fill Item / Actions.")
         }
         .sheet(isPresented: $showIgnoredItems) {
             IgnoredItemsSheet(project: project, model: model)

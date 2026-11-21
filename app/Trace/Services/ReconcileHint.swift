@@ -22,7 +22,7 @@ enum ReconcileHint {
             "from_mode": fromMode.rawValue,
             "to_mode": toMode.rawValue,
             "requested_at": ISO8601DateFormatter().string(from: Date()),
-            "note": "Mode flip allows cleanup under Full rules; it is not Trash consent. Re-read Item / Actions, recheck identity, follow clear approvals, ask otherwise."
+            "note": "Mode flip allows Full harness enact; it is not Trash consent. Re-read Item / Actions, recheck identity, ask in the coding harness, enact there — the Trace app does not Trash."
         ]
         let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: url, options: .atomic)

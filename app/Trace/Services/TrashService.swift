@@ -1,6 +1,8 @@
 import Foundation
 
-/// Native Trash boundary. Policy checks go through shared Python `trash_check.py`
+/// Shared Trash policy + optional native move helper.
+/// The Trace app UI must not call `moveToTrash` (ADR-0058); coding agents enact via skills.
+/// Policy checks go through shared Python `trash_check.py`
 /// (same rules as skills). Agent output cannot invent targets. ADR-0051.
 enum TrashService {
     enum Outcome: String {

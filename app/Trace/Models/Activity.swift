@@ -50,13 +50,8 @@ struct TraceActivity: Identifiable, Equatable {
     let sessionId: String?
     let agent: String?
 
-    /// Cleanup controls belong on open proposals / attention — not on finished moves.
-    var showsCleanupActions: Bool {
-        switch kind {
-        case .proposal, .attention: return true
-        case .cleaned, .restored, .cleanupUpdate, .reviewed, .setup, .decision: return false
-        }
-    }
+    /// App never shows Trash/Execute controls (ADR-0058). Enact is harness-owned.
+    var showsCleanupActions: Bool { false }
 
 }
 
@@ -506,7 +501,7 @@ struct ActivitySummary {
                 return "Trace suggests moving \(target)\(sizeBit) to Trash. \(sentence(reason))"
             }
             if let plainWhy { return plainWhy }
-            return "Trace suggests moving \(target)\(sizeBit) to Trash. You can approve it here or leave it."
+            return "Trace suggests moving \(target)\(sizeBit) to Trash. Approve in your coding agent when you want it removed."
         case .cleaned:
             let target = name ?? "an item"
             let sizeBit = size.map { " (\($0))" } ?? ""

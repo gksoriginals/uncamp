@@ -46,8 +46,8 @@ enum SkillComposer {
         var parts: [String] = [
             "You are running Trace work inside this coding-agent session.",
             "Use your normal tools. Follow the task and inputs. Write only the paths listed in inputs when writing.",
-            "Do not permanently delete files. Trash only exact consented paths.",
-            "Do not invent Execute targets for the Trace app.",
+            "Do not permanently delete files. Trash only exact consented paths after harness ask or exact path+fingerprint.",
+            "The Trace app does not Execute Trash; enact only from this coding harness.",
             "",
             "## Task\n\(payload.task)",
             "",
@@ -140,7 +140,7 @@ enum SkillComposer {
             Required: before you finish this project, append a coverage_receipt memory note via the memory writer into the listed memory_dir. Include review {status: completed|partial|failed, inspected: [...], unreviewed: [...]}. \
             A clean result with nothing to remove is valid and must still get a completed coverage_receipt. A partial inspection must use status partial with unreviewed filled in. \
             For a cleanup candidate supported by current checks, also record a verified cleanup_proposal with absolute path, evidence IDs, and proposal {action: move_to_trash, reason: ...}. An artifact note alone is never an executable proposal. \
-            Maintain current item_instruction records with meaningful item names and concise plain-text actions; full caveats and approval scope belong in the memory body. Read existing instructions and use harness judgment. For Full projects with pending hooks or reconcile hints, run `full_pass.py` then walk locked Item / Actions in a follow-on session-end path—this Run stays proposal-only. When uncertain, ask in the coding harness; deferred notes only if the user postpones. Do not write resource_behavior summaries or insights.md. Do not invent Execute targets. \
+            Maintain current item_instruction records with meaningful item names and concise plain-text actions; full caveats and approval scope belong in the memory body. Read existing instructions and use harness judgment. For Full projects with pending hooks or reconcile hints, run `full_pass.py` then walk locked Item / Actions in a follow-on session-end path—this Run stays proposal-only. When uncertain, ask in the coding harness; deferred notes only if the user postpones. Do not write resource_behavior summaries or insights.md. The Trace app has no Execute Trash surface. \
             Never claim completion from missing notes, do not repeat installs already recorded, and do not Trash or permanently delete in this proposal run. Keep chat replies short; durable facts belong in memory notes.
             """,
             // Do not paste full SKILL.md bodies into every Run — that burns tokens. Host-installed skills apply.

@@ -3,7 +3,7 @@ import Foundation
 /// Per-project Discovery vs Full mode. Canonical store: `.trace/preferences.json`.
 ///
 /// Discovery: investigate and populate Item / Actions only — never Trash anything.
-/// Full: same investigation; Trash allowed after explicit consent and safety rechecks.
+/// Full: coding agents may enact after harness ask / exact path+fingerprint; the app does not Trash.
 enum ProjectMode: String, Codable, CaseIterable, Identifiable {
     case discovery
     case full
@@ -24,7 +24,7 @@ enum ProjectMode: String, Codable, CaseIterable, Identifiable {
         case .discovery:
             return "Investigate and write Item / Actions only. Never Trash."
         case .full:
-            return "Cleanup allowed after you approve items."
+            return "Coding agents may clean up after you approve in the harness."
         }
     }
 

@@ -64,8 +64,8 @@ struct ActivityChecks {
         let proposed = ActivitySummary.make(events: [proposal], journal: [])
         precondition(proposed.items.first?.kind == .proposal && proposed.items.first?.title == "Suggested cleanup",
                      "Verified cleanup proposals must appear as Actions")
-        precondition(proposed.items.first?.showsCleanupActions == true, "Open proposals must offer cleanup actions")
-        precondition(proposed.cards.first?.showsCleanupActions == true, "Proposal cards must offer cleanup actions")
+        precondition(proposed.items.first?.showsCleanupActions == false, "App must not offer Trash/Execute on proposals")
+        precondition(proposed.cards.first?.showsCleanupActions == false, "Proposal cards are informational only")
         precondition(proposed.cards.first?.title == "Suggested cleanup")
         precondition(proposed.cards.first?.steps.first?.shortCaption == "build",
                      "Step captions use basename, not full paths")
@@ -115,7 +115,7 @@ struct ActivityChecks {
                      "Card summary is one primary paragraph, not joined logs")
         precondition(grouped.cardID(matching: "memory:suggest", preferring: .proposal) == grouped.cards.first?.id)
 
-        // After the suggested path is moved, that proposal disappears and the card must not keep Trash actions.
+        // After a harness/journal move, that proposal disappears; app never offered Trash buttons.
         let movedSuggest = JournalEntry(
             id: "moved-suggest", selectionId: "s", path: "/fixture/activity-checks",
             fingerprintAtConfirm: "f", outcome: "moved", at: "2026-11-14T15:01:00Z", bytes: 695_024, projectId: "a"
@@ -124,9 +124,9 @@ struct ActivityChecks {
         precondition(!afterSuggestMove.items.contains { $0.kind == .proposal },
                      "Moved suggestion path must clear the live proposal")
         precondition(afterSuggestMove.cards.count == 1,
-                     "Trash must update the session card checklist — not spawn a separate Moved card")
+                     "Move receipt updates the session card checklist — not a separate Moved card")
         precondition(afterSuggestMove.cards.allSatisfy { !$0.showsCleanupActions },
-                     "Session card must not keep Move to Trash after its proposal path is moved")
+                     "App never shows Move to Trash controls")
         precondition(afterSuggestMove.cards.contains { card in
             card.steps.contains { $0.kind == .cleaned && $0.shortCaption == "activity-checks" }
         }, "Journal move must join the session checklist as Trashed")
@@ -156,7 +156,7 @@ struct ActivityChecks {
         precondition(!dealt.items.contains { $0.kind == .proposal },
                      "Memory moved receipt must clear a live proposal for the same path")
         precondition(dealt.cards.allSatisfy { !$0.showsCleanupActions },
-                     "Dealt-with path must not keep Move to Trash")
+                     "App never shows Move to Trash controls")
 
         // Journal skipped/missing (path already gone) also clears the proposal.
         let missing = JournalEntry(
