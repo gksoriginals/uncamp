@@ -17,5 +17,6 @@ if path.exists():
         expected_fingerprint=expected,
         mode="macos",
         enforce_project_mode=False,
+        enforce_git_guards=False,
     )
     print(f"Moved previous package to Trash: {path} → {destination}")

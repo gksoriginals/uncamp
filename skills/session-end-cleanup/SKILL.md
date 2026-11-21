@@ -13,11 +13,11 @@ Trace is an installed skill/plugin: the coding agent decides **when** to use it.
 
 When mode is **Full** and any of these hold—pending `.trace/hook-queue.jsonl` / `~/.trace/hook-queue.jsonl` for this project, pending `.trace/reconcile-hint.json`, or session end—run this skill:
 
-1. **Drain** hooks: `python3 <skills>/shared/scripts/drain_hooks.py --project-root <cwd>`
-2. **Consume** reconcile hint if pending (`shared.reconcile_hint.consume_reconcile` after the walk).
-3. **Walk** every current Item / Action (locked memory).
-4. **Enact** clear approvals using harness tools: Trash (`shared/scripts/trash_path.py` or `shared.trash`), prune, replace, consolidate, or other research-backed steps—not Trash-only. Recheck fingerprint/identity before destructive path moves. Never empty macOS Trash; never `git worktree remove` / permanent `rm` for linked trees (Trash then prune).
-5. **Ask in the coding harness** when unsure or conditions changed; revise locked memory with `decision_reasoning`. Do not park ordinary doubts in a multi-click Decide-later flow; optional notification if the user defers.
+1. **Wake-up (required):** `python3 <skills>/trace-shared/scripts/full_pass.py --project-root <cwd>` (source tree: `shared/scripts/full_pass.py`). It drains hooks, peeks the reconcile hint, and lists locked Item / Actions. Do not skip this when cues exist.
+2. **Walk** every returned item (and any other current Item / Action).
+3. **Enact** clear approvals using harness tools: Trash (`shared/scripts/trash_path.py --consent --expected-fingerprint <hash>` — fingerprint is required), prune, replace, consolidate, or other research-backed steps—not Trash-only. Never empty macOS Trash; never `git worktree remove` / permanent `rm` for linked trees (Trash then prune).
+4. **Ask in the coding harness** when unsure or conditions changed; revise locked memory with `decision_reasoning`. Do not park ordinary doubts in a multi-click Decide-later flow; optional deferred note/notification only if the user postpones.
+5. **Consume** reconcile hint after the walk (`shared.reconcile_hint.consume_reconcile`).
 6. **Update memory** (outcomes, drop obsolete rows). Mode flip alone is not consent.
 
 ## Find, then decide, then enact

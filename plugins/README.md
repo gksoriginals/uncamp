@@ -1,18 +1,26 @@
 # Trace install unit
 
-One install wires three things: the skills, the project rule, and the hooks. There is no MCP server.
-
-The command the app already calls is still the one to use:
+One install wires skills, the project rule, hooks, and host plugins. There is no MCP server.
 
 ```bash
 ./skills/install.sh --project ~/code/my-project
 ./skills/install.sh --host cursor --project ~/code/my-project
+./skills/install.sh --host all --project ~/code/my-project
 ./skills/install.sh --uninstall --project ~/code/my-project
 ./skills/install.sh --opt-out --project ~/code/my-project
 ```
 
-`--host all` copies skills into the Cursor and Codex folders, which is what the app does. `--host claude` copies them into `~/.claude/skills`. A project install also writes the rule into `AGENTS.md`, `.cursor/rules/trace.mdc`, and `CLAUDE.md`, and writes stop / session-end hooks for Cursor, Codex, and Claude Code. Those hooks only append to `~/.trace/hook-queue.jsonl`.
+`--host all` copies skills into the Cursor and Codex folders (what the app does) and registers plugins for Cursor, Codex, and Claude. `--host claude` copies skills into `~/.claude/skills`.
 
-The directories next to this file are the per-harness bundles (Cursor plugin, Claude Code plugin, Codex plugin). Each one carries the hook script and a manifest. Enable the bundle in that host if it loads local plugins. If it does not, the installer above is the whole install.
+With `--project`, the installer also writes the rule into `AGENTS.md`, `.cursor/rules/trace.mdc`, and `CLAUDE.md`, and stop / session-end hooks that only append to `~/.trace/hook-queue.jsonl`.
 
-The installed trace skill exposes the current Item / Actions table and item conversations. The three lifecycle skills follow full plain-language instructions with harness judgment, preserving history and native safety. No mandatory completion checker or Prepare Home generator. Hooks remain enqueue-only. See ADR-0032 and skills/shared/item-memory.md.
+## Host plugins
+
+| Host | What install does |
+| --- | --- |
+| **Cursor** | Copies `plugins/cursor` → `~/.cursor/plugins/local/trace` (reload window if needed). |
+| **Codex / Claude** | Syncs `plugins/marketplaces/trace` → `~/.trace-plugins/marketplace`, then registers `trace@trace-local` via `codex` / `claude` CLIs when present. |
+
+Project hooks from `install_project.py` remain the reliable enqueue path; plugin bundles are the host-native packaging surface ([ADR-0051](../docs/adr/0051-shared-trash-policy-and-host-plugins.md)).
+
+Full mode: session-end runs `shared/scripts/full_pass.py` to drain cues and list Item / Actions, then the agent enacts clear approvals. Trash policy is shared: app and skills both use `trash_check.py` / `move_to_trash` reason codes.

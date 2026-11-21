@@ -1,0 +1,6 @@
+{
+  "name": "trace",
+  "description": "Trace stop/session-end hooks that only enqueue work. Skills install separately into host skill folders.",
+  "version": "1.0.0",
+  "hooks": "./hooks/hooks.json"
+}

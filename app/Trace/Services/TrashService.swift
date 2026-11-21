@@ -1,6 +1,7 @@
 import Foundation
 
-/// Native Trash boundary. Agent output cannot invent targets.
+/// Native Trash boundary. Policy checks go through shared Python `trash_check.py`
+/// (same rules as skills). Agent output cannot invent targets. ADR-0051.
 enum TrashService {
     enum Outcome: String {
         case moved, skipped, failed
@@ -14,6 +15,7 @@ enum TrashService {
         var fingerprintBefore: String?
     }
 
+    /// Fallback never-delete when Python check is unavailable (lists match safety.py).
     static func isNeverDelete(_ path: String, neverTouch: [String]) -> Bool {
         let expanded = (path as NSString).expandingTildeInPath
         guard expanded.hasPrefix("/") else { return true }
@@ -53,6 +55,51 @@ enum TrashService {
         guard path.hasPrefix("/"), !selectedRoot.isEmpty, selectedRoot.hasPrefix("/") else {
             return Result(path: path, outcome: .skipped, reason: "outside-selected-project", trashURL: nil, fingerprintBefore: nil)
         }
+        let check = SharedTrashPolicy.evaluate(
+            path: path,
+            projectRoot: selectedRoot,
+            expectedFingerprint: expectedFingerprint,
+            neverTouch: neverTouch
+        )
+        guard let check else {
+            // Python unavailable — conservative local fallback (same gates as before ADR-0051).
+            return moveToTrashFallback(
+                path: path,
+                expectedFingerprint: expectedFingerprint,
+                neverTouch: neverTouch,
+                selectedRoot: selectedRoot
+            )
+        }
+        let before = check.fingerprint ?? Fingerprint.of(path: path)
+        if check.ok == false {
+            return Result(path: path, outcome: .skipped, reason: check.reason ?? "policy", trashURL: nil, fingerprintBefore: before)
+        }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return Result(path: path, outcome: .skipped, reason: "missing", trashURL: nil, fingerprintBefore: before)
+        }
+        do {
+            var resulting: NSURL?
+            try FileManager.default.trashItem(at: url, resultingItemURL: &resulting)
+            return Result(
+                path: path,
+                outcome: .moved,
+                reason: nil,
+                trashURL: resulting as URL?,
+                fingerprintBefore: before
+            )
+        } catch {
+            return Result(path: path, outcome: .failed, reason: error.localizedDescription, trashURL: nil, fingerprintBefore: before)
+        }
+    }
+
+    /// Local fallback when shared Python check cannot run.
+    private static func moveToTrashFallback(
+        path: String,
+        expectedFingerprint: String,
+        neverTouch: [String],
+        selectedRoot: String
+    ) -> Result {
         let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
         let root = URL(fileURLWithPath: selectedRoot).resolvingSymlinksInPath().standardizedFileURL.path
         guard !root.isEmpty, root != "/", canonical.hasPrefix(root + "/"), canonical != root else {
@@ -61,7 +108,6 @@ enum TrashService {
         if isNeverDelete(path, neverTouch: neverTouch) {
             return Result(path: path, outcome: .skipped, reason: "never-delete", trashURL: nil, fingerprintBefore: nil)
         }
-        // Discovery mode never Trash. Linked worktrees are coding-agent enact (Trash + prune).
         if ProjectMode.read(projectRoot: root) == .discovery {
             return Result(path: path, outcome: .skipped, reason: "discovery-only", trashURL: nil, fingerprintBefore: nil)
         }
@@ -78,7 +124,6 @@ enum TrashService {
         if isLinkedWorktreePath(path: canonical, root: root) {
             return Result(path: path, outcome: .skipped, reason: "linked-worktree-agent-enact", trashURL: nil, fingerprintBefore: nil)
         }
-        // Protect tracked source and dirty paths — not every build under a dirty repo.
         if gitPathIsTrackedOrDirty(path: canonical, root: root) {
             return Result(path: path, outcome: .skipped, reason: "tracked-or-dirty-source", trashURL: nil, fingerprintBefore: nil)
         }
@@ -101,7 +146,6 @@ enum TrashService {
         }
     }
 
-    /// Linked worktrees are not half-removed from the app; the coding agent Trashes + prunes per locked Item instruction.
     private static func isLinkedWorktreePath(path: String, root: String) -> Bool {
         let output = gitOutput(root: root, args: ["worktree", "list", "--porcelain"])
         guard !output.isEmpty else { return false }
@@ -111,7 +155,6 @@ enum TrashService {
                 paths.append(String(line.dropFirst("worktree ".count)))
             }
         }
-        // First porcelain path is the primary checkout; skip it.
         for treePath in paths.dropFirst() {
             let tree = URL(fileURLWithPath: treePath).resolvingSymlinksInPath().standardizedFileURL.path
             if path == tree || path.hasPrefix(tree + "/") { return true }
@@ -136,8 +179,6 @@ enum TrashService {
         }
     }
 
-    /// True when git tracks the path or the path itself has local modifications.
-    /// Ignored/untracked build trees (DerivedData, dist) are not blocked by unrelated dirty files.
     private static func gitPathIsTrackedOrDirty(path: String, root: String) -> Bool {
         let relative: String
         if path.hasPrefix(root + "/") {
@@ -147,12 +188,8 @@ enum TrashService {
         } else {
             return false
         }
-        // Tracked?
         if gitExit(root: root, args: ["ls-files", "--error-unmatch", "--", relative]) == 0 {
-            // Tracked and dirty?
-            if gitExit(root: root, args: ["diff", "--quiet", "--", relative]) != 0 { return true }
-            if gitExit(root: root, args: ["diff", "--quiet", "--cached", "--", relative]) != 0 { return true }
-            return true // tracked source stays protected pending explicit Git-aware flow
+            return true
         }
         return false
     }
@@ -171,5 +208,73 @@ enum TrashService {
             return 1
         }
     }
+}
 
+/// Invokes skills/shared/scripts/trash_check.py — single policy surface with Python skills.
+enum SharedTrashPolicy {
+    struct Check: Decodable {
+        var ok: Bool
+        var reason: String?
+        var fingerprint: String?
+        var project_root: String?
+    }
+
+    static func evaluate(
+        path: String,
+        projectRoot: String,
+        expectedFingerprint: String,
+        neverTouch: [String]
+    ) -> Check? {
+        guard let script = trashCheckScript() else { return nil }
+        let neverJSON: String
+        if let data = try? JSONSerialization.data(withJSONObject: neverTouch),
+           let text = String(data: data, encoding: .utf8) {
+            neverJSON = text
+        } else {
+            neverJSON = "[]"
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = [
+            "python3", script.path,
+            "--path", path,
+            "--project-root", projectRoot,
+            "--expected-fingerprint", expectedFingerprint,
+            "--never-touch", neverJSON,
+        ]
+        process.environment = ProcessInfo.processInfo.environment
+        let out = Pipe()
+        let err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            return nil
+        }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        guard let check = try? JSONDecoder().decode(Check.self, from: data) else {
+            return nil
+        }
+        return check
+    }
+
+    private static func trashCheckScript() -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let candidates: [URL] = [
+            home.appendingPathComponent(".cursor/skills/trace-shared/scripts/trash_check.py"),
+            home.appendingPathComponent(".agents/skills/trace-shared/scripts/trash_check.py"),
+            home.appendingPathComponent(".claude/skills/trace-shared/scripts/trash_check.py"),
+        ]
+        if let recorded = try? String(
+            contentsOfFile: home.appendingPathComponent(".trace/skills_source.txt").path,
+            encoding: .utf8
+        ) {
+            let src = URL(fileURLWithPath: recorded.trimmingCharacters(in: .whitespacesAndNewlines))
+                .appendingPathComponent("shared/scripts/trash_check.py")
+            if FileManager.default.isReadableFile(atPath: src.path) { return src }
+        }
+        return candidates.first { FileManager.default.isReadableFile(atPath: $0.path) }
+    }
 }

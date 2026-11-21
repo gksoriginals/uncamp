@@ -1,9 +1,10 @@
 """Per-project Discovery vs Full mode (app writes; skills read).
 
-Discovery: investigate and write Item / Actions (and Decide-later) only — never Trash
-anything (builds, caches, worktrees, scratch, or otherwise).
+Discovery: investigate and write Item / Actions only — never Trash
+anything (builds, caches, worktrees, scratch, or otherwise). Ask in-harness when unsure.
 
 Full: same investigation, plus Trash after explicit consent and safety rechecks.
+Deferred Decide-later notes are optional; harness ask is primary.
 
 Canonical store: `.trace/preferences.json` (legacy `.trace/project-mode.json` migrated on read).
 """

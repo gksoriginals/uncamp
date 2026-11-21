@@ -280,7 +280,7 @@ private struct DecisionsPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Needs your decision").font(TraceType.section)
+                Text("Deferred notes").font(TraceType.section)
                 Text("\(pendingDecisions.count)").font(TraceType.caption)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(TraceColor.elevated))

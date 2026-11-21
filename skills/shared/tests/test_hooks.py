@@ -66,6 +66,8 @@ class HookTests(unittest.TestCase):
         repo = SCRIPT.parents[2]
         for host in ("cursor", "codex", "claude"):
             self.assertEqual((repo / "plugins" / host / "hooks/enqueue.py").read_bytes(), SCRIPT.read_bytes())
+        market = repo / "plugins" / "marketplaces" / "trace" / "hooks" / "enqueue.py"
+        self.assertEqual(market.read_bytes(), SCRIPT.read_bytes())
 
     def test_install_project_agent_filtering(self):
         installer = SCRIPT.parents[1] / "install_project.py"

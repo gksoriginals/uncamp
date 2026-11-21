@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Move a relative path to Trash with consent + required fingerprint recheck."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from shared.project_root import trace_project_root  # noqa: E402
+from shared.project_scope import skills_may_act  # noqa: E402
+from shared.trash import TrashError, move_to_trash  # noqa: E402
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-root", type=Path, default=Path.cwd())
+    parser.add_argument("--relative", required=True, help="Path relative to project root")
+    parser.add_argument("--consent", action="store_true")
+    parser.add_argument(
+        "--expected-fingerprint",
+        required=True,
+        help="Fingerprint from locked memory / prior consent; rechecked before Trash",
+    )
+    parser.add_argument("--eval-trash", action="store_true", help="Eval trash under project (tests)")
+    args = parser.parse_args(argv)
+    root = trace_project_root(args.project_root)
+    if not skills_may_act(root):
+        print(json.dumps({"ok": False, "error": "skills_may_act:false", "project_root": str(root)}))
+        return 2
+    rel = args.relative
+    consent = [rel, Path(rel).name] if args.consent else []
+    try:
+        dest = move_to_trash(
+            root,
+            rel,
+            consent=consent,
+            expected_fingerprint=args.expected_fingerprint,
+            mode="eval" if args.eval_trash else "macos",
+        )
+    except TrashError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}))
+        return 2
+    print(json.dumps({"ok": True, "trash": str(dest), "project_root": str(root)}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

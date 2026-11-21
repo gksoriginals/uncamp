@@ -10,6 +10,11 @@ from pathlib import Path
 from .project_mode import refuse_trash_if_discovery
 from .safety import fingerprint, is_never_delete, is_trace_state
 from .suppressions import refuse_trash_if_suppressed
+from .trash_guards import (
+    git_path_is_tracked_or_dirty,
+    is_linked_worktree_path,
+    path_inside_project,
+)
 
 
 class TrashError(ValueError):
@@ -26,11 +31,15 @@ def move_to_trash(
     expected_fingerprint: str | None = None,
     mode: str = "eval",
     enforce_project_mode: bool = True,
+    enforce_git_guards: bool = True,
+    never_touch: list[str] | None = None,
 ) -> Path:
     """Move one relative path into trash_root if it is exactly consented and not protected.
 
     When expected_fingerprint is set, re-check identity immediately before the move.
     Discovery project mode refuses every Trash (not only worktrees).
+    Linked worktrees and tracked git sources are refused so the coding agent enacts
+    them (same reason codes as the app TrashService).
     """
     if relative_path not in consent:
         raise TrashError(f"not consented: {relative_path}")
@@ -39,6 +48,8 @@ def move_to_trash(
     source = workspace / relative_path
     if not source.exists():
         raise TrashError(f"missing: {relative_path}")
+    if enforce_git_guards and not path_inside_project(source, workspace):
+        raise TrashError(f"outside-selected-project: {relative_path}")
     if enforce_project_mode:
         try:
             refuse_trash_if_discovery(workspace)
@@ -50,8 +61,12 @@ def move_to_trash(
         raise TrashError(str(exc)) from exc
     if is_trace_state(source):
         raise TrashError(f"trace-state: {relative_path}")
-    if is_never_delete(source):
+    if is_never_delete(source, never_touch=never_touch):
         raise TrashError(f"never-delete: {relative_path}")
+    if enforce_git_guards and is_linked_worktree_path(source, workspace):
+        raise TrashError(f"linked-worktree-agent-enact: {relative_path}")
+    if enforce_git_guards and git_path_is_tracked_or_dirty(source, workspace):
+        raise TrashError(f"tracked-or-dirty-source: {relative_path}")
     if expected_fingerprint is not None and fingerprint(source) != expected_fingerprint:
         raise TrashError(f"fingerprint-mismatch: {relative_path}")
     if mode == "macos":

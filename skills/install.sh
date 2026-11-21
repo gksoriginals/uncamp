@@ -120,6 +120,156 @@ if [[ "$OPT_OUT" -eq 1 ]]; then
   exit 0
 fi
 
+REPO_ROOT="$(cd "$ROOT/.." && pwd)"
+MARKETPLACE_SRC="$REPO_ROOT/plugins/marketplaces/trace"
+# Keep outside `~/.trace/` so installer Trash is not blocked as Trace state (ADR-0051).
+MARKETPLACE_DEST="$HOME/.trace-plugins/marketplace"
+
+sync_plugin_marketplace() {
+  if [[ ! -d "$MARKETPLACE_SRC/hooks" ]]; then
+    echo "missing Trace plugin marketplace: $MARKETPLACE_SRC" >&2
+    return 1
+  fi
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "would sync plugin marketplace -> $MARKETPLACE_DEST"
+    return 0
+  fi
+  mkdir -p "$HOME/.trace"
+  trash_existing "$MARKETPLACE_DEST"
+  mkdir -p "$MARKETPLACE_DEST"
+  python3 - "$MARKETPLACE_SRC" "$MARKETPLACE_DEST" <<'COPY'
+import shutil, sys
+from pathlib import Path
+src, dest = Path(sys.argv[1]), Path(sys.argv[2])
+shutil.copytree(src, dest, dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+COPY
+  echo "synced plugin marketplace -> $MARKETPLACE_DEST"
+}
+
+install_cursor_local_plugin() {
+  local dest="$HOME/.cursor/plugins/local/trace"
+  local src="$REPO_ROOT/plugins/cursor"
+  if [[ ! -d "$src/.cursor-plugin" ]]; then
+    echo "missing Cursor plugin bundle: $src" >&2
+    return 1
+  fi
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "would install Cursor local plugin -> $dest"
+    return 0
+  fi
+  mkdir -p "$(dirname "$dest")"
+  trash_existing "$dest"
+  mkdir -p "$dest"
+  python3 - "$src" "$dest" <<'COPY'
+import shutil, sys
+from pathlib import Path
+src, dest = Path(sys.argv[1]), Path(sys.argv[2])
+for name in (".cursor-plugin", "hooks", "rules"):
+    part = src / name
+    if part.is_dir():
+        shutil.copytree(part, dest / name, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+COPY
+  echo "installed Cursor local plugin -> $dest"
+}
+
+register_codex_plugin() {
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "would register Codex plugin trace@trace-local"
+    return 0
+  fi
+  if command -v codex >/dev/null 2>&1; then
+    codex plugin marketplace add "$MARKETPLACE_DEST" >/dev/null 2>&1 || true
+    if codex plugin add "trace@trace-local" >/dev/null 2>&1; then
+      echo "installed Codex plugin trace@trace-local"
+    else
+      echo "Codex marketplace synced; enable trace@trace-local via /plugins if not already on." >&2
+    fi
+  else
+    echo "codex CLI not found; marketplace copied to $MARKETPLACE_DEST" >&2
+  fi
+}
+
+register_claude_plugin() {
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "would register Claude plugin trace@trace-local"
+    return 0
+  fi
+  if command -v claude >/dev/null 2>&1; then
+    claude plugin marketplace add "$MARKETPLACE_DEST" --scope user >/dev/null 2>&1 || true
+    if claude plugin install "trace@trace-local" --scope user >/dev/null 2>&1; then
+      echo "installed Claude plugin trace@trace-local"
+    else
+      echo "Claude marketplace synced; run: claude plugin install trace@trace-local --scope user" >&2
+    fi
+  else
+    echo "claude CLI not found; marketplace copied to $MARKETPLACE_DEST" >&2
+  fi
+}
+
+remove_cursor_local_plugin() {
+  local dest="$HOME/.cursor/plugins/local/trace"
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "would remove $dest"
+    return 0
+  fi
+  trash_existing "$dest"
+  echo "removed $dest"
+}
+
+remove_codex_claude_plugins() {
+  if [[ "$DRY" -eq 1 ]]; then
+    echo "would remove Codex/Claude Trace plugins and $MARKETPLACE_DEST"
+    return 0
+  fi
+  if command -v codex >/dev/null 2>&1; then
+    codex plugin remove "trace@trace-local" >/dev/null 2>&1 || true
+    codex plugin marketplace remove "trace-local" >/dev/null 2>&1 || true
+  fi
+  if command -v claude >/dev/null 2>&1; then
+    claude plugin uninstall "trace@trace-local" >/dev/null 2>&1 || true
+    claude plugin marketplace remove "trace-local" >/dev/null 2>&1 || true
+  fi
+  trash_existing "$MARKETPLACE_DEST"
+  echo "removed Codex/Claude Trace plugin marketplace"
+}
+
+install_host_plugins() {
+  case "$HOST" in
+    cursor)
+      install_cursor_local_plugin
+      ;;
+    codex)
+      sync_plugin_marketplace && register_codex_plugin
+      ;;
+    claude)
+      sync_plugin_marketplace && register_claude_plugin
+      ;;
+    all)
+      install_cursor_local_plugin
+      sync_plugin_marketplace
+      register_codex_plugin
+      register_claude_plugin
+      ;;
+  esac
+}
+
+remove_host_plugins() {
+  case "$HOST" in
+    cursor)
+      remove_cursor_local_plugin
+      ;;
+    codex|claude)
+      remove_codex_claude_plugins
+      ;;
+    all)
+      remove_cursor_local_plugin
+      remove_codex_claude_plugins
+      ;;
+  esac
+}
+
 if [[ "$UNINSTALL" -eq 1 ]]; then
   for dest in "${DESTS[@]}"; do
     for skill in "${SKILLS[@]}"; do
@@ -127,7 +277,16 @@ if [[ "$UNINSTALL" -eq 1 ]]; then
       [[ -z "$skill" ]] && continue
       remove_skill "$skill" "$dest"
     done
+    if [[ "$DRY" -eq 0 ]]; then
+      trash_existing "$dest/trace-shared"
+    else
+      echo "would remove $dest/trace-shared"
+    fi
   done
+  remove_host_plugins
+  if [[ "$DRY" -eq 0 && -f "$HOME/.trace/skills_source.txt" ]]; then
+    rm -f "$HOME/.trace/skills_source.txt"
+  fi
 else
   for dest in "${DESTS[@]}"; do
     if [[ "$DRY" -eq 0 ]]; then
@@ -152,6 +311,7 @@ COPY
     mkdir -p "$HOME/.trace"
     echo "$ROOT" > "$HOME/.trace/skills_source.txt"
   fi
+  install_host_plugins
 fi
 
 if [[ "$DRY" -eq 0 && ( "$HOST" == "cursor" || "$HOST" == "all" ) ]]; then

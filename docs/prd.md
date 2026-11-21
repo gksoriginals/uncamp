@@ -2,7 +2,7 @@
 
 **Current direction — [ADR-0032](adr/0032-plain-language-item-instructions.md):** Item / Actions replaces the category/behavior/why model. A short plain-language action projects each item's full detailed instruction; saving action edits starts a scoped agent memory update with an inline loading icon. Explicit user instructions establish ongoing authority within scope and conditions, without recurring confirmation. Preserve history, evidence, consumers, fingerprints and consent; defer their app presentation. Harness judgment interprets the instructions. Retire category summaries, Prepare Home and the mandatory completion checker. The sections below are updated where applicable; older cited ADRs retain historical context.
 
-**Status:** skills/app split, automatic local refresh and two-way sessions revision; supersedes v0.1. Product decisions in §13 are locked by [ADR-0002](adr/0002-locked-product-decisions.md). How the skills ship is [ADR-0014](adr/0014-v1-install-unit.md). · **Owner:** Gopi · **Updated:** 21 November 2026 (IST)
+**Status:** skills/app split, automatic local refresh and two-way sessions revision; supersedes v0.1. Product decisions in §13 are locked by [ADR-0002](adr/0002-locked-product-decisions.md). How the skills ship is [ADR-0014](adr/0014-v1-install-unit.md). · **Owner:** Gopi · **Updated:** 21 November 2026 (IST) · shared Trash policy + Codex/Claude plugins [ADR-0051](adr/0051-shared-trash-policy-and-host-plugins.md)
 
 Trace is the chosen working name. A closely adjacent AI-agent analytics app and another macOS app already use it; qualify or revisit the public name before launch. Do not assume an unqualified `trace`, `trace-cli` or `tracecli` command is available. This document defines a new product, not another phase of Shed.
 
@@ -202,19 +202,17 @@ Supporting measures, initially baselines rather than invented targets:
 
 ## 10. Milestones and learning approach
 
-### M0 — skills + Decide-later queue
+### M0 — skills + Full plugin loop — **dogfood complete**
 
-Dogfood the three working skills in Gopi's Cursor and Codex sessions, with a per-project log, the skill-maintained project index, setup-change and decision events, coverage receipts and a durable deduplicated Decide-later queue. Review queued choices through the harness before the app exists. Install is the host skills folder, the project rule, and the default enqueue hooks, whole agent by default, with a per-project opt-out. Validate host installation, whether the rule is what makes the skill run, that hooks only enqueue, task friction and the 30-day metric. No app dependency for everyday hygiene. Claude is not an M0 harness.
+Three working skills in Cursor and Codex, project index, coverage receipts, install unit (skills, rule, enqueue hooks, Cursor local plugin). Uncertainty is asked in the harness; deferred Decide-later notes are optional ([ADR-0049](adr/0049-full-plugin-enact-loop.md), [ADR-0050](adr/0050-product-shape-after-dogfood.md)). Hooks only enqueue; Full session-end drains via `full_pass.py` and enacts locked plans. Claude is not an M0 harness. [ADR-0005](adr/0005-m0-phases-complete-loops.md), [dogfood-plan.md](dogfood-plan.md).
 
-Ship dogfood as complete loops: M0 skills (Record, Doubt, Cleanup, Prevent), then the native macOS app shell (Home, Setup, automatic local refresh). [ADR-0005](adr/0005-m0-phases-complete-loops.md), [dogfood-plan.md](dogfood-plan.md).
+### M1 — Setup + Home — **in product use**
 
-### M1 — Setup + Home insights, cleanup read-only
+Visual Setup, project controls, Item / Actions with scoped agent editing, bytes-reclaimed from verified cleanup receipts, automatic local refresh. Home reads locally and stays useful offline. Native Trash Execute exists for consented paths (ahead of the original “M1 read-only” sketch); deep Run polish remains M2.
 
-Build the visual onboarding/Setup, project-root/category controls, per-agent/per-project installation, Home's item/action cards with scoped agent editing and bytes-reclaimed totals, contextual evidence, automatic local refresh and truthful coverage. First-run inspection can establish a legacy baseline and populate insights with disclosed tokens; its app-agent path already needs the required two-way session foundation, not fire-and-forget plumbing deferred to M2. App action/recovery history can explain skill outcomes, but the app does not execute cleanup yet. Home itself reads locally and stays useful offline. Verify official-logo permissions and accessible card prototypes before broader distribution.
+### M2 — Run polish + distribution
 
-### M2 — Run: Reviewing → Actions → Execute
-
-Extend and validate the bidirectional session foundation on Cursor ACP and Codex app-server, add the on-demand deep/catch-up pass, gap-aware skill review, live activity cards, selectable action cards, the single consent boundary, guarded Trash execution and honest outcome cards. Show usage. Do not add a token cap. Start with filesystem artifacts moved to macOS Trash. The optional review runs only while the Trace app is running; no menu bar companion, no helper after quit, and no scheduled Execute. Auth, distribution and the public name are decided here, not before. Claude and Gemini stay later adapters until these two hold the session contract. Codex app-server's commercial auth limits are part of the distribution decision, not a reason to avoid it for local dogfood.
+Harden bidirectional sessions on Cursor ACP and Codex app-server, gap-aware catch-up, live activity, selectable action cards, single consent boundary, honest outcome cards, usage. No token cap. Optional review only while the Trace app is running; no menu bar companion. Auth, distribution and the public name are decided here. Claude and Gemini stay later adapters.
 
 **No hard tests locked up front — tests added only when behavior stabilizes.** Do not port Shed's test suite, architecture assertions, fixtures, numeric scan gates or code scaffold. Use small experiments, manual dogfood and disposable fixtures while behavior is moving; add focused regressions for stable behavior and observed failures. This is not permission to experiment destructively on user data: cleanup ships only after its safety boundary and recovery are demonstrated on disposable artifacts.
 

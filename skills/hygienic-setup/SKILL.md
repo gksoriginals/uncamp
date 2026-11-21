@@ -17,7 +17,7 @@ Trace is an installed skill/plugin like any other: the coding agent decides **wh
 
 If `.trace/reconcile-hint.json` is pending (Discovery → Full), run the session-end Full walk of every Item / Action first, then consume the hint. Mode flip is not Trash consent.
 
-Follow the user’s current task; memory is context, not a gate on requested work. Resolve leftovers before ending the task or persist unanswered choices for the app; do not wait for a hook.
+Follow the user’s current task; memory is context, not a gate on requested work. Resolve leftovers before ending the task; ask in the coding harness when unsure (deferred notes only if the user postpones). Do not wait for a hook.
 
 When creating a linked git worktree, compare lockfile hashes with the primary checkout before installing dependencies. Prefer a shared store or APFS clone (`cp -c`); never symlink `node_modules`. Ask first. Record dependencies with `can_go_when` tied to worktree removal.
 

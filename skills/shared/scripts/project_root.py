@@ -6,8 +6,10 @@ import argparse
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _shared_path import ensure_shared  # noqa: E402
+
+ensure_shared()
 
 from shared.project_root import trace_project_root  # noqa: E402
 

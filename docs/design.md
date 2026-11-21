@@ -4,6 +4,8 @@
 
 **15 November 2026 update — [ADR-0030](adr/0030-automatic-memory-refresh-without-ask.md):** Ask Trace is removed, including all chat entry points and escalation. Any Ask descriptions below are superseded. Home and decision details explain local data directly. Automatic full-memory refresh runs on launch/foreground and while active across screens, with a small dock spinner and no popup or progress bar. Run retains the two-way session contract.
 
+**21 November 2026 — [ADR-0049](adr/0049-full-plugin-enact-loop.md) / [ADR-0050](adr/0050-product-shape-after-dogfood.md):** Uncertainty is asked in the coding harness first. The Home bell is **deferred notes**, not the primary cleanup path. Full session-end drains cues via `full_pass.py` and enacts locked Item / Actions.
+
 
 Companion to [the PRD](prd.md) · 11 November 2026 (IST)
 
