@@ -1,4 +1,4 @@
-"""full_pass returns inventory_work when the Item / Actions table is empty."""
+"""full_pass marks first inventory without imposing a Trace discovery tool."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from shared.preferences import write_preferences
 
 
 class FullPassInventoryTests(unittest.TestCase):
-    def test_empty_items_returns_inventory_work_and_record_next(self) -> None:
+    def test_empty_items_hands_inventory_to_harness(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_preferences(root, mode="default", configured=True)
@@ -34,12 +34,13 @@ class FullPassInventoryTests(unittest.TestCase):
             self.assertTrue(payload["ok"])
             self.assertTrue(payload["needs_inventory"])
             self.assertEqual(payload["items"], [])
-            paths = {row["path"] for row in payload.get("inventory_work") or []}
-            self.assertIn("dist", paths)
+            self.assertEqual(payload.get("inventory_work"), [])
+            self.assertFalse((root / ".trace" / "find-signals.json").exists())
             next_text = payload.get("next") or ""
             self.assertIn("not finished Trace work", next_text)
             self.assertIn("record.py", next_text)
             self.assertIn("First inventory required", next_text)
+            self.assertIn("harness's available tools", next_text)
             # Recording lead is mode-neutral; removal is a separate clause.
             self.assertIn("Removals (separate", next_text)
 

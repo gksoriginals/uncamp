@@ -48,7 +48,7 @@ def write_mode(project_root: Path | str, mode: str) -> Path:
 
 
 def allows_cleanup(project_root: Path | str) -> bool:
-    """False in record_only: no Trash of any project-work storage."""
+    """False in record_only: no destructive action on project-work resources."""
     return read_mode(project_root) == "default"
 
 

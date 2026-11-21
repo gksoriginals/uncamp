@@ -4,7 +4,7 @@ Notes for coding agents working on Trace. Codex and Cursor read this file. The t
 
 ## Product
 
-Trace cleans up the storage that project work and coding agents create, including shared caches. Nothing else on the Mac is in scope. The source of truth is `docs/prd.md`.
+Trace manages local resources used or created by project work and coding agents: stored artifacts, active workloads, and project setup that affects resource use. Nothing on the Mac outside project-work scope is in scope; Trace is not a general system monitor or cleaner. The source of truth is `docs/prd.md`.
 
 ## Priorities
 
@@ -35,5 +35,5 @@ Read and follow `docs/agent-policy.md`. That file is the policy. This file does 
 <!-- trace-rule:start -->
 ## Trace
 
-Use Trace's hygienic setup, session-end cleanup and memory writer during project-work storage changes. Linked worktrees share the primary checkout's `.trace/`. Always find, decide, and record what you find or create as Item / Actions — that is the work. Read `.trace/preferences.json`: `default` may enact after harness ask or exact path+fingerprint; `record_only` records but never Trashes. Drain hook/reconcile cues, walk locked Item / Actions, and enact clear approvals (Trash, prune, replace, consolidate, or tool-native steps—not Trash-only). Honor suppressed items; never act on paths under `.trace/` itself. Ask in the coding harness when unsure; update locked memory; do not rely on Decide-later. Emptying macOS Trash is the user's job. Use /trace for the Item / Actions table. Preserve history, evidence, protected paths, and fingerprint rechecks. Hooks only enqueue; session start/end must not leave cues unconsumed.
+Use Trace's hygienic setup, session-end cleanup and memory writer during project-work resource changes, including storage, workloads and setup. Linked worktrees share the primary checkout's `.trace/`. Always find, decide, and record what you find or create as Item / Actions — that is the work. Read `.trace/preferences.json`: `default` may enact after harness ask or exact path+fingerprint; `record_only` records but never Trashes. Drain hook/reconcile cues, walk locked Item / Actions, and enact clear approvals (Trash, prune, replace, consolidate, or harness-chosen tool-native steps—not Trash-only). Honor suppressed items; never act on paths under `.trace/` itself. Ask in the coding harness when unsure; update locked memory; do not rely on Decide-later. Emptying macOS Trash is the user's job. Use /trace for the Item / Actions table. Preserve history, evidence, protected paths, and fingerprint rechecks. Hooks only enqueue; session start/end must not leave cues unconsumed. The harness chooses discovery and action tools; Trace helpers are optional facts or shared safety/recordkeeping boundaries, not project resource managers.
 <!-- trace-rule:end -->

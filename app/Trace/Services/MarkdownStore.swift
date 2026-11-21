@@ -51,11 +51,17 @@ enum MarkdownStore {
             guard let eventId = meta["event_id"], !eventId.isEmpty else { continue }
             let correction = meta["correction_of"]
             let status = meta["status"] ?? "active"
-            guard status == "active" else { continue }
+            let eventType = meta["event_type"]
+            // Inactive item revisions still carry the correction link needed to hide their
+            // predecessor from Item / Actions. Keep other inactive history out of Home.
+            let isItemRevision = eventType == "item_instruction"
+                && correction != nil
+                && correction != "null"
+            guard status == "active" || isItemRevision else { continue }
             events.append(MemoryEvent(
                 schema_version: Int(meta["schema_version"] ?? "1"),
                 event_id: eventId,
-                event_type: meta["event_type"],
+                event_type: eventType,
                 action: meta["action"].map { raw in (try? JSONDecoder().decode(String.self, from: Data(raw.utf8))) ?? raw },
                 status: status,
                 what: .init(
@@ -85,6 +91,9 @@ enum MarkdownStore {
                 },
                 review: meta["review"].flatMap { value in
                     try? JSONDecoder().decode(MemoryEvent.ReviewRef.self, from: Data(value.utf8))
+                },
+                resource_observation: meta["resource_observation"].flatMap { value in
+                    try? JSONDecoder().decode(MemoryEvent.ResourceObservation.self, from: Data(value.utf8))
                 }
             ))
         }

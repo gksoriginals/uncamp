@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SessionStart adapter: inject Trace wake context when cues or signal diffs are pending.
+"""SessionStart adapter: inject Trace wake context for queued or unreconciled work.
 
 Policy lives in shared.wake. This file only loads shared and formats host JSON
 (Claude + Cursor shapes). Fail-open and fast.

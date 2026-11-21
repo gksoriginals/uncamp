@@ -9,6 +9,7 @@ final class TraceStore: ObservableObject {
     @Published var itemsByProject: [String: [ItemInstruction]] = [:]
     @Published var decideLater: [DecideLaterItem] = []
     @Published var activity = ActivitySummary.make(events: [], journal: [])
+    @Published private(set) var resourceInsights = ResourceInsightSummary(latestByDimension: [:])
     @Published var loadError: String?
     @Published var hasCompletedSetup: Bool
     @Published var skillsOptIn: SkillsOptIn
@@ -103,6 +104,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
+            resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: projects)
             latestTraceChangeAtByProject = latestChanges
         } catch {
             loadError = error.localizedDescription
@@ -110,6 +112,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = [:]
             decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
+            resourceInsights = ResourceInsightSummary(latestByDimension: [:])
             latestTraceChangeAtByProject = [:]
         }
     }
@@ -177,6 +180,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
+            resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: refreshedProjects)
             latestTraceChangeAtByProject = latestChanges
         } catch {
             guard revision == refreshRevision, !Task.isCancelled else { return }
@@ -185,6 +189,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = [:]
             decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
+            resourceInsights = ResourceInsightSummary(latestByDimension: [:])
             latestTraceChangeAtByProject = [:]
         }
     }

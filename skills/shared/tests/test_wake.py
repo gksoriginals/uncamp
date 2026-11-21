@@ -1,4 +1,4 @@
-"""Host-agnostic wake assessment and find-signal baseline gating."""
+"""Host-agnostic wake assessment; optional signals do not trigger inspection."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from shared.wake import assess_project_wake, format_wake_hook_output, helper_com
 
 
 class WakeTests(unittest.TestCase):
-    def test_missing_snapshot_writes_cheap_baseline_and_inventory_wake(self) -> None:
+    def test_missing_items_wakes_for_harness_led_inventory_without_signal_scan(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             fake_home = Path(tmp) / "home"
@@ -28,11 +28,6 @@ class WakeTests(unittest.TestCase):
             (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
             (root / "dist").mkdir()
             (root / "dist" / "bundle.bin").write_bytes(b"\0" * 2048)
-            first = evaluate_find_signals(
-                root, write_baseline=True, refresh=False, profile="cheap"
-            )
-            self.assertFalse(first["changed"])
-            self.assertTrue(first["baseline_written"])
             # Isolate from the developer's real ~/.local/bin/tracectl.
             with mock.patch.dict(os.environ, {"HOME": str(fake_home)}, clear=False):
                 with mock.patch("shared.wake.Path.home", return_value=fake_home):
@@ -40,9 +35,11 @@ class WakeTests(unittest.TestCase):
                         assessment = assess_project_wake(root)
             self.assertTrue(assessment["wake"])
             self.assertTrue(assessment["needs_inventory"])
+            self.assertNotIn("signals_changed", assessment)
+            self.assertFalse((root / ".trace" / "find-signals.json").exists())
             message = assessment["message"]
             self.assertIn("Not about your current edit", message)
-            self.assertIn("does not prescribe folder names", message)
+            self.assertIn("does not prescribe a discovery tool", message)
             self.assertIn("Independent of the current user request", message)
             self.assertNotIn("dist/ ", message)
             cmd = assessment.get("helper_command") or ""
@@ -134,7 +131,6 @@ class WakeTests(unittest.TestCase):
                     }
                 ],
             )
-            evaluate_find_signals(root, write_baseline=True, refresh=True, profile="cheap")
             row = {
                 "schema_version": 1,
                 "kind": "hook",

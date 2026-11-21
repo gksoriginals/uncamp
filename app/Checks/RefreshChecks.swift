@@ -10,6 +10,44 @@ struct RefreshChecks {
         let memory = root.appendingPathComponent("project/.trace/memory")
         try fm.createDirectory(at: memory, withIntermediateDirectories: true)
         setenv("TRACE_HOME", root.path, 1)
+        let revisionMemory = root.appendingPathComponent("revision-memory")
+        try fm.createDirectory(at: revisionMemory, withIntermediateDirectories: true)
+        try """
+        ---
+        schema_version: 1
+        event_id: old-build-instruction
+        event_type: item_instruction
+        action: Keep
+        status: active
+        what.id: build-row
+        what.name: Build output
+        what.kind: builds
+        what.location: /fixture/trace-build
+        created.at: 2026-11-21T12:00:00Z
+        ---
+        Active instruction.
+        """.write(to: revisionMemory.appendingPathComponent("old-build-instruction.md"), atomically: true, encoding: .utf8)
+        try """
+        ---
+        schema_version: 1
+        event_id: retired-build-instruction
+        event_type: item_instruction
+        action: Retired
+        status: superseded
+        what.id: build-row
+        what.name: Build output
+        what.kind: builds
+        what.location: /fixture/trace-build
+        created.at: 2026-11-21T12:01:00Z
+        correction_of: old-build-instruction
+        ---
+        Superseded instruction.
+        """.write(to: revisionMemory.appendingPathComponent("retired-build-instruction.md"), atomically: true, encoding: .utf8)
+        let revisions = MarkdownStore.parseMemoryDir(at: revisionMemory)
+        precondition(revisions.contains { $0.event_id == "retired-build-instruction" && $0.status == "superseded" },
+                     "Inactive item revisions must stay available to resolve correction links")
+        precondition(ItemInstruction.current(events: revisions).isEmpty,
+                     "A superseded item instruction must not remain on Home")
         let project = ProjectIndexRow(id: "refresh-project", display_name: "Refresh project",
             roots: [root.appendingPathComponent("project").path], memory_log: memory.path,
             memory_dir: memory.path, opt_out: false, updated_at: nil)

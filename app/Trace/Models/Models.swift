@@ -121,6 +121,22 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
     var cleanup: CleanupRef? = nil
     var proposal: ProposalRef? = nil
     var review: ReviewRef? = nil
+    var resource_observation: ResourceObservation? = nil
+
+    struct ResourceObservation: Codable, Hashable {
+        var scope: String
+        var observed_at: String
+        var source: String
+        var readings: [ResourceReading]
+    }
+
+    struct ResourceReading: Codable, Hashable {
+        var dimension: String
+        var name: String
+        var value: Double
+        var unit: String
+        var qualifier: String?
+    }
 
     struct ReviewRef: Codable, Hashable {
         var status: String

@@ -4,7 +4,7 @@ This guide describes the current checkout. Source code defines behavior; this do
 
 ## Product boundaries
 
-Trace manages storage created by project work and coding agents. It does not perform general Mac cleanup. The portable skills run in coding-agent sessions. The native app configures projects, reads local memory, requests an optional agent review, and displays proposals. Consent and cleanup enactment happen in the coding-agent harness.
+Trace manages local resources used or created by project work and coding agents: stored artifacts, active workloads, and project-local setup that affects resource use. It does not perform general Mac cleanup or system monitoring. Portable skills nudge the coding-agent harness to inspect, research, act with authorization and record outcomes. The harness chooses discovery and action tools from what the host and project provide. Trace's shared scripts handle wake/record coordination and safety-sensitive filesystem operations; they are not a process manager or a required inventory method. The native app configures projects, reads local memory, requests an optional agent review, and displays proposals. Consent and workload/cleanup enactment happen in the coding-agent harness.
 
 Safety invariants:
 
@@ -21,7 +21,7 @@ Safety invariants:
 
 The source skills are in `skills/{hygienic-setup,session-end-cleanup,memory-writer,trace}/`. Shared schemas, memory handling, project scope, hook queues, safety checks, Trash helpers, and `tracectl` live under `skills/shared/`. Host packaging is under `plugins/`; installers are `skills/install.sh`, `skills/install_project.py`, and `skills/trash_existing.py`.
 
-Hooks enqueue only. `full-pass` drains cues and emits current Item / Actions, coverage, Trash-only-copy risks, and (when needed) inventory facts. Its result is a handoff to the agent, not completion: the agent still walks records, researches unknown kinds, decides, records, and enacts only clear approvals. The installed project gate is checked before skill behavior can write or act.
+Hooks enqueue only. `full-pass` drains cues and emits current Item / Actions, coverage and Trash-only-copy risks. It does not scan project resources or return an inventory; the harness chooses how to inspect a project when its skills call for that work. `find-signals` is an optional, limited storage-facts shortcut, never an exhaustive inventory or decision engine. Full-pass is a handoff to the agent, not completion: the agent still walks records, researches unknown kinds, decides, records, and enacts only clear approvals. The installed project gate is checked before skill behavior can write or act.
 
 The source of truth for the memory envelope and revisions is [the shared contract](../skills/shared/item-memory.md). Skills append project memory and update the project index. The app does not write skill-owned memory directly; item edits are composed as agent tasks.
 

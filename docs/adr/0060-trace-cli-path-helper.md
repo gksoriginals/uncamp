@@ -5,6 +5,8 @@
 - **Deciders:** Gopi
 - **Related:** [ADR-0014](0014-v1-install-unit.md), [ADR-0054](0054-what-why-harness-chooses-how.md), [ADR-0059](0059-collapse-discovery-full-record-only.md)
 
+> **Partial supersession:** The helper-generated `inventory_work` behavior is superseded by [ADR-0064](0064-harness-owned-discovery-and-resource-scope.md). `tracectl` remains the thin path for draining and listing Trace state; optional `find-signals` remains an explicit shortcut.
+
 ## Context
 
 Live SessionStart wakes that embedded `sys.executable` (e.g. Homebrew `…/python3.15`) were refused by headless allowlists that only permit `python3`. A bare `full_pass.py` was hard to resolve. Installing a CLI named `trace` clashes with macOS `/usr/bin/trace`, and copying the CLI alone to `~/.local/bin` made helpers resolve as `~/.local/bin/full_pass.py` (missing).

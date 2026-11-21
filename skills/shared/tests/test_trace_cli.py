@@ -89,7 +89,8 @@ class TraceCliTests(unittest.TestCase):
             payload = json.loads(proc.stdout)
             self.assertTrue(payload["ok"])
             self.assertTrue(payload.get("needs_inventory"))
-            self.assertTrue(payload.get("inventory_work"))
+            self.assertEqual(payload.get("inventory_work"), [])
+            self.assertIn("harness's available tools", payload.get("next", ""))
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ struct ActivityCard: Identifiable, Equatable {
 
 /// Local presentation only. A run receipt, proposed size or plain-text note is never reclaimed space.
 struct TraceActivity: Identifiable, Equatable {
-    enum Kind: Equatable { case cleaned, restored, cleanupUpdate, reviewed, proposal, setup, decision, attention }
+    enum Kind: Equatable { case cleaned, restored, stopped, cleanupUpdate, reviewed, proposal, setup, decision, attention }
     let id: String
     let kind: Kind
     let title: String
@@ -69,6 +69,14 @@ struct ActivitySummary {
     let recordedMovedBytes: Int64
     let unknownSizeCount: Int
     let reclaimedByProject: [String: ReclaimedTotal]
+
+    var reclaimedStorageLabel: String {
+        let totals = reclaimedByProject.values
+        let bytes = totals.reduce(Int64(0)) { $0 + $1.bytes }
+        let unknown = totals.reduce(0) { $0 + $1.unknownCount }
+        let value = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        return unknown > 0 ? (bytes > 0 ? "≥ \(value)" : "Unknown") : value
+    }
 
     /// Resolve a flat item id, card id, or path to the Home card that should expand.
     func cardID(matching focus: String?, path: String? = nil, preferring kind: TraceActivity.Kind? = nil) -> String? {
@@ -184,6 +192,7 @@ struct ActivitySummary {
                         } else { unknownSizes += 1 }
                         recordReclaimed(projectId: event.project?.id, bytes: bytes)
                     case "restored": kind = .restored; title = "Restored"
+                    case "stopped": kind = .stopped; title = "Stopped"
                     case "kept": kind = .decision; title = "Kept"
                     case "skipped", "failed": kind = .attention; title = "Needs a closer look"
                     case "tool_removed": kind = .cleaned; title = "Removed with tool"
@@ -197,6 +206,7 @@ struct ActivitySummary {
             case "artifact":
                 guard let action = event.action?.trimmingCharacters(in: .whitespacesAndNewlines), !action.isEmpty else { continue }
                 kind = .setup; title = action
+            case "resource_observation": continue
             case "resource_behavior": continue
             case "cleanup_proposal":
                 guard event.claim == "verified",
@@ -418,7 +428,8 @@ struct ActivitySummary {
         // Trash is a checklist step — don’t let it rewrite the session’s owner paragraph.
         let summaryLead = members.first(where: { $0.kind == .proposal })
             ?? members.first(where: { $0.kind == .attention })
-            ?? members.first(where: { ![.cleaned, .restored].contains($0.kind) })
+            ?? members.first(where: { $0.kind == .stopped })
+            ?? members.first(where: { ![.cleaned, .restored, .stopped].contains($0.kind) })
             ?? members.first(where: { $0.kind == .cleaned })
             ?? newest
         let summary = summaryLead.detail
@@ -439,6 +450,7 @@ struct ActivitySummary {
     static func cardTitle(for members: [TraceActivity]) -> String {
         if members.contains(where: { $0.kind == .proposal }) { return "Suggested cleanup" }
         if members.contains(where: { $0.kind == .attention }) { return "Needs a closer look" }
+        if members.contains(where: { $0.kind == .stopped }) { return "Stopped" }
         let hasStory = members.contains { ![.cleaned, .restored].contains($0.kind) }
         if members.contains(where: { $0.kind == .cleaned }) && hasStory {
             return "Cleanup finished"
@@ -459,6 +471,7 @@ struct ActivitySummary {
         case .proposal: return "Suggested"
         case .cleaned: return "Trashed"
         case .restored: return "Restored"
+        case .stopped: return "Stopped"
         case .attention: return "Attention"
         case .cleanupUpdate: return "Update"
         }
@@ -512,6 +525,8 @@ struct ActivitySummary {
             return "Moved \(target)\(sizeBit) to Trash.\(risk)"
         case .restored:
             return plainWhy ?? "Restored \(name ?? "an item") to its original place."
+        case .stopped:
+            return plainWhy ?? "Stopped this project workload after authorization and an identity check."
         case .reviewed:
             if let plainWhy { return plainWhy }
             return "Trace finished reviewing this project and recorded what it checked."
@@ -549,6 +564,7 @@ struct ActivitySummary {
         case .proposal: return "Trace found a possible cleanup candidate; review it before acting."
         case .cleaned: return "Removed after cleanup was approved."
         case .restored: return "Returned to its original location."
+        case .stopped: return "Workload stopped after user authorization and an identity check."
         case .decision: return "Kept because the resource may still be in use."
         case .attention: return "Trace could not confirm that removal is safe."
         case .reviewed: return "Included in the latest project review."
@@ -562,6 +578,7 @@ struct ActivitySummary {
         case .proposal: "Review"
         case .cleaned: "Removed"
         case .restored: "Restored"
+        case .stopped: "Stopped"
         case .decision: "Kept"
         case .attention: "Needs review"
         case .reviewed: "Reviewed"

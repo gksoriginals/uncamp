@@ -5,6 +5,8 @@
 - **Deciders:** Gopi
 - **Related:** [ADR-0039](0039-project-discovery-vs-full-mode.md), [ADR-0049](0049-full-plugin-enact-loop.md), [ADR-0053](0053-find-rescue-consent-space-fingerprints.md), [ADR-0058](0058-harness-owned-consent-no-app-execute.md)
 
+> **Partial supersession:** SessionStart signal-diff wakes and automatic signal refresh in `full_pass` are superseded by [ADR-0064](0064-harness-owned-discovery-and-resource-scope.md). The optional `record_only` mode and other decisions below remain current.
+
 ## Context
 
 Live installed-product runs showed Discovery was read as “do nothing” (0/3 recorded). Full did not make agents run Trace on their own. Consent already gates every removal (exact path+fingerprint or this-turn yes; ADR-0053/0058). Discovery/Full therefore split the product into a confusing mode that blocked recording and duplicated “may remove” vs “must walk cues.”

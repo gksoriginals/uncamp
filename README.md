@@ -1,8 +1,8 @@
 # Trace
 
-Trace helps coding agents track and clean up project-work storage. Its current product is a set of portable Agent Skills and a native macOS app. The skills find relevant resources, keep Item / Actions memory current, and handle cleanup in the coding-agent harness. The app configures projects, reads local records, and can request a scoped review. It does not enact cleanup.
+Trace helps coding agents manage resources used or created by project work: stored artifacts, active workloads and project setup that affects local resource use. Its current product is a set of portable Agent Skills and a native macOS app. The skills nudge the harness to inspect, research, decide, act with authorization and record outcomes using its own tools. The app configures projects, reads local records, and can request a scoped review. It does not monitor or enact resource actions.
 
-Trace manages storage created by project work and coding agents. It does not manage general Mac clutter. See the [implementation guide](docs/engineering.md) for the current code paths and data boundaries. The [PRD](docs/prd.md), [design](docs/design.md), and [ADRs](docs/adr/README.md) retain product intent and decision history; older proposals are not proof of current behavior.
+Trace manages project-work resources, not general Mac clutter, system health or continuous telemetry. See the [implementation guide](docs/engineering.md) for the current code paths and data boundaries. The [PRD](docs/prd.md), [design](docs/design.md), and [ADRs](docs/adr/README.md) retain product intent and decision history; older proposals are not proof of current behavior.
 
 ## Current behavior
 

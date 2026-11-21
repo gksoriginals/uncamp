@@ -56,6 +56,24 @@ struct ActivityChecks {
         precondition(review.items.first?.kind == .reviewed && review.movedCount == 0)
         reviewed.cleanup?.scope_complete = false
         precondition(ActivitySummary.make(events: [reviewed], journal: []).items.first?.kind == .cleanupUpdate)
+        var stopped = note("stopped-process", "cleanup_outcome")
+        stopped.action = "Stopped"
+        stopped.claim = "verified"
+        stopped.what?.id = "dev-server-session-42"
+        stopped.what?.kind = "process"
+        stopped.what?.name = "Project development server"
+        stopped.what?.location = "process://pid/4242/start/2026-11-21T12:00:00Z"
+        stopped.what?.bytes = nil
+        stopped.cleanup = .init(outcome: "stopped", operation_id: "stop-op-1")
+        stopped.why = "Stopped the session-owned development server after checking that the project has no current consumer. Restart it with the project dev task."
+        let stoppedResult = ActivitySummary.make(events: [stopped, stopped], journal: [])
+        precondition(stoppedResult.items.count == 1 && stoppedResult.items.first?.kind == .stopped,
+                     "Verified workload stops appear once as a distinct activity")
+        precondition(stoppedResult.items.first?.title == "Stopped" && stoppedResult.movedCount == 0
+                     && stoppedResult.recordedMovedBytes == 0,
+                     "Stopping a workload is not reclaimed storage")
+        precondition(stoppedResult.cards.first?.steps.first?.showsCleanupActions == false,
+                     "A recorded stop remains informational in the app")
         let empty = ActivitySummary.make(events: [], journal: [])
         precondition(empty.movedCount == 0 && empty.items.isEmpty && empty.cards.isEmpty)
         var proposal = note("proposal", "cleanup_proposal", bytes: 140_506_951)

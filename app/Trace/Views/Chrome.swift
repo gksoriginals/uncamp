@@ -221,28 +221,47 @@ struct AppChrome<Content: View>: View {
 /// Compact reclaimed-storage total beside Run; project cards carry their own per-project total.
 struct HomeStatusDock: View {
     @ObservedObject var store: TraceStore
+    @State private var isInsightsPresented = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "externaldrive")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(TraceColor.textSecondary)
-                .accessibilityHidden(true)
-            Text(reclaimedLabel)
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(TraceColor.textPrimary)
+        ZStack(alignment: .bottomLeading) {
+            Button {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    isInsightsPresented.toggle()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "externaldrive")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(TraceColor.textSecondary)
+                        .accessibilityHidden(true)
+                    Text(reclaimedLabel)
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(TraceColor.textPrimary)
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(TraceColor.textSecondary.opacity(0.8))
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Resource insights, \(reclaimedLabel) storage reclaimed")
+            .accessibilityHint(isInsightsPresented ? "Close resource insights" : "Show project resource insights")
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(reclaimedLabel) storage reclaimed")
+        .overlay(alignment: .bottomLeading) {
+            if isInsightsPresented {
+                ResourceInsightsPanel(store: store, isPresented: $isInsightsPresented)
+                    .offset(y: -46)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(20)
+            }
+        }
     }
 
-    private var reclaimedLabel: String {
-        let bytes = store.activity.reclaimedByProject.values.reduce(Int64(0)) { $0 + $1.bytes }
-        let unknown = store.activity.reclaimedByProject.values.reduce(0) { $0 + $1.unknownCount }
-        let value = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-        return unknown > 0 ? (bytes > 0 ? "≥ \(value)" : "Unknown") : value
-    }
+    private var reclaimedLabel: String { store.activity.reclaimedStorageLabel }
 }
+
 private struct DecisionsPopover: View {
     @ObservedObject var model: AppModel
     @State private var selected: Set<String> = []

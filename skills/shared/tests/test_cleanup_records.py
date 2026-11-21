@@ -46,3 +46,40 @@ class CleanupRecordsTests(unittest.TestCase):
         legacy = copy.deepcopy(event)
         del legacy["cleanup"]
         validate_memory_event(legacy)
+
+    def test_stopped_workload_keeps_exact_identity_without_storage_savings(self):
+        event = self.event()
+        event["what"].update(
+            id="dev-server-session-42",
+            kind="process",
+            name="Project development server",
+            location="process://pid/4242/start/2026-11-21T12:00:00Z",
+            bytes=None,
+            completeness="unknown",
+        )
+        event["action"] = "Stopped"
+        event["why"] = "Stopped only after the harness rechecked this session-owned process instance and found no consumer. Restart with the project dev task."
+        event["evidence_ids"] = ["native-stop-receipt-1", "session-launch-turn-2"]
+        event["cleanup"] = {"outcome": "stopped", "operation_id": "stop-op-1", "tool": "project dev task"}
+        validate_memory_event(event)
+        meta, body = event_to_frontmatter(event)
+        decoded_meta, decoded_body = load_frontmatter(dump_frontmatter(meta, body))
+        result = frontmatter_to_event(decoded_meta, decoded_body)
+        self.assertEqual(result["cleanup"]["outcome"], "stopped")
+        self.assertEqual(result["what"]["location"], event["what"]["location"])
+
+    def test_stopped_workload_cannot_claim_reclaimed_storage(self):
+        event = self.stopped_workload_event()
+        event["what"]["bytes"] = 100
+        with self.assertRaisesRegex(SchemaError, "cannot claim reclaimed bytes"):
+            validate_memory_event(event)
+
+    def stopped_workload_event(self):
+        event = self.event()
+        event["what"].update(
+            id="dev-server-session-42", kind="process", name="Project development server",
+            location="process://pid/4242/start/2026-11-21T12:00:00Z", bytes=None, completeness="unknown",
+        )
+        event["action"] = "Stopped"
+        event["cleanup"] = {"outcome": "stopped", "operation_id": "stop-op-1"}
+        return event

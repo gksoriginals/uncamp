@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 EVENT_TYPES = frozenset({
@@ -15,6 +16,7 @@ EVENT_TYPES = frozenset({
     "cleanup_proposal",
     "resource_behavior",  # Legacy read compatibility.
     "item_instruction",
+    "resource_observation",
 })
 CLAIMS = frozenset({"observed", "inferred", "verified"})
 CREATED_SOURCES = frozenset({"observed", "inferred", "discovered"})
@@ -83,6 +85,32 @@ def validate_memory_event(event: dict) -> dict:
             raise SchemaError("resource_behavior what.kind must be a one- or two-word category")
         if action is None:
             raise SchemaError("resource_behavior requires a concise action")
+    observation = event.get("resource_observation")
+    if event_type == "resource_observation":
+        observation = require_mapping(observation, "resource_observation")
+        require_nonempty_str(observation.get("scope"), "resource_observation.scope")
+        require_nonempty_str(observation.get("observed_at"), "resource_observation.observed_at")
+        require_nonempty_str(observation.get("source"), "resource_observation.source")
+        readings = require_list(observation.get("readings"), "resource_observation.readings")
+        if not readings:
+            raise SchemaError("resource_observation.readings must not be empty")
+        dimensions = {"cpu", "gpu", "memory", "temperature", "battery"}
+        for index, reading in enumerate(readings):
+            reading = require_mapping(reading, f"resource_observation.readings[{index}]")
+            if reading.get("dimension") not in dimensions:
+                raise SchemaError(f"resource_observation.readings[{index}].dimension is invalid")
+            require_nonempty_str(reading.get("name"), f"resource_observation.readings[{index}].name")
+            value = reading.get("value")
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise SchemaError(f"resource_observation.readings[{index}].value must be numeric")
+            if isinstance(value, float) and not math.isfinite(value):
+                raise SchemaError(f"resource_observation.readings[{index}].value must be finite")
+            require_nonempty_str(reading.get("unit"), f"resource_observation.readings[{index}].unit")
+            qualifier = reading.get("qualifier")
+            if qualifier is not None:
+                require_nonempty_str(qualifier, f"resource_observation.readings[{index}].qualifier")
+    elif observation is not None:
+        raise SchemaError("resource_observation belongs to resource_observation events")
     if "bytes" in what and what["bytes"] is not None and not isinstance(what["bytes"], int):
         raise SchemaError("what.bytes must be an int or null")
     if "completeness" in what and what["completeness"] is not None:
@@ -134,6 +162,7 @@ def validate_memory_event(event: dict) -> dict:
             "failed",
             "nothing_to_clean",
             "tool_removed",
+            "stopped",
         }:
             raise SchemaError("invalid cleanup.outcome")
         require_nonempty_str(cleanup.get("operation_id"), "cleanup.operation_id")
@@ -144,6 +173,8 @@ def validate_memory_event(event: dict) -> dict:
             require_nonempty_str(cleanup.get("tool"), "cleanup.tool")
             if cleanup.get("trash_destination"):
                 raise SchemaError("tool_removed must not claim a trash_destination")
+        if outcome == "stopped" and what.get("bytes") not in (None, 0):
+            raise SchemaError("stopped workload outcomes cannot claim reclaimed bytes")
         if what.get("bytes") is not None and what["bytes"] < 0:
             raise SchemaError("cleanup bytes must be nonnegative")
         for key in ("bytes_moved_to_trash", "free_space_before", "free_space_after"):
