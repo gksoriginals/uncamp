@@ -1,6 +1,6 @@
 # Dogfood plan — harness-native E2E
 
-**Status: local dogfood complete (21 November 2026).** Product shaping continues under [ADR-0050](adr/0050-product-shape-after-dogfood.md). ADR-0032 supersedes category/behavior/why, Prepare Home, and the mandatory completion checker. ADR-0030 removed Ask Trace.
+**Status: dated dogfood record (21 November 2026), not a live implementation checklist.** Product shaping continues under [ADR-0050](adr/0050-product-shape-after-dogfood.md). For current behavior, use [the implementation guide](engineering.md) and source code. ADR-0032 supersedes category/behavior/why, Prepare Home, and the mandatory completion checker. ADR-0030 removed Ask Trace.
 
 Skills run **in-session** or via **app-composed prompts** to Cursor/Codex ([ADR-0007](adr/0007-markdown-memory-and-skill-invocation.md)). Full cut through M2 ([ADR-0006](adr/0006-full-m0-m2-cut.md)).
 
@@ -20,8 +20,8 @@ Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, optional deferred
 | --- | --- | --- |
 | Setup | 4-step stepper; install skills; no budgets | Exercised |
 | Home | Item / Actions, reclaimed totals, automatic local refresh | Exercised; offline reads only |
-| Run | Reviewing → Actions → Execute (Trash + journal) | Execute path shipped in app; deep catch-up polish is M2 |
-| Background | Optional; only while Trace app running; never Execute; no menu bar | As designed |
+| Run | Reviewing → informational proposal cards | Agent writes coverage and proposal memory; app does not execute or Trash. |
+| Background | Optional hourly project review while Trace app process runs | Never executes cleanup; stops when app quits. |
 
 ## Try
 
@@ -33,4 +33,4 @@ python3 evals/run.py --agent skill
 python3 -m unittest discover -s skills/shared/tests -v
 ```
 
-Full Setup → Home → Run lives in the main window. There is no menu bar companion ([ADR-0012](adr/0012-no-menu-bar-companion.md)).
+Full Setup → Home → Run lives in the main window. There is no menu bar companion ([ADR-0012](adr/0012-no-menu-bar-companion.md)). See [app/README.md](../app/README.md) for the current surface contract.

@@ -1,86 +1,57 @@
 # Trace
 
-**Storage hygiene for coding projects, built into the coding agents that create the storage.** Trace pairs three portable Agent Skills with a native macOS app for project setup, local memory, and review.
+Trace helps coding agents track and clean up project-work storage. Its current product is a set of portable Agent Skills and a native macOS app. The skills find relevant resources, keep Item / Actions memory current, and handle cleanup in the coding-agent harness. The app configures projects, reads local records, and can request a scoped review. It does not enact cleanup.
 
-Project work leaves build outputs, environments, dependencies, worktrees, containers, models, and data behind. A folder's age or size cannot tell you whether it is still used or safe to remove. Trace captures why these resources exist while work is happening, then keeps each project's instructions and history available for future sessions. Cleanup stays conservative: items go to macOS Trash, never permanent deletion, and require explicit approval.
+Trace manages storage created by project work and coding agents. It does not manage general Mac clutter. See the [implementation guide](docs/engineering.md) for the current code paths and data boundaries. The [PRD](docs/prd.md), [design](docs/design.md), and [ADRs](docs/adr/README.md) retain product intent and decision history; older proposals are not proof of current behavior.
 
-> Trace is an actively developed local dogfood project. It currently targets macOS 14+ and Cursor/Codex first. The project name is provisional; see [PRD](docs/prd.md) before treating it as a public product name.
+## Current behavior
 
-## The app
+- Project mode is `default` or `record_only`. Both modes find, decide, and record. `record_only` forbids destructive cleanup; `default` still requires explicit user approval and a current identity check.
+- Skills and hooks work with the app closed. Hooks only enqueue cues. Session-end/full-pass guidance drains cues and requires the agent to walk and record Item / Actions.
+- The app reads `~/.trace/index.md` and per-project `.trace` records into a local SQLite database. It refreshes local records while active without a model call.
+- App Run is a review/proposal flow. It can write coverage receipts and verified cleanup proposals; it never moves items to Trash. The coding harness owns consent and enactment.
+- Linked worktrees resolve to the primary checkout for project scope. `.trace/` and Trace Application Support are not cleanup targets.
 
-Home lists tracked projects and their **Item / Actions**: concise instructions that say what to do with each resource. Each project has a **Discovery | Full** mode: Discovery never Trashes—agents only investigate and fill Item / Actions; Full allows cleanup after you approve. The detailed memory behind an action remains available from the row. The app refreshes local project memory automatically; it does not need a model call to display Home. Project discovery is lightweight and identifies repositories and coding agents; the coding agent handles real resource inspection during project work.
+## Install and build
 
-Use **Unconfigured** to review detected repositories. Configure a project for the agents you use, or dismiss it from the list. Configuration installs Trace guidance for selected agents; their first project session inspects actual resources and records project-specific memory.
-
-Settings let you choose System, Light, or Dark appearance; manage installed agents and the three skills; choose a default agent for discovery and basic Trace tasks; set project scope, protected paths, and memory retention; and control notifications and background review. Project work is managed by the agents detected and selected for each project.
-
-## Install
-
-### Native app
-
-Requirements: macOS 14+, Xcode, and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+The app targets macOS 14 or later. Build it with Xcode and XcodeGen:
 
 ```bash
 cd app
-brew install xcodegen  # once
+brew install xcodegen
 xcodegen generate
 open Trace.xcodeproj
 ```
 
-Run the `Trace` scheme in Xcode. For local dogfood installation, the repository provides `app/scripts/install-app.sh`; inspect that script and its effects before using it on your Mac. App packaging details are in [app/README.md](app/README.md).
+To install and launch the local dogfood build, run `./scripts/install-app.sh` from the repository root after quitting Trace. The installer moves the prior exact build products and `/Applications/Trace.app` bundle to macOS Trash with fingerprint checks; other Applications paths remain protected.
 
-### Agent Skills
-
-Python 3 is required for shared skill scripts. Install the skills for the current host:
+To install the portable skills for a host:
 
 ```bash
 ./skills/install.sh --host codex
 ./skills/install.sh --host cursor
+./skills/install.sh --help
 ```
 
-In the app, configure a project and select its coding agents to install project guidance and enqueue-only hooks. You can also scope the installer directly:
+Project wiring and opt-out options are documented in [skills/README.md](skills/README.md). Review installer scope before running it because it changes host or project configuration.
 
-```bash
-./skills/install.sh --project ~/code/my-project
-./skills/install.sh --opt-out --project ~/code/my-project
-./skills/install.sh --uninstall --project ~/code/my-project
-```
+## Repository map
 
-Review `./skills/install.sh --help` for current options. Installation changes host/project configuration, so review the scope first. Hooks only enqueue hints; they do not inspect or clean files. See [skills/README.md](skills/README.md).
+- `app/` — SwiftUI macOS app, local store, discovery, and agent session adapters.
+- `skills/` — three skills, shared schemas/helpers, hooks, installer, and CLI.
+- `plugins/` — host-native plugin and hook packaging.
+- `evals/` — fixture evaluations and separately labeled live scenarios.
+- `docs/adr/` — historical decisions, including superseded proposals.
 
-## How it works
+## Contributing
 
-- **Hygienic setup** helps avoid unnecessary copies and unmanaged installs, and records setup decisions.
-- **Session-end cleanup** uses the coding session's context to review temporary leftovers and record outcomes.
-- **Memory writer** maintains each project's plain-language item instructions and revision history.
-- **Trace.app** reads local project records, provides project discovery and settings, and lets you review or revise instructions with a selected coding agent.
+Read [AGENTS.md](AGENTS.md) and [docs/agent-policy.md](docs/agent-policy.md) before changing code. Keep changes focused and update the docs that describe changed behavior. Do not weaken data-safety or compatibility contracts. Follow the repository's testing policy and report the exact checks run.
 
-The app stores its own database locally. Project memory lives under each project's `.trace/` directory; the shared project index is under `~/.trace/`. Trace does not scrape credential files. Invoking an external coding agent can send minimized task scope to that provider; local memory stays on this Mac. See [PRD](docs/prd.md) and [engineering direction](docs/engineering.md) for the product and data contracts.
-
-## Contribute
-
-Contributions should preserve the product boundary: Trace manages storage created by project work and coding agents, not general Mac cleanup. Start with [AGENTS.md](AGENTS.md), [PRD](docs/prd.md), and [testing policy](docs/agent-policy.md). For skills, read [skills/README.md](skills/README.md) and the relevant skill's `SKILL.md`. For app work, read [app/README.md](app/README.md).
-
-When behavior changes, update the PRD and add a decision record for architectural pivots. Follow the safety contract: never delete permanently, respect protected paths, recheck item identity before an approved action, and never remove anything without explicit user approval. Keep changes focused and include the evidence required by the testing policy.
-
-Useful local checks (choose those relevant to your change):
+Useful checks, when applicable:
 
 ```bash
 python3 -m unittest discover -s skills/shared/tests -v
 python3 evals/run.py --agent skill --split test
 ```
 
-The skill eval suite exercises local fixtures. It is not a live Cursor or Codex model evaluation. See [Evals](docs/evals.md).
-
-## Decision records
-
-The [ADR index](docs/adr/README.md) is a historical register of pivots, including superseded decisions; it is not a list of pending reviews or a second implementation plan. The PRD and firm rules in [engineering.md](docs/engineering.md) describe current requirements. Each ADR should state its status and link the decision it supersedes. No ADR is currently awaiting review.
-
-## Project documents
-
-- [Product requirements](docs/prd.md)
-- [Engineering direction and safety rules](docs/engineering.md)
-- [Agent and testing policy](AGENTS.md) · [testing details](docs/agent-policy.md)
-- [Decision records](docs/adr/README.md)
-- [Skills](skills/README.md)
-- [App build notes](app/README.md)
+Fixture evaluations are not live Cursor or Codex evaluations. See [docs/evals.md](docs/evals.md).

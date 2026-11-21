@@ -5,6 +5,23 @@ struct HomeView: View {
     private var store: TraceStore { model.store }
     private var supervisor: SessionSupervisor { model.supervisor }
 
+    private var trackedProjectsByRecentTraceChange: [ProjectIndexRow] {
+        store.projects.enumerated().sorted { left, right in
+            let leftDate = store.latestTraceChangeAtByProject[left.element.id]
+            let rightDate = store.latestTraceChangeAtByProject[right.element.id]
+            switch (leftDate, rightDate) {
+            case (.some(let leftDate), .some(let rightDate)) where leftDate != rightDate:
+                return leftDate > rightDate
+            case (.some, .none):
+                return true
+            case (.none, .some):
+                return false
+            default:
+                return left.offset < right.offset
+            }
+        }.map(\.element)
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
@@ -46,7 +63,7 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 180)
         } else {
-            ForEach(store.projects) { project in
+            ForEach(trackedProjectsByRecentTraceChange) { project in
                 ProjectItemsCard(
                     project: project,
                     items: store.itemsByProject[project.id] ?? [],
@@ -140,22 +157,22 @@ private struct ProjectItemsCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Text(project.displayName).font(TraceType.section).lineLimit(1)
-                ProjectModeToggle(
-                    mode: selectedMode,
-                    onSelect: { newMode in
-                        if newMode == .standard && selectedMode != .standard {
-                            confirmCleanupMode = true
-                        } else if newMode != selectedMode {
-                            model.setProjectMode(newMode, for: project)
-                        }
-                    }
-                )
                 Spacer(minLength: 8)
                 AgentLogosRow(agents: project.detectedAgents, size: 16)
                 Text("\(unknown > 0 ? "≥ " : "")\(ByteCountFormatter.string(fromByteCount: reclaimed, countStyle: .file))")
                     .font(TraceType.meta).foregroundStyle(TraceColor.textSecondary)
 
                 Menu {
+                    Section("Project mode") {
+                        Toggle("Cleanup", isOn: Binding(
+                            get: { selectedMode == .standard },
+                            set: { enabled in
+                                selectMode(enabled ? .standard : .recordOnly)
+                            }
+                        ))
+                        .help("When checked, coding agents may clean up after asking in the harness.")
+                    }
+                    Divider()
                     Button {
                         showIgnoredItems = true
                     } label: {
@@ -222,6 +239,16 @@ private struct ProjectItemsCard: View {
             IgnoredItemsSheet(project: project, model: model)
         }
     }
+
+    private func selectMode(_ newMode: ProjectMode) {
+        guard newMode != selectedMode else { return }
+        if newMode == .standard {
+            confirmCleanupMode = true
+        } else {
+            model.setProjectMode(newMode, for: project)
+        }
+    }
+
 }
 
 private struct IgnoredItemsSheet: View {
@@ -274,42 +301,6 @@ private struct IgnoredItemsSheet: View {
         }
         .padding(16)
         .frame(minWidth: 420, minHeight: 280)
-    }
-}
-
-/// Compact Record only | Clean up with consent control for the project card header.
-private struct ProjectModeToggle: View {
-    let mode: ProjectMode
-    let onSelect: (ProjectMode) -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(ProjectMode.allCases) { option in
-                Button {
-                    onSelect(option)
-                } label: {
-                    Text(option.title)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(mode == option ? TraceColor.textPrimary : TraceColor.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(mode == option ? TraceColor.elevated : Color.clear)
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(option.detailTitle)
-                .accessibilityAddTraits(mode == option ? .isSelected : [])
-                .help(option.helpText)
-            }
-        }
-        .padding(2)
-        .background(Capsule(style: .continuous).fill(TraceColor.line.opacity(0.35)))
-        .help(mode.helpText)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Project mode")
-        .accessibilityValue(mode.detailTitle)
     }
 }
 

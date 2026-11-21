@@ -15,6 +15,7 @@ final class TraceStore: ObservableObject {
     @Published var settings: AppDatabase.Settings
     @Published var journal: [JournalEntry] = []
     @Published var runHistory: [RunHistoryEntry] = []
+    @Published private(set) var latestTraceChangeAtByProject: [String: Date] = [:]
 
     @Published private(set) var isRefreshing = false
     private var refreshRevision = 0
@@ -79,8 +80,12 @@ final class TraceStore: ObservableObject {
             var queue: [DecideLaterItem] = []
             var projectItems: [String: [ItemInstruction]] = [:]
             var activityEvents: [MemoryEvent] = []
+            var latestChanges: [String: Date] = [:]
             for project in projects {
                 let events = loadMemory(for: project)
+                if let latest = latestTraceChange(events: events, projectId: project.id) {
+                    latestChanges[project.id] = latest
+                }
                 projectItems[project.id] = ItemInstruction.current(
                     events: events, projectRoot: projectRoot(for: project)
                 )
@@ -98,12 +103,14 @@ final class TraceStore: ObservableObject {
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
+            latestTraceChangeAtByProject = latestChanges
         } catch {
             loadError = error.localizedDescription
             projects = []
             itemsByProject = [:]
             decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
+            latestTraceChangeAtByProject = [:]
         }
     }
 
@@ -144,11 +151,15 @@ final class TraceStore: ObservableObject {
             var queue: [DecideLaterItem] = []
             var projectItems: [String: [ItemInstruction]] = [:]
             var activityEvents: [MemoryEvent] = []
+            var latestChanges: [String: Date] = [:]
             for project in refreshedProjects {
                 let (events, projectQueue) = await Task.detached(priority: .utility) { [self] in
                     (loadMemory(for: project), loadQueue(for: project))
                 }.value
                 guard revision == refreshRevision, !Task.isCancelled else { return }
+                if let latest = latestTraceChange(events: events, projectId: project.id) {
+                    latestChanges[project.id] = latest
+                }
                 projectItems[project.id] = ItemInstruction.current(
                     events: events, projectRoot: projectRoot(for: project)
                 )
@@ -166,6 +177,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
+            latestTraceChangeAtByProject = latestChanges
         } catch {
             guard revision == refreshRevision, !Task.isCancelled else { return }
             loadError = error.localizedDescription
@@ -173,6 +185,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = [:]
             decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
+            latestTraceChangeAtByProject = [:]
         }
     }
 
@@ -427,5 +440,13 @@ final class TraceStore: ObservableObject {
 
     nonisolated private func loadQueue(for project: ProjectIndexRow) -> [DecideLaterItem] {
         MarkdownStore.parseDecideLater(at: queueURL(for: project))
+    }
+
+    private func latestTraceChange(events: [MemoryEvent], projectId: String) -> Date? {
+        let memoryDates = events.compactMap { ActivitySummary.date($0.created?.at) }
+        let journalDates = journal
+            .filter { $0.projectId == projectId && ($0.outcome == "moved" || $0.restoredAt != nil) }
+            .compactMap { ActivitySummary.date($0.restoredAt ?? $0.at) }
+        return (memoryDates + journalDates).max()
     }
 }

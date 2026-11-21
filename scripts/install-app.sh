@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build Release Trace.app and replace /Applications/Trace.app (local dogfood).
-# Replaces exact Trace-owned product paths in place (no Trash). Lifecycle of
-# obsolete builds/apps is recorded by Trace skills, not this installer.
+# The caller must have explicit approval to update. Superseded owned bundles
+# move to macOS Trash through the fingerprint-checking installer helper.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,21 +21,22 @@ if pgrep -x Trace >/dev/null; then
   exit 1
 fi
 
-# Exact owned directory only — never a parent tree or glob.
-replace_owned_dir() {
+# Exact owned directory only — never a parent tree or glob. The helper checks
+# the current fingerprint immediately before moving the item to macOS Trash.
+trash_owned_dir() {
   local path="$1"
   if [[ -e "$path" ]]; then
     if [[ ! -d "$path" ]]; then
       echo "Refusing non-directory replacement: $path" >&2
       exit 1
     fi
-    rm -rf "$path"
-    echo "Removed previous owned path for replace: $path"
+    python3 "$ROOT/skills/trash_existing.py" "$path"
   fi
 }
 
-# Caller confirmed this install. Clear stale products so xcodebuild does not leave orphans.
-replace_owned_dir "$PRODUCTS"
+# Caller confirmed this install. Move the exact previous product directory to
+# Trash so xcodebuild starts without stale products and the prior build remains recoverable.
+trash_owned_dir "$PRODUCTS"
 
 cd "$APP_DIR"
 xcodegen generate
@@ -53,7 +54,9 @@ if [[ ! -d "$APP_SRC" ]]; then
   exit 1
 fi
 
-replace_owned_dir "$APP_DST"
+# Only Trace's exact managed bundle root is exempted from the broad /Applications
+# never-delete prefix. Other apps and contents beneath this path remain protected.
+trash_owned_dir "$APP_DST"
 cp -R "$APP_SRC" "$APP_DST"
 xattr -dr com.apple.quarantine "$APP_DST" 2>/dev/null || true
 open -a "$APP_DST"

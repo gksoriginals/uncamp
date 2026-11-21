@@ -1,5 +1,7 @@
 # Trace coding-agent context audit
 
+> **Point-in-time audit from 15 November 2026.** Several listed issues were subsequently changed in source (including review prompt construction and removal of an obsolete run-start route). Treat recommendations and observed session metrics as dated evidence, not current code descriptions. Current behavior is summarized in [engineering.md](engineering.md); verify source before relying on this audit.
+
 Reviewed 15 November 2026. Scope: all installed skills, app-agent call sites, local helpers and evaluation transports. No additional live calls were made for this audit. Source review and the captured Codex item-edit session are evidence; there is no live Cursor or comparative cost result.
 
 ## Principal finding

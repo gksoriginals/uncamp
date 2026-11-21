@@ -1,40 +1,35 @@
-# Trace install unit
+# Host plugins and hooks
 
-One install wires skills, the project rule, hooks, host plugins, and a thin `tracectl` CLI on PATH. There is no MCP server. Skills own find/decide/enact; helpers are safety, facts, and packaging only ([ADR-0054](../docs/adr/0054-what-why-harness-chooses-how.md), [ADR-0060](../docs/adr/0060-trace-cli-path-helper.md)).
+The host bundles package enqueue hooks and host-specific metadata. Skills contain the project policy and memory workflow; plugin hooks do not inspect resources, write Item / Actions, ask for consent, or clean up.
+
+## Installer and CLI
+
+Use `./skills/install.sh --help` for current host/option support. Common forms:
 
 ```bash
-./skills/install.sh --project ~/code/my-project
-./skills/install.sh --host cursor --project ~/code/my-project
-./skills/install.sh --host claude --project ~/code/my-project
-./skills/install.sh --host all --project ~/code/my-project
-./skills/install.sh --uninstall --project ~/code/my-project
-./skills/install.sh --opt-out --project ~/code/my-project
-tracectl doctor   # after install: python3, CLI PATH, helpers, allow-rule tip
+./skills/install.sh --host cursor --project ~/code/project
+./skills/install.sh --host codex --project ~/code/project
+./skills/install.sh --host claude --project ~/code/project
+tracectl doctor
 ```
 
-`--host all` copies skills into the Cursor and Codex folders (what the app does) and registers plugins for Cursor, Codex, and Claude. `--host claude` copies skills into `~/.claude/skills`.
+The installer puts `tracectl` in `~/.local/bin` and shared helpers with the installed skills. The command is named `tracectl` to avoid collision with macOS `/usr/bin/trace`. If the command is unavailable, use the installed `trace-shared/scripts/full_pass.py` with `python3`.
 
-With `--project`, the installer also writes the rule into `AGENTS.md`, `.cursor/rules/trace.mdc`, and `CLAUDE.md`, and stop / session-end / SessionStart hooks (enqueue + wake). It installs `~/.local/bin/tracectl` (add that directory to PATH if needed). The name is **`tracectl`**, not `trace`, because macOS ships `/usr/bin/trace`.
+`tracectl full-pass --project-root <project>` drains queued cues and reports coverage, risks, and Item / Actions. The harness must still walk the returned items and record its decisions. A hook enqueue is only a wake-up hint.
 
-## Harness allow-rules (permissions)
+## Current host packaging
 
-SessionStart wake asks the agent to run a helper. Headless and interactive hosts allowlist command shapes:
+| Host | Source bundle | Hook packaging |
+| --- | --- | --- |
+| Cursor | `plugins/cursor/` | Cursor hook config and scripts. |
+| Claude Code | `plugins/claude/` and `plugins/marketplaces/trace/` | Claude hooks/plugin marketplace bundle. |
+| Codex | `plugins/codex/` and `plugins/marketplaces/trace/` | Codex hooks/plugin bundle. |
+| Antigravity | `plugins/antigravity/` | Project rules and enqueue hooks. |
 
-| Prefer | Avoid |
-| --- | --- |
-| `tracectl` (covers `tracectl full-pass …`) | macOS `/usr/bin/trace` |
-| or `python3` + `…/trace-shared/scripts/full_pass.py` | Absolute Homebrew `…/python3.15` |
-| | Bare `full_pass.py` with no path |
+Do not infer support for another host from `AgentKind` or a UI badge. Check the installer, bundle, and adapter code. The native app's agent sessions currently use Cursor ACP and Codex app-server adapters; project skill wiring is a separate capability.
 
-One allow-rule per machine is enough. `tracectl doctor` prints the tip. Running the helper is **not** finished Trace work — walk Item / Actions and record via skills.
+## Project wiring and mode
 
-## Host plugins
+The app's discovered-project flow uses local wiring: hooks plus `.trace` state. The shell installer can also manage removable project rules. Unconfiguration removes Trace wiring and tracking while leaving the project's memory files in place. The two project modes are `default` and `record_only`; there is no Discovery/Full pair. `record_only` records only. `default` allows an approved action to be carried out by the coding harness after the required checks.
 
-| Host | What install does |
-| --- | --- |
-| **Cursor** | Copies `plugins/cursor` → `~/.cursor/plugins/local/trace` (reload window if needed). |
-| **Codex / Claude** | Syncs `plugins/marketplaces/trace` → `~/.trace-plugins/marketplace` (Stop/SessionEnd/SessionStart + `${CLAUDE_PLUGIN_ROOT}` only), then registers `trace@trace-local` via CLIs when present. |
-
-Project hooks from `install_project.py` remain the reliable enqueue path; plugin bundles are the host-native packaging surface ([ADR-0051](../docs/adr/0051-shared-trash-policy-and-host-plugins.md)).
-
-Default mode: session-end runs `tracectl full-pass` (or `python3 …/full_pass.py`) to drain cues and list Item / Actions / `inventory_work`, then the agent records and enacts clear approvals. Trash policy is shared: app and skills both use `trash_check.py` / `move_to_trash` reason codes.
+There is no MCP server. No app path performs Trash or proposal execution. The coding harness owns the user interaction and enactment. See [the skill instructions](../skills/README.md) and [ADR index](../docs/adr/README.md).

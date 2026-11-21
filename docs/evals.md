@@ -1,5 +1,7 @@
 # Trace — skill evals
 
+> **Evaluation design and dated status, not current product behavior.** This document contains historical suite plans and claims; check `evals/run.py`, `evals/matrix.json`, and `evals/live/README.md` for what can be run now. Fixture/reference checks are not live evaluations of agent judgment. Do not treat old baselines as current results.
+
 **ADR-0055 update:** Ask Trace, the standalone Decide-later eval suite, and assessor-era session-end worktree gold are retired under `evals/reference/retired-suites/` ([ADR-0030](adr/0030-automatic-memory-refresh-without-ask.md), [ADR-0048](adr/0048-retire-worktree-assessor-scripts.md), [ADR-0049](adr/0049-full-plugin-enact-loop.md)). Deterministic fixture planners live under `evals/reference/`. `--agent skill` is a compatibility name for those reference checks, not a measurement of live agent judgment. Current item instructions have shared contract tests and an app-update lifecycle test; live app-agent editing must be verified separately. The old fixed-description trigger scorer does not prove current skill invocation.
 
 **Status:** seed set + M0 skill scripts (`--agent skill`) · **Date:** 21 November 2026

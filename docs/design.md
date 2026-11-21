@@ -1,5 +1,7 @@
 # Trace — Design & UX v0.2
 
+> **Design archive, not an as-built specification.** This document contains older proposed flows and visuals, including app Execute/Trash, which are not implemented. For shipped behavior use the app source and [app README](../app/README.md); for current code/data boundaries use [engineering.md](engineering.md). Keep this file as design history and update it only when a design decision is intentionally revised.
+
 **Current: ADR-0032 supersedes the category/behavior/why grid, mandatory completion checker and Prepare Home generator below.** Show Item / Actions with wrapped 2–3-line actions. Inline action edits and detailed-memory saves use a scoped agent update with a loading icon; clear user corrections establish applicable instructions. No chat UI. History/evidence presentation is deferred. No global Ask. See [ADR-0032](adr/0032-plain-language-item-instructions.md).
 
 **15 November 2026 update — [ADR-0030](adr/0030-automatic-memory-refresh-without-ask.md):** Ask Trace is removed, including all chat entry points and escalation. Any Ask descriptions below are superseded. Home and decision details explain local data directly. Automatic full-memory refresh runs on launch/foreground and while active across screens, with a small dock spinner and no popup or progress bar. Run retains the two-way session contract.

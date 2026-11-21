@@ -1,5 +1,7 @@
 # Trace — PRD v0.2
 
+> **Implementation note (21 November 2026):** This PRD contains product intent and historical design detail, not a complete description of the current app. The current checkout uses `default` / `record_only`; the app's Run is review/proposal-only and does not execute Trash; consent and enactment belong to the coding-agent harness. Local memory refresh runs every 15 seconds while active, and optional agent review is hourly while the app process runs. Current code boundaries are summarized in [engineering.md](engineering.md) and [app/README.md](../app/README.md). Where a section describes a different behavior or an unimplemented flow, treat it as proposal/history rather than current behavior.
+
 **Current direction — [ADR-0032](adr/0032-plain-language-item-instructions.md):** Item / Actions replaces the category/behavior/why model. A short plain-language action projects each item's full detailed instruction; saving action edits starts a scoped agent memory update with an inline loading icon. Explicit user instructions establish ongoing authority within scope and conditions, without recurring confirmation. Preserve history, evidence, consumers, fingerprints and consent; defer their app presentation. Harness judgment interprets the instructions. Retire category summaries, Prepare Home and the mandatory completion checker. The sections below are updated where applicable; older cited ADRs retain historical context.
 
 **Status:** skills/app split, automatic local refresh and two-way sessions revision; supersedes v0.1. Product decisions in §13 are locked by [ADR-0002](adr/0002-locked-product-decisions.md). How the skills ship is [ADR-0014](adr/0014-v1-install-unit.md). · **Owner:** Gopi · **Updated:** 21 November 2026 (IST) · what/why vs harness how [ADR-0054](adr/0054-what-why-harness-chooses-how.md)
@@ -73,7 +75,7 @@ The same table is available through the trace skill (`/trace` where the host exp
 
 ### Automatic local refresh
 
-Ask Trace is removed. Item/action cards are self-explanatory; Inline action and detailed-memory saves use a scoped agent update with an inline spinner; there is no chat UI. On launch and foreground activation, Trace re-reads the entire indexed, non-opted-out project memory corpus, including records created while the app was closed. It continues checking every five seconds while active, across app surfaces, pausing during agent work. File reads run off the UI thread; a small loading indicator in the dock shows refresh activity. No popup, model call, storage scan or cleanup occurs during refresh. Errors remain visible with retry. See ADR-0030.
+Ask Trace is removed. Item/action cards are self-explanatory; Inline action and detailed-memory saves use a scoped agent update with an inline loading state; there is no general chat UI. On launch and foreground activation, Trace re-reads the indexed, non-opted-out project memory corpus, including records created while the app was closed. It continues checking every 15 seconds while active, across app surfaces, pausing automatic refresh while an agent session is busy. This refresh is local-only: no model call, storage discovery or cleanup. See ADR-0030. This is implementation detail, not a promise that the product refresh interval cannot change.
 
 ### Required two-way agent session design
 

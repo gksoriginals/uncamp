@@ -23,8 +23,12 @@ enum TrashService {
         guard expanded.hasPrefix("/") else { return true }
         let resolved = URL(fileURLWithPath: expanded).resolvingSymlinksInPath().standardizedFileURL.path
         let prefixes = ["/System", "/usr", "/bin", "/sbin", "/Library", "/private/var/db", "/Applications", "/opt/homebrew"]
+        let replaceableAppBundle = "/Applications/Trace.app"
         if resolved == "/" { return true }
         for prefix in prefixes where resolved == prefix || resolved.hasPrefix(prefix + "/") {
+            if prefix == "/Applications" && resolved == replaceableAppBundle {
+                continue
+            }
             return true
         }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
