@@ -16,6 +16,7 @@ from .preferences import load_preferences, write_preferences
 from .safety import fingerprint, fingerprint_matches, is_never_delete, is_trace_state
 from .suppressions import is_suppressed, load_suppressions, suppress, unsuppress
 from .trash import TrashError, move_to_trash
+from .project_scope import skills_may_act
 from .worktrees import assess_all, assess_worktree, remove_worktree
 
 __all__ = [
@@ -42,6 +43,7 @@ __all__ = [
     "read_mode",
     "redact_text",
     "remove_worktree",
+    "skills_may_act",
     "suggest_kind",
     "suppress",
     "unsuppress",

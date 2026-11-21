@@ -91,6 +91,7 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
             "schema_version": SCHEMA_VERSION,
             "updated_at": str(data.get("updated_at") or ""),
             "mode": mode,
+            "configured": bool(data.get("configured", True)),
             "suppressed_items": _normalize_suppressed(data.get("suppressed_items")),
         }
 
@@ -100,6 +101,7 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
         "schema_version": SCHEMA_VERSION,
         "updated_at": _utc_now(),
         "mode": mode,
+        "configured": True,
         "suppressed_items": suppressed,
     }
     if migrate and ((root / LEGACY_MODE_REL).is_file() or (root / LEGACY_SUPPRESS_REL).is_file() or mode != "discovery" or suppressed):
@@ -115,6 +117,7 @@ def write_preferences(
     *,
     mode: Mode | None = None,
     suppressed_items: list[dict[str, Any]] | None = None,
+    configured: bool | None = None,
 ) -> Path:
     root = Path(project_root).expanduser()
     current = load_preferences(root, migrate=False)
@@ -129,10 +132,12 @@ def write_preferences(
         if suppressed_items is not None
         else current["suppressed_items"]
     )
+    next_configured = current.get("configured", True) if configured is None else bool(configured)
     payload = {
         "schema_version": SCHEMA_VERSION,
         "updated_at": _utc_now(),
         "mode": next_mode,
+        "configured": next_configured,
         "suppressed_items": [
             {k: v for k, v in row.items() if v}
             for row in next_items

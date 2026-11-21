@@ -7,10 +7,12 @@ description: Resolve project-work storage left by a task using current item inst
 
 Trace is an installed skill/plugin like any other: the coding agent decides **when** to use it from the situation (session end, leftovers, storage work, user ask, project rule). Opening the agent alone does not force a run. Hooks only enqueue hints; they never clean up or start this skill.
 
+**Configured projects only:** before any find/decide/enact, check `shared.project_scope.skills_may_act(project_root)` (indexed in `~/.trace/index.md` or local `.trace/preferences.json` with Trace configure). If false, stop — do not create `.trace/`, write memory, or enact cleanup.
+
 ## Find, then decide, then enact
 
-1. **Find:** Look for Trace-relevant leftovers from this task and related project work—builds, caches, containers, images, apps/bundles, environments, worktrees, models, data, fixtures, scratch. Use the harness’s **own tools and project memories** (not only Trace `.trace/memory`). Search the project tree **and** evidenced related stores outside it when relevant. Do not treat age or folder names as proof something is disposable. Ordinary cleanup stays task- and evidence-scoped—not a blind whole-disk crawl.
-2. **Decide:** Read **every** current Item / Action and its full instruction. Use judgment on consumers and conditions. Figure out what to do—keep, reuse, ask, Decide-later, or (Full only, when the instruction authorizes it) Trash / other cleanup. Record revisions with `decision_reasoning`.
+1. **Find:** Look for Trace-relevant leftovers from this task and related project work—builds, caches, containers, images, apps/bundles, environments, worktrees, models, data, fixtures, scratch, and similar. Use the harness’s **own tools and project memories** (not only Trace `.trace/memory`). Search the project tree **and** evidenced related stores outside it when relevant. Do not treat age or folder names as proof something is disposable. Ordinary cleanup stays task- and evidence-scoped—not a blind whole-disk crawl.
+2. **Decide:** Read **every** current Item / Action and its full instruction. For storage with **no usable kind/path memory**, research what it is, review this repo and evidence, then write and **lock** a kind-scoped instruction (ADR-0047)—path exception only when policy diverges. Follow locked instructions until conflict; reopen only on user correction, Decide-later resolution, safety failure, or changed dependents/recreation/source-of-truth. Figure out what to do—keep, reuse, ask, Decide-later, or (Full only, when the instruction authorizes it) Trash / other cleanup. Record revisions with `decision_reasoning`.
 3. **Enact:** Carry out decided actions the same way the coding agent normally gets work done—whatever fit this harness and repo (tools, memories, checklists, scripts, research). Trace does not prescribe a rewriter, checklist schema, or fixed recipe; the agent chooses. Still respect Discovery/Full, fingerprints, and Trash-only rules.
 
 ## Project mode (required first step)
@@ -34,21 +36,9 @@ In Discovery, ending the session means the Item / Actions table and Decide-later
 
 Follow the user's approved action when its scope and conditions still hold **and** mode is Full, without repeating the consent question. Ask for a new choice when approval is missing, the user challenges the instruction, or conditions materially change. Save a clear correction as a new item instruction with its full caveats, and include `decision_reasoning` on the recorded event so it lands in `.trace/decision-log.jsonl`. A deferral updates the action; silence never authorizes removal.
 
-## Linked worktrees (ADR-0009)
+## Linked worktrees (enact only)
 
-Candidates come from `git worktree list --porcelain` only. Assess with:
-
-```bash
-python3 <skills>/shared/scripts/assess_worktree.py --repo <primary-root> [--path <worktree>]
-```
-
-Map outcomes into Item / Actions or Decide-later (`merge-unknown`, `worktree-dirty`, `worktree-in-use`, `worktree-unique-ignored`). In Discovery, a `propose` result becomes an Item action such as “Would trash when Full / after consent” — never execute. In Full, after consent:
-
-```bash
-python3 <skills>/shared/scripts/remove_worktree.py --repo <primary-root> --path <worktree> --consent --macos-trash
-```
-
-Never `git worktree remove` or `rm`.
+Worktrees are one kind among many: policy comes from locked Item / Actions (ADR-0047), not from a coded assessor. When a Full-mode instruction already authorizes removing a linked worktree, enact with Trash-safe helpers (ADR-0009)—never `git worktree remove` or permanent `rm`. Discovery never Trashes.
 
 ## Other resources (Full only)
 
