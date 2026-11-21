@@ -7,7 +7,7 @@
 
 ## Context
 
-The example review deferred four follow-ups. Product clarification:
+The external review deferred four follow-ups. Product clarification:
 
 - **E (store adapters)** was the wrong frame. Trace must not ship Docker/cache/DerivedData adapter tools. ADR-0054 already says the coding agent harness chooses how; Trace nudges what/why and records `tool_removed` after measuring.
 - **B (cue-to-run)** is needed for observability: hooks enqueue, but nothing recorded whether a skill pass followed.

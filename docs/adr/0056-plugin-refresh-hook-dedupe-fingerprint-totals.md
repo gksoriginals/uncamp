@@ -7,7 +7,7 @@
 
 ## Context
 
-Dogfood and a live example review at `c1b6004` showed: Claude kept a cached Trace plugin at `1.0.0` with broken `${PLUGIN_ROOT}` hooks after marketplace updates; project hooks and plugin hooks both enqueued on every Stop; deep directory fingerprints digested only the first 4,096 entries so late edits could keep standing consent; `trash_worktree` treated a worktree `.env` as safe when the path existed in primary (ignoring content) and treated lsof timeouts as “nobody”; `find_signals` wrote snapshots without a diff, so Full always walked the whole table.
+Dogfood and a live external review at `c1b6004` showed: Claude kept a cached Trace plugin at `1.0.0` with broken `${PLUGIN_ROOT}` hooks after marketplace updates; project hooks and plugin hooks both enqueued on every Stop; deep directory fingerprints digested only the first 4,096 entries so late edits could keep standing consent; `trash_worktree` treated a worktree `.env` as safe when the path existed in primary (ignoring content) and treated lsof timeouts as “nobody”; `find_signals` wrote snapshots without a diff, so Full always walked the whole table.
 
 ## Decision
 
