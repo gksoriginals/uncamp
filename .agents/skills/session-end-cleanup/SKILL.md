@@ -17,15 +17,16 @@ When any of these hold—pending `.trace/hook-queue.jsonl` / `~/.trace/hook-queu
 2. **First inventory:** If wake / `needs_inventory` / empty `items`, inventory is **independent of the current user request**. Record each `inventory_work` entry (and anything else you find) via the memory writer — do not skip with “this edit didn’t create storage.” Stacks differ; no Trace folder taxonomy.
 3. **Walk** every returned item (and any other current Item / Action).
 4. **Enact** clear approvals using harness tools. Kind locks are policy, not standing Trash consent for new paths — use `consent_check.py --from-memory` (exact path + fingerprint) or this-turn yes. Before Trash of unique files, `rescue_paths.py --path …`. Then Trash (`trash_path.py --consent --expected-fingerprint <hash>`), prune, replace, consolidate, or tool-native steps the **harness** chooses (`cleanup.outcome: tool_removed` + measure after)—not Trash-only. For **linked worktrees**, do not improvise: `trash_worktree.py --assess-only` then `--consent --expected-fingerprint`. Never empty macOS Trash; never `git worktree remove` / permanent `rm`. Record moved-to-Trash vs free-space delta and `only_copy_in_trash` from trash_path.
-5. **Ask in the coding harness** when unsure or conditions changed; revise locked memory with `decision_reasoning`. Optional deferred note only if the user postpones.
-6. **Consume** reconcile hint after the walk (`shared.reconcile_hint.consume_reconcile`).
-7. **Update memory** (outcomes, drop obsolete rows). Mode flip alone is not consent.
+5. **Record the outcome after every removal** (required): append a `cleanup_outcome` via the memory writer / `record.py` for each Trash or tool-native remove in this turn — even when the path was already on an exact approval. Skipping the receipt is incomplete work. Follow [cleanup outcomes](../trace-shared/cleanup-records.md).
+6. **Ask in the coding harness** when unsure or conditions changed; revise locked memory with `decision_reasoning`. Optional deferred note only if the user postpones.
+7. **Consume** reconcile hint after the walk (`shared.reconcile_hint.consume_reconcile`).
+8. **Update memory** (other outcomes, drop obsolete rows). Mode flip alone is not consent.
 
 ## Find, then decide, then enact
 
 1. **Find:** Leftovers from this task **and** existing project-work storage (first inventory, linked worktrees, caches, builds, envs — whatever this repo actually has)—**and** repeated expensive agent work worth making cheap next time. Prefer `find_signals.py --write` / `--diff` plus harness tools and memories. Skip suppressed items; never treat `.trace/` as disposable.
 2. **Decide:** Read every Item / Action. Gaps → research → lock kind-scoped instruction (ADR-0047). Standing skip-ask only for exact path+fingerprint approvals on the item (`approvals` field).
-3. **Enact:** When mode is `default`, after rechecks—Trash, prune, replace, consolidate, or tool-native steps. `record_only` never destructive enact. Trace supplies short outcomes; the harness chooses how (ADR-0054).
+3. **Enact:** When mode is `default`, after rechecks—Trash, prune, replace, consolidate, or tool-native steps, then **always** write `cleanup_outcome`. `record_only` never destructive enact. Trace supplies short outcomes; the harness chooses how (ADR-0054).
 
 ## Project mode
 

@@ -22,6 +22,8 @@ class WakeTests(unittest.TestCase):
     def test_missing_snapshot_writes_cheap_baseline_and_inventory_wake(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            fake_home = Path(tmp) / "home"
+            fake_home.mkdir()
             write_preferences(root, mode="default", configured=True)
             (root / "package-lock.json").write_text("{}\n", encoding="utf-8")
             (root / "dist").mkdir()
@@ -31,7 +33,11 @@ class WakeTests(unittest.TestCase):
             )
             self.assertFalse(first["changed"])
             self.assertTrue(first["baseline_written"])
-            assessment = assess_project_wake(root)
+            # Isolate from the developer's real ~/.local/bin/tracectl.
+            with mock.patch.dict(os.environ, {"HOME": str(fake_home)}, clear=False):
+                with mock.patch("shared.wake.Path.home", return_value=fake_home):
+                    with mock.patch("shared.wake.shutil.which", return_value=None):
+                        assessment = assess_project_wake(root)
             self.assertTrue(assessment["wake"])
             self.assertTrue(assessment["needs_inventory"])
             message = assessment["message"]
@@ -40,14 +46,11 @@ class WakeTests(unittest.TestCase):
             self.assertIn("Independent of the current user request", message)
             self.assertNotIn("dist/ ", message)
             cmd = assessment.get("helper_command") or ""
-            self.assertTrue(
-                cmd.startswith("python3 ")
-                or cmd.startswith("tracectl ")
-                or cmd.startswith('"'),
-                msg=cmd,
-            )
+            self.assertTrue(cmd.startswith("python3 "), msg=cmd)
             self.assertNotIn(sys.executable, cmd)
+            self.assertNotIn("tracectl", cmd)
             self.assertIn("--project-root", cmd)
+            self.assertIn("full_pass.py", cmd)
 
     def test_helper_command_uses_python3_not_sys_executable(self) -> None:
         """Must not leak the developer's real ~/.local/bin/tracectl into the assertion."""
