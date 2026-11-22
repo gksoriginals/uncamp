@@ -120,7 +120,7 @@ class StopPolicyTests(unittest.TestCase):
             other.mkdir()
             parent = subprocess.Popen(
                 [sys.executable, "-c",
-                 "import os,sys,time,subprocess; os.setpgrp(); "
+                 "import sys,time,subprocess; "
                  "subprocess.Popen([sys.executable,'-c','import time; time.sleep(40)']); "
                  "time.sleep(40)  # nx"],
                 cwd=project, start_new_session=True,
