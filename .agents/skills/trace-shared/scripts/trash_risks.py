@@ -13,7 +13,7 @@ from _shared_path import ensure_shared  # noqa: E402
 ensure_shared()
 
 from shared.project_root import trace_project_root  # noqa: E402
-from shared.trash_ledger import open_only_copy_risks  # noqa: E402
+from shared.trash import open_only_copy_risks  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:

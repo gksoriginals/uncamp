@@ -8,9 +8,9 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from shared.items import current_items
+from shared.memory import current_items
 from shared.memory import read_events, write_events_markdown
-from shared.schemas import SchemaError
+from shared.core import SchemaError
 
 
 class ItemTests(unittest.TestCase):
@@ -101,7 +101,7 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(actual, fixture['expected'])
 
     def test_existing_project_record_does_not_rewrite_global_index(self):
-        from shared.index import upsert_project
+        from shared.project_root import upsert_project
         index = self.root / 'global-index.md'
         upsert_project(index, project_id='p', memory_log=self.memory, roots=[str(self.root)])
         before = index.read_bytes(), index.stat().st_mtime_ns

@@ -12,12 +12,9 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.cli_session import LATE_WARNING, resolve
-from shared.file_lock import exclusive_lock
-from shared.health import _open_session
-from shared.io import atomic_write_text
-from shared.schemas import SchemaError  # noqa: E402
-from shared.session_contract import read_session, session_file, workloads_file  # noqa: E402
+from shared.hook_lifecycle import LATE_WARNING, _open_session, resolve
+from shared.core import SchemaError, atomic_write_text, exclusive_lock  # noqa: E402
+from shared.session import read_session, session_file, workloads_file  # noqa: E402
 
 
 def _load(spec: str):

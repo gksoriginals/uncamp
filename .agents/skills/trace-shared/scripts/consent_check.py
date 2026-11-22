@@ -12,8 +12,7 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.approvals import load_project_approvals  # noqa: E402
-from shared.consent import require_exact_or_ask  # noqa: E402
+from shared.approvals import load_project_approvals, require_exact_or_ask  # noqa: E402
 from shared.project_root import trace_project_root  # noqa: E402
 
 

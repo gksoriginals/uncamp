@@ -146,7 +146,7 @@ enum MarkdownStore {
         try md.write(to: target, atomically: true, encoding: .utf8)
     }
 
-    /// Write product markdown and the JSON sibling (matches `skills/shared/queue_md.write_both`).
+    /// Write product markdown and the JSON sibling (matches `skills/shared/hook_queue.write_both`).
     static func writeDecideLater(items: [DecideLaterItem], baseDirectory: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

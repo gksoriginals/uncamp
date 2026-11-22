@@ -20,13 +20,10 @@ ensure_shared()
 from shared.approvals import approvals_from_event, load_project_approvals  # noqa: E402
 from shared.coverage_ledger import coverage_summary, record_pass  # noqa: E402
 from shared.hook_queue import consume_pending  # noqa: E402
-from shared.items import current_items  # noqa: E402
-from shared.memory import default_memory_dir, default_memory_log, read_events  # noqa: E402
-from shared.preferences import read_mode  # noqa: E402
-from shared.project_root import trace_project_root  # noqa: E402
-from shared.project_scope import skills_may_act  # noqa: E402
-from shared.reconcile_hint import peek_reconcile  # noqa: E402
-from shared.trash_ledger import open_only_copy_risks  # noqa: E402
+from shared.memory import current_items, default_memory_dir, default_memory_log, read_events  # noqa: E402
+from shared.preferences import peek_reconcile, read_mode  # noqa: E402
+from shared.project_root import skills_may_act, trace_project_root  # noqa: E402
+from shared.trash import open_only_copy_risks  # noqa: E402
 
 # Recording instructions are identical across modes (live: default agents
 # deferred the whole pass when removal wording led). Removal is a second line.

@@ -1,26 +1,32 @@
-"""Drain Trace hook-queue hints for a project (Full enact wake-up).
-
-The home queue `~/.trace/hook-queue.jsonl` is shared across projects. Draining
-one project must rewrite other projects' rows back (ADR-0052).
-"""
+"""Host hook inbox and durable Decide-later queues."""
 
 from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .file_lock import exclusive_lock
-from .io import atomic_write_text
-from .project_root import trace_project_root
-from .project_scope import skills_may_act
-from .session_identity import payload_ids
-from .session_contract import parse_stamp
-from .thresholds import HOOK_DEDUPE_BUCKET_SECONDS, HOOK_QUEUE_LOCK_TIMEOUT_SECONDS
+from .core import (
+    atomic_write_text,
+    exclusive_lock,
+    require_list,
+    require_mapping,
+    require_nonempty_str,
+    SchemaError,
+)
+from .project_root import skills_may_act, trace_project_root
+from .session import (
+    HOOK_DEDUPE_BUCKET_SECONDS,
+    HOOK_QUEUE_LOCK_TIMEOUT_SECONDS,
+    parse_stamp,
+    payload_ids,
+)
 
+
+# Drain Trace hook-queue hints for a project (Full enact wake-up).
 
 def enqueue_setup_review(
     project_root: Path | str,
@@ -277,3 +283,147 @@ def consume_pending(project_root, *, home=None, session_ids=None, include_unscop
                     and (before is None or stamp is None or stamp <= before))
 
     return _transfer(project_root, home, consume=matches)
+
+
+# Durable Decide-later queue (version 1). Dedupes by id; repeats update evidence.
+
+QUEUE_STATUSES = frozenset({"open", "planned", "deferred", "kept", "resolved", "stale"})
+
+
+def default_queue_path(project_root: Path | str) -> Path:
+    return Path(project_root).expanduser().resolve() / ".trace" / "decide-later.json"
+
+
+def validate_queue_item(item: dict) -> dict:
+    item = require_mapping(item, "queue item")
+    if item.get("schema_version") != 1:
+        raise SchemaError("queue schema_version must be 1")
+    for key in (
+        "id", "project_id", "agent", "session_id", "artifact_id", "action",
+        "why_doubtful", "completeness", "would_resolve", "first_observed", "last_observed",
+    ):
+        require_nonempty_str(item.get(key), key)
+    if item.get("status") not in QUEUE_STATUSES:
+        raise SchemaError(f"status must be one of {sorted(QUEUE_STATUSES)}")
+    evidence = require_list(item.get("evidence_ids"), "evidence_ids")
+    if not evidence:
+        raise SchemaError("evidence_ids must be non-empty")
+    if "bytes" not in item:
+        raise SchemaError("bytes is required (null when unknown)")
+    if item["bytes"] is not None and not isinstance(item["bytes"], int):
+        raise SchemaError("bytes must be an int or null")
+    return item
+
+
+def load_queue(path: Path | str) -> list[dict]:
+    path = Path(path).expanduser()
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        items = data.get("items") or []
+    else:
+        items = data
+    require_list(items, "items")
+    return [validate_queue_item(item) for item in items]
+
+
+def upsert_items(path: Path | str, items: list[dict]) -> list[dict]:
+    """Merge items by id. A repeat updates evidence and last_observed; no duplicate ids."""
+    path = Path(path).expanduser()
+    existing = {item["id"]: item for item in load_queue(path)}
+    for raw in items:
+        item = validate_queue_item(dict(raw))
+        prior = existing.get(item["id"])
+        if prior is None:
+            existing[item["id"]] = item
+            continue
+        merged = dict(prior)
+        merged["last_observed"] = item["last_observed"]
+        merged["why_doubtful"] = item["why_doubtful"]
+        merged["would_resolve"] = item["would_resolve"]
+        merged["status"] = item.get("status") or prior.get("status")
+        merged["bytes"] = item["bytes"] if "bytes" in item else prior.get("bytes")
+        merged["completeness"] = item.get("completeness") or prior.get("completeness")
+        evidence = list(dict.fromkeys([*(prior.get("evidence_ids") or []), *(item.get("evidence_ids") or [])]))
+        merged["evidence_ids"] = evidence
+        if item.get("first_observed"):
+            merged["first_observed"] = prior.get("first_observed") or item["first_observed"]
+        existing[item["id"]] = validate_queue_item(merged)
+    ordered = list(existing.values())
+    payload = {"items": ordered}
+    atomic_write_text(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    return ordered
+
+
+def write_queue(path: Path | str, items: list[dict]) -> list[dict]:
+    """Replace the queue file with the given items (still validated and unique)."""
+    validated = [validate_queue_item(dict(item)) for item in items]
+    ids = [item["id"] for item in validated]
+    if len(ids) != len(set(ids)):
+        raise SchemaError("queue ids must be unique")
+    path = Path(path).expanduser()
+    atomic_write_text(path, json.dumps({"items": validated}, indent=2, ensure_ascii=False) + "\n")
+    return validated
+
+
+# Decide-later markdown companion; JSON is canonical for tooling.
+
+def default_queue_md_path(project_root: Path | str) -> Path:
+    return Path(project_root).expanduser().resolve() / ".trace" / "decide-later.md"
+
+
+def write_queue_markdown(path: Path | str, items: list[dict]) -> list[dict]:
+    """Human-readable summary only. Does not round-trip complex fields through YAML."""
+    validated = [validate_queue_item(dict(item)) for item in items]
+    path = Path(path).expanduser()
+    body_lines = [
+        "---",
+        "schema_version: 1",
+        "canonical: decide-later.json",
+        "---",
+        "",
+        "# Decide later (deferred answers)",
+        "",
+        "Prefer asking in the coding agent. This file is a thin mirror of `decide-later.json`.",
+        "",
+    ]
+    for item in validated:
+        body_lines.append(f"## {item['id']} ({item['status']})")
+        body_lines.append(f"- action: {item['action']}")
+        body_lines.append(f"- why: {item['why_doubtful']}")
+        body_lines.append(f"- would resolve: {item['would_resolve']}")
+        if item.get("bytes") is not None:
+            body_lines.append(f"- bytes: {item['bytes']}")
+        body_lines.append("")
+    atomic_write_text(path, "\n".join(body_lines).rstrip() + "\n")
+    return validated
+
+
+def load_queue_markdown(path: Path | str) -> list[dict]:
+    path = Path(path).expanduser()
+    if path.suffix == ".json":
+        return load_queue(path)
+    sibling = path.with_suffix(".json")
+    if sibling.is_file():
+        return load_queue(sibling)
+    if not path.is_file():
+        return []
+    from .core import load_frontmatter
+
+    meta, _body = load_frontmatter(path.read_text(encoding="utf-8"))
+    items = meta.get("items") or []
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except json.JSONDecodeError:
+            items = []
+    return [validate_queue_item(dict(item)) for item in items]
+
+
+def write_both(project_root: Path | str, items: list[dict]) -> list[dict]:
+    """Write json (canonical) then markdown summary."""
+    root = Path(project_root).expanduser().resolve() / ".trace"
+    validated = write_queue(root / "decide-later.json", items)
+    write_queue_markdown(root / "decide-later.md", validated)
+    return validated

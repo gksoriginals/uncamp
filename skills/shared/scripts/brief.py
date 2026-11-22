@@ -10,8 +10,8 @@ from _shared_path import ensure_shared
 
 ensure_shared()
 
-from shared.cli_session import ensure_window, resolve
-from shared.project_scope import skills_may_act
+from shared.hook_lifecycle import ensure_window, resolve
+from shared.project_root import skills_may_act
 
 BRIEF = """\
 Trace tracks storage, workloads, setup and health. Aim for an idle baseline.

@@ -4,16 +4,17 @@ from __future__ import annotations
 import hashlib
 import json
 import shlex
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
-from .io import atomic_write_text
+from .core import atomic_write_text
 
 NAME = "INSTALL-MANIFEST.json"
 SKILLS = ("hygienic-setup", "session-end-cleanup", "memory-writer", "trace")
 
 
-def inventory(root: Path, names, *, shared: str) -> dict[str, str]:
-    result = {}
+def bundle_files(root: Path, names, *, shared: str) -> Iterator[tuple[str, Path]]:
     for name in ("trace-shared", *names):
         subtree = root / (shared if name == "trace-shared" else name)
         for path in sorted(subtree.rglob("*")):
@@ -21,8 +22,39 @@ def inventory(root: Path, names, *, shared: str) -> dict[str, str]:
             if (any(part in {"tests", "__pycache__"} or part.startswith(".") for part in relative.parts)
                     or path.name == NAME or path.suffix == ".pyc" or not path.is_file()):
                 continue
-            result[f"{name}/{relative.as_posix()}"] = hashlib.sha256(path.read_bytes()).hexdigest()
-    return result
+            yield f"{name}/{relative.as_posix()}", path
+
+
+def inventory(root: Path, names, *, shared: str) -> dict[str, str]:
+    return {
+        name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for name, path in bundle_files(root, names, shared=shared)
+    }
+
+
+def retire_project_modules(source: Path, installed: Path) -> None:
+    """Preserve obsolete modules from the previous install outside its import path."""
+    try:
+        previous = json.loads((installed / NAME).read_text(encoding="utf-8"))["files"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    if not isinstance(previous, dict):
+        return
+    retired = [
+        path for path in installed.glob("*.py")
+        if f"trace-shared/{path.name}" in previous
+        and path.is_file() and not path.is_symlink() and not (source / path.name).is_file()
+    ]
+    if retired:
+        # Trace state stays within .trace. This is a package migration that
+        # preserves the old files, including any local changes to them.
+        archive = Path(tempfile.mkdtemp(prefix=".retired-", dir=installed))
+        for path in sorted(retired):
+            try:
+                path.rename(archive / path.name)
+            except FileNotFoundError:
+                # Another reinstall may already have moved the same file.
+                continue
 
 
 def write_manifest(source: Path, installed: Path, names, reinstall: list[str]) -> None:

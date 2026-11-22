@@ -14,7 +14,7 @@ sys.path.insert(0, str(SKILLS_ROOT))
 sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
-from shared.queue import write_queue  # noqa: E402
+from shared.hook_queue import write_queue  # noqa: E402
 from shared.trash import move_to_trash  # noqa: E402
 
 

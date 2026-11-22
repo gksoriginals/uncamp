@@ -3,8 +3,7 @@
 import sys
 import time
 from pathlib import Path
-from shared.safety import fingerprint
-from shared.trash import move_to_trash
+from shared.trash import fingerprint, move_to_trash
 
 path = Path(sys.argv[1]).expanduser().absolute()
 if path.exists():

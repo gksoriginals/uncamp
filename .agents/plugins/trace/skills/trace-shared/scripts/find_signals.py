@@ -17,8 +17,7 @@ from shared.find_signals import (  # noqa: E402
     evaluate_find_signals,
     write_find_signals,
 )
-from shared.project_root import trace_project_root  # noqa: E402
-from shared.project_scope import skills_may_act  # noqa: E402
+from shared.project_root import skills_may_act, trace_project_root  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -15,10 +15,10 @@ from typing import Any
 
 from .coverage_ledger import coverage_summary
 from .hook_queue import list_pending_for_project
-from .items import current_items
+from .memory import current_items
 from .memory import default_memory_dir, default_memory_log, read_events
 from .preferences import read_mode
-from .reconcile_hint import peek_reconcile
+from .preferences import peek_reconcile
 
 # Subcommand name for the thin PATH CLI (skills/shared/scripts/tracectl).
 # Named tracectl — macOS ships /usr/bin/trace.

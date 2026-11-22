@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from shared.preferences import write_mode
-from shared.reconcile_hint import consume_reconcile, peek_reconcile, reconcile_hint_path
+from shared.preferences import consume_reconcile, peek_reconcile, reconcile_hint_path
 
 
 class ReconcileHintTests(unittest.TestCase):

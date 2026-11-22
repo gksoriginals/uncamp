@@ -13,7 +13,7 @@ Dogfood left open: no cheap find help, no rescue-before-remove, space accounting
 
 1. **Find signals (facts only):** `find_signals.py` records worktree list, top folder sizes, lockfile hashes, and `docker system df` into `.trace/find-signals.json`. No propose/Trash/decide logic.
 2. **Rescue before remove:** `rescue_paths.py` copies candidates under `.trace/rescue/<stamp>/` before Trash. Not macOS Trash restore (ADR-0026). Emptying Trash remains the user's job.
-3. **Exact-item standing consent:** `consent_check.py` / `shared.consent` skip ask only for the same absolute path **and** fingerprint. Kind-scoped Item / Actions is policy, not a blank check for new paths (ADR-0002).
+3. **Exact-item standing consent:** `consent_check.py` / `shared.approvals` skip ask only for the same absolute path **and** fingerprint. Kind-scoped Item / Actions is policy, not a blank check for new paths (ADR-0002).
 4. **Honest space accounting:** cleanup receipts may carry `bytes_moved_to_trash` and `free_space_*` separately. `trash_path.py` returns an `account` object. New outcome `tool_removed` (with `cleanup.tool`) covers docker/tool-native removals that never hit Trash.
 5. **Deep directory fingerprints:** directory identity includes a bounded content digest of child paths/sizes/mtimes (Python + Swift aligned). Prior shallow fingerprints are obsolete on next confirm.
 6. **Live Claude Full-loop evals:** eval harness already supports `--agent claude`; add Full-loop cases and document the run command. Claude remains a later adapter for product gates (ADR-0002); live runs are available for dogfood and explicit cells.

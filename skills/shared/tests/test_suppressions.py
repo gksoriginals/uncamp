@@ -10,9 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.items import current_items
-from shared.project_mode import write_mode
-from shared.suppressions import is_suppressed, load_suppressions, suppress, unsuppress
+from shared.memory import current_items
+from shared.preferences import write_mode
+from shared.preferences import is_suppressed, load_suppressions, suppress, unsuppress
 from shared.trash import TrashError, move_to_trash
 
 

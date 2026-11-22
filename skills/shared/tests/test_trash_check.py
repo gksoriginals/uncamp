@@ -16,7 +16,7 @@ SCRIPT = ROOT / "shared" / "scripts" / "trash_check.py"
 sys.path.insert(0, str(ROOT))
 
 from shared.preferences import write_preferences  # noqa: E402
-from shared.safety import fingerprint  # noqa: E402
+from shared.trash import fingerprint  # noqa: E402
 
 
 class TrashCheckTests(unittest.TestCase):

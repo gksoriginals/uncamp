@@ -15,7 +15,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
 from shared.memory import append_events  # noqa: E402
-from shared.queue import write_queue  # noqa: E402
+from shared.hook_queue import write_queue  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:

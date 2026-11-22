@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from shared.frontmatter import event_to_frontmatter, frontmatter_to_event, dump_frontmatter, load_frontmatter
-from shared.schemas import validate_memory_event, SchemaError
+from shared.core import event_to_frontmatter, frontmatter_to_event, dump_frontmatter, load_frontmatter
+from shared.core import validate_memory_event, SchemaError
 
 
 class CleanupRecordsTests(unittest.TestCase):

@@ -12,12 +12,15 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.project_root import trace_project_root  # noqa: E402
-from shared.project_scope import skills_may_act  # noqa: E402
-from shared.safety import fingerprint  # noqa: E402
-from shared.space import account_after_trash, allocated_bytes, free_space_bytes  # noqa: E402
-from shared.trash import TrashError, move_to_trash  # noqa: E402
-from shared.trash_ledger import content_sha256, record_trash_move  # noqa: E402
+from shared.project_root import skills_may_act, trace_project_root  # noqa: E402
+from shared.trash import (  # noqa: E402
+    TrashError,
+    content_sha256,
+    fingerprint,
+    move_to_trash,
+    record_trash_move,
+)
+from shared.find_signals import account_after_trash, allocated_bytes, free_space_bytes  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:

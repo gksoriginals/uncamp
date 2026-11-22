@@ -32,7 +32,6 @@ RULE = (
 BLOCK = f"{START}\n## Trace\n\n{RULE}\n{END}\n"
 ENQUEUE = ".trace/hooks/enqueue.py"
 HOOK_MARK = ".trace/hooks/enqueue.py"
-HOOK_FILES = ("enqueue.py", "resolve_shared.py", "cue_context.py")
 CODEX_TRUST_NOTE = (
     "Codex runs a project hook only after it is trusted. Approve the prompt, or record the hash "
     "Codex shows, in ~/.codex/config.toml. Trace does not write that file. Example:\n"
@@ -264,20 +263,21 @@ def _strip_commands(data: dict) -> dict:
     return data
 
 
+def hook_files(source: Path) -> list[Path]:
+    """The Python files shipped together from the canonical hook directory."""
+    return sorted(path for path in source.glob("*.py") if path.is_file())
+
+
 def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None) -> None:
-    """Copy the shared hook trio so a project hook can import resolve_shared.
+    """Copy the hook adapters and their siblings.
 
     Re-running replaces outdated adapters. sessionEnd is Cursor's
     session-end trigger because headless cursor-agent does not fire stop.
     """
-    source_dir = script_src.parent
     dest_dir = project / ".trace" / "hooks"
     dest_dir.mkdir(parents=True, exist_ok=True)
-    for name in HOOK_FILES:
-        src = source_dir / name
-        if not src.is_file():
-            continue
-        dest = dest_dir / name
+    for src in hook_files(script_src.parent):
+        dest = dest_dir / src.name
         dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
         dest.chmod(0o755)
     enqueue = dest_dir / "enqueue.py"
@@ -336,8 +336,8 @@ def remove_hooks(project: Path) -> None:
             path.unlink()
         else:
             _atomic_write(path, json.dumps(cleaned, indent=2) + "\n")
-    for name in HOOK_FILES:
-        script = project / ".trace" / "hooks" / name
+    for source in hook_files(Path(__file__).resolve().parent / "hooks"):
+        script = project / ".trace" / "hooks" / source.name
         if script.is_file():
             script.unlink()
 
@@ -372,13 +372,14 @@ def ensure_exclude(project: Path) -> None:
 
 
 def install_project_cli(project: Path, source: Path, agents: set[str] | None, mode: str) -> None:
-    from shared.install_manifest import SKILLS, write_manifest
+    from shared.install_manifest import SKILLS, retire_project_modules, write_manifest
 
     skills = project / ".trace" / "skills"
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "tests", ".DS_Store")
     for name in ("shared", *SKILLS):
         dest = skills / ("trace-shared" if name == "shared" else name)
         shutil.copytree(source / name, dest, dirs_exist_ok=True, ignore=ignore)
+    retire_project_modules(source / "shared", skills / "trace-shared")
     shim = project / ".trace" / "bin" / "tracectl"
     shim.parent.mkdir(parents=True, exist_ok=True)
     if not shim.is_symlink():

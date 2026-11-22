@@ -11,10 +11,8 @@ if (root / "trace-shared").is_dir():
     package.__path__ = [str(root / "trace-shared")]
     sys.modules["shared"] = package
 sys.path.insert(0, str(root))
-from shared.decision_log import decisions_for_item, read_decisions
-from shared.items import current_items
+from shared.memory import current_items, decisions_for_item, read_decisions, read_events
 from shared.project_root import trace_project_root
-from shared.memory import read_events
 
 
 def main():

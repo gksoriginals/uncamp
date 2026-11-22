@@ -22,9 +22,9 @@ if _install_shared.is_dir():
         sys.modules["shared"] = pkg
     sys.path.insert(0, str(SKILL_ROOT.parent))
 
-from shared.index import default_index_path, load_index, upsert_project
+from shared.project_root import default_index_path, load_index, upsert_project
 from shared.memory import append_events, default_memory_dir, default_memory_log, write_events_markdown
-from shared.schemas import SchemaError
+from shared.core import SchemaError
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -86,10 +86,16 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _load_events(spec: str) -> list:
+    """Read events from a file or stdin. Inline shell text is refused so backticks cannot run."""
     if spec == "-":
         raw = sys.stdin.read()
     else:
-        raw = Path(spec).read_text(encoding="utf-8")
+        path = Path(spec)
+        if not path.is_file():
+            raise SchemaError(
+                "events must be a JSON file path or - for stdin; do not pass event text on the command line"
+            )
+        raw = path.read_text(encoding="utf-8")
     data = json.loads(raw)
     if isinstance(data, dict) and "events" in data:
         data = data["events"]

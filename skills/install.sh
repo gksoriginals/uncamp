@@ -345,6 +345,9 @@ if [[ "$UNINSTALL" -eq 1 ]]; then
     rm -f "$HOME/.trace/skills_source.txt"
   fi
 else
+  if [[ "$DRY" -eq 0 ]]; then
+    python3 -B "$REPO_ROOT/scripts/sync_plugins.py" --bundles-only
+  fi
   for dest in "${DESTS[@]}"; do
     if [[ "$DRY" -eq 0 ]]; then
       mkdir -p "$dest"

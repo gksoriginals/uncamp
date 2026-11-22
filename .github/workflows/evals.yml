@@ -13,9 +13,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check generated plugins and repository mirrors
+        run: python3 scripts/sync_plugins.py --check
       - name: Stub evals
-        run: python3 evals/run.py --agent stub
+        run: HOME="$(mktemp -d)" python3 evals/run.py --agent stub
       - name: Historical reference checks
-        run: python3 evals/run.py --agent skill
+        run: HOME="$(mktemp -d)" python3 evals/run.py --agent skill
       - name: Shared core checks
-        run: python3 -m unittest discover -s skills/shared/tests -v
+        run: HOME="$(mktemp -d)" python3 -m unittest discover -s skills/shared/tests -v

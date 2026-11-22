@@ -2,7 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// Identity recheck shared with `skills/shared/safety.py` fingerprint() (ADR-0051 / ADR-0053 / ADR-0056).
+/// Identity recheck shared with `skills/shared/trash.py` fingerprint() (ADR-0051 / ADR-0053 / ADR-0056).
 enum Fingerprint {
     private static let dirMaxEntries = 4096
     private static let dirSkipNames: Set<String> = [

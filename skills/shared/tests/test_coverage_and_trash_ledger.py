@@ -15,9 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from shared.coverage_ledger import coverage_summary, record_cue, record_pass  # noqa: E402
-from shared.rescue import rescue_paths  # noqa: E402
-from shared.safety import fingerprint  # noqa: E402
-from shared.trash_ledger import open_only_copy_risks, record_trash_move  # noqa: E402
+from shared.trash import rescue_paths  # noqa: E402
+from shared.trash import fingerprint  # noqa: E402
+from shared.trash import open_only_copy_risks, record_trash_move  # noqa: E402
 
 
 ENQUEUE = ROOT / "hooks" / "enqueue.py"

@@ -12,10 +12,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.project_mode import find_project_root
+from shared.preferences import find_project_root
 from shared.project_root import is_project_trace_dir, primary_worktree_path, trace_project_root
 from shared.hook_queue import drain_hooks
-from shared.queue_md import write_both, load_queue_markdown
+from shared.hook_queue import write_both, load_queue_markdown
 
 
 def _git(cwd: Path, args: list[str], env: dict) -> None:

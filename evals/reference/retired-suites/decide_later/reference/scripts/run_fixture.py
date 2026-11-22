@@ -14,7 +14,7 @@ sys.path.insert(0, str(SKILLS_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from reference_core.decide_later_plan import plan_items  # noqa: E402
-from shared.queue import write_queue  # noqa: E402
+from shared.hook_queue import write_queue  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:

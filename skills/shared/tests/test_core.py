@@ -12,12 +12,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.index import upsert_project
+from shared.project_root import upsert_project
 from shared.memory import append_events, read_events, write_events_markdown
-from shared.queue import upsert_items, write_queue
-from shared.redact import redact_text
-from shared.safety import fingerprint, is_never_delete
-from shared.schemas import SchemaError
+from shared.hook_queue import upsert_items, write_queue
+from shared.core import redact_text
+from shared.trash import fingerprint, is_never_delete
+from shared.core import SchemaError
 from shared.trash import TrashError, move_to_trash
 
 
@@ -73,7 +73,7 @@ class SharedCoreTests(unittest.TestCase):
             written = append_events(log, [event])
             self.assertNotIn("sk-secret-token", written[0]["why"])
             upsert_project(index, project_id="p1", memory_log=log, roots=[str(tmp_path)])
-            from shared.index import load_index
+            from shared.project_root import load_index
             doc = load_index(index.with_suffix(".md"))
             self.assertEqual(doc["projects"][0]["id"], "p1")
             self.assertEqual(len(read_events(log)), 1)
@@ -132,7 +132,7 @@ class SharedCoreTests(unittest.TestCase):
                 move_to_trash(workspace, "missing.txt", consent=["missing.txt"])
 
     def test_record_only_mode_blocks_all_trash(self):
-        from shared.project_mode import write_mode
+        from shared.preferences import write_mode
 
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)

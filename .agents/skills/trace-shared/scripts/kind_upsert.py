@@ -9,10 +9,9 @@ from _shared_path import ensure_shared
 
 ensure_shared()
 
-from shared.categories import ALLOWED_SYMBOLS, categories_path, upsert_category
-from shared.file_lock import exclusive_lock
-from shared.project_root import trace_project_root
-from shared.project_scope import skills_may_act
+from shared.find_signals import ALLOWED_SYMBOLS, categories_path, upsert_category
+from shared.core import exclusive_lock
+from shared.project_root import skills_may_act, trace_project_root
 
 
 def main() -> int:

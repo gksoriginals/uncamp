@@ -14,13 +14,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from shared.footprint import snapshot_scratch
+from shared.find_signals import snapshot_scratch
 from shared.hook_queue import list_pending_for_project
 from shared.preferences import write_preferences
-from shared.schemas import validate_memory_event
-from shared.session_contract import close_record, new_session, read_session, score_session, workloads_file
-from shared.session_identity import ENV_FIELDS, payload_ids
-from shared.usage import host_usage
+from shared.core import validate_memory_event
+from shared.session import close_record, new_session, read_session, score_session, workloads_file
+from shared.session import ENV_FIELDS, payload_ids
+from shared.session import host_usage
 from shared.workloads import ProcessFact, list_processes, stop_session_workloads
 
 SKILLS = Path(__file__).resolve().parents[2]
@@ -261,7 +261,7 @@ class EvidenceTests(unittest.TestCase):
             os.utime(path, (1, 1))
             when = (datetime.now(timezone.utc) - timedelta(seconds=2)).isoformat()
             self.assertIn(str(path), snapshot_scratch([path.parent], session_started_at=when))
-            with patch("shared.footprint.os.getuid", return_value=os.getuid() + 1):
+            with patch("shared.find_signals.os.getuid", return_value=os.getuid() + 1):
                 self.assertEqual(snapshot_scratch([path.parent], session_started_at=when), {})
 
     def test_usage_never_opens_credential_path_and_uses_explicit_unknown(self):
@@ -270,6 +270,6 @@ class EvidenceTests(unittest.TestCase):
             path.touch()
             alias = path.with_name("transcript.json")
             alias.symlink_to(path)
-            with patch("shared.usage.os.open", side_effect=AssertionError("credential path opened")):
+            with patch("shared.session.os.open", side_effect=AssertionError("credential path opened")):
                 self.assertEqual(host_usage({"transcript_path": str(alias)}, path.parent)["status"], "unknown")
             self.assertEqual(host_usage({"usage": {"inputTokens": 3, "outputTokens": 5}}, path.parent)["total"], 8)

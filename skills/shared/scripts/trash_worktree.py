@@ -12,7 +12,7 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.worktree_trash import (  # noqa: E402
+from shared.trash import (  # noqa: E402
     WorktreeTrashError,
     assess_linked_worktree,
     trash_linked_worktree,

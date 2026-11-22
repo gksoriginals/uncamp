@@ -17,13 +17,14 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.project_mode import allows_cleanup  # noqa: E402
+from shared.preferences import allows_cleanup, is_suppressed  # noqa: E402
 from shared.project_root import trace_project_root  # noqa: E402
-from shared.safety import fingerprint, is_never_delete, is_trace_state  # noqa: E402
-from shared.suppressions import is_suppressed  # noqa: E402
-from shared.trash_guards import (  # noqa: E402
+from shared.trash import (  # noqa: E402
+    fingerprint,
     git_path_is_tracked_or_dirty,
     is_linked_worktree_path,
+    is_never_delete,
+    is_trace_state,
     path_inside_project,
 )
 

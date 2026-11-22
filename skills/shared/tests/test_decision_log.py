@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from shared.decision_log import append_decision, read_decisions
+from shared.memory import append_decision, read_decisions
 from shared.memory import read_events, write_events_markdown
 
 

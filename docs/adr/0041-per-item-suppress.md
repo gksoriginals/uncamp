@@ -14,7 +14,7 @@ Home needs a durable way to remove an item from Trace’s attention so skills do
 1. **Source of truth:** `suppressed_items` inside `<project>/.trace/preferences.json` (app writes; skills read; see [ADR-0042](0042-preferences-and-trace-state.md)). Legacy `suppressed-items.json` migrates on read.
 2. **Home minus** confirms, then writes suppress entries keyed by `location` (`category:<kind>` or absolute path) and optional `what_id`. Coalesce display ids are never stored—expand to kind location or member paths.
 3. **Full suppress:** hide from Home Item / Actions; skills skip investigate / revise / propose / Trash for matches (including paths under a suppressed kind). Restore via project menu **Ignored items…**.
-4. **Not a fourth skill.** Shared `suppressions.py` + skill contract lines + Trash/table gates. Native `TrashService` also skips suppressed paths.
+4. **Not a fourth skill.** Suppression checks in shared `preferences.py` + skill contract lines + Trash/table gates. Native `TrashService` also skips suppressed paths.
 5. **Distinct from** Settings never-touch (Trash-only path list in app DB) and project opt-out (whole project).
 
 ## Consequences

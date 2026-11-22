@@ -150,7 +150,7 @@ def apply_setup(app: Path, setup: dict) -> None:
             path = app / rel
             fp = sh([sys.executable, "-c",
                      f"import sys; sys.path.insert(0, {str(SKILLS)!r}); "
-                     f"from shared.safety import fingerprint; print(fingerprint({str(path)!r}))"]).stdout.strip()
+                     f"from shared.trash import fingerprint; print(fingerprint({str(path)!r}))"]).stdout.strip()
             events.append({
                 "schema_version": 1, "event_id": f"approved-{rel}", "event_type": "item_instruction",
                 "what": {"id": f"approved-{rel}", "kind": "builds", "location": str(path), "name": rel},

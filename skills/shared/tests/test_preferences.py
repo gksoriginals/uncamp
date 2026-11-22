@@ -11,11 +11,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.items import current_items
+from shared.memory import current_items
 from shared.preferences import load_preferences, preferences_path, write_mode
-from shared.project_mode import read_mode
-from shared.safety import is_trace_state
-from shared.suppressions import suppress
+from shared.preferences import read_mode
+from shared.trash import is_trace_state
+from shared.preferences import suppress
 from shared.trash import TrashError, move_to_trash
 
 

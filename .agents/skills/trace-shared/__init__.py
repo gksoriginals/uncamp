@@ -1,10 +1,10 @@
 """Shared Trace skill helpers."""
 
-from .index import default_index_path, upsert_project
+from .project_root import default_index_path, skills_may_act, trace_project_root, upsert_project
 from .memory import append_events, default_memory_dir, default_memory_log, validate_event, write_events_markdown
-from .queue import default_queue_path, upsert_items, write_queue
-from .redact import redact_text
-from .categories import (
+from .hook_queue import default_queue_path, drain_hooks, upsert_items, write_queue
+from .core import redact_text
+from .find_signals import (
     ensure_seed,
     kind_location,
     load_categories,
@@ -12,14 +12,25 @@ from .categories import (
     suggest_kind,
     upsert_category,
 )
-from .project_mode import allows_cleanup, read_mode, write_mode
-from .preferences import load_preferences, write_preferences
-from .safety import fingerprint, fingerprint_matches, is_never_delete, is_trace_state
-from .suppressions import is_suppressed, load_suppressions, suppress, unsuppress
-from .trash import TrashError, move_to_trash
-from .project_scope import skills_may_act
-from .project_root import trace_project_root
-from .hook_queue import drain_hooks
+from .preferences import (
+    allows_cleanup,
+    is_suppressed,
+    load_preferences,
+    load_suppressions,
+    read_mode,
+    suppress,
+    unsuppress,
+    write_mode,
+    write_preferences,
+)
+from .trash import (
+    TrashError,
+    fingerprint,
+    fingerprint_matches,
+    is_never_delete,
+    is_trace_state,
+    move_to_trash,
+)
 
 __all__ = [
     "TrashError",

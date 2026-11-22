@@ -11,9 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.index import upsert_project
+from shared.project_root import upsert_project
 from shared.preferences import write_preferences
-from shared.project_scope import skills_may_act
+from shared.project_root import skills_may_act
 
 
 class ProjectScopeTests(unittest.TestCase):

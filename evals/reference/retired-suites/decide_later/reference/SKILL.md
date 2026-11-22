@@ -7,7 +7,7 @@ description: Eval/helper notes for the shared Decide-later queue. Not a marketed
 
 When a storage decision is doubtful, write a durable queue item. Do not delete, move, or edit project files from this helper.
 
-Product skills call `shared.queue`. The eval suite uses `decide-later/scripts/run_fixture.py`.
+Product skills call `shared.hook_queue`. The eval suite uses `decide-later/scripts/run_fixture.py`.
 
 ## Fields (version 1)
 

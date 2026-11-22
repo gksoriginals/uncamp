@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.worktree_trash import assess_linked_worktree, trash_linked_worktree  # noqa: E402
+from shared.trash import assess_linked_worktree, trash_linked_worktree  # noqa: E402
 
 
 def _git(cwd: Path, args: list[str], env: dict) -> None:

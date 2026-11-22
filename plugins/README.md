@@ -19,7 +19,9 @@ The installer puts `tracectl` in `~/.local/bin` and shared helpers with the inst
 
 ## Current host packaging
 
-| Host | Source bundle | Hook packaging |
+Edit the hook scripts in `skills/hooks/` and the four host configs in `plugins/hooks-src/`. Plugin versions come from `skills/shared/VERSION`. Run `python3 scripts/sync_plugins.py` to regenerate the checked-in bundles and Trace-owned repository mirrors. CI runs the same command with `--check` to detect drift. In a checkout with read-only mirrors, use `--bundles-only` and `--out-patch <file>`, then apply the patch in a writable checkout.
+
+| Host | Generated bundle | Hook packaging |
 | --- | --- | --- |
 | Cursor | `plugins/cursor/` | Cursor hook config and scripts. |
 | Claude Code | `plugins/claude/` and `plugins/marketplaces/trace/` | Claude hooks/plugin marketplace bundle. |

@@ -1,18 +1,34 @@
-"""Per-project memory: markdown notes (ADR-0007) plus JSONL export for evals."""
+"""Memory events, current Item / Actions and decision history."""
 
 from __future__ import annotations
 
-import json
 import fcntl
+import json
+import posixpath
 import re
+from collections import defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
-from .frontmatter import dump_frontmatter, event_to_frontmatter, frontmatter_to_event, load_frontmatter
-from .io import append_line, atomic_write_text
-from .redact import redact_text
-from .schemas import SchemaError, validate_memory_event
+from .core import (
+    append_line,
+    atomic_write_text,
+    dump_frontmatter,
+    event_to_frontmatter,
+    frontmatter_to_event,
+    load_frontmatter,
+    normalize_location,
+    redact_text,
+    SchemaError,
+    validate_memory_event,
+)
+from .find_signals import is_kind_location, kind_id_from_location, recorded_kind
+from .preferences import is_suppressed
+from .trash import is_trace_state
 
+
+# Per-project memory: markdown notes (ADR-0007) plus JSONL export for evals.
 
 def default_memory_dir(project_root: Path | str) -> Path:
     return Path(project_root).expanduser().resolve() / ".trace" / "memory"
@@ -63,7 +79,6 @@ def _log_decision_reasoning(
     root = _project_root_from_memory_path(memory_path)
     if root is None:
         return
-    from .decision_log import append_decision
 
     text = redact_text(reasoning) if redact else reasoning.strip()
     what = event.get("what") or {}
@@ -123,7 +138,6 @@ def _write_events_markdown(
     for raw in events:
         event = validate_event(raw, redact=redact)
         if event.get("event_type") == "item_instruction":
-            from .items import current_items
             current = [row for row in current_items(read_events(directory)) if not row["legacy"]]
             item_id = event["what"]["id"]
             location = event["what"]["location"]
@@ -199,3 +213,246 @@ def set_event_status(memory_dir: Path | str, event_id: str, status: str) -> bool
     meta["status"] = status
     atomic_write_text(path, dump_frontmatter(meta, body))
     return True
+
+
+# Current item instructions shared by /trace and the app's matching projection.
+
+def current_items(events, project_root=None):
+    """Project current instructions by stable item id, not by affected path.
+
+    Multiple findings may share one file only when each carries a distinct anchor.
+    Malformed legacy collisions retain the newest item rather than multiplying rows.
+    """
+    corrected = {e.get("correction_of") for e in events if e.get("correction_of")}
+
+    def order(event):
+        try:
+            at = datetime.fromisoformat(event.get("created", {}).get("at", "").replace("Z", "+00:00"))
+            if at.tzinfo is None:
+                at = at.replace(tzinfo=timezone.utc)
+        except (ValueError, TypeError, AttributeError):
+            at = datetime.min.replace(tzinfo=timezone.utc)
+        return at, event.get("event_id", "")
+
+    def location_of(event):
+        raw = ((event.get("what") or {}).get("location") or "").strip()
+        if not raw:
+            return ""
+        try:
+            return normalize_location(raw)
+        except (ValueError, OSError):
+            return raw
+
+    def is_state_location(location: str) -> bool:
+        return location.startswith("/") and is_trace_state(location)
+
+    active = sorted(
+        (
+            e for e in events
+            if e.get("event_id") not in corrected
+            and e.get("status", "active") == "active"
+            and not is_state_location(location_of(e))
+        ),
+        key=order,
+    )
+    kind_scoped: dict[str, dict] = {}
+    instructions_by_id: dict[str, dict] = {}
+    legacy_by_path: dict[str, dict] = {}
+    for event in active:
+        what = event.get("what") or {}
+        location = location_of(event)
+        if is_kind_location(location):
+            if event.get("event_type") == "item_instruction":
+                kind = kind_id_from_location(location) or what.get("kind") or "other"
+                kind_scoped[kind] = event
+            continue
+        if event.get("event_type") == "item_instruction":
+            if location.startswith("/") or location.startswith("runtime://"):
+                instructions_by_id[what.get("id") or event.get("event_id")] = event
+        elif location.startswith("/") and event.get("event_type") in {"artifact", "setup_change", "decision", "cleanup_proposal"}:
+            if (event.get("cleanup") or {}).get("outcome") != "nothing_to_clean":
+                legacy_by_path[posixpath.normpath(location)] = event
+
+    # Keep single-row-per-location compatibility unless all colliding current items
+    # explicitly distinguish their finding within that same file.
+    by_path: dict[str, list[dict]] = defaultdict(list)
+    for event in instructions_by_id.values():
+        location = location_of(event)
+        if location.startswith("/"):
+            by_path[posixpath.normpath(location)].append(event)
+    visible_ids = set(instructions_by_id)
+    for path_events in by_path.values():
+        if len(path_events) < 2:
+            continue
+        anchors = [((event.get("what") or {}).get("anchor") or "").strip() for event in path_events]
+        if not all(anchors) or len(set(anchors)) != len(anchors):
+            newest = max(path_events, key=order)
+            visible_ids.difference_update((event.get("what") or {}).get("id") or event.get("event_id") for event in path_events)
+            visible_ids.add((newest.get("what") or {}).get("id") or newest.get("event_id"))
+
+    def suppressed(location, event):
+        what = event.get("what") or {}
+        return is_suppressed(
+            project_root,
+            location=location,
+            what_id=what.get("id"),
+            kind=what.get("kind"),
+            name=what.get("name") or "",
+        )
+
+    def row(event, location, *, legacy=False, kind=None):
+        what = event.get("what") or {}
+        resolved = recorded_kind(kind or what.get("kind"))
+        result = {
+            "id": (location if legacy else what.get("id")) or event["event_id"],
+            "name": what.get("name") or resolved,
+            "action": event.get("action") or "I’m not sure what to do with it.",
+            "path": location,
+            "event_id": event["event_id"],
+            "legacy": legacy,
+            "kind": resolved,
+            "why": (event.get("why") or "").strip(),
+            "claim": event.get("claim"),
+            "agent": (event.get("agent") or {}).get("harness"),
+        }
+        if what.get("anchor"):
+            result["anchor"] = what["anchor"]
+        if what.get("runtime_identity"):
+            result["runtime_identity"] = what["runtime_identity"]
+        return result
+
+    result = []
+    for kind, event in kind_scoped.items():
+        location = location_of(event) or f"category:{kind}"
+        if not suppressed(location, event):
+            result.append(row(event, location, kind=kind))
+
+    covered = set()
+    for identity, event in instructions_by_id.items():
+        location = location_of(event)
+        if location.startswith("/"):
+            normalized = posixpath.normpath(location)
+            covered.add(normalized)
+            kind = recorded_kind((event.get("what") or {}).get("kind"))
+            if identity not in visible_ids:
+                continue
+        else:
+            kind = (event.get("what") or {}).get("kind") or "other"
+        if suppressed(location, event) or is_suppressed(
+            project_root, location=f"category:{kind}", kind=kind
+        ):
+            continue
+        result.append(row(event, location, kind=kind))
+
+    for path, event in legacy_by_path.items():
+        if path in covered:
+            continue
+        what = event.get("what") or {}
+        kind = recorded_kind(what.get("kind"))
+        if suppressed(path, event) or is_suppressed(project_root, location=f"category:{kind}", kind=kind):
+            continue
+        result.append(row(event, path, legacy=True, kind=kind))
+        result[-1]["action"] = "I’m not sure what to do with it. Review the recorded history to set an action."
+        result[-1]["name"] = what.get("name") or Path(path).name
+    return sorted(result, key=lambda item: (item.get("kind") or "", item["name"], item["id"]))
+
+
+# Append-only decision reasoning log for review (not shown in the app UI).
+#
+# File: `<project>/.trace/decision-log.jsonl`
+#
+# One JSON object per line. Skills append when they set or revise an item action.
+
+LOG_REL = Path(".trace") / "decision-log.jsonl"
+
+
+def decision_log_path(project_root: Path | str) -> Path:
+    return Path(project_root).expanduser() / LOG_REL
+
+
+def append_decision(
+    project_root: Path | str,
+    *,
+    reasoning: str,
+    action: str | None = None,
+    what_id: str | None = None,
+    location: str | None = None,
+    name: str | None = None,
+    event_id: str | None = None,
+    agent: str | None = None,
+    session_id: str | None = None,
+    claim: str | None = None,
+    extra: dict[str, Any] | None = None,
+) -> Path:
+    """Append one reasoning record. Returns the log path."""
+    text = redact_text((reasoning or "").strip())
+    if not text:
+        raise ValueError("reasoning must be a non-empty string")
+    path = decision_log_path(project_root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    row: dict[str, Any] = {
+        "at": datetime.now(timezone.utc).isoformat(),
+        "reasoning": text,
+    }
+    if action:
+        row["action"] = action
+    if what_id:
+        row["what_id"] = what_id
+    if location:
+        row["location"] = location
+    if name:
+        row["name"] = name
+    if event_id:
+        row["event_id"] = event_id
+    if agent:
+        row["agent"] = agent
+    if session_id:
+        row["session_id"] = session_id
+    if claim:
+        row["claim"] = claim
+    if extra:
+        for key, value in extra.items():
+            if value is not None and key not in row:
+                row[key] = value
+    line = json.dumps(row, ensure_ascii=False) + "\n"
+    if path.is_file():
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(line)
+    else:
+        atomic_write_text(path, line)
+    return path
+
+
+def read_decisions(project_root: Path | str) -> list[dict[str, Any]]:
+    path = decision_log_path(project_root)
+    if not path.is_file():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict) and obj.get("reasoning"):
+            rows.append(obj)
+    return rows
+
+
+def decisions_for_item(
+    project_root: Path | str,
+    *,
+    what_id: str | None = None,
+    location: str | None = None,
+) -> list[dict[str, Any]]:
+    rows = read_decisions(project_root)
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if what_id and row.get("what_id") == what_id:
+            out.append(row)
+            continue
+        if location and row.get("location") == location:
+            out.append(row)
+    return out

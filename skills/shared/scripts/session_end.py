@@ -17,13 +17,12 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.cli_session import LATE_WARNING, resolve
+from shared.hook_lifecycle import LATE_WARNING, close_session, resolve  # noqa: E402
 from shared.coverage_ledger import record_pass
 from shared.hook_queue import consume_pending
-from shared.session_contract import session_file
-from shared.footprint import cache_paths_from_json  # noqa: E402
-from shared.health import close_session  # noqa: E402
-from shared.schemas import SchemaError  # noqa: E402
+from shared.session import session_file
+from shared.find_signals import cache_paths_from_json  # noqa: E402
+from shared.core import SchemaError  # noqa: E402
 
 
 def _read_spec(spec: str | None, shared: dict) -> object | None:

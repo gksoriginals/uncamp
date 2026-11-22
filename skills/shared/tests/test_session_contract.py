@@ -20,18 +20,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.footprint import (
+from shared.find_signals import (
     cache_paths_from_json,
     diff_footprint,
     is_ephemeral_root,
     measurement_cache_roots,
     snapshot_scratch,
 )
-from shared.health import close_session, open_session
+from shared.hook_lifecycle import close_session, open_session
 from shared.hook_queue import append_record, drain_hooks
-from shared.index import load_index, upsert_project
-from shared.schemas import SchemaError, validate_memory_event
-from shared.session_contract import score_session
+from shared.project_root import load_index, upsert_project
+from shared.core import SchemaError, validate_memory_event
+from shared.session import score_session
 from shared.workloads import ProcessFact, candidate_record, plan_stops, stop_session_workloads
 
 HOOK = ROOT / "hooks" / "enqueue.py"
@@ -284,7 +284,7 @@ class HookInstallTests(unittest.TestCase):
             self.assertIn("sessionEnd", events)
             self.assertIn("--event sessionEnd", events["sessionEnd"][0]["command"])
             (project / ".trace").mkdir(exist_ok=True)
-            from shared.session_identity import ENV_FIELDS
+            from shared.session import ENV_FIELDS
             hook_env = {key: value for key, value in os.environ.items() if key not in ENV_FIELDS}
             run = subprocess.run(
                 [sys.executable, str(project / ".trace" / "hooks" / "enqueue.py"), "--event", "sessionEnd"],

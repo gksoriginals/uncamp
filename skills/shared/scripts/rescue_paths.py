@@ -12,9 +12,8 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.project_root import trace_project_root  # noqa: E402
-from shared.project_scope import skills_may_act  # noqa: E402
-from shared.rescue import rescue_paths  # noqa: E402
+from shared.project_root import skills_may_act, trace_project_root  # noqa: E402
+from shared.trash import rescue_paths  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
