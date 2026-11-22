@@ -15,15 +15,12 @@ from .core import (
     require_list,
     require_mapping,
     require_nonempty_str,
+    HOOK_DEDUPE_BUCKET_SECONDS,
+    HOOK_QUEUE_LOCK_TIMEOUT_SECONDS,
     SchemaError,
 )
 from .project_root import skills_may_act, trace_project_root
-from .session import (
-    HOOK_DEDUPE_BUCKET_SECONDS,
-    HOOK_QUEUE_LOCK_TIMEOUT_SECONDS,
-    parse_stamp,
-    payload_ids,
-)
+from .session import parse_stamp, payload_ids
 
 
 # Drain Trace hook-queue hints for a project (Full enact wake-up).
@@ -147,7 +144,11 @@ def _meta(row: dict) -> dict:
 
 
 def is_end(row: dict) -> bool:
-    return event_key(hook_event(_meta(row), row.get("event", ""))) in {"stop", "sessionend"}
+    return event_key(hook_event(_meta(row), row.get("event", ""))) == "sessionend"
+
+
+def is_checkpoint(row: dict) -> bool:
+    return event_key(hook_event(_meta(row), row.get("event", ""))) == "stop"
 
 
 def cue_session(row: dict) -> str:
@@ -168,8 +169,14 @@ def _dedupe(rows: list[dict]) -> list[dict]:
     unique = {}
     for row in rows:
         key = cue_key(row)
-        if key not in unique or row.get("status") == "handled":
+        previous = unique.get(key)
+        if previous is None:
             unique[key] = row
+        else:
+            chosen = row if row.get("local_adapter") and not previous.get("local_adapter") else previous
+            unique[key] = dict(chosen, status="handled") if (
+                row.get("status") == "handled" or previous.get("status") == "handled"
+            ) else chosen
     return list(unique.values())
 
 
@@ -200,16 +207,29 @@ def enqueue_hook(project_root: Path, home: Path, record: dict) -> bool:
             except OSError:
                 continue
         incoming = cue_key(record)
+        duplicate = False
         for path in locked:
-            for row in _read_jsonl(path):
+            lines = [(line, _decode(line)) for line in _lines(path)]
+            changed = False
+            for index, (line, row) in enumerate(lines):
+                if row is None:
+                    continue
                 existing = cue_key(row)
-                if existing == incoming:
-                    return False
-                # A duplicate may straddle the edge of consecutive buckets.
-                if existing[:3] == incoming[:3] and existing[4:] == incoming[4:]:
-                    before, after = parse_stamp(row.get("enqueued_at")), parse_stamp(record.get("enqueued_at"))
-                    if before and after and abs((after - before).total_seconds()) < HOOK_DEDUPE_BUCKET_SECONDS:
-                        return False
+                if existing[:3] != incoming[:3] or existing[4:] != incoming[4:]:
+                    continue
+                before, after = parse_stamp(row.get("enqueued_at")), parse_stamp(record.get("enqueued_at"))
+                if existing != incoming and not (
+                        before and after and abs((after - before).total_seconds()) < HOOK_DEDUPE_BUCKET_SECONDS):
+                    continue
+                duplicate = True
+                if record.get("local_adapter") and not row.get("local_adapter"):
+                    upgraded = dict(row, host=record["host"], local_adapter=True)
+                    lines[index] = (json.dumps(upgraded, ensure_ascii=False) + "\n", upgraded)
+                    changed = True
+            if changed:
+                atomic_write_text(path, "".join(line for line, _ in lines))
+        if duplicate:
+            return False
         for path in locked:
             if path == inbox:
                 continue
@@ -270,16 +290,17 @@ def handoff_stranded(project_root: Path | str | None = None, *, home: Path | str
 
 
 def consume_pending(project_root, *, home=None, session_ids=None, include_unscoped=False,
-                    review=False, before=None) -> list[dict]:
+                    review=False, before=None, checkpoint_only=False) -> list[dict]:
     """Mark only the cues whose handling this entry point actually performed."""
     def matches(row):
         identifier = cue_session(row)
         if not identifier and include_unscoped:
             return True
-        if review and (not is_end(row) or not row.get("lifecycle")):
+        if review and (not (is_end(row) or is_checkpoint(row)) or not row.get("lifecycle")):
             return True
         stamp = parse_stamp(row.get("enqueued_at"))
-        return bool(session_ids and identifier in session_ids and is_end(row)
+        return bool(session_ids and identifier in session_ids
+                    and (is_checkpoint(row) or is_end(row) and not checkpoint_only)
                     and (before is None or stamp is None or stamp <= before))
 
     return _transfer(project_root, home, consume=matches)
@@ -364,66 +385,4 @@ def write_queue(path: Path | str, items: list[dict]) -> list[dict]:
         raise SchemaError("queue ids must be unique")
     path = Path(path).expanduser()
     atomic_write_text(path, json.dumps({"items": validated}, indent=2, ensure_ascii=False) + "\n")
-    return validated
-
-
-# Decide-later markdown companion; JSON is canonical for tooling.
-
-def default_queue_md_path(project_root: Path | str) -> Path:
-    return Path(project_root).expanduser().resolve() / ".trace" / "decide-later.md"
-
-
-def write_queue_markdown(path: Path | str, items: list[dict]) -> list[dict]:
-    """Human-readable summary only. Does not round-trip complex fields through YAML."""
-    validated = [validate_queue_item(dict(item)) for item in items]
-    path = Path(path).expanduser()
-    body_lines = [
-        "---",
-        "schema_version: 1",
-        "canonical: decide-later.json",
-        "---",
-        "",
-        "# Decide later (deferred answers)",
-        "",
-        "Prefer asking in the coding agent. This file is a thin mirror of `decide-later.json`.",
-        "",
-    ]
-    for item in validated:
-        body_lines.append(f"## {item['id']} ({item['status']})")
-        body_lines.append(f"- action: {item['action']}")
-        body_lines.append(f"- why: {item['why_doubtful']}")
-        body_lines.append(f"- would resolve: {item['would_resolve']}")
-        if item.get("bytes") is not None:
-            body_lines.append(f"- bytes: {item['bytes']}")
-        body_lines.append("")
-    atomic_write_text(path, "\n".join(body_lines).rstrip() + "\n")
-    return validated
-
-
-def load_queue_markdown(path: Path | str) -> list[dict]:
-    path = Path(path).expanduser()
-    if path.suffix == ".json":
-        return load_queue(path)
-    sibling = path.with_suffix(".json")
-    if sibling.is_file():
-        return load_queue(sibling)
-    if not path.is_file():
-        return []
-    from .core import load_frontmatter
-
-    meta, _body = load_frontmatter(path.read_text(encoding="utf-8"))
-    items = meta.get("items") or []
-    if isinstance(items, str):
-        try:
-            items = json.loads(items)
-        except json.JSONDecodeError:
-            items = []
-    return [validate_queue_item(dict(item)) for item in items]
-
-
-def write_both(project_root: Path | str, items: list[dict]) -> list[dict]:
-    """Write json (canonical) then markdown summary."""
-    root = Path(project_root).expanduser().resolve() / ".trace"
-    validated = write_queue(root / "decide-later.json", items)
-    write_queue_markdown(root / "decide-later.md", validated)
     return validated

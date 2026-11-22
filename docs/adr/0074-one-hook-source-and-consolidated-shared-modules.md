@@ -22,7 +22,7 @@ Consolidate around the runtime concerns below. The package initializer keeps its
 | `approvals` | `approvals`, `consent` |
 | `core` | `file_lock`, `frontmatter`, `io`, `redact`, `schemas` |
 | `coverage_ledger` | `coverage_ledger`, `diagnostics` |
-| `find_signals` | `categories`, `find_signals`, `footprint`, `space` |
+| `storage` | `categories`, `find_signals`, `footprint`, `space` |
 | `hook_lifecycle` | `cli_session`, `health`, `hook_lifecycle` |
 | `hook_queue` | `hook_queue`, `queue`, `queue_md` |
 | `install_manifest` | `install_manifest` |

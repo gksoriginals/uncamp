@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .core import atomic_write_text
-from .find_signals import is_kind_location, kind_id_from_location, kind_location
+from .storage import is_kind_location, kind_id_from_location
 
 
 # Project Trace preferences: one file under `.trace/preferences.json`.
@@ -19,7 +19,6 @@ LEGACY_MODE_REL = Path(".trace") / "project-mode.json"
 LEGACY_SUPPRESS_REL = Path(".trace") / "suppressed-items.json"
 # Accept legacy discovery|full on read/write; always persist canonical names.
 VALID_MODES = frozenset({"default", "record_only", "discovery", "full"})
-CANONICAL_MODES = frozenset({"default", "record_only"})
 SCHEMA_VERSION = 1
 
 
@@ -210,14 +209,6 @@ def write_suppressions(project_root: Path | str, items: list[dict[str, Any]]) ->
 
 # Per-project Trace mode: default (clean up with consent) vs record_only.
 
-MODE_REL = LEGACY_MODE_REL
-VALID = CANONICAL_MODES
-
-
-def mode_path(project_root: Path | str) -> Path:
-    """Legacy path; preferences.json is authoritative after migrate."""
-    return Path(project_root).expanduser() / MODE_REL
-
 
 def find_project_root(start: Path | str) -> Path | None:
     """Walk up for a *project* Trace folder — not the global `~/.trace` index home."""
@@ -249,18 +240,7 @@ def refuse_trash_if_record_only(start: Path | str) -> None:
         raise ValueError("record-only: project mode forbids Trash; record Item/Actions only")
 
 
-# Back-compat alias (pre-ADR-0059 name).
-refuse_trash_if_discovery = refuse_trash_if_record_only
-
-
 # Per-item suppressions: app writes; skills skip all action on matching targets.
-
-SUPPRESS_REL = LEGACY_SUPPRESS_REL
-
-
-def suppressions_path(project_root: Path | str) -> Path:
-    """Legacy path; preferences.json is authoritative after migrate."""
-    return Path(project_root).expanduser() / SUPPRESS_REL
 
 
 def _write(project_root: Path | str, items: list[dict[str, Any]]) -> Path:
@@ -381,39 +361,6 @@ def refuse_trash_if_suppressed(start: Path | str, *, relative_path: str | None =
     location = str(candidate)
     if is_suppressed(root, location=location):
         raise ValueError("suppressed: item is ignored; restore from Ignored items before acting")
-
-
-def suppress_key_for_item(
-    *,
-    location: str,
-    what_id: str | None = None,
-    member_paths: list[str] | None = None,
-    is_kind_scoped: bool = False,
-    category_id: str | None = None,
-) -> list[dict[str, str]]:
-    """Expand a Home row into durable suppress entries (never coalesce: ids)."""
-    loc = location.strip()
-    if loc.startswith("coalesce:") and category_id:
-        loc = kind_location(category_id)
-    keys: list[dict[str, str]] = []
-    if is_kind_location(loc) or is_kind_scoped:
-        kind = kind_id_from_location(loc) or category_id
-        if kind:
-            entry: dict[str, str] = {"location": kind_location(kind)}
-            if what_id:
-                entry["what_id"] = what_id
-            keys.append(entry)
-            return keys
-    if member_paths and len(member_paths) > 1:
-        for path in member_paths:
-            keys.append({"location": path, **({"what_id": what_id} if what_id else {})})
-        return keys
-    if loc:
-        entry = {"location": loc}
-        if what_id:
-            entry["what_id"] = what_id
-        keys.append(entry)
-    return keys
 
 
 # Discovery→Full reconcile hint (not Trash consent).

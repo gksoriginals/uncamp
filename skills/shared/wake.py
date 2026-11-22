@@ -8,7 +8,6 @@ taxonomy or lock the agent into a scripted cleanup.
 
 from __future__ import annotations
 
-import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -85,33 +84,6 @@ def _is_trace_cli(path: Path) -> bool:
     except OSError:
         return False
     return _TRACE_CLI_MARKER in text
-
-
-def resolve_trace_cli() -> Path | None:
-    """Installed or packaged `tracectl` suitable for harness allow-rules."""
-    home = Path.home()
-    candidates: list[Path] = [
-        home / ".local" / "bin" / _TRACE_CLI_NAME,
-        Path(__file__).resolve().parent / "scripts" / _TRACE_CLI_NAME,
-    ]
-    which = shutil.which(_TRACE_CLI_NAME)
-    if which:
-        candidates.append(Path(which))
-    seen: set[str] = set()
-    for raw in candidates:
-        try:
-            path = raw.expanduser().resolve()
-        except OSError:
-            continue
-        key = str(path)
-        if key in seen:
-            continue
-        seen.add(key)
-        if not path.is_file() or not _is_trace_cli(path):
-            continue
-        if os.access(path, os.X_OK) or path.name == _TRACE_CLI_NAME:
-            return path
-    return None
 
 
 def helper_command(project_root: Path | str, *, script: str = "full_pass.py") -> str | None:

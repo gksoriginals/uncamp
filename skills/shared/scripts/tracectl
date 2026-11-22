@@ -16,6 +16,7 @@ When copied to ~/.local/bin, helpers are resolved from host skill installs
 from __future__ import annotations
 
 import json
+from contextlib import redirect_stderr, redirect_stdout
 import shlex
 import os
 import runpy
@@ -24,15 +25,14 @@ import sys
 from pathlib import Path
 
 TRACE_CLI_MARKER = "trace-helpers"
-TRACE_CLI_VERSION = "1.4.0"
 TRACE_CLI_NAME = "tracectl"
 
 
-COMMANDS: dict[str, str] = {
+COMMANDS: dict[str, str | None] = {
     "full-pass": "full_pass.py",
     "full_pass": "full_pass.py",
-    "find-signals": "find_signals.py",
-    "find_signals": "find_signals.py",
+    "find-signals": None,
+    "find_signals": None,
     "drain-hooks": "drain_hooks.py",
     "drain_hooks": "drain_hooks.py",
     "consent-check": "consent_check.py",
@@ -46,6 +46,8 @@ COMMANDS: dict[str, str] = {
     "setup-change-cue": "setup_change_cue.py",
     "session-start": "session_start.py",
     "session-end": "session_end.py",
+    "session-status": "session_status.py",
+    "session-usage": "session_usage.py",
     "note-workload": "note_workload.py",
     "brief": "brief.py",
     "formats": "formats.py",
@@ -269,16 +271,10 @@ def _doctor(*, as_json: bool = False, project_shim: Path | None = None) -> int:
     return 0 if payload["ok"] else 1
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
+def _dispatch(args: list[str], shim: Path | None) -> int:
     if not args or args[0] in {"-h", "--help", "help"}:
         print(_usage())
         return 0 if args else 2
-    shim = _project_shim(args[1:])
-    if shim and shim.resolve() != Path(__file__).resolve():
-        expected = shim.parent.parent / "skills" / "trace-shared" / "scripts" / TRACE_CLI_NAME
-        if shim.resolve() == expected.resolve():
-            os.execv(sys.executable, [sys.executable, str(shim), *args])
     if args[0] in {"-V", "--version", "version"}:
         print(f"{TRACE_CLI_NAME} {TRACE_CLI_VERSION} ({TRACE_CLI_MARKER})")
         return 0
@@ -286,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
         return _doctor(as_json="--json" in args[1:], project_shim=shim)
     cmd = args[0]
     script_name = COMMANDS.get(cmd)
-    if script_name is None:
+    if cmd not in COMMANDS:
         print(f"unknown command: {cmd}\n{_usage()}", file=sys.stderr)
         return 2
     scripts = _scripts_dir()
@@ -297,6 +293,9 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if script_name is None:
+        from shared.storage import find_signals_main
+        return find_signals_main(args[1:])
     skill = {"record": "memory-writer", "items": "trace"}.get(cmd)
     script = (scripts.parent.parent / skill / "scripts" if skill else scripts) / script_name
     if not script.is_file():
@@ -313,6 +312,99 @@ def main(argv: list[str] | None = None) -> int:
             return code
         return 1
     return 0
+
+
+def _version() -> str:
+    scripts = _scripts_dir()
+    if scripts:
+        try:
+            return (scripts.parent / "VERSION").read_text(encoding="utf-8").strip()
+        except OSError:
+            pass
+    return "unknown"
+
+
+TRACE_CLI_VERSION = _version()
+
+
+class _MeteredOutput:
+    def __init__(self, stream):
+        self.stream = stream
+        self.bytes = 0
+
+    def write(self, text: str) -> int:
+        count = self.stream.write(text)
+        self.bytes += len(text[:count].encode(self.stream.encoding or "utf-8", errors="replace"))
+        return count
+
+    @property
+    def buffer(self):
+        return _MeteredOutputBytes(self)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+class _MeteredOutputBytes:
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, data: bytes) -> int:
+        count = self.stream.stream.buffer.write(data)
+        self.stream.bytes += count
+        return count
+
+    def __getattr__(self, name):
+        return getattr(self.stream.stream.buffer, name)
+
+
+def _meter(args, stdout_bytes: int, stderr_bytes: int) -> None:
+    from shared.project_root import skills_may_act, trace_project_root
+    from shared.hook_lifecycle import record_cli_usage, resolve
+    from shared.session import env_id, session_file
+
+    root = trace_project_root(_project_arg(args[1:]))
+    if not skills_may_act(root):
+        return
+    requested = None
+    for index, arg in enumerate(args[1:], start=1):
+        key, separator, value = arg.partition("=")
+        if key in {"--session", "--session-id"}:
+            requested = value if separator else next(iter(args[index + 1:index + 2]), None)
+            break
+    command = args[0].replace("_", "-") if args else "help"
+    if command not in COMMANDS and command not in {"doctor", "help"}:
+        command = "version" if command in {"-V", "--version", "version"} else "help"
+    identifier = requested if command == "session-usage" else env_id()
+    if not identifier and requested and session_file(root, requested).is_file():
+        identifier = requested
+    if not identifier:
+        _, identifier, _, _, _ = resolve(root, requested)
+    record_cli_usage(root, identifier, command, stdout_bytes, stderr_bytes)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    shim = _project_shim(args[1:])
+    if shim and shim.resolve() != Path(__file__).resolve():
+        expected = shim.parent.parent / "skills" / "trace-shared" / "scripts" / TRACE_CLI_NAME
+        if shim.resolve() == expected.resolve():
+            os.execv(sys.executable, [sys.executable, str(shim), *args])
+    scripts = _scripts_dir()
+    if scripts is None:
+        return _dispatch(args, shim)
+    sys.path.insert(0, str(scripts))
+    from _shared_path import ensure_shared
+    ensure_shared()
+    stdout, stderr = _MeteredOutput(sys.stdout), _MeteredOutput(sys.stderr)
+    try:
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            return _dispatch(args, shim)
+    finally:
+        try:
+            _meter(args, stdout.bytes, stderr.bytes)
+        except (OSError, ValueError):
+            pass
 
 
 if __name__ == "__main__":

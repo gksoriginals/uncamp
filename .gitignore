@@ -1,6 +1,7 @@
 evals/out/
 **/__pycache__/
 *.pyc
+.DS_Store
 app/*.xcodeproj/
 app/DerivedData/
 app/build/

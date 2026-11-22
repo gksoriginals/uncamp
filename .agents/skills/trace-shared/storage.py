@@ -5,15 +5,21 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shutil
+import stat
 import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .session import parse_stamp, START_FOOTPRINT_BUDGET_SECONDS
+from .core import (
+    FOOTPRINT_CHEAP_DIRECTORY_ENTRIES,
+    FOOTPRINT_ENTRY_TIMEOUT_SECONDS,
+    START_FOOTPRINT_BUDGET_SECONDS,
+    metric_off,
+)
+from .session import parse_stamp
 
 
 # Optional project-storage facts snapshot; no decide/Trash policy (ADR-0053).
@@ -396,6 +402,63 @@ def load_find_signals(path: Path | str) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def find_signals_main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    from .project_root import skills_may_act, trace_project_root
+
+    parser = argparse.ArgumentParser(description="Report optional project storage evidence.")
+    parser.add_argument("--project-root", type=Path, default=Path.cwd())
+    parser.add_argument("--write", action="store_true", help="Write .trace/find-signals.json")
+    parser.add_argument(
+        "--diff",
+        action="store_true",
+        help="Compare a fresh snapshot to .trace/find-signals.json (or --against)",
+    )
+    parser.add_argument("--against", type=Path, default=None, help="Previous snapshot JSON path")
+    parser.add_argument(
+        "--profile",
+        choices=("full", "cheap"),
+        default="full",
+        help="full includes sizes/docker; cheap is worktrees+lockfiles (SessionStart)",
+    )
+    args = parser.parse_args(argv)
+    root = trace_project_root(args.project_root)
+    if not skills_may_act(root):
+        print(json.dumps({"ok": False, "error": "skills_may_act:false", "project_root": str(root)}))
+        return 2
+    if args.diff:
+        result = evaluate_find_signals(
+            root,
+            write_baseline=True,
+            refresh=bool(args.write),
+            against=args.against,
+            profile=args.profile,
+        )
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "project_root": result["project_root"],
+                    "diff": result["diff"],
+                    "current": result["current"],
+                    "path": result.get("path"),
+                    "baseline_written": result.get("baseline_written"),
+                    "refreshed": result.get("refreshed"),
+                },
+                ensure_ascii=False,
+            )
+        )
+        return 0
+    if args.write:
+        path = write_find_signals(root, profile=args.profile)
+        print(json.dumps({"ok": True, "path": str(path), "project_root": str(root), "profile": args.profile}))
+        return 0
+    print(json.dumps(collect_find_signals(root, profile=args.profile), ensure_ascii=False))
+    return 0
+
+
+
 # Session footprint outside the project tree: shared caches and /tmp scratch.
 #
 # Point readings only. A directory we cannot measure stays a lower bound so the
@@ -503,8 +566,12 @@ def default_tmp_dirs() -> list[Path]:
 
 def measure_tree(path: Path, *, timeout: float = 2.0) -> int | None:
     """Return size in bytes, or None when the reading is unknown."""
-    if not path.exists():
+    try:
+        path.lstat()
+    except FileNotFoundError:
         return 0
+    except OSError:
+        return None
     try:
         out = subprocess.check_output(
             ["du", "-sk", str(path)],
@@ -580,6 +647,9 @@ def snapshot_scratch(
     tmp_dirs: list[Path] | None = None,
     *,
     session_started_at: str = "",
+    session_ended_at: str = "",
+    deadline: float | None = None,
+    project: Path | None = None,
 ) -> dict[str, int | None]:
     """Sizes of direct tmp children created or modified on or after session start.
 
@@ -589,10 +659,16 @@ def snapshot_scratch(
     if parse_stamp(session_started_at) is None:
         return {}
     sizes: dict[str, int | None] = {}
+    end = parse_stamp(session_ended_at)
     for child in _tmp_children(tmp_dirs):
+        if project is not None and _overlaps(child, project):
+            continue
         if not touched_on_or_after(child, session_started_at):
             continue
-        sizes[str(child)] = _child_size(child, timeout=1.0)
+        if end and (_entry_epoch(child) or 0) > end.timestamp():
+            continue
+        remaining = deadline - time.monotonic() if deadline is not None else FOOTPRINT_ENTRY_TIMEOUT_SECONDS
+        sizes[str(child)] = _child_size(child, timeout=min(FOOTPRINT_ENTRY_TIMEOUT_SECONDS, remaining)) if remaining > 0 else None
     return sizes
 
 
@@ -600,6 +676,7 @@ def snapshot_tmp_baseline(
     tmp_dirs: list[Path] | None = None,
     *,
     budget_s: float = START_FOOTPRINT_BUDGET_SECONDS,
+    project: Path | None = None,
 ) -> dict[str, int | None]:
     """Size of each direct tmp child at session start.
 
@@ -610,60 +687,207 @@ def snapshot_tmp_baseline(
     deadline = time.monotonic() + budget_s
     sizes: dict[str, int | None] = {}
     for child in _tmp_children(tmp_dirs):
-        if _entry_epoch(child) is None:
+        if (project is not None and _overlaps(child, project)) or _entry_epoch(child) is None:
             continue
         if time.monotonic() >= deadline:
             sizes[str(child)] = None
             continue
-        remaining = max(0.1, deadline - time.monotonic())
+        remaining = max(0.001, deadline - time.monotonic())
         sizes[str(child)] = _child_size(child, timeout=min(1.0, remaining))
     return sizes
 
 
-def diff_footprint(
-    before_caches: dict[str, int | None],
-    after_caches: dict[str, int | None],
-    before_scratch: dict[str, int | None],
-    after_scratch: dict[str, int | None],
-) -> dict[str, Any]:
-    parts: list[dict[str, Any]] = []
-    total = 0
-    lower = False
-    names = set(before_caches) | set(after_caches)
-    for name in sorted(names):
+def unmeasured(name: str, reason: str, **evidence) -> dict:
+    return {"name": name, "status": "unmeasured", "reason": reason, "lower_bound": True, **evidence}
+
+
+def _growth(name: str, start, end, **evidence) -> dict | None:
+    if not isinstance(end, int):
+        reason = end.get("reason") if isinstance(end, dict) else "Current byte size unavailable"
+        return unmeasured(name, reason, **evidence)
+    if not isinstance(start, int):
+        if metric_off("disk_bytes", 0, end):
+            reason = start.get("reason") if isinstance(start, dict) else "Starting byte size unavailable"
+            return {"name": name, "status": "unknown_start", "reason": reason,
+                    "observed_bytes": end, "lower_bound": True, **evidence}
+        if isinstance(start, dict):
+            return unmeasured(name, start["reason"], **evidence)
+        return None
+    if metric_off("disk_bytes", start, end):
+        return {"name": name, "status": "measured", "bytes": end - start,
+                "lower_bound": False, **evidence}
+    return None
+
+
+def footprint_report(parts: list[dict]) -> dict:
+    measured = [part for part in parts if part["status"] == "measured"]
+    unknown_start = [part for part in parts if part["status"] == "unknown_start"]
+    unavailable = [part for part in parts if part["status"] == "unmeasured"]
+    totals: dict[str, int] = {}
+    nested: dict[str, int] = {}
+    for part in measured:
+        scope = part.get("included_in")
+        if scope:
+            nested[scope] = nested.get(scope, 0) + part["bytes"]
+        else:
+            totals[part["name"]] = part["bytes"]
+    growth = sum(max(totals.get(path, 0), nested.get(path, 0)) for path in totals.keys() | nested.keys())
+    return {"bytes": growth if measured or not (unknown_start or unavailable) else None,
+            "measured_growth_bytes": growth if measured or not (unknown_start or unavailable) else None,
+            "measured_growth": measured, "unknown_start": unknown_start, "unmeasured": unavailable,
+            "lower_bound": bool(unknown_start or unavailable), "parts": parts}
+
+
+def diff_footprint(before_caches, after_caches, before_scratch, after_scratch) -> dict:
+    parts = []
+    for name in sorted(before_caches.keys() | after_caches.keys()):
         start = before_caches.get(name)
         end = after_caches.get(name)
-        if start is None or end is None:
-            lower = True
-            parts.append({"name": name, "bytes": None, "lower_bound": True})
-            continue
-        delta = max(0, end - start)
-        total += delta
-        if delta:
-            parts.append({"name": name, "bytes": delta, "lower_bound": False})
-    for path, size in after_scratch.items():
-        if size is None or (path in before_scratch and before_scratch.get(path) is None):
-            lower = True
-            parts.append({"name": path, "candidate": True, "bytes": None, "lower_bound": True})
-            continue
-        if path not in before_scratch:
-            total += size
-            parts.append({"name": path, "candidate": True, "bytes": size, "lower_bound": False})
-            continue
-        previous = int(before_scratch[path] or 0)
-        delta = max(0, size - previous)
-        if delta:
-            total += delta
-            parts.append({"name": path, "candidate": True, "bytes": delta, "lower_bound": False})
-    return {"bytes": total, "lower_bound": lower, "parts": parts}
+        if name in before_caches and start is None:
+            start = unmeasured(name, "Starting cache size unavailable")
+        part = _growth(name, start, end)
+        if part:
+            parts.append(part)
+    for name, end in after_scratch.items():
+        part = _growth(name, before_scratch.get(name), end, candidate=True,
+                       evidence="Temporary entry was created or changed during the session")
+        if part:
+            parts.append(part)
+    return footprint_report(parts)
 
 
-def read_caches(paths: list[Path], *, deadline: float | None = None) -> dict[str, int | None]:
-    sizes = {}
+def read_caches(paths: list[Path], *, deadline: float | None = None) -> dict[str, int | dict]:
+    readings = {}
     for path in paths:
-        remaining = deadline - time.monotonic() if deadline is not None else 2.0
-        sizes[str(path)] = measure_tree(path, timeout=min(2.0, remaining)) if remaining > 0 else None
-    return sizes
+        remaining = deadline - time.monotonic() if deadline is not None else FOOTPRINT_ENTRY_TIMEOUT_SECONDS
+        if remaining <= 0:
+            readings[str(path)] = unmeasured(str(path), "Cache sizing budget exhausted")
+            continue
+        size = measure_tree(path, timeout=min(FOOTPRINT_ENTRY_TIMEOUT_SECONDS, remaining))
+        readings[str(path)] = size if size is not None else unmeasured(str(path), "Cache size unreadable or timed out")
+    return readings
+
+
+def _overlaps(path: Path, project: Path) -> bool:
+    return path == project or project in path.parents or path in project.parents
+
+
+def _entry_marks(scopes: list[Path], project: Path, deadline: float) -> tuple[dict, list[dict]]:
+    entries = {}
+    unavailable = []
+    for scope in scopes:
+        try:
+            with os.scandir(scope) as children:
+                for child in children:
+                    if time.monotonic() >= deadline:
+                        unavailable.append(unmeasured(str(scope), "Footprint mark budget exhausted"))
+                        break
+                    path = Path(child.path)
+                    if ".trace" in path.parts or _overlaps(path, project):
+                        continue
+                    try:
+                        info = child.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    except OSError:
+                        unavailable.append(unmeasured(str(path), "Entry metadata unavailable"))
+                        continue
+                    folder = stat.S_ISDIR(info.st_mode)
+                    entries[str(path)] = {"mtime_ns": info.st_mtime_ns, "device": info.st_dev,
+                                          "inode": info.st_ino, "directory": folder,
+                                          "size": None if folder else info.st_blocks * 512}
+        except FileNotFoundError:
+            continue
+        except OSError:
+            unavailable.append(unmeasured(str(scope), "Directory entries unavailable"))
+    return entries, unavailable
+
+
+def _shallow_directory_mark(path: Path, deadline: float) -> tuple[int | None, dict]:
+    """Read bounded child metadata. A fully observed flat directory has a cheap byte size."""
+    children_mark = {}
+    try:
+        size = path.lstat().st_blocks * 512
+        seen = set()
+        flat = True
+        with os.scandir(path) as children:
+            for index, child in enumerate(children):
+                if index >= FOOTPRINT_CHEAP_DIRECTORY_ENTRIES or time.monotonic() >= deadline:
+                    return None, children_mark
+                info = child.stat(follow_symlinks=False)
+                children_mark[child.name] = info.st_mtime_ns
+                if stat.S_ISDIR(info.st_mode):
+                    flat = False
+                key = info.st_dev, info.st_ino
+                if key not in seen:
+                    size += info.st_blocks * 512
+                    seen.add(key)
+        return (size if flat else None), children_mark
+    except OSError:
+        return None, children_mark
+
+
+def footprint_mark(project: Path, platform_roots: list[Path], deadline: float) -> dict:
+    scopes = list(dict.fromkeys(root.resolve() for root in [Path.home(), *platform_roots]))
+    entries, unavailable = _entry_marks(scopes, project, deadline)
+    for name, entry in entries.items():
+        if time.monotonic() >= deadline:
+            unavailable.append(unmeasured(str(project), "Starting entry size budget exhausted"))
+            break
+        if entry["directory"] and Path(name) not in scopes:
+            entry["size"], entry["children"] = _shallow_directory_mark(Path(name), deadline)
+    return {"scopes": [str(scope) for scope in scopes], "entries": entries, "unavailable": unavailable}
+
+
+def changed_footprint(mark: dict, project: Path, started_at: str, ended_at: str,
+                      cache_readings: dict, deadline: float, extra_scopes: list[Path]) -> list[dict]:
+    """Size changed entries and retain the timestamp evidence and starting-size gaps."""
+    start, end = parse_stamp(started_at), parse_stamp(ended_at)
+    if not mark or not start or not end:
+        return []
+    start_ns, end_ns = int(start.timestamp() * 1e9), int(end.timestamp() * 1e9)
+    scopes = list(dict.fromkeys([*(Path(scope) for scope in mark["scopes"]), *(p.resolve() for p in extra_scopes)]))
+    after, unavailable = _entry_marks(scopes, project, deadline)
+    parts = [*mark["unavailable"], *unavailable]
+    caches = {Path(cache).resolve(): cache for cache in cache_readings}
+    for name, now in after.items():
+        old = mark["entries"].get(name)
+        path = Path(name)
+        if path in caches:
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            parts.append(unmeasured(name, "Footprint sizing budget exhausted"))
+            break
+        previous_stamp = old["mtime_ns"] if old else None
+        observed_stamp = now["mtime_ns"]
+        child_witness = None
+        size = now["size"]
+        if now["directory"]:
+            size, children = _shallow_directory_mark(path, deadline)
+            previous_children = old.get("children", {}) if old else {}
+            for child, mtime in children.items():
+                if start_ns <= mtime <= end_ns and previous_children.get(child) != mtime:
+                    child_witness = str(path / child)
+                    observed_stamp = mtime
+                    break
+        if not child_witness and (not start_ns <= observed_stamp <= end_ns or
+                                 old and all(old[key] == now[key] for key in ("device", "inode", "mtime_ns"))):
+            continue
+        covering = next((cache for scope, cache in caches.items() if scope in path.parents), None)
+        evidence = {"candidate": True, "mtime_before_ns": previous_stamp,
+                    "mtime_after_ns": now["mtime_ns"], "evidence": "Entry mtime changed during the session"}
+        if child_witness:
+            evidence.update(evidence="A direct child's mtime changed during the session", witness=child_witness,
+                            witness_mtime_ns=observed_stamp)
+        if now["directory"] and size is None and time.monotonic() < deadline:
+            size = measure_tree(path, timeout=min(deadline - time.monotonic(), FOOTPRINT_ENTRY_TIMEOUT_SECONDS))
+        part = _growth(name, old["size"] if old else None, size, **evidence)
+        if part:
+            if covering and cache_readings[covering]:
+                part["included_in"] = covering
+            parts.append(part)
+    return parts
 
 
 def is_ephemeral_root(path: str) -> bool:
@@ -892,7 +1116,3 @@ def suggest_kind(name: str = "", path: str = "", *, kind: str | None = None) -> 
     """
     del name, path
     return recorded_kind(kind)
-
-
-def normalize_action(action: str | None) -> str:
-    return re.sub(r"\s+", " ", (action or "").strip().lower())

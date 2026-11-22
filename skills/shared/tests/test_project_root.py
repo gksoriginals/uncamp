@@ -15,7 +15,6 @@ sys.path.insert(0, str(ROOT))
 from shared.preferences import find_project_root
 from shared.project_root import is_project_trace_dir, primary_worktree_path, trace_project_root
 from shared.hook_queue import drain_hooks
-from shared.hook_queue import write_both, load_queue_markdown
 
 
 def _git(cwd: Path, args: list[str], env: dict) -> None:
@@ -123,32 +122,6 @@ class ProjectRootTests(unittest.TestCase):
             remaining = (home / "hook-queue.jsonl").read_text(encoding="utf-8")
             self.assertIn(str(other), remaining)
             self.assertNotIn(str(proj), remaining)
-
-    def test_queue_md_round_trip_null_bytes(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / ".trace").mkdir()
-            item = {
-                "schema_version": 1,
-                "id": "dl1",
-                "project_id": "p",
-                "agent": "a",
-                "session_id": "s",
-                "artifact_id": "x",
-                "action": "review",
-                "why_doubtful": "unsure",
-                "bytes": None,
-                "completeness": "unknown",
-                "evidence_ids": ["e1"],
-                "would_resolve": "ask",
-                "first_observed": "2026-01-01T00:00:00Z",
-                "last_observed": "2026-01-01T00:00:00Z",
-                "status": "open",
-            }
-            write_both(root, [item])
-            loaded = load_queue_markdown(root / ".trace" / "decide-later.md")
-            self.assertEqual(len(loaded), 1)
-            self.assertIsNone(loaded[0]["bytes"])
 
 
 if __name__ == "__main__":

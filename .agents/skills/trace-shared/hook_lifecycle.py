@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import select
 import shlex
 import stat
 import subprocess
 import sys
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from .core import exclusive_lock
+from .core import atomic_write_text, exclusive_lock, SchemaError
 from .coverage_ledger import append_diagnostic, record_cue, record_pass
-from .find_signals import (
+from .storage import (
     cache_paths_from_json,
+    changed_footprint,
+    footprint_mark,
+    footprint_report,
     default_tmp_dirs,
     diff_footprint,
     measurement_cache_roots,
@@ -26,7 +31,7 @@ from .find_signals import (
     snapshot_scratch,
     snapshot_tmp_baseline,
 )
-from .hook_queue import consume_pending, enqueue_hook, hook_event, is_end
+from .hook_queue import append_record, consume_pending, enqueue_hook, hook_event, is_checkpoint, is_end
 from .project_root import skills_may_act, trace_project_root
 from .session import (
     bind_host,
@@ -34,23 +39,28 @@ from .session import (
     close_record,
     counts,
     env_id,
-    HOOK_PROCESS_PROBE_TIMEOUT_SECONDS,
-    host_usage,
+    host_tokens,
     new_session,
     parse_stamp,
     payload_ids,
     process_context,
+    read_baseline,
     read_session,
     session_file,
-    START_FOOTPRINT_BUDGET_SECONDS,
     token_report,
-    usage_fields,
-    utc_now,
+    trace_estimate,
     workloads_file,
+    write_baseline,
     write_session,
 )
+from .core import (
+    END_FOOTPRINT_BUDGET_SECONDS,
+    HOOK_DEDUPE_BUCKET_SECONDS,
+    HOOK_PROCESS_PROBE_TIMEOUT_SECONDS,
+    START_FOOTPRINT_BUDGET_SECONDS,
+)
 from .wake import assess_project_wake, format_wake_hook_output
-from .workloads import list_processes, ProcessFact, stop_session_workloads
+from .workloads import anchor_matches, list_processes, ProcessFact, stop_session_workloads
 
 
 # Cheap session baseline and end-of-session health report. No sampler daemon.
@@ -72,7 +82,6 @@ def capture_point(
     *,
     owned_pids: list[int] | None = None,
     disk_bytes: int = 0,
-    cache_dirs: list[Path] | None = None,
     include_host_counts: bool = True,
 ) -> dict[str, int]:
     """One reading. Host container and simulator counts are best-effort."""
@@ -104,11 +113,6 @@ def capture_point(
         containers = _count_lines(["docker", "ps", "-q"])
         if sys.platform == "darwin":
             simulators = _count_lines(["xcrun", "simctl", "list", "devices", "booted"])
-    disk = disk_bytes
-    if cache_dirs:
-        measured = read_caches(cache_dirs)
-        known = [value for value in measured.values() if value is not None]
-        disk += sum(known)
     return {
         "processes": len(pids),
         "ports": 0,
@@ -116,7 +120,7 @@ def capture_point(
         "simulators": simulators,
         "memory_bytes": memory,
         "cpu_percent": cpu,
-        "disk_bytes": disk,
+        "disk_bytes": disk_bytes,
         "tokens": 0,
     }
 
@@ -175,6 +179,12 @@ def _path_list(values: list[str] | None) -> list[Path]:
     return paths
 
 
+def _outside_caches(project: Path, *groups: list[Path]) -> list[Path]:
+    return [path for path in merge_cache_paths(*groups)
+            if path.resolve() != project and project not in path.resolve().parents
+            and path.resolve() not in project.parents]
+
+
 def _baseline_facts(raw: Any) -> list[ProcessFact] | None:
     if not isinstance(raw, list):
         return None
@@ -228,23 +238,25 @@ def _open_session(
     if previous and (not reopen or not previous.get("ended_at")):
         if cache_paths and not previous.get("ended_at"):
             stored = _path_list(previous.get("cache_paths"))
-            roots = merge_cache_paths(stored, cache_paths_from_json({"cache_paths": cache_paths}))
+            roots = _outside_caches(root, stored, cache_paths_from_json({"cache_paths": cache_paths}))
             existing = {path.resolve() for path in stored}
             added = [path for path in roots if path.resolve() not in existing]
             if added:
                 previous["cache_paths"] = [str(path) for path in roots]
-                previous.setdefault("footprint_mark", {}).setdefault("caches", {}).update(
+                baseline = read_baseline(root, previous)
+                baseline.setdefault("footprint_mark", {}).setdefault("caches", {}).update(
                     read_caches(added, deadline=time.monotonic() + START_FOOTPRINT_BUDGET_SECONDS))
+                write_baseline(root, session_id, baseline)
                 previous.setdefault("late_cache_paths", []).extend(str(path) for path in added)
                 write_session(root, previous)
         return previous
-    captured_at = captured_at or utc_now()
+    captured_at = captured_at or datetime.now(timezone.utc).isoformat()
     process_rows = list_processes() if process_rows is None else process_rows
     point = metrics if metrics is not None else capture_point(include_host_counts=measure_footprint)
     extra = cache_paths_from_json({"cache_paths": list(cache_paths or [])})
     platform = measurement_cache_roots() if platform_cache_roots is None else list(platform_cache_roots)
     scratch_roots = list(tmp_dirs) if tmp_dirs is not None else default_tmp_dirs()
-    roots = merge_cache_paths(platform if measure_footprint else [], extra)
+    roots = _outside_caches(root, platform if measure_footprint else [], extra)
     mark: dict[str, Any] = {"caches": {}, "scratch": {}, "tmp_baseline": {}}
     document = new_session(
         session_id=session_id,
@@ -257,33 +269,37 @@ def _open_session(
     )
     if measure_footprint:
         deadline = time.monotonic() + START_FOOTPRINT_BUDGET_SECONDS
+        entries = footprint_mark(root, platform, deadline)
         caches = read_caches(roots, deadline=deadline)
-        if metrics is None:
-            document["baseline"]["metrics"]["disk_bytes"] = sum(size for size in caches.values() if size is not None)
         mark = {
             "caches": caches,
-            "scratch": {},
-            "tmp_baseline": snapshot_tmp_baseline(scratch_roots, budget_s=max(0, deadline - time.monotonic())),
+            "entries": entries,
+            "discover_platform_roots": platform_cache_roots is None,
+            "tmp_baseline": snapshot_tmp_baseline(scratch_roots, budget_s=max(0, deadline - time.monotonic()),
+                                                  project=root),
         }
         if outside is None:
-            outside = diff_footprint(mark["caches"], mark["caches"], mark["scratch"], mark["scratch"])
-            outside["bytes"] = 0
-            document["outside_project"] = outside
+            document["outside_project"] = footprint_report([
+                *entries["unavailable"], *(size for size in caches.values() if isinstance(size, dict)),
+            ])
     elif tmp_dirs is None:
         scratch_roots = []
-    document["footprint_mark"] = mark
     document["cache_paths"] = [str(path) for path in roots]
     document["tmp_dirs"] = [str(path) for path in scratch_roots]
-    document["process_baseline"] = [
-        {"pid": row.pid, "started_at": row.started_at} for row in process_rows
-    ] if process_rows else None
+    process_baseline = [{"pid": row.pid, "started_at": row.started_at} for row in process_rows]
+    write_baseline(root, session_id, {"process_baseline": process_baseline or None, "footprint_mark": mark})
+    document["process_baseline_available"] = bool(process_baseline)
     document["late_open"] = late_open
     document["host_anchor"] = host_anchor
     document["require_host_link"] = require_host_link
+    document["tokens"]["trace"] = measured_trace(root, session_id)
     if previous:
-        document["previous_windows"] = [*previous.pop("previous_windows", []), {
-            key: previous.get(key) for key in ("started_at", "ended_at", "health", "tokens", "stopped", "kept", "candidates")
-        }]
+        history = session_file(root, session_id).with_suffix(".windows.jsonl")
+        for window in previous.get("previous_windows", []):
+            append_record(history, window)
+        append_record(history, {key: previous.get(key) for key in (
+            "started_at", "ended_at", "health", "tokens", "stopped", "kept", "candidates",
+        )})
     write_session(root, document)
     return document
 
@@ -302,6 +318,9 @@ def _close_session(
     setup_before: int = 0,
     setup_after: int = 0,
     tokens: dict[str, Any] | None = None,
+    transcript_samples: list[dict] | None = None,
+    local_adapter: bool = False,
+    late_close_reason: str | None = None,
     stop: bool = True,
     live: list[ProcessFact] | None = None,
     measure_footprint: bool = True,
@@ -325,32 +344,35 @@ def _close_session(
     ended, started = parse_stamp(ended_at), parse_stamp(document.get("started_at"))
     if ended and started and ended < started:
         return document
+    _update_usage(root, document, tokens=tokens, transcript_samples=transcript_samples,
+                  agent=agent, local_adapter=local_adapter, stamp=ended_at, final=True)
     if document.get("ended_at"):
-        incoming = counts(tokens)
-        if incoming:
-            document["tokens"] = token_report({**counts(document.get("tokens")), **incoming})
-            write_session(root, document)
+        write_session(root, document)
         return document
+    if late_close_reason:
+        document.update(late_close=True, late_close_reason=late_close_reason)
     owned = [row for identifier in dict.fromkeys([session_id, *(aliases or [])])
              for row in _load_owned(root, identifier)]
     stopped: list[dict] = []
     kept: list[dict] = []
     candidates: list[dict] = []
     result: dict = {}
-    baseline = _baseline_facts(document.get("process_baseline"))
+    sidecar = read_baseline(root, document)
+    baseline = _baseline_facts(sidecar.get("process_baseline"))
+    document["process_baseline_available"] = baseline is not None
     cutoff = document["started_at"]
-    if missing_start and host_anchor and provenance_started_at:
-        # The host supplied duration, so ancestry and cwd can independently
-        # link children even though the measurement window opened at teardown.
-        cutoff, baseline = provenance_started_at, []
+    if (missing_start or document.get("late_open")) and provenance_started_at:
+        cutoff = provenance_started_at
     if stop and not document.get("stop_phase"):
         result = stop_session_workloads(
             owned,
             project_root=str(root),
             session_started_at=cutoff,
+            session_ended_at=ended_at,
             keep_kinds=_keep_kinds(root),
             baseline=baseline,
             exclude_baseline_notes=not document.get("late_open"),
+            allow_detached=not _other_open_session(root, session_id, ended_at),
             live=live,
             host_anchor=document.get("host_anchor") or host_anchor,
             require_host_link=document.get("require_host_link", True),
@@ -362,76 +384,65 @@ def _close_session(
         stopped = result["stopped"]
         kept = result["kept"]
         candidates = [*result["candidates"], *result["unresolved"]]
-    mark = document.get("footprint_mark") if isinstance(document.get("footprint_mark"), dict) else {}
+    mark = sidecar.get("footprint_mark") or {}
+    captured_end = ended_at or datetime.now(timezone.utc).isoformat()
     if measure_footprint:
-        stored_caches = _path_list(document.get("cache_paths") if isinstance(document.get("cache_paths"), list) else [])
+        deadline = time.monotonic() + END_FOOTPRINT_BUDGET_SECONDS
+        stored_caches = _path_list(document.get("cache_paths"))
         extra = cache_paths_from_json({"cache_paths": list(cache_paths or [])})
-        if platform_cache_roots is not None:
-            platform = list(platform_cache_roots)
-        elif stored_caches:
-            platform = []
-        else:
-            platform = measurement_cache_roots()
-        roots = merge_cache_paths(stored_caches, platform, extra)
-        stored_tmp = _path_list(document.get("tmp_dirs") if isinstance(document.get("tmp_dirs"), list) else [])
-        scratch_roots = list(tmp_dirs) if tmp_dirs is not None else (stored_tmp or default_tmp_dirs())
-        before_caches = {key: value for key, value in (mark.get("caches") or {}).items()}
-        before_scratch: dict[str, int | None] = {}
-        for key, value in (mark.get("tmp_baseline") or {}).items():
-            before_scratch[str(key)] = value if value is None else int(value)
-        for key, value in (mark.get("scratch") or {}).items():
-            before_scratch.setdefault(str(key), value if value is None else int(value))
-        after_caches = read_caches(roots)
-        after_scratch = snapshot_scratch(
-            scratch_roots, session_started_at=str(document.get("started_at") or "")
-        )
-        outside = diff_footprint(before_caches, after_caches, before_scratch, after_scratch)
-        disk_extra = outside["bytes"] or 0
+        platform = (platform_cache_roots if platform_cache_roots is not None else
+                    measurement_cache_roots() if mark.get("discover_platform_roots", not mark.get("entries")) else
+                    [])
+        roots = _outside_caches(root, stored_caches, platform, extra)
+        stored_tmp = _path_list(document.get("tmp_dirs"))
+        scratch_roots = (list(tmp_dirs) if tmp_dirs is not None else
+                         stored_tmp if "tmp_dirs" in document else default_tmp_dirs())
+        before_caches = mark.get("caches") or {}
+        for path in document.get("late_cache_paths", []):
+            before_caches[path] = {"reason": "Cache size was first recorded after SessionStart"}
+        before_scratch = {**(mark.get("scratch") or {}), **(mark.get("tmp_baseline") or {})}
+        # Keep a bounded aggregate reading for explicit/platform cache scopes.
+        # Entry evidence gets its own deadline share so an unreadable root cannot starve it.
+        after_caches = read_caches(roots, deadline=min(deadline, time.monotonic() + END_FOOTPRINT_BUDGET_SECONDS / 2))
+        comparable = {name: isinstance(before_caches.get(name), int) and isinstance(size, int)
+                      for name, size in after_caches.items()}
+        changed = changed_footprint(mark.get("entries") or {}, root, document["started_at"], captured_end,
+                                    comparable, deadline, platform)
+        after_scratch = snapshot_scratch(scratch_roots, session_started_at=document["started_at"],
+                                         session_ended_at=captured_end, deadline=deadline, project=root)
+        aggregates = diff_footprint(before_caches, after_caches, before_scratch, after_scratch)
+        outside = footprint_report([*aggregates["parts"], *changed])
+        disk_extra = outside["measured_growth_bytes"]
     else:
-        outside = document.get("outside_project") or {"bytes": 0, "lower_bound": False, "parts": []}
+        outside = document.get("outside_project") or footprint_report([])
         disk_extra = 0
     if metrics is None:
         remaining = {row["pid"] for row in [*kept, *result.get("unresolved", [])]} if stop else set()
         disk_baseline = document["baseline"]["metrics"].get("disk_bytes", 0)
-        point = capture_point(owned_pids=sorted(remaining), disk_bytes=disk_baseline + disk_extra,
+        point = capture_point(owned_pids=sorted(remaining), disk_bytes=disk_baseline + (disk_extra or 0),
                               include_host_counts=measure_footprint)
     else:
         point = dict(metrics)
         point["disk_bytes"] = int(point.get("disk_bytes") or 0) + int(disk_extra)
-    detail = ""
-    if stopped:
-        detail = "; ".join(
-            f"{row.get('command') or row.get('pid')} ({row.get('cwd') or ''})" for row in stopped
-        )
     closed = close_record(
         document,
         metrics=point,
-        captured_at=ended_at or utc_now(),
+        captured_at=captured_end,
         setup_before=setup_before,
         setup_after=setup_after,
-        tokens=tokens,
+        tokens=document["tokens"],
         outside=outside,
         stopped=stopped,
         kept=kept,
         candidates=candidates,
-        leftover_detail=detail,
     )
+    if "process_baseline" in closed or "footprint_mark" in closed:
+        write_baseline(root, session_id, sidecar)
+        closed.pop("process_baseline", None)
+        closed.pop("footprint_mark", None)
     closed.pop("stop_phase", None)
     write_session(root, closed)
     return closed
-
-
-def list_processes_for_note() -> list[dict]:
-    return [
-        {
-            "pid": row.pid,
-            "ppid": row.ppid,
-            "pgid": row.pgid,
-            "started_at": row.started_at,
-            "command": row.command,
-        }
-        for row in list_processes()
-    ]
 
 
 # Resolve a session command against its current host or headless process.
@@ -522,6 +533,7 @@ def start(payload: dict, configured_host: str) -> dict:
     document = open_session(root, session_id=identifier, project_id=root.name, agent=host,
                             process_rows=rows, captured_at=captured_at, late_open=not bool(explicit),
                             host_anchor=anchor, require_host_link=True, cache_paths=cache_paths, reopen=True)
+    close_abandoned(root, exclude=identifier, cutoff=captured_at)
     assessment = assess_project_wake(root)
     consumed = consume_pending(root, include_unscoped=True)
     if consumed:
@@ -530,9 +542,7 @@ def start(payload: dict, configured_host: str) -> dict:
     scoped = f"{executable} brief --session-id {shlex.quote(identifier)} --project-root {shlex.quote(str(work))}"
     warning = " Warning: this session opened late and its health baseline is partial." if document.get("late_open") else ""
     assessment["message"] = (
-        f"Trace session ID: {identifier}. Use this exact ID. Run `{scoped}`. "
-        f"Use `{executable}` for all Trace commands. "
-        f"For bare tracectl, first run `export PATH={shlex.quote(str(cli_path(root).parent))}:\"$PATH\"`."
+        f"Trace session {identifier}. Run `{scoped}`."
         f"{warning}\n{assessment.get('message') or ''}"
     ).strip()
     assessment["wake"] = True
@@ -550,6 +560,9 @@ def start(payload: dict, configured_host: str) -> dict:
                     handle.writelines(f"export {key}={shlex.quote(value)}\n" for key, value in session_env.items())
         except OSError:
             pass
+    context = rendered.get("additional_context") or rendered.get("hookSpecificOutput", {}).get("additionalContext")
+    if isinstance(context, str):
+        record_cli_usage(root, identifier, "session-start-hook", len(context.encode("utf-8")), 0)
     return rendered
 
 
@@ -558,7 +571,8 @@ def enqueue(payload: dict, configured_host: str, event: str, adapter: Path) -> N
     if not (root / ".trace").is_dir() or (root / ".trace" / "opt-out").is_file():
         return
     name = hook_event(payload, event)
-    host = effective_host(configured_host, payload)
+    local_adapter = adapter.resolve().is_relative_to(root / ".trace" / "hooks")
+    host = configured_host if local_adapter and configured_host else effective_host(configured_host, payload)
     ids = payload_ids(payload)
     identifier = (ids[0] if ids else "") or env_id()
     anchor, fallback = (None, "")
@@ -575,8 +589,8 @@ def enqueue(payload: dict, configured_host: str, event: str, adapter: Path) -> N
     if isinstance(payload.get("cwd"), str):
         meta["cwd"] = str(work)
     record = {"schema_version": 1, "kind": "hook", "event": name, "host": host,
-              "project": str(root), "enqueued_at": stamp, "meta": meta}
-    managed = skills_may_act(root) and is_end(record) and bool(identifier)
+              "project": str(root), "enqueued_at": stamp, "meta": meta, "local_adapter": local_adapter}
+    managed = skills_may_act(root) and (is_end(record) or is_checkpoint(record)) and bool(identifier)
     if managed:
         record["lifecycle"] = True
     if not managed:
@@ -602,7 +616,8 @@ def enqueue(payload: dict, configured_host: str, event: str, adapter: Path) -> N
     if os.environ.get("TRACE_HOOK_SYNC") == "1":
         finish(packet)
         return
-    log = root / ".trace" / "hook-worker.log"
+    log = root / ".trace" / "tmp" / "hook-worker.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(log, os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as handle:
         subprocess.Popen([sys.executable, str(adapter), "--worker", json.dumps(packet)],
@@ -625,16 +640,25 @@ def finish(packet: dict) -> dict:
     root = Path(packet["project"])
     if not skills_may_act(root):
         return {}
-    if not _record_hook(root, packet["cue"]):
-        return {}
+    cue = packet["cue"]
+    _record_hook(root, cue)
     identifier, *aliases = packet["ids"]
-    tokens = host_usage(packet["data"], Path(packet["work"]))
-    result = close_session(root, session_id=identifier, aliases=aliases, tokens=tokens,
-                           agent=packet["host"], host_anchor=packet["anchor"], ended_at=packet["stamp"],
-                           provenance_started_at=packet["provenance_started_at"])
-    handled = consume_pending(root, session_ids={identifier, *aliases}, before=parse_stamp(packet["stamp"]))
+    tokens, samples = read_host_session(packet["data"], Path(packet["work"]), packet["host"], identifier)
+    options = dict(tokens=tokens, transcript_samples=samples, agent=packet["host"],
+                   local_adapter=cue.get("local_adapter", False))
+    checkpoint = is_checkpoint(cue)
+    if checkpoint:
+        result = checkpoint_usage(root, identifier, stamp=packet["stamp"], host_anchor=packet["anchor"],
+                                  open_missing=True, **options)
+    else:
+        result = close_session(root, session_id=identifier, aliases=aliases, host_anchor=packet["anchor"],
+                               ended_at=packet["stamp"], provenance_started_at=packet["provenance_started_at"],
+                               **options)
+    handled = consume_pending(root, session_ids={identifier, *aliases}, before=parse_stamp(packet["stamp"]),
+                              checkpoint_only=checkpoint)
     if handled:
-        record_pass(root, session_ids=[identifier], drained=handled, host=packet["host"], source="session-end")
+        record_pass(root, session_ids=[identifier], drained=handled, host=packet["host"],
+                    source="stop-checkpoint" if checkpoint else "session-end")
     return result
 
 
@@ -646,3 +670,369 @@ def diagnose(exc: Exception) -> None:
             append_diagnostic(root, f"lifecycle hook failed: {type(exc).__name__}")
     except OSError:
         pass
+
+
+def _session_documents(root: Path):
+    for path in (root / ".trace" / "sessions").glob("*.json"):
+        if "." in path.stem:
+            continue
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+            if path == session_file(root, document["session_id"]):
+                yield path, document
+        except (KeyError, OSError, TypeError, ValueError):
+            continue
+
+
+def _other_open_session(root: Path, identifier: str, cutoff: str | None) -> bool:
+    end = parse_stamp(cutoff)
+    for _, document in _session_documents(root):
+        if document["session_id"] == identifier or document.get("ended_at"):
+            continue
+        began = parse_stamp(document.get("started_at"))
+        if not end or not began or began < end:
+            return True
+    return False
+
+
+def close_abandoned(root: Path, *, exclude: str | None = None, cutoff: str | None = None) -> None:
+    """Recover sessions whose recorded host identity is gone."""
+    cutoff = cutoff or datetime.now(timezone.utc).isoformat()
+    end = parse_stamp(cutoff)
+    for path, candidate in _session_documents(root):
+        identifier = candidate["session_id"]
+        anchor = candidate.get("host_anchor")
+        started = parse_stamp(candidate.get("started_at"))
+        if (candidate.get("ended_at") or identifier == exclude or not isinstance(anchor, dict)
+                or not started or not end or started >= end):
+            continue
+        try:
+            with exclusive_lock(path):
+                current = read_session(root, identifier)
+                if current.get("ended_at") or current.get("host_anchor") != anchor:
+                    continue
+                rows = list_processes()
+                if not rows or any(anchor_matches(row, anchor, check_group=False)
+                                   and not row.state.startswith("Z") for row in rows):
+                    continue
+                tokens, samples = read_host_session({}, root, current.get("agent", "unknown"), identifier)
+                _close_session(root, session_id=identifier, ended_at=cutoff, tokens=tokens,
+                               transcript_samples=samples,
+                               late_close_reason="The recorded host process exited without SessionEnd")
+            handled = consume_pending(root, session_ids={identifier}, before=parse_stamp(cutoff))
+            if handled:
+                record_pass(root, session_ids=[identifier], drained=handled, source="late-session-end")
+        except (KeyError, OSError, TypeError, ValueError, SchemaError):
+            continue
+
+
+# CLI output is metered outside helper dispatch so failures and verbose requests
+# are included. The session lock orders append, checkpoints, and SessionEnd.
+
+def _usage_file(root: Path, identifier: str, suffix: str) -> Path:
+    return session_file(root, identifier).with_suffix(suffix)
+
+
+def measured_trace(root: Path, identifier: str) -> dict:
+    calls_path = _usage_file(root, identifier, ".usage.jsonl")
+    transcript_path = _usage_file(root, identifier, ".transcript.json")
+    calls = []
+    if calls_path.is_file():
+        with calls_path.open(encoding="utf-8") as handle:
+            calls = [row for row in _json_lines(handle) if isinstance(row, dict)]
+    if not transcript_path.is_file():
+        return trace_estimate(calls)
+    transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
+    matched = set()
+    # The transcript can wrap several CLI invocations in a single tool call.
+    # Use the larger of its output size and the matched CLI receipts.
+    positions: dict[str, list[int]] = {}
+    for index, call in enumerate(calls):
+        positions.setdefault(call["command"], []).append(index)
+    queues = {name: deque(indices) for name, indices in positions.items()}
+    samples = []
+    for entry in transcript:
+        indices = [queues[name].popleft() for name in entry["commands"] if queues.get(name)]
+        matched.update(indices)
+        metered = sum(calls[index]["stdout_bytes"] + calls[index]["stderr_bytes"] for index in indices)
+        samples.append({**entry, "stdout_bytes": max(entry["stdout_bytes"], metered)})
+    # Position unobserved CLI receipts conservatively using the CLI call order.
+    transcript_turns = max((entry["remaining_turns"] for entry in transcript), default=0)
+    samples.extend(
+        dict(call, remaining_turns=max(len(calls) - index, transcript_turns)
+             if call["command"] == "session-start-hook" else len(calls) - index)
+        for index, call in enumerate(calls) if index not in matched
+    )
+    return trace_estimate(samples, transcript=True)
+
+
+def _update_usage(root: Path, document: dict, *, tokens: dict | None = None,
+                  transcript_samples: list[dict] | None = None, agent: str = "unknown",
+                  local_adapter: bool = False, stamp: str | None = None, final: bool = False) -> None:
+    identifier = document["session_id"]
+    stamp = stamp or datetime.now(timezone.utc).isoformat()
+    previous = document.get("usage_checkpoint") or {}
+    incoming = host_tokens(tokens)
+    known = "status" not in incoming
+    old = host_tokens(document.get("tokens"))
+    old_stamp, new_stamp = parse_stamp(previous.get("at")), parse_stamp(stamp)
+    newer = old_stamp is None or (new_stamp is not None and new_stamp >= old_stamp)
+    authoritative = final and not previous.get("final")
+    preferred = local_adapter and not previous.get("local_adapter")
+    delta = abs((new_stamp - old_stamp).total_seconds()) if old_stamp and new_stamp else 0
+    within_checkpoint = delta < HOOK_DEDUPE_BUCKET_SECONDS
+    same_hook = final == bool(previous.get("final")) and within_checkpoint
+    suppressed_duplicate = same_hook and previous.get("local_adapter") and not local_adapter
+    ordered = (final or not previous.get("final")) and (newer or authoritative or preferred and same_hook)
+    if tokens is not None and (known or "status" in old) and not suppressed_duplicate and (ordered or "status" in old):
+        old = incoming
+        document["usage_checkpoint"] = {"at": stamp, "final": final, "local_adapter": local_adapter}
+    if agent != "unknown" and (local_adapter or not document.get("local_adapter")):
+        document["agent"] = agent
+        if local_adapter:
+            document["local_adapter"] = True
+    if transcript_samples is not None:
+        path = _usage_file(root, identifier, ".transcript.json")
+        prior = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+        if len(transcript_samples) >= len(prior):
+            atomic_write_text(path, json.dumps(transcript_samples, separators=(",", ":")) + "\n")
+    document["tokens"] = token_report(old, trace=measured_trace(root, identifier))
+
+
+def checkpoint_usage(root: Path, identifier: str, *, open_missing: bool = False,
+                     host_anchor: dict | None = None, **options) -> dict:
+    path = session_file(root, identifier)
+    with exclusive_lock(path):
+        if not path.is_file() and open_missing:
+            _open_session(root, session_id=identifier, project_id=root.name, late_open=True,
+                          host_anchor=host_anchor, require_host_link=True, captured_at=options.get("stamp"),
+                          measure_footprint=False, process_rows=[])
+        document = read_session(root, identifier)
+        begun, checkpoint = parse_stamp(document.get("started_at")), parse_stamp(options.get("stamp"))
+        if begun and checkpoint and checkpoint < begun:
+            return document
+        _update_usage(root, document, **options)
+        write_session(root, document)
+        return document
+
+
+def record_cli_usage(root: Path, identifier: str, command: str, stdout_bytes: int, stderr_bytes: int) -> None:
+    with exclusive_lock(session_file(root, identifier)):
+        path = _usage_file(root, identifier, ".usage.jsonl")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        append_record(path, {"command": command, "stdout_bytes": stdout_bytes, "stderr_bytes": stderr_bytes})
+        if session_file(root, identifier).is_file():
+            document = read_session(root, identifier)
+            document["tokens"] = token_report(document.get("tokens"), trace=measured_trace(root, identifier))
+            write_session(root, document)
+
+
+def session_summary(document: dict) -> str:
+    usage = token_report(document.get("tokens"))
+    host = usage["host"]
+    total = host.get("total")
+    host_label = str(total) if total is not None else (
+        ", ".join(f"{key} {host[key]}" for key in ("input", "output", "cached") if key in host) or "unknown"
+    )
+    health = document.get("health") or {}
+    state = health.get("label") or ("Late baseline" if document.get("late_open") else "Open")
+    trace = usage["trace"]
+    return (f'Session {document["session_id"]} · {state} · Host tokens {host_label} · '
+            f'Trace ~{trace["direct_estimate"]} direct / ~{trace["context_estimate"]} with context')
+
+
+def footprint_summary(document: dict) -> str:
+    outside = document.get("outside_project") or {}
+    growth = outside.get("measured_growth_bytes", outside.get("bytes"))
+    measured = f"{growth:,} B" if isinstance(growth, int) else "—"
+    return (f'Measured outside growth {measured} · '
+            f'{len(outside.get("unknown_start", []))} changed with unknown start · '
+            f'{len(outside.get("unmeasured", []))} unmeasured')
+
+
+# Host adapters translate documented transcript/stream shapes to numeric usage
+# and Trace output sizes. Neither tool content nor host messages are persisted.
+
+def usage_fields(row: dict) -> tuple[dict, dict]:
+    nodes = [row]
+    while nodes:
+        node = nodes.pop(0)
+        keys = {key.replace("_", "").lower(): value for key, value in node.items()}
+        for key in ("totaltokenusage", "totalusage", "cumulativeusage"):
+            total = keys.get(key)
+            if isinstance(total, dict) and counts(total):
+                return counts(total), {}
+        direct = counts(node)
+        if direct:
+            return {}, direct
+        for key in ("message", "payload", "response", "info", "usage", "tokenusage", "lasttokenusage", "tokens", "data"):
+            value = keys.get(key)
+            if isinstance(value, dict):
+                nodes.append(value)
+    return {}, {}
+
+
+def _json_lines(handle):
+    for line in handle:
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
+
+
+def _safe_input_path(spec: str, project: Path, extensions: set[str]) -> Path:
+    path = Path(spec).expanduser()
+    if not path.is_absolute():
+        path = project / path
+    resolved = path.resolve(strict=True)
+    if resolved.suffix.lower() not in extensions or any(
+        part.lower() in {"auth.json", "credentials.json", "keychain", "keychains", ".aws", ".ssh"}
+        or part.lower().startswith(".env") or ".keychain" in part.lower()
+        for candidate in (path, resolved) for part in candidate.parts
+    ) or not stat.S_ISREG(resolved.stat().st_mode):
+        raise ValueError("Unsupported usage input path")
+    return resolved
+
+
+def _transcript_rows(spec: str, project: Path):
+    path = _safe_input_path(spec, project, {".json", ".jsonl", ".ndjson"})
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, encoding="utf-8") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise ValueError("Unsupported usage input type")
+        if path.suffix.lower() == ".json":
+            value = json.load(handle)
+            yield from value if isinstance(value, list) else [value]
+        else:
+            yield from _json_lines(handle)
+
+
+def _default_transcript(host: str, identifier: str) -> str | None:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", identifier):
+        return None
+    if host == "codex":
+        sessions = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser() / "sessions"
+        pattern = f"rollout-*-{identifier}.jsonl"
+        matches = [*sessions.glob(pattern), *sessions.glob(f"*/*/*/{pattern}")]
+    elif host == "claude":
+        projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser() / "projects"
+        matches = list(projects.glob(f"*/{identifier}.jsonl"))
+    else:
+        return None
+    return str(max(matches, key=lambda path: path.name)) if matches else None
+
+
+_CLI_CALL = re.compile(r"(?:^|[\s/'\"])(tracectl)(?=[\s'\"]|$)['\"]?\s+([a-z][\w-]*)")
+_TRACE_PATH = re.compile(
+    r"(?:^|[\s/'\"])(?:\.trace(?:[/\s'\"$]|$)|trace-shared/|"
+    r"(?:\.cursor/skills/|\.claude/skills/|\.agents/skills/|skills/)"
+    r"(?:trace(?:-hygienic-setup|-memory-writer|-session-end)?|hygienic-setup|session-end-cleanup|memory-writer)"
+    r"(?:[/\s'\"$]|$))"
+)
+
+
+def _sample(args, output, turn: int, samples: list[dict]) -> None:
+    command = args.get("command", "") if isinstance(args, dict) else args
+    reference = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
+    commands = []
+    if isinstance(command, str):
+        commands = [match[1].replace("_", "-") for match in _CLI_CALL.findall(command)]
+    if not commands and not _TRACE_PATH.search(reference):
+        return
+    body = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
+    samples.append({"commands": commands, "stdout_bytes": len(body.encode("utf-8")),
+                    "stderr_bytes": 0, "turn": turn})
+
+
+def _inspect_transcript(rows, identifier: str, *, stream: bool = False) -> tuple[dict, list[dict]]:
+    cumulative = {}
+    responses = {}
+    complete_turns = {}
+    samples = []
+    pending = {}
+    model_calls = set()
+    turn = 0
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        if row.get("session_id") and identifier and row["session_id"] != identifier:
+            continue
+        kind = row.get("type")
+        total, delta = usage_fields(row)
+        if kind == "result" and (total or delta):
+            cumulative = total or delta
+        elif not stream:
+            if total or kind == "session.completed" and delta:
+                cumulative = total or delta
+            elif kind == "turn.completed" and delta:
+                complete_turns[str(row.get("turn_id") or row.get("id") or index)] = delta
+            elif delta:
+                message = row.get("message") if isinstance(row.get("message"), dict) else {}
+                responses[str(message.get("id") or row.get("id") or index)] = delta
+        model = row.get("model_call_id")
+        if isinstance(model, str) and model not in model_calls:
+            model_calls.add(model)
+            turn += 1
+        if kind == "item.completed":
+            item = row.get("item") or {}
+            if item.get("type") == "command_execution":
+                turn += 1
+                _sample(item.get("command", ""), item.get("aggregated_output", ""), turn, samples)
+        elif kind == "tool_call" and row.get("subtype") == "completed":
+            for entry in (row.get("tool_call") or {}).values():
+                if isinstance(entry, dict) and "args" in entry and "result" in entry:
+                    _sample(entry["args"], entry["result"], turn, samples)
+        elif kind == "response_item":
+            item = row.get("payload") or {}
+            call = item.get("call_id")
+            if call and item.get("type") in {"function_call", "custom_tool_call"}:
+                try:
+                    args = json.loads(item.get("arguments") or item.get("input") or "{}")
+                except (ValueError, TypeError):
+                    args = item.get("input") or ""
+                pending[call] = args
+            elif call in pending and item.get("type") in {"function_call_output", "custom_tool_call_output"}:
+                turn += 1
+                _sample(pending.pop(call), item.get("output", ""), turn, samples)
+        elif kind in {"assistant", "user"}:
+            content = (row.get("message") or {}).get("content")
+            if isinstance(content, list):
+                for block in content:
+                    if not isinstance(block, dict):
+                        continue
+                    if block.get("type") == "tool_use" and block.get("id"):
+                        pending[block["id"]] = block.get("input") or {}
+                    elif block.get("type") == "tool_result" and block.get("tool_use_id") in pending:
+                        turn += 1
+                        _sample(pending.pop(block["tool_use_id"]), block.get("content", ""), turn, samples)
+    for sample in samples:
+        sample["remaining_turns"] = max(1, turn - sample.pop("turn") + 1)
+    if cumulative:
+        return cumulative, samples
+    combined = {}
+    for delta in (complete_turns or responses).values():
+        for key, value in delta.items():
+            combined[key] = combined.get(key, 0) + value
+    return combined, samples
+
+
+def read_host_session(payload: dict, project: Path, host: str, identifier: str,
+                      *, stream: str | None = None) -> tuple[dict, list[dict] | None]:
+    cumulative, direct = usage_fields(payload)
+    usage = cumulative or direct
+    source = "hook payload"
+    samples = None
+    transcript = stream or payload.get("transcript_path") or payload.get("transcriptPath")
+    if not isinstance(transcript, str) or not transcript:
+        transcript = _default_transcript(host, identifier)
+    reason = "Host supplied no usage or session transcript"
+    if transcript:
+        try:
+            observed, samples = _inspect_transcript(_transcript_rows(transcript, project), identifier, stream=stream is not None)
+            if not usage:
+                usage = observed
+                source = "stream result" if stream else "host transcript"
+            reason = "Host transcript contained no numeric token usage"
+        except (OSError, ValueError, UnicodeError):
+            reason = "Host transcript was unavailable or unsupported"
+    return ({**usage, "source": source} if usage else {"status": "unknown", "reason": reason}), samples

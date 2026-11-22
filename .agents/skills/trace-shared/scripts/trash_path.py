@@ -20,7 +20,7 @@ from shared.trash import (  # noqa: E402
     move_to_trash,
     record_trash_move,
 )
-from shared.find_signals import account_after_trash, allocated_bytes, free_space_bytes  # noqa: E402
+from shared.storage import account_after_trash, allocated_bytes, free_space_bytes  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--session-id")
     parser.add_argument("--file", required=True, help="JSON file, or - for stdin")
+    parser.add_argument("--json", action="store_true", help="Print the complete note receipt")
     args = parser.parse_args(argv)
     try:
         notes = _load(args.file)
@@ -81,8 +82,11 @@ def main(argv: list[str] | None = None) -> int:
     except (SchemaError, OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
         print(f"note-workload failed: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps({"ok": True, "session_id": identifier, "late_open": document.get("late_open", False),
-                      "count": len(combined), "path": str(path)}))
+    if args.json:
+        print(json.dumps({"ok": True, "session_id": identifier, "late_open": document.get("late_open", False),
+                          "count": len(combined), "path": str(path), "workloads": list(combined.values())}))
+    else:
+        print(f"Session {identifier} · {len(combined)} workloads noted")
     return 0
 
 

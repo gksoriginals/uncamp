@@ -10,20 +10,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.approvals import load_project_approvals, validate_approvals_field
+from shared.approvals import load_project_approvals
 from shared.memory import read_events, write_events_markdown
 from shared.preferences import write_preferences
 
 
 class ApprovalsTests(unittest.TestCase):
-    def test_validate_and_load(self) -> None:
-        rows = validate_approvals_field(
-            [{"path": "/tmp/dist", "fingerprint": "abc", "scope": "exact", "source": "test"}]
-        )
-        self.assertEqual(rows[0]["path"], "/tmp/dist")
-        self.assertEqual(rows[0]["fingerprint"], "abc")
-        self.assertEqual(rows[0]["scope"], "exact")
-
     def test_frontmatter_round_trip_and_load(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

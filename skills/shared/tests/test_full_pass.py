@@ -32,7 +32,7 @@ class FullPassTests(unittest.TestCase):
                    "meta": {"changed_path": "compose.yaml", "session_id": "s1"}}
             (home / "hook-queue.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
             env = dict(os.environ, TRACE_HOME=str(home), PYTHONPATH=str(ROOT))
-            completed = subprocess.run([sys.executable, str(SCRIPT), "--project-root", str(proj)],
+            completed = subprocess.run([sys.executable, str(SCRIPT), "--json", "--project-root", str(proj)],
                                        capture_output=True, text=True, check=False, env=env, cwd=str(ROOT))
             self.assertEqual(completed.returncode, 0, completed.stderr)
             payload = json.loads(completed.stdout)
@@ -61,7 +61,7 @@ class FullPassTests(unittest.TestCase):
             env["TRACE_HOME"] = str(home)
             env["PYTHONPATH"] = str(ROOT)
             completed = subprocess.run(
-                [sys.executable, str(SCRIPT), "--project-root", str(proj)],
+                [sys.executable, str(SCRIPT), "--json", "--project-root", str(proj)],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -87,7 +87,7 @@ class FullPassTests(unittest.TestCase):
             env = dict(os.environ)
             env["PYTHONPATH"] = str(ROOT)
             completed = subprocess.run(
-                [sys.executable, str(SCRIPT), "--project-root", str(proj)],
+                [sys.executable, str(SCRIPT), "--json", "--project-root", str(proj)],
                 capture_output=True,
                 text=True,
                 check=False,

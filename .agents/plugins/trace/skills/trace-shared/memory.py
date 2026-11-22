@@ -23,7 +23,7 @@ from .core import (
     SchemaError,
     validate_memory_event,
 )
-from .find_signals import is_kind_location, kind_id_from_location, recorded_kind
+from .storage import is_kind_location, kind_id_from_location, recorded_kind
 from .preferences import is_suppressed
 from .trash import is_trace_state
 
@@ -201,18 +201,6 @@ def read_events_markdown(memory_dir: Path | str) -> list[dict]:
             continue
         events.append(frontmatter_to_event(meta, body))
     return events
-
-
-def set_event_status(memory_dir: Path | str, event_id: str, status: str) -> bool:
-    directory = Path(memory_dir).expanduser()
-    safe_id = re.sub(r"[^a-zA-Z0-9._-]+", "_", event_id)
-    path = directory / f"{safe_id}.md"
-    if not path.is_file():
-        return False
-    meta, body = load_frontmatter(path.read_text(encoding="utf-8"))
-    meta["status"] = status
-    atomic_write_text(path, dump_frontmatter(meta, body))
-    return True
 
 
 # Current item instructions shared by /trace and the app's matching projection.

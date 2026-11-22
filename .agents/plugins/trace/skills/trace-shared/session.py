@@ -6,12 +6,11 @@ import hashlib
 import json
 import os
 import re
-import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .core import atomic_write_text, exclusive_lock, SchemaError
+from .core import MIN_HEALTH_WINDOW_SECONDS, SchemaError, atomic_write_text, exclusive_lock, metric_off
 
 
 # Session, baseline, and health-score contract (ADR-0070).
@@ -263,13 +262,19 @@ def close_record(
         reason = "The session baseline was captured after work could have started"
     elif start is None or end is None or (end - start).total_seconds() < MIN_HEALTH_WINDOW_SECONDS:
         reason = f"The measured window was shorter than {MIN_HEALTH_WINDOW_SECONDS} seconds or unavailable"
+    elif document.get("late_close"):
+        reason = document["late_close_reason"]
     elif document.get("late_cache_paths"):
         reason = "Some cache measurements began after the session baseline"
-    elif document.get("process_baseline") is None:
+    elif scored["outside_project"].get("lower_bound"):
+        reason = "Some storage measurements are incomplete"
+    elif not document.get("process_baseline_available", document.get("process_baseline") is not None):
         reason = "The session-start process baseline was unavailable"
     health["reliability"] = "partial" if reason else "reliable"
     if reason:
         health.update(score=None, passed=False, label="Partial baseline", reason=reason)
+    if scored["outside_project"].get("lower_bound"):
+        scored["dimensions"]["storage"].update(reliability="partial", reason="Some storage measurements are incomplete")
     document["health"] = health
     document["dimensions"] = scored["dimensions"]
     document["tokens"] = scored["tokens"]
@@ -402,8 +407,7 @@ FIELDS = {
     "input": ("input", "input_tokens", "prompt_tokens"),
     "output": ("output", "output_tokens", "completion_tokens"),
     "total": ("total", "total_tokens"),
-    "trace": ("trace", "trace_tokens"),
-    "session": ("session", "session_tokens"),
+    "cached": ("cached", "cached_input_tokens", "cached_tokens", "cache_read_tokens", "cache_read_input_tokens"),
 }
 
 
@@ -421,114 +425,50 @@ def counts(data: dict | None) -> dict:
     return result
 
 
-def token_report(data: dict | None, *, reason: str = "Host and CLI supplied no token usage") -> dict:
+def host_tokens(data: dict | None) -> dict:
+    data = data or {}
+    if isinstance(data.get("host"), dict):
+        data = data["host"]
     usage = counts(data)
-    if not usage:
-        return {"status": "unknown", "reason": (data or {}).get("reason") or reason}
-    return {"status": "known", **usage}
+    if not usage and type(data.get("session")) is int and data["session"] >= 0:
+        usage = {"total": data["session"]}
+    if usage:
+        return {**usage, "source": data.get("source") or "legacy"}
+    return {"status": "unknown", "reason": data.get("reason") or "Host and CLI supplied no token usage"}
 
 
-def usage_fields(row: dict) -> tuple[dict, dict]:
-    """Return cumulative and per-response usage without inspecting message text."""
-    nodes = [row]
-    while nodes:
-        node = nodes.pop(0)
-        keys = {key.replace("_", "").lower(): value for key, value in node.items()}
-        total = keys.get("totaltokenusage") or keys.get("totalusage") or keys.get("cumulativeusage")
-        if isinstance(total, dict) and counts(total):
-            return counts(total), {}
-        direct = counts(node)
-        if direct:
-            return {}, direct
-        for key in ("message", "payload", "response", "info", "usage", "tokenusage", "lasttokenusage", "tokens", "data"):
-            value = keys.get(key)
-            if isinstance(value, dict):
-                nodes.append(value)
-    return {}, {}
+def token_report(data: dict | None, *, reason: str | None = None, trace: dict | None = None) -> dict:
+    host = host_tokens(data)
+    if reason and not data:
+        host["reason"] = reason
+    prior_trace = (data or {}).get("trace")
+    return {"host": host, "trace": trace if trace is not None else (
+        prior_trace if isinstance(prior_trace, dict) else trace_estimate([])
+    )}
 
 
-def host_usage(payload: dict, project: Path) -> dict:
-    cumulative, direct = usage_fields(payload)
-    if cumulative or direct:
-        return cumulative or direct
-    path = payload.get("transcript_path") or payload.get("transcriptPath")
-    if not isinstance(path, str) or not path:
-        return token_report(None, reason="Host hook supplied neither usage nor a transcript")
-    transcript = Path(path).expanduser()
-    if not transcript.is_absolute():
-        transcript = project / transcript
-    try:
-        # Resolve and validate before opening. Never follow a credential-file alias.
-        transcript = transcript.resolve(strict=True)
-        if transcript.suffix.lower() not in {".jsonl", ".json", ".ndjson"} or any(
-            part.lower() in {"auth.json", "credentials.json", "keychain", "keychains", ".aws", ".ssh"} or part.lower().startswith(".env") or ".keychain" in part.lower()
-            for part in transcript.parts
-        ) or not stat.S_ISREG(transcript.stat().st_mode):
-            raise ValueError("unsupported transcript path")
-        fd = os.open(transcript, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, encoding="utf-8") as handle:
-            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
-                raise ValueError("unsupported transcript type")
-            if transcript.suffix.lower() == ".json":
-                parsed = json.load(handle)
-                rows = parsed if isinstance(parsed, list) else [parsed]
-                return _transcript_usage(rows)
-            return _transcript_usage(_json_lines(handle))
-    except (OSError, ValueError, UnicodeError):
-        return token_report(None, reason="Host transcript was unavailable or unsupported")
+def trace_estimate(samples: list[dict], *, transcript: bool = False) -> dict:
+    sizes = [row["stdout_bytes"] + row["stderr_bytes"] for row in samples]
+    direct = sum(sizes)
+    context = sum(size * row.get("remaining_turns", len(sizes) - index)
+                  for index, (size, row) in enumerate(zip(sizes, samples)))
+    return {"direct_estimate": (direct + 3) // 4, "context_estimate": (context + 3) // 4,
+            "method": "transcript+cli_bytes/4" if transcript else "cli_bytes/4; remaining calls proxy",
+            "calls": len(samples)}
 
 
-def _json_lines(handle):
-    for line in handle:
-        try:
-            yield json.loads(line)
-        except ValueError:
-            continue
+def baseline_file(project_root: Path | str, session_id: str) -> Path:
+    return session_file(project_root, session_id).with_suffix(".baseline.json")
 
 
-def _transcript_usage(rows) -> dict:
-    cumulative = {}
-    responses = {}
-    complete_turns = {}
-    for index, row in enumerate(rows):
-        if not isinstance(row, dict):
-            continue
-        total, delta = usage_fields(row)
-        if total or row.get("type") == "session.completed" and delta:
-            cumulative = total or delta
-        elif row.get("type") == "turn.completed" and delta:
-            complete_turns[str(row.get("turn_id") or row.get("id") or index)] = delta
-        elif delta:
-            message = row.get("message") if isinstance(row.get("message"), dict) else {}
-            responses[str(message.get("id") or row.get("message_id") or row.get("id") or index)] = delta
-    if cumulative:
-        return cumulative
-    combined = {}
-    for delta in (complete_turns or responses).values():
-        for key, value in delta.items():
-            combined[key] = combined.get(key, 0) + value
-    return token_report(combined, reason="Host transcript contained no numeric token usage")
+def read_baseline(root: Path, document: dict) -> dict:
+    path = baseline_file(root, document["session_id"])
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return {key: document[key] for key in ("process_baseline", "footprint_mark") if key in document}
 
 
-# Session measurement policy. Noise must exceed both the floor and baseline percentage.
-#
-# Floors are per measured dimension: bytes for storage/RSS and percentage points
-# for CPU. Counts have no noise allowance. The minimum window covers one quick
-# handoff without treating a baseline captured at teardown as a valid comparison.
-
-MIN_HEALTH_WINDOW_SECONDS = 15
-HOOK_DEDUPE_BUCKET_SECONDS = 2
-HOOK_PROCESS_PROBE_TIMEOUT_SECONDS = 0.2
-HOOK_QUEUE_LOCK_TIMEOUT_SECONDS = 0.15
-STOP_GRACE_SECONDS = 0.4
-START_FOOTPRINT_BUDGET_SECONDS = 2.0
-NOISE = {
-    "disk_bytes": (64 * 1024, 0.01),
-    "memory_bytes": (8 * 1024 * 1024, 0.05),
-    "cpu_percent": (2, 0.10),
-}
-
-
-def metric_off(key: str, before: int, after: int) -> bool:
-    absolute, relative = NOISE.get(key, (0, 0))
-    return after - before > max(absolute, abs(before) * relative)
+def write_baseline(root: Path, session_id: str, baseline: dict) -> None:
+    path = baseline_file(root, session_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(path, json.dumps(baseline, separators=(",", ":")) + "\n")

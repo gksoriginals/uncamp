@@ -14,13 +14,14 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.find_signals import (
+from shared.storage import (
     cache_paths_from_json,
     diff_footprint,
     is_ephemeral_root,
@@ -32,9 +33,8 @@ from shared.hook_queue import append_record, drain_hooks
 from shared.project_root import load_index, upsert_project
 from shared.core import SchemaError, validate_memory_event
 from shared.session import score_session
-from shared.workloads import ProcessFact, candidate_record, plan_stops, stop_session_workloads
+from shared.workloads import ProcessFact, plan_stops, stop_session_workloads
 
-HOOK = ROOT / "hooks" / "enqueue.py"
 INSTALLER = ROOT / "install_project.py"
 CLI = ROOT / "shared" / "scripts" / "tracectl"
 RECORD = ROOT / "memory-writer" / "scripts" / "record.py"
@@ -52,7 +52,8 @@ class HealthScoreTests(unittest.TestCase):
         self.assertTrue(same["health"]["passed"])
         self.assertEqual(same["health"]["label"], "Back to baseline")
         self.assertEqual(same["health"]["score"], 100)
-        self.assertEqual(same["tokens"]["trace"], 12)
+        self.assertEqual(same["tokens"]["host"]["total"], 40)
+        self.assertEqual(same["tokens"]["trace"]["direct_estimate"], 0)
         later = dict(baseline)
         later["processes"] = 2
         later["disk_bytes"] = 128 * 1024
@@ -77,7 +78,7 @@ class HealthScoreTests(unittest.TestCase):
             )
             self.assertEqual(closed["health"]["label"], "Partial baseline")
             self.assertIsNone(closed["health"]["score"])
-            self.assertEqual(closed["tokens"]["session"], 9)
+            self.assertEqual(closed["tokens"]["host"]["total"], 9)
             raw = json.loads((root / ".trace" / "sessions" / "s-1.json").read_text())
             self.assertEqual(raw["schema_version"], 1)
             self.assertIn("dimensions", raw)
@@ -114,12 +115,41 @@ class StopPolicyTests(unittest.TestCase):
         self.assertNotIn(14, kept)
         self.assertNotIn(15, stopped)
         self.assertNotIn(15, kept)
-        self.assertIn(14, candidates)
-        self.assertNotIn(15, candidates)
-        self.assertIn("outside the project", result["candidates"][0]["evidence"])
+        self.assertEqual(candidates, set())
         self.assertIn(("group", 10, 15), signals)
         self.assertTrue(any(item[0] == "one" and item[1] == 12 for item in signals))
         self.assertFalse(any(item[1] in {14, 15} for item in signals if item[0] == "one"))
+
+    def test_host_tree_reparented_daemon_and_language_server_provenance(self):
+        project = "/work/app"
+        stamp, start = "2026-11-22T00:01:00Z", "2026-11-22T00:00:00Z"
+        ancestor = _fact(811000, 1, 811000, "outer shell", project, stamp)
+        anchor = _fact(811001, ancestor.pid, 811001, "harness", project, stamp)
+        parent = _fact(811002, anchor.pid, anchor.pgid, "npm fixture", project, stamp)
+        child = _fact(811003, parent.pid, 811003, "nx fixture", project, stamp)
+        grandchild = _fact(811004, child.pid, child.pgid, "vite fixture", "/external", stamp)
+        daemon = _fact(811005, 1, 811005, "daemon fixture", project, stamp)
+        language_server = _fact(811006, anchor.pid, 811006, "language server fixture", "", stamp)
+        noise = _fact(811007, ancestor.pid, 811007, "other shell helper", "/unrelated", stamp)
+        live = [ancestor, anchor, parent, child, grandchild, daemon, language_server, noise]
+        signals = []
+        result = stop_session_workloads(
+            [], project_root=project, session_started_at=start, baseline=[], live=live, require_host_link=True,
+            host_anchor={"pid": anchor.pid, "pgid": anchor.pgid, "started_at": stamp},
+            signal_one=lambda pid, sig: signals.append(pid), signal_group=lambda pgid, sig: signals.append(pgid),
+        )
+        self.assertEqual({row["pid"] for row in result["stopped"]},
+                         {parent.pid, child.pid, grandchild.pid, daemon.pid})
+        self.assertEqual([row["pid"] for row in result["candidates"]], [language_server.pid])
+        self.assertIn("Descends from the session host", result["candidates"][0]["evidence"])
+        self.assertFalse({ancestor.pid, anchor.pid, noise.pid, language_server.pid} & set(signals))
+        blocked = stop_session_workloads(
+            [], project_root=project, session_started_at=start, baseline=[], live=live,
+            require_host_link=True, allow_detached=False,
+            host_anchor={"pid": anchor.pid, "pgid": anchor.pgid, "started_at": stamp},
+            signal_one=lambda *args: None, signal_group=lambda *args: None,
+        )
+        self.assertIn(daemon.pid, {row["pid"] for row in blocked["candidates"]})
 
     def test_reused_pid_is_not_signaled(self):
         project = "/work/app"
@@ -224,7 +254,7 @@ print(json.dumps(stop_session_workloads(**config)))
                 self.assertIn(detached.pid, {row["pid"] for row in result["stopped"]})
                 self.assertIn(keep.pid, {row["pid"] for row in result["kept"]})
                 self.assertNotIn(already.pid, {row["pid"] for row in result["stopped"]})
-                self.assertIn(stranger.pid, {row["pid"] for row in result["candidates"]})
+                self.assertNotIn(stranger.pid, {row["pid"] for row in result["candidates"]})
             finally:
                 for proc in spawned:
                     if proc.poll() is None:
@@ -233,7 +263,7 @@ print(json.dumps(stop_session_workloads(**config)))
                     proc.wait(timeout=2)
 
 
-    def test_old_named_process_is_not_owned_and_ambiguous_is_a_candidate(self):
+    def test_old_named_process_is_not_owned_and_unlinked_process_is_excluded(self):
         project = "/work/app"
         old = _fact(30, 1, 30, "esbuild --service", project, started="Wed Jan  1 00:00:00 2020")
         started = datetime(2026, 11, 27, 0, 0, 0).strftime("%a %b %d %H:%M:%S %Y")
@@ -248,9 +278,7 @@ print(json.dumps(stop_session_workloads(**config)))
         )
         self.assertEqual([row.pid for row in to_stop], [31])
         self.assertEqual(kept, [])
-        self.assertEqual([row.pid for row in candidates], [32])
-        evidence = candidate_record(candidates[0], project_root=project, baseline_known=True)["evidence"]
-        self.assertIn("outside the project", evidence)
+        self.assertEqual(candidates, [])
 
     def test_keep_kind_still_applies_to_provenance(self):
         project = "/work/app"
@@ -527,6 +555,75 @@ class FootprintProvenanceTests(unittest.TestCase):
             self.assertIn(str(home / ".cache"), roots)
             self.assertNotIn(str(home / ".npm"), roots)
 
+    def test_home_cache_candidates_distinguish_growth_unknown_and_unreadable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            home, project = root / "home", root / "project"
+            cache, unreadable = home / ".npm-style", home / ".cache"
+            cache.mkdir(parents=True)
+            unreadable.mkdir()
+            project.mkdir()
+            file = cache / "blob"
+            file.write_bytes(b"x" * 4096)
+            small = home / ".small"
+            small.write_bytes(b"test")
+            old_time = datetime.now(timezone.utc) - timedelta(minutes=4)
+            start = old_time + timedelta(minutes=1)
+            during = start + timedelta(seconds=20)
+            end = during + timedelta(seconds=20)
+            for path in (file, cache, small):
+                os.utime(path, (old_time.timestamp(), old_time.timestamp()))
+            with patch.dict(os.environ, {"HOME": str(home)}), \
+                 patch("shared.storage.measure_tree", return_value=None) as measure:
+                open_session(project, session_id="cache", project_id="p", captured_at=start.isoformat(),
+                             platform_cache_roots=[unreadable], tmp_dirs=[], process_rows=[
+                                 _fact(981512, 1, 981512, "existing", "/", old_time.isoformat()),
+                             ])
+                (cache / "blob").write_bytes(b"y" * 148_000)
+                os.utime(file, (during.timestamp(), during.timestamp()))
+                # Opening an existing file changes its mtime without touching its parent.
+                self.assertEqual(int(cache.stat().st_mtime), int(old_time.timestamp()))
+                new_cache = home / ".new-cache"
+                new_cache.mkdir()
+                new_file = new_cache / "blob"
+                new_file.write_bytes(b"z" * 140_000)
+                for path in (new_cache, new_file):
+                    os.utime(path, (during.timestamp(), during.timestamp()))
+                small.write_text("changed")
+                os.utime(small, (during.timestamp(), during.timestamp()))
+                closed = close_session(project, session_id="cache", stop=False, ended_at=end.isoformat(),
+                                       platform_cache_roots=[unreadable], tmp_dirs=[])
+            outside = closed["outside_project"]
+            self.assertEqual([part["name"] for part in outside["measured_growth"]], [str(cache)])
+            self.assertEqual(outside["measured_growth"][0]["witness"], str(file))
+            self.assertEqual(outside["measured_growth_bytes"], outside["measured_growth"][0]["bytes"])
+            self.assertEqual([part["name"] for part in outside["unknown_start"]], [str(new_cache)])
+            self.assertNotIn("bytes", outside["unknown_start"][0])
+            self.assertEqual([part["name"] for part in outside["unmeasured"]], [str(unreadable)])
+            self.assertTrue(outside["unmeasured"][0]["reason"])
+            self.assertEqual(closed["dimensions"]["storage"]["reliability"], "partial")
+            self.assertIsNone(closed["health"]["score"])
+            self.assertEqual({call.args[0] for call in measure.call_args_list}, {unreadable})
+
+    def test_footprint_budget_exhaustion_marks_dimension_partial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            home, project = root / "home", root / "project"
+            home.mkdir()
+            project.mkdir()
+            (home / ".entry").mkdir()
+            with patch.dict(os.environ, {"HOME": str(home)}), \
+                 patch("shared.hook_lifecycle.START_FOOTPRINT_BUDGET_SECONDS", 0), \
+                 patch("shared.hook_lifecycle.END_FOOTPRINT_BUDGET_SECONDS", 0):
+                open_session(project, session_id="budget", project_id="p",
+                             platform_cache_roots=[], tmp_dirs=[])
+                closed = close_session(project, session_id="budget", stop=False, tmp_dirs=[])
+            self.assertTrue(closed["outside_project"]["lower_bound"])
+            self.assertIsNone(closed["outside_project"]["measured_growth_bytes"])
+            self.assertTrue(any("budget exhausted" in row["reason"]
+                                for row in closed["outside_project"]["unmeasured"]))
+            self.assertEqual(closed["dimensions"]["storage"]["reliability"], "partial")
+
     def test_cache_paths_reject_relative_and_skip_trace_state(self):
         with self.assertRaises(ValueError):
             cache_paths_from_json({"cache_paths": ["relative/cache"]})
@@ -560,7 +657,7 @@ class FootprintProvenanceTests(unittest.TestCase):
             )
             (cache / "blob").write_bytes(b"y" * 200_000)
             created = scratch / "plain-scratch"
-            created.write_bytes(b"z" * 5000)
+            created.write_bytes(b"z" * 100_000)
             closed = close_session(
                 project,
                 session_id="s-cache",
@@ -573,21 +670,19 @@ class FootprintProvenanceTests(unittest.TestCase):
             self.assertGreater(outside["bytes"], 0)
             self.assertIn(str(cache), names)
             self.assertIn(str(created), names)
+            self.assertEqual([part["name"] for part in outside["unknown_start"]], [str(created)])
+            self.assertNotIn("bytes", outside["unknown_start"][0])
             self.assertNotIn(str(old), names)
             self.assertFalse(any("prettier" in name for name in names))
 
 
 class TokenBudgetTests(unittest.TestCase):
-    def test_brief_is_a_short_entry_point(self):
+    def test_brief_reports_unconfigured_without_creating_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = subprocess.run([sys.executable, str(CLI), "brief"], cwd=tmp,
-                                  capture_output=True, text=True, check=True)
-        text = proc.stdout
-        self.assertLess(len(text), 700)
-        self.assertIn("session-end", text)
-        self.assertIn("drain-hooks", text)
-        self.assertNotIn("schemas.py", text)
-        self.assertNotIn("SKILL.md", text)
+                                  capture_output=True, text=True, check=True, env=dict(os.environ, HOME=tmp))
+        self.assertIn("not Trace-configured", proc.stdout)
+        self.assertFalse(proc.stderr)
 
     def test_unknown_cache_size_is_a_lower_bound(self):
         report = diff_footprint(
@@ -597,7 +692,9 @@ class TokenBudgetTests(unittest.TestCase):
             {},
         )
         self.assertTrue(report["lower_bound"])
-        self.assertIsNone(report["parts"][0]["bytes"])
+        self.assertIsNone(report["measured_growth_bytes"])
+        self.assertEqual(report["unmeasured"][0]["status"], "unmeasured")
+        self.assertTrue(report["unmeasured"][0]["reason"])
 
 
 if __name__ == "__main__":

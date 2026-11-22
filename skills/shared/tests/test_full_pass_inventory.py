@@ -24,7 +24,7 @@ class FullPassInventoryTests(unittest.TestCase):
             (root / "dist" / "out.bin").write_bytes(b"\0" * 4096)
             script = SHARED / "scripts" / "full_pass.py"
             proc = subprocess.run(
-                [sys.executable, str(script), "--project-root", str(root), "--no-drain"],
+                [sys.executable, str(script), "--json", "--project-root", str(root), "--no-drain"],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -52,7 +52,7 @@ class FullPassInventoryTests(unittest.TestCase):
             (root / "build" / "a.o").write_bytes(b"\0" * 1024)
             script = SHARED / "scripts" / "full_pass.py"
             proc = subprocess.run(
-                [sys.executable, str(script), "--project-root", str(root), "--no-drain"],
+                [sys.executable, str(script), "--json", "--project-root", str(root), "--no-drain"],
                 capture_output=True,
                 text=True,
                 check=False,

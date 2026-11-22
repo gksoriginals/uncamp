@@ -146,7 +146,7 @@ class CoverageAndTrashLedgerTests(unittest.TestCase):
             )
             env = dict(os.environ, TRACE_HOME=str(home))
             proc = subprocess.run(
-                [sys.executable, str(FULL_PASS), "--project-root", str(root)],
+                [sys.executable, str(FULL_PASS), "--json", "--project-root", str(root)],
                 capture_output=True,
                 text=True,
                 check=True,

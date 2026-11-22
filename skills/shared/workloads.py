@@ -13,7 +13,8 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Callable
 
-from .session import parse_stamp, STOP_GRACE_SECONDS
+from .core import STOP_GRACE_SECONDS
+from .session import parse_stamp
 
 
 # Stop session-owned workloads by process tree, process group, and provenance.
@@ -64,7 +65,7 @@ def _started_on_or_after(started_at: str, session_started_at: str) -> bool:
     left = parse_stamp(started_at)
     right = parse_stamp(session_started_at)
     if left is not None and right is not None:
-        return left >= right
+        return left.replace(microsecond=0) >= right.replace(microsecond=0)
     return str(started_at) >= str(session_started_at)
 
 
@@ -88,6 +89,12 @@ def identity_matches(live: ProcessFact, expected: ProcessFact) -> bool:
     return True
 
 
+def anchor_matches(row: ProcessFact, anchor: dict, *, check_group: bool = True) -> bool:
+    return (row.pid == anchor.get("pid") and row.started_at == anchor.get("started_at")
+            and (not check_group or row.pgid == anchor.get("pgid"))
+            and (anchor.get("birth") is None or row.birth == anchor["birth"]))
+
+
 def descendants(rows: list[ProcessFact], parents: set[int]) -> set[int]:
     children: dict[int, list[int]] = {}
     for row in rows:
@@ -102,35 +109,21 @@ def descendants(rows: list[ProcessFact], parents: set[int]) -> set[int]:
     return found
 
 
-def system_daemon(row: ProcessFact, live: dict[int, ProcessFact]) -> bool:
-    if row.ppid != 1 or sys.platform not in {"darwin", "linux"}:
-        return False
-    if 1 not in live:
-        return False
-    executable = _executable(row.command)
-    if sys.platform == "linux":
-        try:
-            executable = os.readlink(f"/proc/{row.pid}/exe")
-        except OSError:
-            pass
-    platform_roots = ("/System", "/usr/libexec", "/usr/sbin", "/sbin") if sys.platform == "darwin" else (
-        "/usr/lib", "/usr/libexec", "/usr/sbin", "/sbin",
-    )
-    return any(_under(executable, root) for root in platform_roots)
-
-
 def plan_stops(
     owned: list[ProcessFact],
     live: list[ProcessFact],
     *,
     project_root: str,
     session_started_at: str = "",
+    session_ended_at: str | None = None,
     keep_pids: set[int] | None = None,
     keep_kinds: set[str] | None = None,
     baseline: list[ProcessFact] | None = None,
     attributable: set[int] | None = None,
+    host_descendants: set[int] | None = None,
     protected: set[int] | None = None,
     exclude_baseline_notes: bool = False,
+    allow_detached: bool = True,
 ) -> tuple[list[ProcessFact], list[ProcessFact], list[ProcessFact]]:
     """Return (to_stop, kept, candidates).
 
@@ -144,30 +137,41 @@ def plan_stops(
     by_pid = {row.pid: row for row in live}
     protected = {1, *(protected or set())}
     baseline_keys = _baseline_keys(baseline)
-    matched = {
+    def in_window(row):
+        return (_started_on_or_after(row.started_at, session_started_at)
+                and (not session_ended_at or _started_on_or_after(session_ended_at, row.started_at)))
+
+    noted = {
         expected.pid: expected for expected in owned
         if expected.pid in by_pid and expected.pid not in protected
-        and (not exclude_baseline_notes or (expected.pid, expected.started_at) not in (baseline_keys or set()))
         and identity_matches(by_pid[expected.pid], expected)
     }
+    matched = {pid: row for pid, row in noted.items()
+               if not exclude_baseline_notes or (pid, row.started_at) not in (baseline_keys or set())}
     provenance = {
         row.pid for row in live
         if row.pid not in protected
         and baseline_keys is not None and (row.pid, row.started_at) not in baseline_keys
-        and session_started_at and _started_on_or_after(row.started_at, session_started_at)
+        and session_started_at and in_window(row)
         and not row.state.startswith("Z") and _under(row.cwd, project_root)
-        and (attributable is None or row.pid in attributable)
+        and (attributable is None or row.pid in attributable or row.ppid == 1 and allow_detached)
     }
     # Propagate the harness-provided kind and keep decision to the workload's tree/group.
-    owned_ids = set(provenance)
+    owned_ids = {
+        pid for pid in descendants(live, provenance)
+        if pid not in protected and not by_pid[pid].state.startswith("Z") and in_window(by_pid[pid])
+        and (pid, by_pid[pid].started_at) not in baseline_keys
+    }
     kept_ids = set()
     kinds = {}
     for pid, expected in matched.items():
         members = {member for member in descendants(live, {pid}) if member not in protected
-                   and _started_on_or_after(by_pid[member].started_at, expected.started_at)}
+                   and _started_on_or_after(by_pid[member].started_at, expected.started_at)
+                   and (not session_ended_at or _started_on_or_after(session_ended_at, by_pid[member].started_at))}
         for row in live:
             if (row.pid not in protected and expected.pgid == pid and row.pgid == expected.pgid
                     and _started_on_or_after(row.started_at, expected.started_at)
+                    and (not session_ended_at or _started_on_or_after(session_ended_at, row.started_at))
                     and (baseline_keys is None or (row.pid, row.started_at) not in baseline_keys)):
                 members.add(row.pid)
         owned_ids.update(members)
@@ -179,11 +183,10 @@ def plan_stops(
         for row in live:
             if row.pid in owned_ids or row.pid in protected:
                 continue
-            if not _started_on_or_after(row.started_at, session_started_at):
-                continue
-            if baseline_keys is not None and (row.pid, str(row.started_at)) in baseline_keys:
-                continue
-            if row.cwd and not row.state.startswith("Z") and not system_daemon(row, by_pid):
+            new_project_cwd = in_window(row) and _under(row.cwd, project_root)
+            linked = row.pid in (host_descendants or set()) or new_project_cwd
+            new = (row.pid, row.started_at) not in (baseline_keys or set())
+            if not row.state.startswith("Z") and (row.pid in noted or new and linked):
                 candidates.append(row)
     to_stop: list[ProcessFact] = []
     kept: list[ProcessFact] = []
@@ -200,7 +203,8 @@ def plan_stops(
     return to_stop, kept, candidates
 
 
-def candidate_record(row: ProcessFact, *, project_root: str, baseline_known: bool) -> dict:
+def candidate_record(row: ProcessFact, *, project_root: str, baseline_known: bool,
+                     host_link: bool = False, note_link: bool = False) -> dict:
     """Evidence for a process that was not stopped."""
     why = (
         "not in the session-start process baseline"
@@ -223,18 +227,15 @@ def candidate_record(row: ProcessFact, *, project_root: str, baseline_known: boo
         "started_at": row.started_at,
         "identity": row.identity(),
         "evidence": (
-            f"Started on or after the session start; {why}; {where}. Not stopped."
+            "Matched a workload note. Ownership needs review." if note_link else
+            f"Descends from the session host; {where}. Ownership needs review." if host_link else
+            f"Started during the session; {why}; {where}. Ownership needs review."
         ),
     }
 
 
-def _process_cwd(pid: int) -> str:
-    return _cwds([pid]).get(pid, "")
-
-
 def _cwds(pids: list[int]) -> dict[int, str]:
     found: dict[int, str] = {}
-    remaining: list[int] = []
     if sys.platform == "linux":
         for pid in pids:
             try:
@@ -336,26 +337,29 @@ def stop_planned(
         fresh = current.get(row.pid)
         if fresh is not None and not fresh.state.startswith("Z") and identity_matches(fresh, row):
             confirmed.append(replace(fresh, cwd=row.cwd, command=row.command, kind=row.kind))
-    planned_ids = {row.pid for row in confirmed}
-    by_group: dict[int, list[ProcessFact]] = {}
-    for row in confirmed:
-        by_group.setdefault(row.pgid, []).append(row)
-    live_rows = list(current.values())
+    eligible = {row.pid: row for row in confirmed}
+
+    def same_process(row: ProcessFact, fresh: ProcessFact | None) -> bool:
+        return fresh is not None and not fresh.state.startswith("Z") and identity_matches(fresh, row)
+
     signaled: set[int] = set()
-    for pgid, members in by_group.items():
+    for pgid in dict.fromkeys(row.pgid for row in confirmed):
         if pgid <= 0 or pgid == os.getpgrp():
             continue
-        group_members = [row for row in live_rows if row.pgid == pgid]
-        group_is_ours = bool(group_members) and all(row.pid in planned_ids for row in group_members)
-        if not group_is_ours:
+        group_members = [row for row in lookup() if row.pgid == pgid]
+        if not group_members or not all(
+                row.pid in eligible and same_process(eligible[row.pid], row) for row in group_members):
             continue
         try:
             signal_group(pgid, signal.SIGTERM)
-            signaled.update(row.pid for row in members)
+            signaled.update(row.pid for row in group_members)
         except OSError:
             pass
     for row in confirmed:
         if row.pid in signaled:
+            continue
+        fresh = next((state for state in lookup() if state.pid == row.pid), None)
+        if not same_process(row, fresh):
             continue
         try:
             signal_one(row.pid, signal.SIGTERM)
@@ -364,13 +368,12 @@ def stop_planned(
             pass
     if wait_s and signaled:
         time.sleep(wait_s)
-    after = {row.pid: row for row in lookup()}
     records: list[dict] = []
     for row in confirmed:
         if row.pid not in signaled:
             continue
-        still = after.get(row.pid)
-        if still is not None and not still.state.startswith("Z") and identity_matches(still, row):
+        still = next((state for state in lookup() if state.pid == row.pid), None)
+        if same_process(row, still):
             try:
                 signal_one(row.pid, signal.SIGKILL)
             except OSError:
@@ -395,6 +398,7 @@ def stop_session_workloads(
     *,
     project_root: str,
     session_started_at: str = "",
+    session_ended_at: str | None = None,
     keep_pids: set[int] | None = None,
     keep_kinds: set[str] | None = None,
     baseline: list[ProcessFact] | None = None,
@@ -405,6 +409,7 @@ def stop_session_workloads(
     host_anchor: dict | None = None,
     require_host_link: bool = False,
     exclude_baseline_notes: bool = False,
+    allow_detached: bool = True,
 ) -> dict:
     table = list_processes() if live is None else list(live)
     self_pid = os.getpid()
@@ -417,14 +422,20 @@ def stop_session_workloads(
         parent = by_pid.get(parent.ppid)
     protected.update(row.pid for row in table if row.pgid == os.getpgrp())
     attributable = set() if require_host_link else None
+    host_descendants: set[int] = set()
     if host_anchor:
         anchor = by_pid.get(host_anchor.get("pid"))
-        if anchor and anchor.started_at == host_anchor.get("started_at") and anchor.pgid == host_anchor.get("pgid") and (
-                host_anchor.get("birth") is None or anchor.birth == host_anchor["birth"]):
-            attributable = descendants(table, {anchor.pid}) - {anchor.pid}
-            # Concurrent host sessions may share a parent. Require a per-session
-            # process boundary or a note before acting on processes in another group.
-            attributable = {pid for pid in attributable if by_pid[pid].pgid == anchor.pgid}
+        if anchor and anchor_matches(anchor, host_anchor):
+            host_descendants = descendants(table, {anchor.pid}) - {anchor.pid}
+            # An enclosing process-group leader may also parent other sessions.
+            # A different group needs a note or proof through an owned parent.
+            attributable = {pid for pid in host_descendants if by_pid[pid].pgid == anchor.pgid}
+            ancestor = anchor
+            while ancestor:
+                protected.add(ancestor.pid)
+                if ancestor.ppid in protected:
+                    break
+                ancestor = by_pid.get(ancestor.ppid)
     if live is None:
         keys = _baseline_keys(baseline)
         interesting = {row.pid for row in owned}
@@ -441,12 +452,15 @@ def stop_session_workloads(
         table,
         project_root=project_root,
         session_started_at=session_started_at,
+        session_ended_at=session_ended_at,
         keep_pids=keep_pids,
         keep_kinds=keep_kinds,
         baseline=baseline,
         attributable=attributable,
+        host_descendants=host_descendants,
         protected=protected,
         exclude_baseline_notes=exclude_baseline_notes,
+        allow_detached=allow_detached,
     )
     kwargs = {}
     if signal_one is not None:
@@ -458,6 +472,7 @@ def stop_session_workloads(
     stopped = stop_planned(to_stop, table, recheck=recheck, **kwargs)
     stopped_ids = {row["pid"] for row in stopped}
     remaining = {row.pid: row for row in recheck()} if recheck is not None and to_stop else {}
+    noted_ids = {row.pid for row in owned if row.pid in by_pid and identity_matches(by_pid[row.pid], row)}
     return {
         "unresolved": [dict(candidate_record(row, project_root=project_root, baseline_known=baseline is not None),
                             evidence="Linked to this session. Trace could not confirm a stop.")
@@ -477,7 +492,8 @@ def stop_session_workloads(
             for row in kept
         ],
         "candidates": [
-            candidate_record(row, project_root=project_root, baseline_known=baseline is not None)
+            candidate_record(row, project_root=project_root, baseline_known=baseline is not None,
+                             host_link=row.pid in host_descendants, note_link=row.pid in noted_ids)
             for row in candidates
             if row.pid not in protected
         ],

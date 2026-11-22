@@ -9,7 +9,7 @@ from _shared_path import ensure_shared
 
 ensure_shared()
 
-from shared.find_signals import ALLOWED_SYMBOLS, categories_path, upsert_category
+from shared.storage import ALLOWED_SYMBOLS, categories_path, upsert_category
 from shared.core import exclusive_lock
 from shared.project_root import skills_may_act, trace_project_root
 

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from shared.approvals import exact_item_approved, require_exact_or_ask  # noqa: E402
-from shared.find_signals import (  # noqa: E402
+from shared.storage import (  # noqa: E402
     collect_find_signals,
     diff_find_signals,
     write_find_signals,
@@ -20,7 +20,7 @@ from shared.find_signals import (  # noqa: E402
 from shared.trash import rescue_paths  # noqa: E402
 from shared.trash import _DIR_FP_MAX_ENTRIES, fingerprint  # noqa: E402
 from shared.core import SchemaError, validate_memory_event  # noqa: E402
-from shared.find_signals import account_after_trash, allocated_bytes  # noqa: E402
+from shared.storage import account_after_trash, allocated_bytes  # noqa: E402
 
 
 def _base_event(**overrides):

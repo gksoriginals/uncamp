@@ -8,7 +8,7 @@ with their own drafted events; both paths share validation, redaction, and IO.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo

@@ -1,50 +1,67 @@
 #!/usr/bin/env python3
-"""Print the supported Trace input formats without exposing implementation files."""
+"""Print one Trace input contract at a time."""
 
-FORMATS = '''Use the project-local tracectl path from SessionStart. Use its exact session ID,
-or omit --session-id in a headless run and use the ID Trace prints. Never invent one.
-Run from the project or pass --project-root PATH. Put JSON files and logs in .trace/tmp.
-FILE|- means a JSON file path or - for stdin. Never pass inline JSON as an argument.
+import argparse
 
-  tracectl brief [--session-id ID]
-  tracectl session-start [--session-id ID] [--project-id ID] [--caches FILE|-]
-  tracectl note-workload [--session-id ID] --file FILE|-
-  tracectl session-end [--session-id ID] [--tokens FILE|-] [--caches FILE|-]
-  tracectl full-pass [--project-root PATH]
-  tracectl items [--project-root PATH] [--json]
-
+TOPICS = {
+    "session": """\
+tracectl session-status [--session-id ID]
+tracectl session-usage --session ID (--from-stream FILE | --tokens FILE|-)
+tracectl session-start [--session-id ID] [--caches FILE|-]
+tracectl session-end [--session-id ID] [--tokens FILE|-] [--caches FILE|-] [--json]
+Use the ID and project CLI from SessionStart. Stop checkpoints usage. SessionEnd closes.
 Caches: {"cache_paths":["/absolute/path"]}
-Tokens: {"input":12,"output":8,"total":20} (total optional when both counts are known).
-Legacy Trace/session counts: {"trace":12,"session":20}. If unknown, omit --tokens.
-Workload: {"pid":1234,"ppid":1100,"pgid":1234,"started_at":"Sat Nov 21 11:03:24 2026",
-           "cwd":"/absolute/project","command":"/absolute/bin/serve","kind":"preview"}
-Use the exact start time from ps lstart (LC_ALL=C, single spaces). pid, pgid and
-started_at are required. cwd, command, ppid and the harness-chosen kind add evidence.
-One object, a list, or {"workloads":[...]} is accepted. Use a dedicated group and
-redirect stdin, stdout and stderr when launching (for example Python Popen with
-start_new_session=True). Keep preferences use keep_workload_kinds in .trace/preferences.json.
-
-  tracectl kind-upsert --id preview --title "Preview workloads" --symbol cpu
-  tracectl record --project-root PATH --project-id ID --events FILE|-
-Kinds are harness-chosen. category-upsert is an alias. Use category:preview as the
-item location for a kind-scoped instruction. Use --help on kind-upsert for symbols.
-Memory writer input is a JSON list or {"events":[...]}. Complete example:
+Host tokens: {"input":12,"output":8,"cached":4,"total":20}. Omit unavailable fields.
+Full lifecycle reports support --json. Session-status is compact.
+""",
+    "workload": """\
+tracectl note-workload --session-id ID --file FILE|- [--json]
+{"pid":1234,"pgid":1234,"started_at":"Sat Nov 21 11:03:24 2026",
+ "cwd":"/absolute/project","command":"/absolute/bin/serve","kind":"preview"}
+pid, pgid and exact ps lstart are required. One object, a list or {"workloads":[...]}.
+Launch with a dedicated process group and redirected stdio (e.g. start_new_session=True).
+Keep preferences use keep_workload_kinds in .trace/preferences.json.
+""",
+    "memory": """\
+tracectl record --project-root PATH --project-id ID --events FILE|-
+Complete example:
 [{"schema_version":1,"event_id":"instruction-1","event_type":"item_instruction",
   "what":{"id":"preview","kind":"preview","name":"Preview workloads","location":"category:preview"},
-  "action":"Stop at session end","why":"Stop the preview that this session started.",
+  "action":"Stop at session end","why":"Stop the preview this session started.",
   "claim":"observed","agent":{"harness":"HOST","session_id":"ID"},"project":{"id":"PROJECT"},
   "created":{"at":"2026-11-21T11:03:24Z","source":"observed"},"correction_of":null,
   "can_go_when":"After the session ends","evidence_ids":["preview-launch"],
-  "decision_reasoning":"The preview can be recreated and is not a source of truth."}]
-For revisions, use a fresh event_id and set correction_of to the previous event_id.
-Exact standing approvals use approvals: [{"path":"/absolute/path","fingerprint":"HASH"}].
-A cleanup receipt uses the same envelope with event_type cleanup_outcome and e.g.
-"cleanup":{"operation_id":"move-1","outcome":"moved","trash_destination":"/absolute/Trash/path"}.
-For runtime stops, set what.location to runtime://KIND/PID and put the same identity
-under what.runtime_identity and cleanup.runtime_identity. Use cleanup.outcome
-stopped_default and an identity shaped as {"kind":"preview","id":"1234",
-"started_at":"2026-11-21T11:03:24Z","executable":"/absolute/bin/serve"}.
-'''
+  "decision_reasoning":"The preview can be recreated."}]
+For revisions, set correction_of to the previous event ID and use a fresh event_id.
+Use approvals: [{"path":"/absolute/path","fingerprint":"HASH"}] for exact standing approval.
+""",
+    "cleanup": """\
+Record a cleanup_outcome with the memory envelope (formats memory).
+For moved items, cleanup: {"operation_id":"move-1","outcome":"moved",
+"trash_destination":"/absolute/Trash/path"}. Record verified actions only.
+For runtime stops use what.location runtime://KIND/PID and the same identity in
+what.runtime_identity and cleanup.runtime_identity. Use cleanup.outcome stopped_default.
+Identity: {"kind":"preview","id":"1234","started_at":"2026-11-21T11:03:24Z",
+"executable":"/absolute/bin/serve"}.
+""",
+    "items": """\
+tracectl items [--json]
+tracectl full-pass [--json]
+tracectl kind-upsert --id preview --title "Preview workloads" --symbol cpu
+tracectl find-signals --write
+Kinds are chosen by the harness. category:preview is a kind-scoped item location.
+Full-pass reports review cues and locked items. The harness decides how to investigate.
+""",
+}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("topic", nargs="?", choices=TOPICS)
+    args = parser.parse_args()
+    print("Use the project CLI. FILE|- means a file in .trace/tmp or JSON on stdin.")
+    print(TOPICS[args.topic].strip() if args.topic else "tracectl formats <" + "|".join(TOPICS) + ">")
+
 
 if __name__ == "__main__":
-    print(FORMATS.strip())
+    main()

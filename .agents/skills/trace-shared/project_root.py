@@ -17,7 +17,7 @@ from .core import (
     SchemaError,
     validate_index,
 )
-from .find_signals import is_ephemeral_root
+from .storage import is_ephemeral_root
 
 
 # Resolve any cwd (including linked git worktrees) to the Trace project root.

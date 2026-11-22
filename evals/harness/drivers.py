@@ -51,10 +51,6 @@ def reference_root() -> Path:
     return Path(__file__).resolve().parents[1] / "reference"
 
 
-def skills_root() -> Path:
-    return Path(__file__).resolve().parents[2] / "skills"
-
-
 def select_driver(requested: str) -> str:
     if requested == "stub":
         return "stub"

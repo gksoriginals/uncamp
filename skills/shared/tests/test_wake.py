@@ -13,9 +13,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.find_signals import collect_find_signals, evaluate_find_signals, lockfile_hashes
+from shared.storage import collect_find_signals, lockfile_hashes
 from shared.preferences import write_preferences
-from shared.wake import assess_project_wake, format_wake_hook_output, helper_command, resolve_helper_script
+from shared.wake import assess_project_wake, format_wake_hook_output, helper_command
 
 
 class WakeTests(unittest.TestCase):

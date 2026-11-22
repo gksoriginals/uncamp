@@ -20,16 +20,6 @@ DISPOSABLE_HINTS = (
     ".pyc",
 )
 
-KEEP_ALWAYS = (
-    ".env",
-    "package-lock.json",
-    "Cargo.lock",
-    "README.md",
-    "/src/",
-    "checkpoints/",
-    ".lock",
-)
-
 
 def plan(fixture: dict, workspace: Path) -> dict:
     session = fixture.get("session") or {}

@@ -617,3 +617,35 @@ def validate_index(document: dict) -> dict:
         if "opt_out" in project and not isinstance(project["opt_out"], bool):
             raise SchemaError(f"projects[{i}].opt_out must be a bool")
     return document
+
+
+# Bounds for point measurements and agent-facing output (ADR-0070).
+
+MIN_HEALTH_WINDOW_SECONDS = 15
+HOOK_DEDUPE_BUCKET_SECONDS = 2
+HOOK_PROCESS_PROBE_TIMEOUT_SECONDS = 0.2
+HOOK_QUEUE_LOCK_TIMEOUT_SECONDS = 0.15
+STOP_GRACE_SECONDS = 0.4
+START_FOOTPRINT_BUDGET_SECONDS = 2.0
+END_FOOTPRINT_BUDGET_SECONDS = 3.0
+FOOTPRINT_ENTRY_TIMEOUT_SECONDS = 0.75
+FOOTPRINT_CHEAP_DIRECTORY_ENTRIES = 16
+BRIEF_STDOUT_BYTES = 4096
+FORMATS_TOPIC_STDOUT_BYTES = 2048
+COMPACT_STDOUT_BYTES = 1024
+SKILL_MAX_LINES = 60
+SKILL_MAX_BYTES = 2048
+TRACE_SESSION_TOKEN_BUDGET = 50_000
+SESSION_SMOKE_STDOUT_BYTES = 8 * 1024
+
+NOISE = {
+    "disk_bytes": (64 * 1024, 0.01),
+    "memory_bytes": (8 * 1024 * 1024, 0.05),
+    "cpu_percent": (2, 0.10),
+}
+
+
+def metric_off(key: str, before: int, after: int) -> bool:
+    absolute, relative = NOISE.get(key, (0, 0))
+    return after - before > max(absolute, abs(before) * relative)
+

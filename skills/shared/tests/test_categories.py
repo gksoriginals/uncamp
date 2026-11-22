@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.find_signals import (
+from shared.storage import (
     ensure_seed,
     kind_location,
     load_categories,

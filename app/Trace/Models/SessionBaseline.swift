@@ -75,6 +75,49 @@ struct SessionTokens: Codable, Hashable {
     var status: String?
     var reason: String?
 
+    private enum CodingKeys: String, CodingKey {
+        case host, trace, session, input, output, total, status, reason
+    }
+
+    private struct HostUsage: Decodable {
+        let input: Int?
+        let output: Int?
+        let total: Int?
+        let status: String?
+        let reason: String?
+    }
+
+    private struct TraceEstimate: Decodable {
+        let context_estimate: Int
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let host = try values.decodeIfPresent(HostUsage.self, forKey: .host)
+        if let estimate = try? values.decode(TraceEstimate.self, forKey: .trace) {
+            trace = estimate.context_estimate
+        } else {
+            trace = try values.decodeIfPresent(Int.self, forKey: .trace)
+        }
+        session = try values.decodeIfPresent(Int.self, forKey: .session)
+        input = try host?.input ?? values.decodeIfPresent(Int.self, forKey: .input)
+        output = try host?.output ?? values.decodeIfPresent(Int.self, forKey: .output)
+        total = try host?.total ?? values.decodeIfPresent(Int.self, forKey: .total)
+        status = try host?.status ?? values.decodeIfPresent(String.self, forKey: .status)
+        reason = try host?.reason ?? values.decodeIfPresent(String.self, forKey: .reason)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(trace, forKey: .trace)
+        try values.encodeIfPresent(session, forKey: .session)
+        try values.encodeIfPresent(input, forKey: .input)
+        try values.encodeIfPresent(output, forKey: .output)
+        try values.encodeIfPresent(total, forKey: .total)
+        try values.encodeIfPresent(status, forKey: .status)
+        try values.encodeIfPresent(reason, forKey: .reason)
+    }
+
     var label: String {
         if let count = total ?? session, trace == nil { return "Session \(count) tokens" }
         if input != nil || output != nil {

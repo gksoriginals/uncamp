@@ -3,34 +3,19 @@ name: trace-hygienic-setup
 description: When project setup, builds, tests, services or environments are created or changed, nudge the coding-agent harness to inspect resource efficiency, research evidence-backed improvements, act with the user's authorization, and record what to do next. No continuous monitoring.
 ---
 
-# Trace — hygienic setup
+# Trace hygienic setup
 
-Use this skill before project setup, builds, environments, installs or other resource-producing work, when memory calls for it, or when the user asks. SessionStart captures a baseline. The harness chooses when to inspect setup.
+Use before project setup, builds, installs, environments, or other resource-producing work.
+Run the project-local `tracectl brief` from SessionStart. Use its exact session ID.
+Start long-lived workloads in a dedicated process group with redirected stdio.
+Use `tracectl formats <topic>` for input shapes and keep inputs and logs in `.trace/tmp`.
+Use `tracectl session-status` for session state. Never cat session files or sidecars.
 
-Use the project-local CLI from SessionStart and the exact host ID it supplies. Without context, `tracectl brief` prints the session ID and warns when the baseline is late. Never invent an ID. `tracectl formats` shows JSON, cache measurement and workload-note formats. Put Trace inputs and logs under `.trace/tmp`. Launch detached long-running workloads with redirected stdio and their own process group, then note them with `tracectl note-workload`. They stop by default unless kept.
+- Read project preferences and walk locked Item / Actions. Honor suppressions.
+- Find relevant project resources using the harness. For an unfamiliar resource, research its purpose, recreation cost, consumers and whether it is a source of truth.
+- Prefer authorized setup changes that make repeat work cheaper. Check actual effects and record measured or observed evidence. Use `tracectl setup-change-cue` for setup edits that need review.
+- Note long-lived workloads when you launch them. Record exact pid, pgid and start time with `tracectl note-workload`.
+- Record decisions with the memory writer. If no table exists, do a scoped inventory during the first full pass.
+- Use Trash only after the user agrees or exact path-and-fingerprint standing approval matches. Recheck identity and never-touch rules. In `record_only`, record findings without disk or tool-native removal.
 
-**Configured projects only.** Linked worktrees share the primary checkout's `.trace/`. Leave unconfigured and opted-out projects alone.
-
-## Find, then decide, then enact
-
-1. **Find:** Look for Trace-relevant project-work resources this task may create, reuse or supersede: stored artifacts, active workloads and setup choices that affect local resource use. When the table is empty or SessionStart asks for a first inventory, inspect relevant existing project resources. Stacks differ; do not wait for a Trace-prescribed folder list or discovery command. Also watch for work this agent is about to repeat expensively when a cheaper re-run would do (attention/cost hygiene, not disk-only). Use the harness’s **own tools and project memories** (not only Trace `.trace/memory`). Check inside the project tree **and** evidenced related stores outside it when the task implies them. Do not run a blind full-disk crawl; do not treat age or names as proof an item is disposable. Skip suppressed items; never treat `.trace/` (or Trace Application Support) as disposable storage.
-2. **Decide:** For each important item found (or about to be created), lock the **outcome** needed—reuse, leave alone, ask, make a future pass cheap, or record a clear action. **Recording what you find or create as Item / Actions is required** — mode is never “do nothing,” and first inventory is not “only if this edit created a resource.” If there is **no usable kind/path memory**, research the class, review this repo and evidence, then write and **lock** a scoped instruction (ADR-0047). Ask when approval is absent. Trace states what/why; do not prescribe a fixed mechanism (ADR-0054).
-3. **Enact:** Do the decided thing the way **this** coding agent normally would. Before finishing, **record** every new or newly noticed project resource/setup change via the memory writer (`decision_reasoning` on each new/revised `item_instruction`). The session-owned workload stop applies in both modes. `record_only` forbids disk and tool-native removal. In `default`, verify current use, exact disk consent and the target fingerprint before removing storage.
-
-## Project setup and resource efficiency
-
-When setup or repeated project work is relevant, inspect the actual project instructions, scripts, manifests and task/hook configuration that create or keep resources alive. Use the coding harness's existing tools to research unfamiliar behavior. Look for evidenced causes such as duplicate services, unnecessary polling, a persistent watcher after its task, repeated full rebuilds, oversized generated work or a setup that starts more services than the project needs. Do not assume a process, dependency or cache is wasteful from its name or age.
-
-For each supported finding, record the affected resource/dimension, evidence and scope, uncertainty, current consumers, recovery/recreation path, and a plain-language action. Use a one-time command or code/config change when it solves the current problem. If the work recurs and the harness has an appropriate task or hook, recommend or set up a repeatable action that fits the host and project. Resource-specific review hooks enqueue cues for the harness. Do not add a monitor, daemon, LaunchAgent, timer, periodic sampler or background polling loop. When useful to a resource decision, capture a bounded task-scoped host snapshot and, only when native tools can identify it, separate project-process/workload measurements. Record metric name, unit, source, project, task scope and charging/thermal qualifiers. Whole-host readings during a task are context, not proof of project causation; compare before/after only when workload, metric, source meaning, duration and relevant conditions match. Battery charge percentage is not battery drain. Use [the resource observation contract](../shared/resource-observations.md).
-
-The agent may make a project setup/code/script change when the user's current request authorizes it or after asking in the coding harness. Classify the change's development-only, shared and production reach from evidence; do not assume a local file is development-only. Follow the repository's required review and verification. If there is a useful change but no authorization, explain the evidence and proposed change in the harness and record the decision that is still needed. Do not install a tool or add recurring automation just to obtain a measurement.
-
-When this agent itself changes a setup file that can alter project resource use, queue a follow-up cue with `tracectl setup-change-cue --project-root <root> --path <project-relative-path> --session-id <current-session-id>` (or the installed helper script). Call it only for an observed setup edit; it records the path and session metadata, never file contents, and does no inspection or action. Continue the current review and record the evidence-backed Item / Actions now; the cue ensures a later session also sees the setup change.
-
-If `.trace/reconcile-hint.json` is pending (`record_only` → `default`), run the session-end walk of every Item / Action first, then consume the hint. Mode flip is not Trash consent.
-
-Follow the user’s current task; memory is context, not a gate on requested work. Resolve leftovers before ending the task; ask in the coding harness when unsure (deferred notes only if the user postpones). Do not wait for a hook.
-
-When creating a linked git worktree, research how this project stores dependencies and whether a share or clone is safe before installing them. Compare evidence such as lockfiles with the primary checkout. Ask before sharing or replacing a dependency store. Record that store with `can_go_when` tied to worktree removal. A familiar directory name or one copy command is not the decision.
-
-Read [item memory](../trace-shared/item-memory.md) in an installed host, or [source contract](../shared/item-memory.md) here. Safety: no permanent deletion, respect never-touch paths, and recheck identity at action time. Honor `.trace/preferences.json` (`record_only` never Trashes; `default` uses harness consent; skip suppressed items). New installations and cleanup need explicit user authorization; existing scoped authorization does not require another question.
+Leave unconfigured or opted-out projects alone. Linked worktrees use the primary checkout's Trace state.

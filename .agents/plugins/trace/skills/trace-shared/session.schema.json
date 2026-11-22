@@ -25,7 +25,10 @@
     "tmp_dirs": {"type": "array", "items": {"type": "string"}},
     "process_baseline": {"type": ["array", "null"]},
     "late_open": {"type": "boolean"},
-    "footprint_mark": {"type": "object"}
+    "footprint_mark": {"type": "object", "description": "Legacy inline marks. Current marks are in the baseline sidecar."},
+    "process_baseline_available": {"type": "boolean"},
+    "late_close": {"type": "boolean"},
+    "late_close_reason": {"type": "string"}
   },
   "$defs": {
     "metrics": {
@@ -65,7 +68,34 @@
     "tokens": {
       "type": "object",
       "properties": {
-        "trace": {"type": ["integer", "null"]},
+        "host": {
+          "type": "object",
+          "properties": {
+            "input": {"type": "integer", "minimum": 0},
+            "output": {"type": "integer", "minimum": 0},
+            "cached": {"type": "integer", "minimum": 0},
+            "total": {"type": "integer", "minimum": 0},
+            "source": {"type": "string"},
+            "status": {"const": "unknown"},
+            "reason": {"type": "string"}
+          },
+          "anyOf": [{"required": ["source"]}, {"required": ["status", "reason"]}]
+        },
+        "trace": {
+          "anyOf": [
+            {"type": ["integer", "null"]},
+            {
+              "type": "object",
+              "required": ["direct_estimate", "context_estimate", "method", "calls"],
+              "properties": {
+                "direct_estimate": {"type": "integer", "minimum": 0},
+                "context_estimate": {"type": "integer", "minimum": 0},
+                "method": {"type": "string"},
+                "calls": {"type": "integer", "minimum": 0}
+              }
+            }
+          ]
+        },
         "session": {"type": ["integer", "null"]},
         "input": {"type": "integer", "minimum": 0},
         "output": {"type": "integer", "minimum": 0},
@@ -79,7 +109,11 @@
       "properties": {
         "bytes": {"type": ["integer", "null"]},
         "lower_bound": {"type": "boolean"},
-        "parts": {"type": "array"}
+        "parts": {"type": "array"},
+        "measured_growth_bytes": {"type": ["integer", "null"]},
+        "measured_growth": {"type": "array"},
+        "unknown_start": {"type": "array"},
+        "unmeasured": {"type": "array"}
       }
     },
     "dimensions": {
@@ -99,7 +133,9 @@
         "after": {"type": "number"},
         "unit": {"type": "string"},
         "off": {"type": "boolean"},
-        "detail": {"type": "string"}
+        "detail": {"type": "string"},
+        "reliability": {"enum": ["partial", "reliable"]},
+        "reason": {"type": "string"}
       }
     }
   }

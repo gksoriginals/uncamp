@@ -35,3 +35,16 @@ Do not infer support for another host from `AgentKind` or a UI badge. Check the 
 The app's discovered-project flow uses local wiring: hooks plus `.trace` state. The shell installer can also manage removable project rules. Unconfiguration removes Trace wiring and tracking while leaving the project's memory files in place. The two project modes are `default` and `record_only`; there is no Discovery/Full pair. `record_only` records only. `default` allows an approved action to be carried out by the coding harness after the required checks.
 
 There is no MCP server. No app path performs Trash or proposal execution. The coding harness owns the user interaction and enactment. See [the skill instructions](../skills/README.md) and [ADR index](../docs/adr/README.md).
+
+## Cursor host token usage (D4)
+
+Headless cursor-agent reports token usage in its stream-json output (a `result` event with a `usage` field), not in the hook transcript. Two supported paths:
+
+1. **SessionEnd payload**: if the runner includes usage fields directly in the `sessionEnd` hook payload (`input_tokens`, `output_tokens`, `total_tokens`, or nested under `usage`), the hook adapter reads them automatically.
+2. **Post-session runner call**: after the session ends, the runner may call:
+   ```bash
+   tracectl session-usage --session <id> --from-stream <stream.jsonl>
+   ```
+   to parse the stream-json file and attach usage to the session. Use `--tokens <file.json>` instead to supply `{"input": N, "output": N, "total": N}` directly.
+
+`tracectl session-status --session <id>` prints one compact line showing host tokens vs Trace estimate — use it to verify attribution. Trace tokens are tracked on every session for every host via per-session CLI self-metering (`<id>.usage.jsonl` sidecar).

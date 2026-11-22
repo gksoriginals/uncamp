@@ -18,7 +18,7 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.find_signals import cache_paths_from_json  # noqa: E402
+from shared.storage import cache_paths_from_json  # noqa: E402
 from shared.hook_lifecycle import ensure_window, resolve  # noqa: E402
 from shared.core import SchemaError  # noqa: E402
 

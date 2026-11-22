@@ -132,23 +132,3 @@ def load_project_approvals(project_root: Path | str) -> list[dict[str, str]]:
             seen.add(key)
             out.append(approval)
     return out
-
-
-def validate_approvals_field(value: Any) -> list[dict[str, Any]]:
-    """Normalize optional item_instruction.approvals for schema/recorder."""
-    if value is None:
-        return []
-    if not isinstance(value, list):
-        raise ValueError("approvals must be a list")
-    out: list[dict[str, Any]] = []
-    for entry in value:
-        normalized = normalize_approval(entry)
-        if normalized is None:
-            continue
-        row = dict(normalized)
-        if isinstance(entry, dict):
-            for key in ("scope", "granted_at", "source"):
-                if entry.get(key) not in (None, ""):
-                    row[key] = entry[key]
-        out.append(row)
-    return out

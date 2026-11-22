@@ -342,10 +342,6 @@ print(destination?.path ?? "")
 
 # Rescue-before-remove: copy unique/valuable files aside before Trash (ADR-0053).
 
-class RescueError(ValueError):
-    pass
-
-
 def rescue_dir(project_root: Path | str) -> Path:
     return Path(project_root).expanduser().resolve() / ".trace" / "rescue"
 

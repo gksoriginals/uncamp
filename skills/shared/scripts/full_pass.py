@@ -17,6 +17,9 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
+from shared.core import atomic_write_text
+from shared.hook_lifecycle import close_abandoned, resolve
+from shared.session import safe_session_id
 from shared.approvals import approvals_from_event, load_project_approvals  # noqa: E402
 from shared.coverage_ledger import coverage_summary, record_pass  # noqa: E402
 from shared.hook_queue import consume_pending  # noqa: E402
@@ -81,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
         default=True,
         help="Drain hook queues for this project (default: true)",
     )
+    parser.add_argument("--session-id")
+    parser.add_argument("--json", action="store_true", help="Print the complete pass report")
     args = parser.parse_args(argv)
     root = trace_project_root(args.project_root)
     if not skills_may_act(root):
@@ -95,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 2
+    _, identifier, _, _, _ = resolve(root, args.session_id)
+    close_abandoned(root, exclude=identifier)
     mode = read_mode(root)
     hooks = consume_pending(root, include_unscoped=True, review=True) if args.drain else []
     if hooks:
@@ -142,7 +149,21 @@ def main(argv: list[str] | None = None) -> int:
         "next": _next_text(mode, needs_inventory=needs_inventory)
         + (" Review agent-observed setup changes: " + ", ".join(setup_review_paths) + "." if setup_review_paths else ""),
     }
-    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    data = json.dumps(payload, ensure_ascii=False, indent=2)
+    if args.json:
+        print(data)
+    else:
+        details = Path(".trace") / "tmp" / (safe_session_id(identifier) + ".full-pass.json")
+        (root / details).parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(root / details, data + "\n")
+        print(f"Trace {mode} · {len(items)} items · {len(hooks)} cues")
+        if needs_inventory:
+            print("Find project-work resources with the harness and record them with tracectl record.")
+        else:
+            print("Run tracectl items to walk Item / Actions.")
+        if setup_review_paths or hint or trash_risks or payload["standing_approvals"]:
+            print("Review the pass details for setup changes, reconciliation or disk safety.")
+        print(f"Pass details {details} · tracectl formats items")
     return 0
 
 

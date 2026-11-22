@@ -78,7 +78,7 @@ class TraceCliTests(unittest.TestCase):
             (project / "dist").mkdir()
             (project / "dist" / "a.bin").write_bytes(b"\0" * 1024)
             proc = subprocess.run(
-                [str(dest), "full-pass", "--project-root", str(project), "--no-drain"],
+                [str(dest), "full-pass", "--json", "--project-root", str(project), "--no-drain"],
                 capture_output=True,
                 text=True,
                 env=env,

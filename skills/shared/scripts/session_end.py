@@ -17,11 +17,13 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.hook_lifecycle import LATE_WARNING, close_session, resolve  # noqa: E402
+from shared.hook_lifecycle import (
+    LATE_WARNING, _safe_input_path, close_session, footprint_summary, resolve, session_summary,
+)  # noqa: E402
 from shared.coverage_ledger import record_pass
 from shared.hook_queue import consume_pending
-from shared.session import session_file
-from shared.find_signals import cache_paths_from_json  # noqa: E402
+from shared.session import host_tokens, session_file
+from shared.storage import cache_paths_from_json  # noqa: E402
 from shared.core import SchemaError  # noqa: E402
 
 
@@ -33,9 +35,7 @@ def _read_spec(spec: str | None, shared: dict) -> object | None:
             shared["stdin"] = sys.stdin.read()
         raw = shared["stdin"]
     else:
-        path = Path(spec)
-        if not path.is_file():
-            raise SchemaError("JSON must be a file path or - for stdin")
+        path = _safe_input_path(spec, Path.cwd(), {".json", ".txt", Path(spec).suffix.lower()})
         raw = path.read_text(encoding="utf-8")
     if not raw.strip():
         return {}
@@ -48,7 +48,7 @@ def _tokens(spec: str | None, shared: dict) -> dict | None:
         return None
     if not isinstance(data, dict):
         raise SchemaError("token JSON must be an object")
-    return data
+    return host_tokens(dict(data, source="cli"))
 
 
 def _cache_paths(spec: str | None, shared: dict) -> list[str] | None:
@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--caches", help="JSON file of cache_paths, or - for stdin")
     parser.add_argument("--setup-before", type=int, default=0)
     parser.add_argument("--setup-after", type=int, default=0)
+    parser.add_argument("--json", action="store_true", help="Print the full session receipt")
     args = parser.parse_args(argv)
     shared: dict = {}
     try:
@@ -88,21 +89,13 @@ def main(argv: list[str] | None = None) -> int:
     except (SchemaError, OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"session-end failed: {exc}", file=sys.stderr)
         return 1
-    health = document.get("health") or {}
-    print(json.dumps({
-        "ok": True,
-        "session_id": document["session_id"],
-        "label": health.get("label"),
-        "score": health.get("score"),
-        "reliability": health.get("reliability"),
-        "reason": health.get("reason"),
-        "late_open": document.get("late_open", False),
-        "off_count": health.get("off_count"),
-        "stopped": len(document.get("stopped") or []),
-        "kept": len(document.get("kept") or []),
-        "candidates": document.get("candidates") or [],
-        "tokens": document.get("tokens"),
-    }))
+    if args.json:
+        print(json.dumps(document, ensure_ascii=False))
+    else:
+        print(session_summary(document))
+        print(f'{len(document["stopped"])} stopped · {len(document["kept"])} kept · '
+              f'{len(document["candidates"])} candidates')
+        print(footprint_summary(document))
     return 0
 
 
