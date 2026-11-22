@@ -30,8 +30,25 @@ enum ResourceDimension: String, CaseIterable, Hashable, Identifiable {
     }
 }
 
+enum ResourceAttribution: String, Hashable {
+    case host
+    case projectProcess = "project_process"
+    case unknown
+
+    var label: String {
+        switch self {
+        case .host: "Host context"
+        case .projectProcess: "Project process"
+        case .unknown: "Attribution not recorded"
+        }
+    }
+}
+
 struct ResourceInsightReading: Identifiable, Equatable {
     let id: String
+    let projectId: String
+    let projectName: String
+    let attribution: ResourceAttribution
     let dimension: ResourceDimension
     let name: String
     let value: Double
@@ -40,7 +57,6 @@ struct ResourceInsightReading: Identifiable, Equatable {
     let scope: String
     let source: String
     let observedAt: Date
-    let projectName: String
 
     var formattedValue: String {
         let number = value.formatted(.number.precision(.fractionLength(0...1)))
@@ -53,20 +69,20 @@ struct ResourceInsightReading: Identifiable, Equatable {
 }
 
 struct ResourceInsightSummary {
-    let latestByDimension: [ResourceDimension: ResourceInsightReading]
+    let readings: [ResourceInsightReading]
     let completedActionsByKind: [ResourceActionCount]
     let retiredCount: Int
     let stoppedCount: Int
     let setupChangesCount: Int
 
     init(
-        latestByDimension: [ResourceDimension: ResourceInsightReading],
+        readings: [ResourceInsightReading] = [],
         completedActionsByKind: [ResourceActionCount] = [],
         retiredCount: Int = 0,
         stoppedCount: Int = 0,
         setupChangesCount: Int = 0
     ) {
-        self.latestByDimension = latestByDimension
+        self.readings = readings
         self.completedActionsByKind = completedActionsByKind
         self.retiredCount = retiredCount
         self.stoppedCount = stoppedCount
@@ -80,10 +96,14 @@ struct ResourceInsightSummary {
     ) -> ResourceInsightSummary {
         let projectNames = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0.displayName) })
         let projectRoots = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0.roots?.first ?? "/") })
-        var latest: [ResourceDimension: ResourceInsightReading] = [:]
+        let supersededObservations = Set(events
+            .filter { $0.event_type == "resource_observation" }
+            .compactMap(\.correction_of))
+        var readings: [ResourceInsightReading] = []
 
         for event in events where event.event_type == "resource_observation"
-            && (event.claim == "observed" || event.claim == "verified") {
+            && (event.claim == "observed" || event.claim == "verified")
+            && !supersededObservations.contains(event.event_id) {
             guard let observation = event.resource_observation,
                   let observedAt = ActivitySummary.date(observation.observed_at) else { continue }
             for (index, reading) in observation.readings.enumerated() {
@@ -92,6 +112,9 @@ struct ResourceInsightSummary {
                       !reading.unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                 let entry = ResourceInsightReading(
                     id: "\(event.event_id):\(index)",
+                    projectId: event.project?.id ?? "unknown-project",
+                    projectName: event.project?.id.flatMap { projectNames[$0] } ?? "Project",
+                    attribution: ResourceAttribution(rawValue: observation.attribution ?? "unknown") ?? .unknown,
                     dimension: dimension,
                     name: reading.name,
                     value: reading.value,
@@ -100,11 +123,8 @@ struct ResourceInsightSummary {
                     scope: observation.scope,
                     source: observation.source,
                     observedAt: observedAt,
-                    projectName: event.project?.id.flatMap { projectNames[$0] } ?? "Project"
                 )
-                if latest[dimension].map({ $0.observedAt < observedAt }) ?? true {
-                    latest[dimension] = entry
-                }
+                readings.append(entry)
             }
         }
         var actionGroups: [String: ResourceActionCount] = [:]
@@ -136,7 +156,7 @@ struct ResourceInsightSummary {
         }).count
 
         return ResourceInsightSummary(
-            latestByDimension: latest,
+            readings: readings.sorted { $0.observedAt < $1.observedAt },
             completedActionsByKind: actionGroups.values.sorted {
                 if $0.total != $1.total { return $0.total > $1.total }
                 return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending

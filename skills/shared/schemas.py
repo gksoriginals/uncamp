@@ -150,6 +150,9 @@ def validate_memory_event(event: dict) -> dict:
         require_nonempty_str(observation.get("scope"), "resource_observation.scope")
         require_nonempty_str(observation.get("observed_at"), "resource_observation.observed_at")
         require_nonempty_str(observation.get("source"), "resource_observation.source")
+        attribution = observation.get("attribution")
+        if attribution is not None and attribution not in {"host", "project_process", "unknown"}:
+            raise SchemaError("resource_observation.attribution must be host, project_process, or unknown")
         readings = require_list(observation.get("readings"), "resource_observation.readings")
         if not readings:
             raise SchemaError("resource_observation.readings must not be empty")

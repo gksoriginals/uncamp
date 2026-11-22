@@ -32,6 +32,7 @@ class ResourceObservationTests(unittest.TestCase):
                 "scope": "One Release build during compilation",
                 "observed_at": "2026-11-21T12:00:00Z",
                 "source": "host-native measurement tool",
+                "attribution": "host",
                 "readings": [
                     {"dimension": "cpu", "name": "Average utilization", "value": 34.2,
                      "unit": "%", "qualifier": "average"},
@@ -72,5 +73,13 @@ class ResourceObservationTests(unittest.TestCase):
         event = self.event()
         event["event_type"] = "setup_change"
         with self.assertRaisesRegex(SchemaError, "belongs to resource_observation"):
+            validate_memory_event(event)
+
+    def test_observation_attribution_is_explicit_and_validated(self):
+        event = self.event()
+        event["resource_observation"]["attribution"] = "project_process"
+        validate_memory_event(event)
+        event["resource_observation"]["attribution"] = "probably_this_project"
+        with self.assertRaisesRegex(SchemaError, "attribution must be"):
             validate_memory_event(event)
 

@@ -22,7 +22,7 @@
       "Other surfaces",
       "Outdated Pencil design"
     ],
-    "coverageTarget": "Projects / Insights Home navigation, outcome-first resource insights, project Item / Actions cards, and unconfigured discoveries in Settings; no chat UI",
+    "coverageTarget": "Projects / Insights Home navigation, project-attributed impact insights, project Item / Actions cards, and unconfigured discoveries in Settings; no chat UI",
     "requiredCoverage": [
       "home-layout"
     ]
@@ -96,6 +96,15 @@
           "checkedAt": "2026-11-22"
         },
         {
+          "type": "rendered",
+          "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
+          "checkedAt": "2026-11-22",
+          "statesObserved": [
+            "populated"
+          ],
+          "note": "Chart-led Insights visually inspected at the default and compact supported window sizes."
+        },
+        {
           "type": "source_reviewed",
           "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
           "checkedAt": "2026-11-21",
@@ -122,11 +131,11 @@
       "guidanceFiles": [
         "skills/product-design/references/home-layout.md"
       ],
-      "gap": "The revised Insights content density and top-centered Projects / Insights navigation have not been visually checked at standard or minimum window size; discovery settings also remain unverified.",
+      "gap": "Unconfigured project discovery in Settings remains unverified; the chart-led Insights state was visually checked at default and compact window sizes.",
       "statesObserved": [
         "populated"
       ],
-      "journey": "Switch Projects and Insights, review outcome summaries and task-scoped readings, then find unconfigured projects in Settings"
+      "journey": "Switch Projects and Insights, review project-attributed readings, then find unconfigured projects in Settings"
     },
     {
       "id": "resource-insights",
@@ -148,16 +157,45 @@
           "type": "source_reviewed",
           "reference": "docs/adr/0065-home-projects-insights-settings-discoveries.md",
           "checkedAt": "2026-11-21"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0068-evidence-led-resource-charts.md",
+          "checkedAt": "2026-11-22"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0069-project-attributed-impact-insights.md",
+          "checkedAt": "2026-11-22"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "skills/shared/resource-observations.md",
+          "checkedAt": "2026-11-22"
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "skills/hygienic-setup/SKILL.md",
+          "checkedAt": "2026-11-22"
+        },
+        {
+          "type": "rendered",
+          "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
+          "checkedAt": "2026-11-22",
+          "statesObserved": [
+            "populated"
+          ],
+          "note": "Project-grouped task-reading points verified in the running Release build; project samples remain separate."
         }
       ],
       "guidanceFiles": [
         "skills/product-design/references/insights.md"
       ],
-      "gap": "The revised content density has not yet been visually checked in the running app.",
+      "gap": "A populated Insights state is rendered; the empty-data state and a broader set of project/resource samples remain unverified.",
       "statesObserved": [
         "populated"
       ],
-      "journey": "Review completed resource outcomes and task-scoped system readings"
+      "journey": "Review project-grouped task readings and attribution labels"
     }
   ]
 }

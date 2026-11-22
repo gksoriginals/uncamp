@@ -127,6 +127,7 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
         var scope: String
         var observed_at: String
         var source: String
+        var attribution: String?
         var readings: [ResourceReading]
     }
 

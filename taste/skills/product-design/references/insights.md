@@ -1,13 +1,13 @@
 # Trace Insights
 
-**Scope:** the full-page Resource insights surface selected from Home. This guidance applies to the visible content hierarchy and wording; it does not cover a live system dashboard.
+**Scope:** the full-page Project impact surface selected from Home. It explains system conditions in relation to coding-agent project work; it is not a live system dashboard.
 
-Lead with recorded project outcomes, then show task-scoped system readings. Keep the page title, section labels and values concise. Do not repeat the same explanation in the page subtitle, section copy and individual cards. Keep only wording that changes interpretation, such as noting that storage moved to Trash is not a free-space measurement.
+Group recorded readings and charts by project. Show whole-host conditions during a project task separately from measurements attributable to project-owned processes. Use independent points and keep dimensions/measures separate. Never combine readings from different projects into one series. Do not add a health score, causal ranking or improvement claim without adequate comparable evidence. Storage moved to Trash is secondary accounting context, separate from measured free-space change.
 
-For readings, preserve the project, observation time, source and task scope. Keep provenance compact in the card; long source or scope text may truncate visually to one line while remaining available to assistive technology. Mark readings as recorded and task-scoped. Never present them as live status or infer improvement, causality, trends or battery drain from a single reading.
+For each reading, preserve project, observation time, source, task scope, attribution class and qualifier. If samples are sparse or incomparable, show them as isolated observations and do not imply a trend. Mark readings as recorded and task-scoped. Never present them as live status or infer improvement, causality, energy savings or battery drain from them.
 
 Keep this surface read-only and avoid adding a latest-actions feed or another resource-specific destination. The project cards remain the shared Item / Actions surface for storage and other resource kinds.
 
-**Basis:** owner feedback on the rendered Insights page (21 November 2026), followed by a source review. The page is not yet visually verified after the density change.
+**Basis:** owner direction to make Insights explain system health in the context of projects run by coding agents (22 November 2026), followed by implementation and rendered verification.
 
-**Sources:** `app/Trace/Views/ResourceInsightsPanel.swift`, `app/Trace/Models/ResourceInsights.swift`, `docs/adr/0065-home-projects-insights-settings-discoveries.md` (repository-relative paths).
+**Sources:** `app/Trace/Views/ResourceInsightsPanel.swift`, `app/Trace/Models/ResourceInsights.swift`, `skills/shared/resource-observations.md`, `docs/adr/0069-project-attributed-impact-insights.md` (repository-relative paths).

@@ -86,6 +86,8 @@ All numbered records are retained, including accepted, partially superseded, and
 - [ADR-0065: Home Projects / Insights and Settings discoveries](0065-home-projects-insights-settings-discoveries.md)
 - [ADR-0066: Stable resource items and runtime identities](0066-stable-resource-item-and-runtime-identities.md)
 - [ADR-0067: Top-centered Home navigation](0067-top-centered-home-navigation.md)
+- [ADR-0068: Evidence-led resource charts](0068-evidence-led-resource-charts.md)
+- [ADR-0069: Project-attributed impact insights](0069-project-attributed-impact-insights.md)
 
 ## Adding a decision
 

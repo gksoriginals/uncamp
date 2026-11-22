@@ -9,7 +9,7 @@ final class TraceStore: ObservableObject {
     @Published var itemsByProject: [String: [ItemInstruction]] = [:]
     @Published var decideLater: [DecideLaterItem] = []
     @Published var activity = ActivitySummary.make(events: [], journal: [])
-    @Published private(set) var resourceInsights = ResourceInsightSummary(latestByDimension: [:])
+    @Published private(set) var resourceInsights = ResourceInsightSummary()
     @Published var loadError: String?
     @Published var hasCompletedSetup: Bool
     @Published var skillsOptIn: SkillsOptIn
@@ -112,7 +112,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = [:]
             decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
-            resourceInsights = ResourceInsightSummary(latestByDimension: [:])
+            resourceInsights = ResourceInsightSummary()
             latestTraceChangeAtByProject = [:]
         }
     }
@@ -189,7 +189,7 @@ final class TraceStore: ObservableObject {
             itemsByProject = [:]
             decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
-            resourceInsights = ResourceInsightSummary(latestByDimension: [:])
+            resourceInsights = ResourceInsightSummary()
             latestTraceChangeAtByProject = [:]
         }
     }
