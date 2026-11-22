@@ -48,9 +48,7 @@ def suppress(
         raise ValueError("coalesce display ids are not suppress keys; use category:<kind> or a path")
     items = load_suppressions(project_root)
     for row in items:
-        if row["location"] == location:
-            if what_id:
-                row["what_id"] = what_id
+        if row["location"] == location and row.get("what_id") == what_id:
             if name:
                 row["name"] = name
             return _write(project_root, items)
@@ -71,9 +69,10 @@ def unsuppress(project_root: Path | str, *, location: str | None = None, what_id
     items = load_suppressions(project_root)
     kept: list[dict[str, Any]] = []
     for row in items:
-        match_loc = location is not None and row["location"] == location
-        match_id = what_id is not None and row.get("what_id") == what_id
-        if match_loc or match_id:
+        match = what_id is not None and row.get("what_id") == what_id
+        if what_id is None:
+            match = location is not None and row["location"] == location
+        if match:
             continue
         kept.append(row)
     return _write(project_root, kept)
@@ -114,6 +113,13 @@ def is_suppressed(
         if not loc:
             continue
         if row["location"] == loc:
+            if is_kind_location(loc):
+                return True
+            row_id = row.get("what_id")
+            if row_id:
+                if wid == row_id:
+                    return True
+                continue
             return True
         suppressed_kind = kind_id_from_location(row["location"])
         if suppressed_kind:
@@ -122,7 +128,7 @@ def is_suppressed(
                 return True
             if is_kind_location(loc) and kind_id_from_location(loc) == suppressed_kind:
                 return True
-        if loc.startswith("/") and row["location"].startswith("/"):
+        if not row.get("what_id") and loc.startswith("/") and row["location"].startswith("/"):
             suppressed = row["location"].rstrip("/")
             if loc == suppressed or loc.startswith(suppressed + "/"):
                 return True

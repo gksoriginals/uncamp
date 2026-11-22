@@ -1,5 +1,5 @@
 {
   "name": "trace",
-  "description": "Trace skills, the project rule, and stop/session-end hooks that only enqueue work.",
-  "version": "1.2.3"
+  "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+  "version": "1.3.0"
 }

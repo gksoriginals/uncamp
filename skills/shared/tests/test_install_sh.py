@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,13 +15,37 @@ REPO = Path(__file__).resolve().parents[3]
 INSTALL = REPO / "skills" / "install.sh"
 
 
+def fixture_env(home: Path, *, path: str) -> dict:
+    env = dict(os.environ, HOME=str(home), PATH=path)
+    if sys.platform != "darwin":
+        return env
+    # FileManager uses the signed-in user's Trash even with temporary HOME.
+    # Substitute that OS boundary with a move into this fixture's own Trash.
+    tools = home / "test-tools"
+    tools.mkdir()
+    swift = tools / "swift"
+    swift.write_text(f"#!{sys.executable}\n" + """
+import os, sys, uuid
+from pathlib import Path
+source = Path(sys.argv[2]).resolve()
+home = Path(os.environ['HOME']).resolve()
+assert source.is_relative_to(home)
+trash = home / 'fixture-trash' / uuid.uuid4().hex
+trash.mkdir(parents=True)
+destination = trash / source.name
+source.rename(destination)
+print(destination)
+""")
+    swift.chmod(0o755)
+    return dict(env, PATH=f"{tools}:{path}")
+
+
 class InstallShTests(unittest.TestCase):
     def test_install_uninstall_host_unit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             home.mkdir()
-            env = dict(os.environ)
-            env["HOME"] = str(home)
+            env = fixture_env(home, path=os.environ["PATH"])
             # First install
             r1 = subprocess.run(
                 ["bash", str(INSTALL), "--host", "cursor"],
@@ -67,10 +92,8 @@ class InstallShTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             home.mkdir()
-            env = dict(os.environ)
-            env["HOME"] = str(home)
             # Avoid depending on real codex/claude CLIs in PATH for registration.
-            env["PATH"] = "/usr/bin:/bin"
+            env = fixture_env(home, path="/usr/bin:/bin")
             r1 = subprocess.run(
                 ["bash", str(INSTALL), "--host", "codex"],
                 capture_output=True,

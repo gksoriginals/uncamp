@@ -10,7 +10,7 @@ platform keeps caches. They are not a list of tools whose folders count.
 The agent reports any other paths for this session as ``cache_paths``.
 
 ``/tmp`` scratch is every direct child created or modified on or after the
-session start. Names do not decide what counts.
+session start and owned by the current user. Names do not decide what counts.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .session_contract import parse_stamp
+from .thresholds import START_FOOTPRINT_BUDGET_SECONDS
 
 
 def measurement_cache_roots(home: Path | None = None) -> list[Path]:
@@ -142,7 +143,9 @@ def _entry_epoch(path: Path) -> float | None:
         st = path.lstat()
     except OSError:
         return None
-    latest = float(st.st_mtime)
+    if st.st_uid != os.getuid():
+        return None
+    latest = max(st.st_mtime, st.st_ctime)
     birth = getattr(st, "st_birthtime", None)
     if isinstance(birth, (int, float)):
         latest = max(latest, float(birth))
@@ -211,7 +214,7 @@ def snapshot_scratch(
 def snapshot_tmp_baseline(
     tmp_dirs: list[Path] | None = None,
     *,
-    budget_s: float = 2.0,
+    budget_s: float = START_FOOTPRINT_BUDGET_SECONDS,
 ) -> dict[str, int | None]:
     """Size of each direct tmp child at session start.
 
@@ -222,6 +225,8 @@ def snapshot_tmp_baseline(
     deadline = time.monotonic() + budget_s
     sizes: dict[str, int | None] = {}
     for child in _tmp_children(tmp_dirs):
+        if _entry_epoch(child) is None:
+            continue
         if time.monotonic() >= deadline:
             sizes[str(child)] = None
             continue
@@ -254,22 +259,26 @@ def diff_footprint(
     for path, size in after_scratch.items():
         if size is None or (path in before_scratch and before_scratch.get(path) is None):
             lower = True
-            parts.append({"name": path, "bytes": None, "lower_bound": True})
+            parts.append({"name": path, "candidate": True, "bytes": None, "lower_bound": True})
             continue
         if path not in before_scratch:
             total += size
-            parts.append({"name": path, "bytes": size, "lower_bound": False})
+            parts.append({"name": path, "candidate": True, "bytes": size, "lower_bound": False})
             continue
         previous = int(before_scratch[path] or 0)
         delta = max(0, size - previous)
         if delta:
             total += delta
-            parts.append({"name": path, "bytes": delta, "lower_bound": False})
+            parts.append({"name": path, "candidate": True, "bytes": delta, "lower_bound": False})
     return {"bytes": total, "lower_bound": lower, "parts": parts}
 
 
-def read_caches(paths: list[Path]) -> dict[str, int | None]:
-    return {str(path): measure_tree(path) for path in paths}
+def read_caches(paths: list[Path], *, deadline: float | None = None) -> dict[str, int | None]:
+    sizes = {}
+    for path in paths:
+        remaining = deadline - time.monotonic() if deadline is not None else 2.0
+        sizes[str(path)] = measure_tree(path, timeout=min(2.0, remaining)) if remaining > 0 else None
+    return sizes
 
 
 def is_ephemeral_root(path: str) -> bool:

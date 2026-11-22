@@ -1,11 +1,22 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"skills/hooks/cue_context.py\" --host codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 /Users/gopikrishnansasikumar/projects/trace/.trace/hooks/enqueue.py",
+            "command": "python3 \"skills/hooks/enqueue.py\" --host codex --event Stop",
             "timeout": 3
           }
         ]
@@ -16,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 /Users/gopikrishnansasikumar/projects/trace/.trace/hooks/enqueue.py",
+            "command": "python3 \"skills/hooks/enqueue.py\" --host codex --event SessionEnd",
             "timeout": 3
           }
         ]

@@ -56,6 +56,7 @@ def event_to_frontmatter(event: dict) -> tuple[dict[str, Any], str]:
         "status": event.get("status") or "active",
         "claim": event.get("claim"),
         "what.id": what.get("id"),
+        "what.anchor": what.get("anchor"),
         "what.name": what.get("name"),
         "what.kind": what.get("kind"),
         "what.location": what.get("location"),
@@ -71,10 +72,14 @@ def event_to_frontmatter(event: dict) -> tuple[dict[str, Any], str]:
         "evidence_ids": event.get("evidence_ids") or [],
         "correction_of": event.get("correction_of"),
     }
+    if what.get("runtime_identity") is not None:
+        meta["what.runtime_identity"] = what["runtime_identity"]
     if event.get("cleanup") is not None:
         meta["cleanup"] = event["cleanup"]
     if event.get("review") is not None:
         meta["review"] = event["review"]
+    if event.get("resource_observation") is not None:
+        meta["resource_observation"] = event["resource_observation"]
     if event.get("proposal") is not None:
         meta["proposal"] = event["proposal"]
     if event.get("approvals") is not None:
@@ -95,6 +100,7 @@ def frontmatter_to_event(meta: dict[str, Any], body: str) -> dict:
         "status": meta.get("status") or "active",
         "what": {
             "id": meta.get("what.id"),
+            "anchor": meta.get("what.anchor"),
             "name": meta.get("what.name"),
             "kind": meta.get("what.kind"),
             "location": meta.get("what.location"),
@@ -119,8 +125,11 @@ def frontmatter_to_event(meta: dict[str, Any], body: str) -> dict:
         "evidence_ids": meta.get("evidence_ids") or [],
         "correction_of": meta.get("correction_of"),
         "review": meta.get("review"),
+        "resource_observation": meta.get("resource_observation"),
         "proposal": meta.get("proposal"),
     }
+    if meta.get("what.runtime_identity") is not None:
+        event["what"]["runtime_identity"] = meta["what.runtime_identity"]
     if meta.get("cleanup") is not None:
         event["cleanup"] = meta["cleanup"]
     if meta.get("approvals") is not None:

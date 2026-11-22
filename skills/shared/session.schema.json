@@ -23,7 +23,8 @@
     "candidates": {"type": "array"},
     "cache_paths": {"type": "array", "items": {"type": "string"}},
     "tmp_dirs": {"type": "array", "items": {"type": "string"}},
-    "process_baseline": {"type": "array"},
+    "process_baseline": {"type": ["array", "null"]},
+    "late_open": {"type": "boolean"},
     "footprint_mark": {"type": "object"}
   },
   "$defs": {
@@ -52,7 +53,9 @@
       "type": "object",
       "required": ["score", "passed", "off_count", "label", "metrics"],
       "properties": {
-        "score": {"type": "integer", "minimum": 0, "maximum": 100},
+        "score": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+        "reliability": {"enum": ["reliable", "partial"]},
+        "reason": {"type": "string"},
         "passed": {"type": "boolean"},
         "off_count": {"type": "integer"},
         "label": {"type": "string"},
@@ -63,7 +66,12 @@
       "type": "object",
       "properties": {
         "trace": {"type": ["integer", "null"]},
-        "session": {"type": ["integer", "null"]}
+        "session": {"type": ["integer", "null"]},
+        "input": {"type": "integer", "minimum": 0},
+        "output": {"type": "integer", "minimum": 0},
+        "total": {"type": "integer", "minimum": 0},
+        "status": {"enum": ["known", "unknown"]},
+        "reason": {"type": "string"}
       }
     },
     "outside": {

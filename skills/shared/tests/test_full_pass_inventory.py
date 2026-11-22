@@ -38,7 +38,7 @@ class FullPassInventoryTests(unittest.TestCase):
             self.assertFalse((root / ".trace" / "find-signals.json").exists())
             next_text = payload.get("next") or ""
             self.assertIn("not finished Trace work", next_text)
-            self.assertIn("record.py", next_text)
+            self.assertIn("tracectl record", next_text)
             self.assertIn("First inventory required", next_text)
             self.assertIn("harness's available tools", next_text)
             # Recording lead is mode-neutral; removal is a separate clause.

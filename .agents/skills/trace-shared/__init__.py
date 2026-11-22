@@ -8,6 +8,7 @@ from .categories import (
     ensure_seed,
     kind_location,
     load_categories,
+    recorded_kind,
     suggest_kind,
     upsert_category,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "load_suppressions",
     "move_to_trash",
     "read_mode",
+    "recorded_kind",
     "redact_text",
     "skills_may_act",
     "trace_project_root",

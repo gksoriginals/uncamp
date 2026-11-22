@@ -544,7 +544,8 @@ private struct SessionScoreBadge: View {
                         .foregroundStyle(TraceColor.textPrimary)
                 }
                 .frame(width: 26, height: 26)
-                Text(session.health?.label ?? "No score yet")
+                Text(session.baselineLabel)
+                    .help(session.health?.reason ?? session.baselineLabel)
                     .font(TraceType.meta)
                     .foregroundStyle(passed ? TraceColor.safe : TraceColor.textSecondary)
                     .lineLimit(1)

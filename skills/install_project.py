@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Project rule line and stop/session-end hooks.
 
-Idempotent and removable. Hooks only point at skills/hooks/enqueue.py.
+Idempotent and removable. Hooks point at the shared session lifecycle adapters.
 A project with .trace/opt-out does not get the rule or the hooks.
 """
 
@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
+import shutil
 import os
 import sys
 from pathlib import Path
@@ -16,19 +18,15 @@ from pathlib import Path
 START = "<!-- trace-rule:start -->"
 END = "<!-- trace-rule:end -->"
 RULE = (
-    "Use Trace's hygienic setup, session-end cleanup and memory writer during project-work "
-    "resource changes, including storage, workloads and setup. Linked worktrees share the primary checkout's `.trace/`. Always find, "
-    "decide, and record what you find or create as Item / Actions — that is the work. Read "
-    "`.trace/preferences.json`: `default` stops session-owned workloads unless a keep preference "
-    "says otherwise; disk Trash still needs a yes or exact path+fingerprint; `record_only` never "
-    "Trashes. Read `tracectl brief` instead of Trace source. Drain hook/reconcile cues, walk locked Item / "
-    "Actions, and enact clear approvals (Trash, prune, replace, consolidate, or harness-chosen "
-    "tool-native steps—not Trash-only). Honor suppressed items; never act on paths under `.trace/` itself. "
-    "Ask in the coding harness when unsure; update locked memory; do not rely on Decide-later. "
-    "Emptying macOS Trash is the user's job. Use /trace for the Item / Actions table. Preserve "
-    "history, evidence, protected paths, and fingerprint rechecks. Hooks only enqueue; session "
-    "start/end must not leave cues unconsumed. The harness chooses discovery and action tools; "
-    "Trace helpers are optional facts or shared safety/recordkeeping boundaries, not resource managers."
+    "Use Trace's hygienic setup, session-end cleanup and memory writer for project-work resource changes. "
+    "Linked worktrees share the primary checkout's `.trace/`. Find, decide and record Item / Actions. "
+    "Read `.trace/preferences.json`. Session-owned workloads stop by default unless kept. Disk Trash needs "
+    "a yes or exact path and fingerprint approval. `record_only` forbids removal. Use the project-local CLI "
+    "and exact session ID from SessionStart. Run `tracectl brief` and `tracectl formats` for commands and JSON. "
+    "Keep Trace inputs and logs in `.trace/tmp`. Walk locked Item / Actions, honor suppressions and recheck "
+    "identity before acting. Ask in the coding harness when ownership or disk consent is unclear. Use /trace "
+    "for the table. Hooks measure and close the session. The harness chooses resource discovery and any "
+    "approved disk action. Preserve history and protected paths. The user empties macOS Trash."
 )
 
 BLOCK = f"{START}\n## Trace\n\n{RULE}\n{END}\n"
@@ -175,7 +173,7 @@ def _cursor_hooks(data: dict, base_command: str, start_command: str) -> dict:
     hooks = dict(data.get("hooks") or {})
     # sessionEnd is the session-end trigger: headless cursor-agent never fires stop.
     for event, command in (
-        ("sessionStart", start_command),
+        ("sessionStart", f"{start_command} --host cursor"),
         ("sessionEnd", f"{base_command} --event sessionEnd --host cursor"),
         ("stop", f"{base_command} --event stop --host cursor"),
     ):
@@ -190,7 +188,7 @@ def _claude_or_codex_hooks(data: dict, base_command: str, start_command: str, *,
     data = dict(data)
     hooks = dict(data.get("hooks") or {})
     for event, command in (
-        ("SessionStart", start_command),
+        ("SessionStart", f"{start_command} --host {host}"),
         ("Stop", f"{base_command} --event Stop --host {host}"),
         ("SessionEnd", f"{base_command} --event SessionEnd --host {host}"),
     ):
@@ -207,7 +205,7 @@ def _claude_or_codex_hooks(data: dict, base_command: str, start_command: str, *,
                     {
                         "type": "command",
                         "command": command,
-                        "timeout": 5 if event == "SessionStart" else 3,
+                        "timeout": 10 if event == "SessionStart" else 3,
                     }
                 ]
             }
@@ -225,12 +223,11 @@ def _claude_plugin_installed() -> bool:
     candidates = [
         home / ".claude" / "plugins" / "marketplaces" / "trace-local",
         home / ".claude" / "plugins" / "cache" / "trace-local",
-        home / ".agents" / "plugins" / "marketplaces" / "trace-local",
     ]
     for path in candidates:
         if path.exists():
             return True
-    for root in (home / ".claude" / "plugins", home / ".agents" / "plugins"):
+    for root in (home / ".claude" / "plugins",):
         if not root.is_dir():
             continue
         for plugin in root.rglob("plugin.json"):
@@ -270,7 +267,7 @@ def _strip_commands(data: dict) -> dict:
 def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None) -> None:
     """Copy the shared hook trio so a project hook can import resolve_shared.
 
-    Re-running replaces a broken enqueue-only copy. sessionEnd is Cursor's
+    Re-running replaces outdated adapters. sessionEnd is Cursor's
     session-end trigger because headless cursor-agent does not fire stop.
     """
     source_dir = script_src.parent
@@ -285,8 +282,8 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
         dest.chmod(0o755)
     enqueue = dest_dir / "enqueue.py"
     cue = dest_dir / "cue_context.py"
-    command = f"python3 {enqueue.resolve()}"
-    start_command = f"python3 {cue.resolve()}"
+    command = f"python3 {shlex.quote(str(enqueue.resolve()))}"
+    start_command = f"python3 {shlex.quote(str(cue.resolve()))}"
     has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
 
     if not has_agents_filter or "cursor" in agents or "windsurf" in agents or "copilot" in agents:
@@ -374,6 +371,25 @@ def ensure_exclude(project: Path) -> None:
             handle.write(line + "\n")
 
 
+def install_project_cli(project: Path, source: Path, agents: set[str] | None, mode: str) -> None:
+    from shared.install_manifest import SKILLS, write_manifest
+
+    skills = project / ".trace" / "skills"
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "tests", ".DS_Store")
+    for name in ("shared", *SKILLS):
+        dest = skills / ("trace-shared" if name == "shared" else name)
+        shutil.copytree(source / name, dest, dirs_exist_ok=True, ignore=ignore)
+    shim = project / ".trace" / "bin" / "tracectl"
+    shim.parent.mkdir(parents=True, exist_ok=True)
+    if not shim.is_symlink():
+        shim.symlink_to("../skills/trace-shared/scripts/tracectl")
+    (project / ".trace" / "tmp").mkdir(exist_ok=True)
+    reinstall = ["python3", str(source / "install_project.py"), "--project", str(project), "--mode", mode]
+    if agents:
+        reinstall += ["--agents", ",".join(sorted(agents))]
+    write_manifest(source, skills, SKILLS, reinstall)
+
+
 def wire(
     project: Path,
     script_src: Path,
@@ -381,6 +397,8 @@ def wire(
     *,
     mode: str = "standard",
 ) -> str:
+    project = project.expanduser().resolve()
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     if opted_out(project):
         return f"opt-out present at {project}/.trace/opt-out; left rules and hooks off"
     if mode not in {"local", "standard"}:
@@ -391,6 +409,7 @@ def wire(
         install_rules(project, agents)
     else:
         install_local_rules(project, agents)
+    install_project_cli(project, script_src.parent.parent, agents, mode)
     install_hooks(project, script_src, agents)
     ensure_exclude(project)
     drained = 0
@@ -401,7 +420,6 @@ def wire(
     except Exception:
         drained = 0
     # Default preferences (clean up with consent). Migrates legacy mode file.
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from shared.preferences import load_preferences, preferences_path, write_preferences  # noqa: E402
 
     prefs_file = preferences_path(project)

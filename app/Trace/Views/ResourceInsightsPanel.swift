@@ -27,7 +27,7 @@ struct ResourceInsightsView: View {
     }
 
     private var passRate: String {
-        let scored = sessions
+        let scored = sessions.filter { $0.health?.score != nil }
         guard !scored.isEmpty else { return "—" }
         let passed = scored.filter { $0.health?.passed == true }.count
         return "\(Int((Double(passed) / Double(scored.count) * 100).rounded()))%"
@@ -35,7 +35,7 @@ struct ResourceInsightsView: View {
 
     private var tokenTotal: String {
         let trace = sessions.compactMap { $0.tokens?.trace }.reduce(0, +)
-        let session = sessions.compactMap { $0.tokens?.session }.reduce(0, +)
+        let session = sessions.compactMap { $0.tokens?.total ?? $0.tokens?.session }.reduce(0, +)
         let runs = store.runHistory.compactMap { $0.usage?.resolvedTotal }.reduce(0, +)
         if trace == 0 && session == 0 && runs == 0 { return "unavailable" }
         return "Trace \(trace) · sessions \(session + runs)"
@@ -106,7 +106,8 @@ struct ResourceInsightsView: View {
             if !scores.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(scores.prefix(8)) { session in
-                        Text("\(session.health?.score ?? 0)")
+                        Text(session.health?.score.map { String($0) } ?? "Partial")
+                            .help(session.health?.reason ?? session.baselineLabel)
                             .font(TraceType.meta.monospacedDigit())
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)

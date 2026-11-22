@@ -10,6 +10,7 @@ struct SessionRecord: Codable, Identifiable, Hashable {
     var started_at: String?
     var ended_at: String?
     var health: SessionHealth?
+    var late_open: Bool?
     var tokens: SessionTokens?
     var outside_project: OutsideProject?
     var dimensions: SessionDimensions?
@@ -24,7 +25,9 @@ struct SessionRecord: Codable, Identifiable, Hashable {
 }
 
 struct SessionHealth: Codable, Hashable {
-    var score: Int
+    var score: Int?
+    var reliability: String?
+    var reason: String?
     var passed: Bool
     var off_count: Int
     var label: String
@@ -66,8 +69,17 @@ struct SessionDimensions: Codable, Hashable {
 struct SessionTokens: Codable, Hashable {
     var trace: Int?
     var session: Int?
+    var input: Int?
+    var output: Int?
+    var total: Int?
+    var status: String?
+    var reason: String?
 
     var label: String {
+        if let count = total ?? session, trace == nil { return "Session \(count) tokens" }
+        if input != nil || output != nil {
+            return [input.map { "Input \($0)" }, output.map { "Output \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        }
         switch (trace, session) {
         case let (trace?, session?):
             return "Trace \(trace) · session \(session)"
@@ -76,7 +88,7 @@ struct SessionTokens: Codable, Hashable {
         case let (nil, session?):
             return "Session \(session)"
         default:
-            return "Tokens unavailable"
+            return reason.map { "Tokens unavailable · \($0)" } ?? "Tokens unavailable"
         }
     }
 }

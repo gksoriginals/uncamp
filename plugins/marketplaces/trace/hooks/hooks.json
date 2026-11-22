@@ -1,13 +1,12 @@
 {
-  "description": "Trace SessionStart context plus stop/session-end enqueue hooks.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cue_context.py\"",
-            "timeout": 5
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cue_context.py\" --host claude",
+            "timeout": 10
           }
         ]
       }
@@ -17,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/enqueue.py\" --event Stop --host claude",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/enqueue.py\" --host claude --event Stop",
             "timeout": 3
           }
         ]
@@ -28,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/enqueue.py\" --event SessionEnd --host claude",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/enqueue.py\" --host claude --event SessionEnd",
             "timeout": 3
           }
         ]

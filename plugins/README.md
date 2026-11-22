@@ -1,6 +1,6 @@
 # Host plugins and hooks
 
-The host bundles package enqueue hooks and host-specific metadata. Skills contain the project policy and memory workflow; plugin hooks do not inspect resources, write Item / Actions, ask for consent, or clean up.
+The host bundles package lifecycle hooks and host-specific metadata. Hooks capture the baseline and close the session. Skills guide resource discovery, Item / Actions and consent for disk cleanup.
 
 ## Installer and CLI
 
@@ -15,7 +15,7 @@ tracectl doctor
 
 The installer puts `tracectl` in `~/.local/bin` and shared helpers with the installed skills. The command is named `tracectl` to avoid collision with macOS `/usr/bin/trace`. If the command is unavailable, use the installed `trace-shared/scripts/full_pass.py` with `python3`.
 
-`tracectl full-pass --project-root <project>` drains queued cues and reports coverage, risks, and Item / Actions. The harness must still walk the returned items and record its decisions. A hook enqueue is only a wake-up hint.
+`tracectl full-pass --project-root <project>` drains queued cues and reports coverage, risks, and Item / Actions. The harness must still walk the returned items and record its decisions. Setup cues are wake-up hints. End cues are handled once the session receipt is recorded.
 
 ## Current host packaging
 
@@ -24,7 +24,7 @@ The installer puts `tracectl` in `~/.local/bin` and shared helpers with the inst
 | Cursor | `plugins/cursor/` | Cursor hook config and scripts. |
 | Claude Code | `plugins/claude/` and `plugins/marketplaces/trace/` | Claude hooks/plugin marketplace bundle. |
 | Codex | `plugins/codex/` and `plugins/marketplaces/trace/` | Codex hooks/plugin bundle. |
-| Antigravity | `plugins/antigravity/` | Project rules and enqueue hooks. |
+| Antigravity | `plugins/antigravity/` | Project rules and Stop adapter. |
 
 Do not infer support for another host from `AgentKind` or a UI badge. Check the installer, bundle, and adapter code. The native app's agent sessions currently use Cursor ACP and Codex app-server adapters; project skill wiring is a separate capability.
 

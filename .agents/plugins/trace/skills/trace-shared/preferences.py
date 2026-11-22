@@ -48,6 +48,17 @@ def _atomic_write(path: Path, payload: dict[str, Any]) -> Path:
     return path
 
 
+def _normalize_keep_kinds(rows: Any) -> list[str]:
+    if not isinstance(rows, list):
+        return []
+    kinds: list[str] = []
+    for row in rows:
+        text = str(row or "").strip().lower()
+        if text and text not in kinds:
+            kinds.append(text)
+    return kinds
+
+
 def _normalize_suppressed(rows: Any) -> list[dict[str, Any]]:
     if not isinstance(rows, list):
         return []
@@ -106,6 +117,7 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
             "mode": mode,
             "configured": bool(data.get("configured", True)),
             "suppressed_items": _normalize_suppressed(data.get("suppressed_items")),
+            "keep_workload_kinds": _normalize_keep_kinds(data.get("keep_workload_kinds")),
         }
         # Rewrite legacy discovery|full names when migrating.
         if migrate and raw_mode in {"discovery", "full"} and raw_mode != mode:
@@ -123,6 +135,7 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
         "mode": mode,
         "configured": True,
         "suppressed_items": suppressed,
+        "keep_workload_kinds": [],
     }
     if migrate and (
         (root / LEGACY_MODE_REL).is_file()
@@ -143,6 +156,7 @@ def write_preferences(
     mode: str | None = None,
     suppressed_items: list[dict[str, Any]] | None = None,
     configured: bool | None = None,
+    keep_workload_kinds: list[str] | None = None,
 ) -> Path:
     root = Path(project_root).expanduser()
     current = load_preferences(root, migrate=False)
@@ -162,6 +176,11 @@ def write_preferences(
         "mode": next_mode,
         "configured": next_configured,
         "suppressed_items": [{k: v for k, v in row.items() if v} for row in next_items],
+        "keep_workload_kinds": (
+            _normalize_keep_kinds(keep_workload_kinds)
+            if keep_workload_kinds is not None
+            else list(current.get("keep_workload_kinds") or [])
+        ),
     }
     path = _atomic_write(preferences_path(root), payload)
     # record_only → default: wake skills to reconcile Item / Actions (not Trash consent).

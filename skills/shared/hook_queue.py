@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import json
 import os
-import uuid
 from datetime import datetime, timezone
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,9 @@ from .file_lock import exclusive_lock
 from .io import atomic_write_text
 from .project_root import trace_project_root
 from .project_scope import skills_may_act
+from .session_identity import payload_ids
+from .session_contract import parse_stamp
+from .thresholds import HOOK_DEDUPE_BUCKET_SECONDS, HOOK_QUEUE_LOCK_TIMEOUT_SECONDS
 
 
 def enqueue_setup_review(
@@ -55,9 +58,8 @@ def enqueue_setup_review(
         "note": "agent-observed setup edit; review in the coding harness; no scan or action",
     }
     home_root = Path(home or (Path.home() / ".trace")).expanduser()
-    line_record = record
     for queue in (home_root / "hook-queue.jsonl", root / ".trace" / "hook-queue.jsonl"):
-        append_record(queue, line_record)
+        append_record(queue, record)
     try:
         from .coverage_ledger import record_cue
 
@@ -67,62 +69,39 @@ def enqueue_setup_review(
     return record
 
 
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    if not path.is_file():
-        return []
-    rows: list[dict[str, Any]] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(row, dict):
-            rows.append(row)
-    return rows
+def _lines(path: Path) -> list[str]:
+    return path.read_text(encoding="utf-8").splitlines(keepends=True) if path.is_file() else []
+
+
+def _decode(line: str) -> dict | None:
+    try:
+        value = json.loads(line)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _read_jsonl(path: Path) -> list[dict]:
+    return [row for line in _lines(path) if (row := _decode(line)) is not None]
 
 
 def append_record(path: Path, record: dict[str, Any]) -> None:
-    """Append one JSON object while holding the queue lock.
-
-    Drain holds the same lock across its read and rewrite, so an append cannot
-    land in a file that is about to be replaced.
-    """
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    line = json.dumps(record, ensure_ascii=False) + "\n"
-    payload = line.encode("utf-8")
+    """Append under the same lock used for the atomic drain rewrite."""
     with exclusive_lock(path):
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        try:
-            os.write(fd, payload)
-        finally:
-            os.close(fd)
+        line = json.dumps(record, ensure_ascii=False) + "\n"
+        with open(path, "a", encoding="utf-8", opener=_open_private) as handle:
+            handle.write(line)
+
+
+def _open_private(path, flags):
+    return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
 
 
 def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
         path.unlink(missing_ok=True)
         return
-    body = "\n".join(json.dumps(row, ensure_ascii=False, sort_keys=True) for row in rows) + "\n"
-    atomic_write_text(path, body)
-
-
-def _rotate(path: Path) -> list[dict[str, Any]]:
-    if not path.is_file():
-        return []
-    rotated = path.with_name(path.name + ".drain-" + uuid.uuid4().hex)
-    try:
-        path.rename(rotated)
-    except FileNotFoundError:
-        return []
-    try:
-        return _read_jsonl(rotated)
-    finally:
-        rotated.unlink(missing_ok=True)
+    atomic_write_text(path, "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows))
 
 
 def _belongs(row: dict[str, Any], root: Path) -> bool:
@@ -138,7 +117,7 @@ def _belongs(row: dict[str, Any], root: Path) -> bool:
         p = Path(str(proj)).expanduser().resolve()
     except OSError:
         return False
-    if str(p) == root_s or str(p).startswith(root_s + os.sep):
+    if str(p) == root_s:
         return True
     try:
         return str(trace_project_root(p)) == root_s
@@ -146,97 +125,155 @@ def _belongs(row: dict[str, Any], root: Path) -> bool:
         return False
 
 
-def _normalize_event(event: Any) -> str:
-    text = str(event or "").strip().lower().replace("_", "")
-    # Headless Cursor fires sessionEnd and never stop. Both are one session-end cue.
-    if text in {"stop", "sessionend"}:
-        return "session-end"
-    return text
+def hook_event(payload: dict, fallback: str) -> str:
+    """Keep the host's declared event spelling. Classify only when consuming."""
+    value = payload.get("hook_event_name") or payload.get("hookEventName") or payload.get("event")
+    return value.strip() if isinstance(value, str) and value.strip() else fallback
 
 
-def list_pending_for_project(
-    project_root: Path | str,
-    *,
-    home: Path | str | None = None,
-) -> list[dict[str, Any]]:
-    """Read pending hook cues for a project without draining."""
-    root = trace_project_root(project_root)
-    home_root = Path(home or (Path.home() / ".trace")).expanduser()
-    rows: list[dict[str, Any]] = []
-    for path in (home_root / "hook-queue.jsonl", root / ".trace" / "hook-queue.jsonl"):
-        for row in _read_jsonl(path):
-            if _belongs(row, root):
-                rows.append(row)
-    return _dedupe(rows)
+def event_key(event: Any) -> str:
+    return str(event or "").strip().lower().replace("_", "-").replace("-", "")
 
 
-def _session_key(row: dict[str, Any]) -> str:
-    meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
-    for key in ("session_id", "sessionId", "conversation_id", "thread_id"):
-        value = meta.get(key) if isinstance(meta, dict) else None
-        if value:
-            return str(value)
-    # Fall back to second-precision enqueue time so plugin+project duplicates collapse.
-    enqueued = str(row.get("enqueued_at") or "")
-    return enqueued[:19]
+def _meta(row: dict) -> dict:
+    value = row.get("meta")
+    return value if isinstance(value, dict) else {}
 
 
-def _dedupe(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Collapse exact duplicates and plugin+project double-fires for the same session cue."""
-    seen: set[str] = set()
-    out: list[dict[str, Any]] = []
+def is_end(row: dict) -> bool:
+    return event_key(hook_event(_meta(row), row.get("event", ""))) in {"stop", "sessionend"}
+
+
+def cue_session(row: dict) -> str:
+    ids = payload_ids(_meta(row))
+    return str(row.get("session_id") or (ids[0] if ids else ""))
+
+
+def cue_key(row: dict) -> tuple:
+    event = event_key(hook_event(_meta(row), row.get("event", "")))
+    time = str(row.get("enqueued_at") or "")
+    stamp = parse_stamp(time)
+    bucket = int(stamp.timestamp()) // HOOK_DEDUPE_BUCKET_SECONDS if stamp else time
+    path = _meta(row).get("changed_path")
+    return row.get("project"), event, cue_session(row), bucket, path
+
+
+def _dedupe(rows: list[dict]) -> list[dict]:
+    unique = {}
     for row in rows:
-        exact = f"{row.get('enqueued_at')}|{row.get('event')}|{row.get('host')}|{row.get('project')}"
-        event = _normalize_event(row.get("event"))
-        meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
-        path_key = f"|{meta.get('changed_path')}" if event == "setup-file-change" else ""
-        wake = f"{event}|{row.get('project')}|{_session_key(row)}{path_key}"
-        if exact in seen or wake in seen:
-            continue
-        seen.add(exact)
-        seen.add(wake)
-        out.append(row)
-    return out
+        key = cue_key(row)
+        if key not in unique or row.get("status") == "handled":
+            unique[key] = row
+    return list(unique.values())
 
 
-def drain_hooks(
-    project_root: Path | str | None = None,
-    *,
-    home: Path | str | None = None,
-) -> list[dict[str, Any]]:
-    """Drain cues for this project; rewrite other projects' home-queue rows."""
+def _paths(root: Path, home: Path | str | None) -> tuple[Path, Path, Path]:
+    home_root = Path(home or os.environ.get("TRACE_HOME", Path.home() / ".trace")).expanduser()
+    return (home_root / "hook-queue.jsonl", root / ".trace" / "hook-queue.jsonl",
+            root / ".trace" / "pending-cues.jsonl")
+
+
+def list_pending_for_project(project_root: Path | str, *, home: Path | str | None = None) -> list[dict]:
     root = trace_project_root(project_root)
-    home_path = Path(home or os.environ.get("TRACE_HOME", Path.home() / ".trace")).expanduser()
-    kept_for_project: list[dict[str, Any]] = []
-
-    home_queue = home_path / "hook-queue.jsonl"
-    with exclusive_lock(home_queue):
-        home_rows = _read_jsonl(home_queue)
-        others = [row for row in home_rows if not _belongs(row, root)]
-        mine = [row for row in home_rows if _belongs(row, root)]
-        kept_for_project.extend(mine)
-        # Other projects' rows are rewritten before the lock is released.
-        _write_jsonl(home_queue, _dedupe(others))
-
-    project_queue = root / ".trace" / "hook-queue.jsonl"
-    with exclusive_lock(project_queue):
-        kept_for_project.extend(_read_jsonl(project_queue))
-        _write_jsonl(project_queue, [])
-
-    return _dedupe(kept_for_project)
+    home_queue, local_queue, inbox = _paths(root, home)
+    rows = [row for row in _read_jsonl(home_queue) if _belongs(row, root)]
+    rows.extend(_read_jsonl(local_queue))
+    rows.extend(_read_jsonl(inbox))
+    return [row for row in _dedupe(rows) if row.get("status") != "handled"]
 
 
-def handoff_stranded(
-    project_root: Path | str | None = None,
-    *,
-    home: Path | str | None = None,
-) -> list[dict[str, Any]]:
-    """Drain cues and keep them in the project inbox so they survive no open session."""
+def enqueue_hook(project_root: Path, home: Path, record: dict) -> bool:
+    """Deduplicate both copies and a recent handled receipt under the drain locks."""
+    home_queue, local_queue, inbox = _paths(project_root, home)
+    with ExitStack() as locks:
+        locked = []
+        for path in (home_queue, local_queue, inbox):
+            try:
+                locks.enter_context(exclusive_lock(path, timeout=HOOK_QUEUE_LOCK_TIMEOUT_SECONDS))
+                locked.append(path)
+            except OSError:
+                continue
+        incoming = cue_key(record)
+        for path in locked:
+            for row in _read_jsonl(path):
+                existing = cue_key(row)
+                if existing == incoming:
+                    return False
+                # A duplicate may straddle the edge of consecutive buckets.
+                if existing[:3] == incoming[:3] and existing[4:] == incoming[4:]:
+                    before, after = parse_stamp(row.get("enqueued_at")), parse_stamp(record.get("enqueued_at"))
+                    if before and after and abs((after - before).total_seconds()) < HOOK_DEDUPE_BUCKET_SECONDS:
+                        return False
+        for path in locked:
+            if path == inbox:
+                continue
+            try:
+                with open(path, "a", encoding="utf-8", opener=_open_private) as handle:
+                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+            except OSError:
+                continue
+    return True
+
+
+def _transfer(project_root, home, *, handoff=False, consume=None) -> list[dict]:
     root = trace_project_root(project_root)
-    rows = drain_hooks(root, home=home)
-    if not rows:
-        return []
-    inbox = root / ".trace" / "pending-cues.jsonl"
-    for row in rows:
-        append_record(inbox, row)
-    return rows
+    home_queue, project_queue, inbox = _paths(root, home)
+    with ExitStack() as locks:
+        try:
+            locks.enter_context(exclusive_lock(home_queue))
+            home_lines = [(line, _decode(line)) for line in _lines(home_queue)]
+        except (OSError, UnicodeError):
+            home_lines = []
+        locks.enter_context(exclusive_lock(project_queue))
+        local_rows = _read_jsonl(project_queue)
+        locks.enter_context(exclusive_lock(inbox))
+        inbox_rows = _read_jsonl(inbox)
+        mine = [row for _, row in home_lines if row is not None and _belongs(row, root)]
+        queued = _dedupe([*mine, *local_rows])
+        if consume is None:
+            if handoff and queued:
+                _write_jsonl(inbox, _dedupe([*inbox_rows, *queued]))
+            selected = queued
+        else:
+            incoming = _dedupe([*inbox_rows, *queued])
+            handled = [row for row in incoming if row.get("status") != "handled" and consume(row)]
+            handled_keys = {cue_key(row) for row in handled}
+            if handled or queued:
+                _write_jsonl(inbox, [dict(row, status="handled") if cue_key(row) in handled_keys else row
+                                     for row in incoming])
+            selected = handled
+        # Handoff is durable before either source is shortened. Other projects'
+        # rows are never deduplicated, normalized, or drained as a side effect.
+        if mine:
+            others = "".join(line for line, row in home_lines if row is None or not _belongs(row, root))
+            if others:
+                atomic_write_text(home_queue, others)
+            else:
+                home_queue.unlink(missing_ok=True)
+        if local_rows:
+            _write_jsonl(project_queue, [])
+        return selected
+
+
+def drain_hooks(project_root: Path | str | None = None, *, home: Path | str | None = None) -> list[dict]:
+    return _transfer(project_root, home)
+
+
+def handoff_stranded(project_root: Path | str | None = None, *, home: Path | str | None = None) -> list[dict]:
+    return _transfer(project_root, home, handoff=True)
+
+
+def consume_pending(project_root, *, home=None, session_ids=None, include_unscoped=False,
+                    review=False, before=None) -> list[dict]:
+    """Mark only the cues whose handling this entry point actually performed."""
+    def matches(row):
+        identifier = cue_session(row)
+        if not identifier and include_unscoped:
+            return True
+        if review and (not is_end(row) or not row.get("lifecycle")):
+            return True
+        stamp = parse_stamp(row.get("enqueued_at"))
+        return bool(session_ids and identifier in session_ids and is_end(row)
+                    and (before is None or stamp is None or stamp <= before))
+
+    return _transfer(project_root, home, consume=matches)

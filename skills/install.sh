@@ -30,8 +30,7 @@ Copies Trace Agent Skills into host folders:
 Also installs the thin CLI → ~/.local/bin/tracectl (not macOS /usr/bin/trace).
 Run \`tracectl doctor\` afterward. Prefer harness allow-rule for \`tracectl\`.
 
-With --project, installs stop/session-end/SessionStart hooks that only enqueue
-or inject wake context.
+With --project, installs lifecycle hooks and a project-local .trace/bin/tracectl.
 --mode standard (default) also writes AGENTS.md / CLAUDE.md / .cursor/rules.
 --mode local writes only hooks, .trace/, and .git/info/exclude (no tracked rules).
 --opt-out removes that project's rule and hooks and records .trace/opt-out.
@@ -376,6 +375,21 @@ COPY
   fi
   install_host_plugins
   install_trace_cli
+  if [[ "$DRY" -eq 0 ]]; then
+    for dest in "${DESTS[@]}"; do
+      python3 - "$ROOT" "$dest" "$HOST" "$SKILLS_CSV" "${SKILLS[@]}" <<'MANIFEST'
+import sys
+from pathlib import Path
+source, dest = map(Path, sys.argv[1:3])
+sys.path.insert(0, str(source))
+from shared.install_manifest import write_manifest
+command = ["bash", str(source / "install.sh"), "--host", sys.argv[3]]
+if sys.argv[4]:
+    command.extend(["--skills", sys.argv[4]])
+write_manifest(source, dest, sys.argv[5:], command)
+MANIFEST
+    done
+  fi
 fi
 
 if [[ "$DRY" -eq 0 && ( "$HOST" == "cursor" || "$HOST" == "all" ) ]]; then

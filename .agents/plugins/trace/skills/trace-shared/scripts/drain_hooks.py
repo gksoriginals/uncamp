@@ -12,7 +12,7 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
-from shared.hook_queue import drain_hooks  # noqa: E402
+from shared.hook_queue import handoff_stranded  # noqa: E402
 from shared.project_root import trace_project_root  # noqa: E402
 
 
@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
     root = trace_project_root(args.project_root)
-    rows = drain_hooks(root)
+    rows = handoff_stranded(root)
     print(json.dumps({"project_root": str(root), "hooks": rows}, indent=2))
     return 0
 

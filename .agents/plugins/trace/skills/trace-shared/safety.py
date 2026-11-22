@@ -18,6 +18,11 @@ NEVER_DELETE_PREFIXES = (
     "/opt/homebrew",
 )
 
+# Trace's own bundle is replaceable during an explicitly requested app update.
+# The exception is for this exact bundle root only; other Applications entries
+# and anything inside the bundle remain protected.
+REPLACEABLE_APP_BUNDLE = "/Applications/Trace.app"
+
 NEVER_DELETE_HOME_SUFFIXES = (
     "/Documents",
     "/Pictures",
@@ -62,6 +67,8 @@ def is_never_delete(path: Path | str, never_touch: list[str] | None = None) -> b
     if resolved == "/":
         return True
     for prefix in NEVER_DELETE_PREFIXES:
+        if prefix == "/Applications" and resolved == REPLACEABLE_APP_BUNDLE:
+            continue
         if resolved == prefix or resolved.startswith(prefix + "/"):
             return True
     home = str(Path.home())

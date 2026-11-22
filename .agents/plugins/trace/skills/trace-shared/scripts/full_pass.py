@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Wake helper: drain hooks, peek reconcile hint, list locked Item / Actions.
 
-Does not enact. The coding agent walks the returned items (or inventory_work)
-and records / enacts per Trace skills. Also refreshes the full find-signals
-snapshot for later cheap SessionStart diffs.
+Does not scan or enact. The coding-agent harness performs relevant discovery
+with the tools available in its host and project. `find-signals` remains an
+optional, limited storage-facts helper.
 """
 from __future__ import annotations
 
@@ -19,8 +19,7 @@ ensure_shared()
 
 from shared.approvals import approvals_from_event, load_project_approvals  # noqa: E402
 from shared.coverage_ledger import coverage_summary, record_pass  # noqa: E402
-from shared.find_signals import evaluate_find_signals, inventory_work_from_signals  # noqa: E402
-from shared.hook_queue import drain_hooks  # noqa: E402
+from shared.hook_queue import consume_pending  # noqa: E402
 from shared.items import current_items  # noqa: E402
 from shared.memory import default_memory_dir, default_memory_log, read_events  # noqa: E402
 from shared.preferences import read_mode  # noqa: E402
@@ -33,10 +32,10 @@ from shared.trash_ledger import open_only_copy_risks  # noqa: E402
 # deferred the whole pass when removal wording led). Removal is a second line.
 _RECORD_NEXT = (
     "This helper is not finished Trace work. Find, decide, and record Item / Actions "
-    "— including a first inventory when items is empty: record each inventory_work "
-    "entry (and any other project-work storage you find) via the memory writer / "
-    "record.py (kind-scoped where shared; decision_reasoning on each). "
-    "Do not stop because this edit did not create storage."
+    "— when the table is empty, perform a one-time scoped inventory using the "
+    "harness's available tools, then record relevant project-work resources via "
+    "`tracectl record` (kind-scoped where shared; decision_reasoning on each). "
+    "Do not stop because this edit did not create a resource."
 )
 _REMOVAL_NEXT = {
     "default": (
@@ -100,33 +99,24 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     mode = read_mode(root)
-    hooks = drain_hooks(root) if args.drain else []
+    hooks = consume_pending(root, include_unscoped=True, review=True) if args.drain else []
     if hooks:
         record_pass(root, drained=hooks, source="full_pass", status="started")
     hint = peek_reconcile(root)
     items = _items(root)
     coverage = coverage_summary(root)
     trash_risks = open_only_copy_risks(root)
-    # Full refresh so SessionStart cheap diffs have a complete baseline afterward.
-    signals_current: dict = {}
-    signals_path = None
-    try:
-        signals = evaluate_find_signals(
-            root, write_baseline=True, refresh=True, profile="full"
-        )
-        signals_path = signals.get("path")
-        signals_current = signals.get("current") or {}
-    except Exception:
-        signals_current = {}
-        signals_path = None
-
     needs_inventory = len(items) == 0
-    inventory_work = (
-        inventory_work_from_signals(signals_current, project_root=root)
-        if needs_inventory
-        else []
-    )
-
+    setup_review_paths = sorted({
+        str((hook.get("meta") or {}).get("changed_path"))
+        for hook in hooks
+        if hook.get("event") == "setup-file-change"
+        and isinstance(hook.get("meta"), dict)
+        and (hook.get("meta") or {}).get("changed_path")
+    })
+    # Keep this compatibility field empty: inventory discovery belongs to the
+    # harness, not an implicit fixed Trace scanner.
+    inventory_work: list[dict] = []
     payload = {
         "ok": True,
         "project_root": str(root),
@@ -135,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         "reconcile_hint": hint,
         "coverage": coverage,
         "trash_only_copy_risks": trash_risks,
-        "find_signals_path": signals_path,
+        "find_signals_path": None,
         "standing_approvals": load_project_approvals(root),
         "items": [
             {
@@ -144,12 +134,16 @@ def main(argv: list[str] | None = None) -> int:
                 "path": row.get("path"),
                 "action": row.get("action"),
                 "approvals": row.get("approvals") or [],
+                "anchor": row.get("anchor"),
+                "runtime_identity": row.get("runtime_identity"),
             }
             for row in items
         ],
         "needs_inventory": needs_inventory,
+        "setup_review_paths": setup_review_paths,
         "inventory_work": inventory_work,
-        "next": _next_text(mode, needs_inventory=needs_inventory),
+        "next": _next_text(mode, needs_inventory=needs_inventory)
+        + (" Review agent-observed setup changes: " + ", ".join(setup_review_paths) + "." if setup_review_paths else ""),
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0

@@ -52,6 +52,4 @@ def skills_may_act(project_root: Path | str, *, index_path: Path | str | None = 
     root = trace_project_root(project_root)
     if is_opted_out(root):
         return False
-    if project_in_index(root, index_path=index_path):
-        return True
-    return is_locally_configured(root)
+    return is_locally_configured(root) or project_in_index(root, index_path=index_path)

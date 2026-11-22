@@ -6,6 +6,7 @@ Keep this module free of Trace policy — only import path scoring.
 
 from __future__ import annotations
 
+import os
 import sys
 import types
 from pathlib import Path
@@ -13,6 +14,12 @@ from pathlib import Path
 
 def package_roots(here: Path) -> list[Path]:
     home = Path.home()
+    # A wired project carries its own compatible helper package. Prefer its
+    # exact copy ahead of global skills, even while a global plugin is stale.
+    cwd = Path(os.environ.get("TRACE_PROJECT", Path.cwd())).expanduser()
+    project_roots = [parent / ".trace" / "skills" / "trace-shared" for parent in (cwd, *cwd.parents)]
+    if here.parent.parent.name == ".trace":
+        project_roots.insert(0, here.parent.parent / "skills" / "trace-shared")
     roots: list[Path] = [
         here.parents[1] / "shared",
         here.parents[2] / "shared",
@@ -33,7 +40,7 @@ def package_roots(here: Path) -> list[Path]:
                 roots.append(recorded.parent / "skills" / "shared")
         except OSError:
             pass
-    return roots
+    return project_roots + roots
 
 
 def version_score(root: Path) -> int:
@@ -59,17 +66,11 @@ def version_score(root: Path) -> int:
 def load_shared(here: Path | None = None) -> Path | None:
     """Prefer the newest shared/trace-shared copy; register as `shared` on sys.modules."""
     base = here or Path(__file__).resolve()
-    ranked = sorted(
-        (
-            (version_score(root), str(root), root)
-            for root in package_roots(base)
-            if (root / "project_root.py").is_file() or (root / "hook_queue.py").is_file()
-        ),
-        reverse=True,
-    )
-    if not ranked:
+    roots = [root for root in package_roots(base) if (root / "hook_lifecycle.py").is_file()]
+    project = next((root for root in roots if ".trace" in root.parts and root.name == "trace-shared"), None)
+    if not roots:
         return None
-    root = ranked[0][2]
+    root = project or max(roots, key=version_score)
     pkg = types.ModuleType("shared")
     pkg.__path__ = [str(root)]
     sys.modules["shared"] = pkg

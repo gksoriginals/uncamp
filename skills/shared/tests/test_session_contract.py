@@ -55,7 +55,7 @@ class HealthScoreTests(unittest.TestCase):
         self.assertEqual(same["tokens"]["trace"], 12)
         later = dict(baseline)
         later["processes"] = 2
-        later["disk_bytes"] = 50
+        later["disk_bytes"] = 128 * 1024
         scored = score_session(baseline, later, leftover_detail="vite")
         self.assertFalse(scored["health"]["passed"])
         self.assertEqual(scored["health"]["off_count"], 2)
@@ -75,7 +75,8 @@ class HealthScoreTests(unittest.TestCase):
                 root, session_id="s-1", metrics={"processes": 0, "disk_bytes": 5},
                 tokens={"trace": 3, "session": 9}, stop=False, measure_footprint=False,
             )
-            self.assertEqual(closed["health"]["label"], "Back to baseline")
+            self.assertEqual(closed["health"]["label"], "Partial baseline")
+            self.assertIsNone(closed["health"]["score"])
             self.assertEqual(closed["tokens"]["session"], 9)
             raw = json.loads((root / ".trace" / "sessions" / "s-1.json").read_text())
             self.assertEqual(raw["schema_version"], 1)
@@ -187,21 +188,33 @@ class StopPolicyTests(unittest.TestCase):
                 table = hydrate_cwd(table, wanted)
                 by_pid = {row.pid: row for row in table}
                 owned = by_pid[parent.pid]
-                result = stop_session_workloads(
-                    [owned],
-                    project_root=str(project),
-                    session_started_at=session_started_at,
-                    keep_pids={keep.pid},
-                    baseline=[by_pid[already.pid]],
-                    live=table,
-                )
+                # The production end helper is separate from the workload launcher.
+                # Run that boundary here so its own descendant filter remains active.
+                from dataclasses import asdict
+
+                worker = """
+import json, sys
+from shared.workloads import ProcessFact, stop_session_workloads
+config = json.load(sys.stdin)
+config['owned'] = [ProcessFact(**row) for row in config['owned']]
+config['baseline'] = [ProcessFact(**row) for row in config['baseline']]
+config['keep_pids'] = set(config['keep_pids'])
+print(json.dumps(stop_session_workloads(**config)))
+"""
+                config = {"owned": [asdict(owned)], "project_root": str(project),
+                          "session_started_at": session_started_at, "keep_pids": [keep.pid],
+                          "baseline": [asdict(by_pid[already.pid])]}
+                finished = subprocess.run([sys.executable, "-c", worker], input=json.dumps(config),
+                                          env=dict(os.environ, PYTHONPATH=str(ROOT)), text=True,
+                                          capture_output=True, check=True, timeout=10)
+                result = json.loads(finished.stdout)
                 deadline = time.time() + 3
                 while time.time() < deadline and any(
                     proc.poll() is None for proc in (parent, detached)
                 ):
                     time.sleep(0.05)
                 self.assertIsNotNone(parent.poll(), "session parent still running")
-                still = {row.pid for row in list_processes()}
+                still = {row.pid for row in list_processes() if not row.state.startswith("Z")}
                 self.assertNotIn(parent.pid, still)
                 self.assertNotIn(child.pid, still)
                 self.assertNotIn(detached.pid, still)
@@ -271,11 +284,13 @@ class HookInstallTests(unittest.TestCase):
             self.assertIn("sessionEnd", events)
             self.assertIn("--event sessionEnd", events["sessionEnd"][0]["command"])
             (project / ".trace").mkdir(exist_ok=True)
+            from shared.session_identity import ENV_FIELDS
+            hook_env = {key: value for key, value in os.environ.items() if key not in ENV_FIELDS}
             run = subprocess.run(
                 [sys.executable, str(project / ".trace" / "hooks" / "enqueue.py"), "--event", "sessionEnd"],
-                input=b'{"session_id":"s"}',
+                input=b'{"hook_event_name":"sessionEnd"}',
                 capture_output=True,
-                env=dict(os.environ, TRACE_HOME=str(project / "home"), TRACE_PROJECT=str(project)),
+                env=dict(hook_env, TRACE_HOME=str(project / "home"), TRACE_PROJECT=str(project)),
                 timeout=3,
             )
             self.assertEqual(run.returncode, 0, run.stderr.decode())
@@ -295,7 +310,7 @@ class HookInstallTests(unittest.TestCase):
                 check=True, env=env,
             )
             text = (broken / "enqueue.py").read_text(encoding="utf-8")
-            self.assertIn("def _append", text)
+            self.assertIn("from shared.hook_lifecycle import", text)
             self.assertTrue((broken / "resolve_shared.py").is_file())
 
 
@@ -564,7 +579,9 @@ class FootprintProvenanceTests(unittest.TestCase):
 
 class TokenBudgetTests(unittest.TestCase):
     def test_brief_is_a_short_entry_point(self):
-        proc = subprocess.run([sys.executable, str(CLI), "brief"], capture_output=True, text=True, check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.run([sys.executable, str(CLI), "brief"], cwd=tmp,
+                                  capture_output=True, text=True, check=True)
         text = proc.stdout
         self.assertLess(len(text), 700)
         self.assertIn("session-end", text)

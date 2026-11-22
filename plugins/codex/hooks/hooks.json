@@ -1,13 +1,12 @@
 {
-  "description": "Trace SessionStart context plus stop and session-end enqueue hooks. SessionEnd is the session-end trigger when the host does not fire Stop.",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 hooks/cue_context.py",
-            "timeout": 5
+            "command": "python3 \"${PLUGIN_ROOT}/hooks/cue_context.py\" --host codex",
+            "timeout": 10
           }
         ]
       }
@@ -17,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 hooks/enqueue.py --event Stop --host codex",
+            "command": "python3 \"${PLUGIN_ROOT}/hooks/enqueue.py\" --host codex --event Stop",
             "timeout": 3
           }
         ]
@@ -28,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 hooks/enqueue.py --event SessionEnd --host codex",
+            "command": "python3 \"${PLUGIN_ROOT}/hooks/enqueue.py\" --host codex --event SessionEnd",
             "timeout": 3
           }
         ]

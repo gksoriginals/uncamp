@@ -5,9 +5,9 @@ description: Show or discuss the project's Item / Actions table with /trace, ins
 
 # Trace — items and actions
 
-**Configured projects only:** resolve `shared.project_root.trace_project_root(cwd)` first (linked worktrees → primary). Then if `shared.project_scope.skills_may_act(project_root)` is false, say Trace is not configured for this project and stop (do not create `.trace/`).
+Use the project-local CLI from SessionStart. `tracectl brief` prints the active session ID. Use that exact ID and `tracectl formats` for input examples. Use `tracectl kind-upsert` for a new resource kind and `tracectl record` for memory events. Put JSON files in `.trace/tmp`. Respect project opt-out and shared `.trace/` state across linked worktrees.
 
-When the user invokes /trace or asks for the table, run this skill's `scripts/items.py --project-root /project` and show the Item / Action table. This is a local read, not a cleanup run. Use `--json` when stable item ids and revision ids are needed. In hosts that expose skills through a picker, select the `trace` skill. Respect project opt-out.
+When the user invokes /trace or asks for the table, run `tracectl items --project-root /project` and show the Item / Action table. This is a local read, not a cleanup run. Use `--json` when stable item ids and revision ids are needed. In hosts that expose skills through a picker, select the `trace` skill. Respect project opt-out.
 
 When the user asks about or changes an item, read its full memory and relevant history, not just the table summary. Converse naturally to reconcile the change with caveats and consumers. Save a clear user instruction through the memory writer as a new `item_instruction`, refresh the table, and state the resulting behavior (that revision **locks** until conflict per ADR-0047). Clarify consequential ambiguity, without another approval ceremony for a clear instruction. App update tasks receive a user-edited action or full memory, reconcile it with existing caveats and save the revision without a chat interface. If consequential ambiguity remains, preserve safe constraints and record uncertainty rather than wait for follow-up.
 

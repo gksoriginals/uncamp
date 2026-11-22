@@ -12,8 +12,12 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
+from shared.cli_session import LATE_WARNING, resolve
+from shared.file_lock import exclusive_lock
+from shared.health import _open_session
+from shared.io import atomic_write_text
 from shared.schemas import SchemaError  # noqa: E402
-from shared.session_contract import workloads_file  # noqa: E402
+from shared.session_contract import read_session, session_file, workloads_file  # noqa: E402
 
 
 def _load(spec: str):
@@ -32,13 +36,13 @@ def _load(spec: str):
         raise SchemaError("workload JSON must be an object or a list")
     cleaned = []
     for row in rows:
-        if not isinstance(row, dict) or "pid" not in row:
-            raise SchemaError("each workload needs pid, started_at, cwd, and command")
+        if not isinstance(row, dict) or not all(row.get(key) for key in ("pid", "pgid", "started_at")):
+            raise SchemaError("each workload needs a live pid, pgid and exact ps started_at")
         cleaned.append({
             "pid": int(row["pid"]),
             "ppid": int(row.get("ppid") or 0),
             "pgid": int(row.get("pgid") or 0),
-            "started_at": str(row.get("started_at") or ""),
+            "started_at": " ".join(str(row["started_at"]).split()),
             "cwd": str(row.get("cwd") or ""),
             "command": str(row.get("command") or ""),
             "kind": str(row.get("kind") or "process"),
@@ -49,30 +53,39 @@ def _load(spec: str):
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
-    parser.add_argument("--session-id", required=True)
+    parser.add_argument("--session-id")
     parser.add_argument("--file", required=True, help="JSON file, or - for stdin")
     args = parser.parse_args(argv)
     try:
-        rows = _load(args.file)
-    except (SchemaError, OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        notes = _load(args.file)
+        root, identifier, _, anchor, rows = resolve(args.project_root, args.session_id)
+        live = {row.pid: row for row in rows}
+        for note in notes:
+            current = live.get(note["pid"])
+            if not current or (current.started_at, current.pgid) != (note["started_at"], note["pgid"]):
+                raise SchemaError(f"workload {note['pid']} does not match a live pid, start time and pgid")
+            note["birth"] = current.birth
+            note["ppid"] = current.ppid
+            note["command"] = note["command"] or current.command
+        path = workloads_file(root, identifier)
+        with exclusive_lock(session_file(root, identifier)):
+            previously_open = (session_file(root, identifier).is_file()
+                               and not read_session(root, identifier).get("ended_at"))
+            document = _open_session(root, session_id=identifier, project_id=root.name,
+                                     late_open=True, host_anchor=anchor, require_host_link=True,
+                                     process_rows=rows, reopen=True)
+            if document.get("late_open") and not previously_open:
+                print(LATE_WARNING, file=sys.stderr)
+            existing = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+            def key(row):
+                return row["pid"], row["started_at"], row["pgid"]
+            combined = {key(row): row for row in [*existing, *notes]}
+            atomic_write_text(path, json.dumps(list(combined.values()), indent=2) + "\n")
+    except (SchemaError, OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
         print(f"note-workload failed: {exc}", file=sys.stderr)
         return 1
-    path = workloads_file(args.project_root, args.session_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    existing: list = []
-    if path.is_file():
-        try:
-            previous = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(previous, list):
-                existing = previous
-        except json.JSONDecodeError:
-            existing = []
-    known = {row.get("pid") for row in existing if isinstance(row, dict)}
-    for row in rows:
-        if row["pid"] not in known:
-            existing.append(row)
-    path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"ok": True, "count": len(existing), "path": str(path)}))
+    print(json.dumps({"ok": True, "session_id": identifier, "late_open": document.get("late_open", False),
+                      "count": len(combined), "path": str(path)}))
     return 0
 
 

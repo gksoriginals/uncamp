@@ -1,7 +1,8 @@
-"""Cheap find signals: facts only, no decide/Trash policy (ADR-0053).
+"""Optional project-storage facts snapshot; no decide/Trash policy (ADR-0053).
 
-Agents compare snapshots to notice new project-work storage. Never proposes,
-never Trashes, never invents kind policy.
+The coding-agent harness may use these limited signals when they help. They are
+not a required discovery path or complete inventory. Never proposes, Trashes,
+or invents kind policy.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Any
 
 
 # Well-known lockfile basenames for cheap change detection (facts only).
-# Not a find taxonomy — SessionStart hashes these when git or the project root lists them.
+# Not a find taxonomy — the optional cheap profile hashes these when listed by Git or the project root.
 LOCKFILE_NAMES = (
     "package-lock.json",
     "pnpm-lock.yaml",
@@ -32,7 +33,7 @@ LOCKFILE_NAMES = (
 )
 
 # When sizing trees (full profile), do not recurse into VCS/Trace state.
-# Dependency trees are left to the harness; cheap SessionStart never walks them.
+# Dependency trees are left to the harness; the optional cheap profile never walks them.
 SIZE_SKIP_DIR_NAMES = {
     ".git",
     ".trace",
@@ -106,7 +107,7 @@ def lockfile_hashes(project_root: Path | str, *, max_files: int = 40) -> list[di
 
     Prefer `git ls-files` (ignore rules decide what belongs to the project). Also
     include top-level lockfiles (often untracked). Never rglob or invent a
-    per-ecosystem skip list — SessionStart must stay cheap on any stack.
+    per-ecosystem skip list — the optional cheap profile stays bounded on any stack.
     """
     root = Path(project_root).expanduser().resolve()
     found: list[dict[str, str]] = []
@@ -133,88 +134,6 @@ def lockfile_hashes(project_root: Path | str, *, max_files: int = 40) -> list[di
     for name in LOCKFILE_NAMES:
         add(name)
     return found
-
-
-def first_run_inventory_reason(*, worktree_count: int = 0) -> str:
-    """What/why for an empty Item / Actions table — no folder taxonomy.
-
-    The harness finds what exists (find_signals, tools, memories). Trace only
-    states that inventory is required and independent of the current edit.
-    """
-    extra = ""
-    if worktree_count > 0:
-        extra = (
-            f" Git reports {worktree_count} linked worktree"
-            f"{'s' if worktree_count != 1 else ''}."
-        )
-    return (
-        "Not about your current edit: this configured project has no Item / Actions yet. "
-        "One-time inventory of existing project-work storage — use harness tools "
-        f"(and find_signals); Trace does not prescribe folder names.{extra}"
-    )
-
-
-def inventory_work_from_signals(
-    signals: dict[str, Any],
-    *,
-    project_root: Path | str | None = None,
-    limit: int = 20,
-) -> list[dict[str, Any]]:
-    """Facts the harness should consider recording when Item / Actions is empty.
-
-    Built from find_signals (top folder sizes + linked worktrees) — not a
-    hard-coded folder taxonomy. Paths are project-relative when possible.
-    """
-    root = Path(project_root).expanduser().resolve() if project_root else None
-    work: list[dict[str, Any]] = []
-    for row in signals.get("top_sizes") or []:
-        path = str(row.get("path") or "").strip()
-        if not path or path in {".", ".git", ".trace"}:
-            continue
-        try:
-            nbytes = int(row.get("bytes") or 0)
-        except (TypeError, ValueError):
-            nbytes = 0
-        work.append(
-            {
-                "path": path,
-                "bytes": nbytes,
-                "is_dir": bool(row.get("is_dir")),
-                "source": "find_signals.top_sizes",
-            }
-        )
-        if len(work) >= limit:
-            break
-    for row in signals.get("worktrees") or []:
-        raw = str(row.get("path") or "").strip()
-        if not raw:
-            continue
-        try:
-            wt = Path(raw).expanduser().resolve()
-        except OSError:
-            continue
-        if root is not None and wt == root:
-            continue
-        rel = str(wt)
-        if root is not None:
-            try:
-                rel = str(wt.relative_to(root))
-            except ValueError:
-                rel = str(wt)
-        if any(str(w.get("path")) == rel for w in work):
-            continue
-        work.append(
-            {
-                "path": rel,
-                "bytes": None,
-                "is_dir": True,
-                "branch": row.get("branch"),
-                "source": "find_signals.worktrees",
-            }
-        )
-        if len(work) >= limit:
-            break
-    return work
 
 
 def top_folder_sizes(
@@ -293,9 +212,9 @@ def collect_find_signals(
 ) -> dict[str, Any]:
     """Gather find-signal facts.
 
-    Profiles:
-      full  — worktrees, lockfiles, folder sizes, docker df (for full_pass / --write)
-      cheap — worktrees + lockfiles only (SessionStart wake; stays under hook timeouts)
+    Profiles, selected explicitly by the harness:
+      full  — worktrees, lockfiles, folder sizes, docker df
+      cheap — worktrees + lockfiles only
     """
     root = Path(project_root).expanduser().resolve()
     mode = "cheap" if profile == "cheap" else "full"
@@ -313,7 +232,7 @@ def collect_find_signals(
         payload["top_sizes"] = top_folder_sizes(root)
         payload["docker_system_df"] = docker_system_df()
     else:
-        # Keep keys stable for diffs; empty sizes mean SessionStart does not gate on du.
+        # Keep keys stable for diffs; empty sizes mean this profile does not run tree sizing.
         payload["top_sizes"] = []
         payload["docker_system_df"] = None
     return payload
@@ -343,9 +262,9 @@ def evaluate_find_signals(
 ) -> dict[str, Any]:
     """Diff against the stored snapshot; optionally write baseline or refresh.
 
-    Missing snapshot is never a wake delta (`changed` stays false). Callers that
-    gate SessionStart must use this helper rather than re-implementing the rule.
-    Use profile=\"cheap\" for SessionStart; \"full\" for full_pass / explicit --write.
+    Missing snapshot is never a wake delta (`changed` stays false). The coding
+    agent may use this helper when it chooses the optional snapshot shortcut.
+    Use profile=\"cheap\" for a bounded snapshot; \"full\" for explicit inspection.
     """
     root = Path(project_root).expanduser().resolve()
     snapshot_path = Path(against) if against else (root / ".trace" / "find-signals.json")
@@ -409,7 +328,7 @@ def diff_find_signals(
     """Compare two find-signal snapshots. Facts only — no Trash policy."""
     if not previous:
         # Missing snapshot is not a delta. Callers should write a baseline
-        # (SessionStart / full_pass) so the next session can diff for real.
+        # so a later explicit snapshot can compare changes.
         return {
             "schema_version": 1,
             "kind": "find_signals_diff",

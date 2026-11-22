@@ -16,6 +16,7 @@ When copied to ~/.local/bin, helpers are resolved from host skill installs
 from __future__ import annotations
 
 import json
+import shlex
 import os
 import runpy
 import shutil
@@ -23,7 +24,7 @@ import sys
 from pathlib import Path
 
 TRACE_CLI_MARKER = "trace-helpers"
-TRACE_CLI_VERSION = "1.3.0"
+TRACE_CLI_VERSION = "1.4.0"
 TRACE_CLI_NAME = "tracectl"
 
 
@@ -47,6 +48,11 @@ COMMANDS: dict[str, str] = {
     "session-end": "session_end.py",
     "note-workload": "note_workload.py",
     "brief": "brief.py",
+    "formats": "formats.py",
+    "kind-upsert": "kind_upsert.py",
+    "category-upsert": "kind_upsert.py",
+    "record": "record.py",
+    "items": "items.py",
 }
 
 
@@ -60,6 +66,42 @@ def _host_script_dirs() -> list[Path]:
     ]
 
 
+def _project_arg(args: list[str]) -> Path:
+    for index, arg in enumerate(args):
+        if arg == "--project-root" and index + 1 < len(args):
+            return Path(args[index + 1]).expanduser()
+        if arg.startswith("--project-root="):
+            return Path(arg.split("=", 1)[1]).expanduser()
+    return Path.cwd()
+
+
+def _project_shim(args: list[str]) -> Path | None:
+    root = _project_arg(args).resolve()
+    for parent in (root, *root.parents):
+        if (parent / ".trace" / "opt-out").is_file():
+            return None
+        candidate = parent / ".trace" / "bin" / "tracectl"
+        if candidate.is_file():
+            return candidate
+    here = Path(__file__).resolve()
+    if here.parents[3].name == ".trace":
+        candidate = here.parents[3] / "bin" / "tracectl"
+        project = candidate.parents[2]
+        if candidate.is_file() and not (project / ".trace" / "opt-out").is_file():
+            return candidate
+    scripts = _scripts_dir()
+    if scripts and (scripts.parent / "project_root.py").is_file():
+        sys.path.insert(0, str(scripts))
+        from _shared_path import ensure_shared
+        ensure_shared()
+        from shared.project_root import trace_project_root
+        project = trace_project_root(root)
+        candidate = project / ".trace" / "bin" / "tracectl"
+        if candidate.is_file() and not (project / ".trace" / "opt-out").is_file():
+            return candidate
+    return None
+
+
 def _scripts_dir() -> Path | None:
     """Directory that contains full_pass.py et al.
 
@@ -69,9 +111,14 @@ def _scripts_dir() -> Path | None:
     here = Path(__file__).resolve().parent
     if (here / "full_pass.py").is_file():
         return here
-    for scripts in _host_script_dirs():
-        if (scripts / "full_pass.py").is_file():
-            return scripts
+    installed = [scripts for scripts in _host_script_dirs() if (scripts / "full_pass.py").is_file()]
+    if installed:
+        def version(scripts):
+            try:
+                return tuple(int(part) for part in (scripts.parent / "VERSION").read_text().strip().split("."))
+            except (OSError, ValueError):
+                return ()
+        return max(installed, key=version)
     src = Path.home() / ".trace" / "skills_source.txt"
     if src.is_file():
         try:
@@ -88,7 +135,7 @@ def _scripts_dir() -> Path | None:
 
 
 def _usage() -> str:
-    names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k in {"full-pass", "brief"}}))
+    names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k in {"brief", "formats", "record", "items"}}))
     return (
         f"usage: {TRACE_CLI_NAME} <command> [args…]\n"
         f"       {TRACE_CLI_NAME} doctor [--json]\n"
@@ -100,10 +147,10 @@ def _usage() -> str:
     )
 
 
-def _doctor(*, as_json: bool = False) -> int:
+def _doctor(*, as_json: bool = False, project_shim: Path | None = None) -> int:
     home = Path.home()
     local_bin = home / ".local" / "bin"
-    cli_path = local_bin / TRACE_CLI_NAME
+    cli_path = project_shim or local_bin / TRACE_CLI_NAME
     which_cli = shutil.which(TRACE_CLI_NAME)
     which_python3 = shutil.which("python3")
     path_dirs = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
@@ -132,7 +179,37 @@ def _doctor(*, as_json: bool = False) -> int:
     ok_helpers = scripts is not None and (scripts / "full_pass.py").is_file()
     ok_host = any(h["full_pass"] for h in hosts.values())
 
-    advice: list[str] = []
+    installs = {}
+    checker = None
+    if scripts and (scripts.parent / "install_manifest.py").is_file():
+        sys.path.insert(0, str(scripts))
+        from _shared_path import ensure_shared
+        ensure_shared()
+        from shared.install_manifest import check_manifest
+        checker = check_manifest
+    selected = {name: Path(row["scripts"]).parent for name, row in hosts.items() if row["present"]}
+    if project_shim:
+        selected = {"project": project_shim.parent.parent / "skills" / "trace-shared"}
+    for name, bundle in selected.items():
+        installed_cli = bundle / "scripts" / TRACE_CLI_NAME if project_shim else cli_path
+        installs[name] = checker(bundle, installed_cli, launcher=project_shim) if checker else {
+            "status": "stale", "reasons": ["install manifest support missing"]}
+    source_dir = Path(__file__).resolve().parent.parent.parent
+    marker = home / ".trace" / "skills_source.txt"
+    if not (source_dir / "install.sh").is_file() and marker.is_file():
+        source_dir = Path(marker.read_text().strip())
+    for name, row in installs.items():
+        if row["status"] != "stale" or row.get("reinstall"):
+            continue
+        if name == "project":
+            row["reinstall"] = shlex.join(["python3", str(source_dir / "install_project.py"),
+                                           "--project", str(project_shim.parents[2]), "--mode", "local"])
+        else:
+            row["reinstall"] = shlex.join(["bash", str(source_dir / "install.sh") if (source_dir / "install.sh").is_file()
+                                           else "./skills/install.sh", "--host", name.split("/")[0]])
+    stale = any(row["status"] == "stale" for row in installs.values())
+    advice: list[str] = [f"Reinstall {name}: {row['reinstall']}"
+                         for name, row in installs.items() if row["status"] == "stale"]
     if not ok_python:
         advice.append("Install python3 on PATH (hooks call `python3 …`).")
     if not ok_cli:
@@ -155,7 +232,9 @@ def _doctor(*, as_json: bool = False) -> int:
     )
 
     payload = {
-        "ok": ok_python and ok_cli and ok_helpers,
+        "ok": ok_python and ok_cli and ok_helpers and not stale,
+        "status": "stale" if stale else ("current" if ok_python and ok_cli and ok_helpers else "incomplete"),
+        "installs": installs,
         "version": TRACE_CLI_VERSION,
         "marker": TRACE_CLI_MARKER,
         "cli_name": TRACE_CLI_NAME,
@@ -172,7 +251,7 @@ def _doctor(*, as_json: bool = False) -> int:
     if as_json:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
-        status = "ok" if payload["ok"] else "needs attention"
+        status = payload["status"]
         print(f"{TRACE_CLI_NAME} doctor ({TRACE_CLI_VERSION}): {status}")
         print(f"  python3: {which_python3 or 'MISSING'}")
         print(f"  {TRACE_CLI_NAME} on PATH: {which_cli or 'no'}")
@@ -182,6 +261,8 @@ def _doctor(*, as_json: bool = False) -> int:
         for name, row in hosts.items():
             mark = "yes" if row["full_pass"] else ("dir only" if row["present"] else "no")
             print(f"  skills[{name}]: {mark}")
+        for name, row in installs.items():
+            print(f"  {name}: {row['status']}")
         print("advice:")
         for line in advice:
             print(f"  - {line}")
@@ -193,11 +274,16 @@ def main(argv: list[str] | None = None) -> int:
     if not args or args[0] in {"-h", "--help", "help"}:
         print(_usage())
         return 0 if args else 2
+    shim = _project_shim(args[1:])
+    if shim and shim.resolve() != Path(__file__).resolve():
+        expected = shim.parent.parent / "skills" / "trace-shared" / "scripts" / TRACE_CLI_NAME
+        if shim.resolve() == expected.resolve():
+            os.execv(sys.executable, [sys.executable, str(shim), *args])
     if args[0] in {"-V", "--version", "version"}:
         print(f"{TRACE_CLI_NAME} {TRACE_CLI_VERSION} ({TRACE_CLI_MARKER})")
         return 0
     if args[0] == "doctor":
-        return _doctor(as_json="--json" in args[1:])
+        return _doctor(as_json="--json" in args[1:], project_shim=shim)
     cmd = args[0]
     script_name = COMMANDS.get(cmd)
     if script_name is None:
@@ -211,7 +297,8 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    script = scripts / script_name
+    skill = {"record": "memory-writer", "items": "trace"}.get(cmd)
+    script = (scripts.parent.parent / skill / "scripts" if skill else scripts) / script_name
     if not script.is_file():
         print(f"missing helper script: {script}", file=sys.stderr)
         return 2

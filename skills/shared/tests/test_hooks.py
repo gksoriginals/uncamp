@@ -1,4 +1,4 @@
-"""The stop hook must not hold the harness open or start cleanup work."""
+"""The stop hook must return promptly and never instruct the harness to keep running."""
 import json
 import os
 from pathlib import Path
@@ -38,7 +38,7 @@ class HookTests(unittest.TestCase):
             (project / ".trace").mkdir()
             elapsed = self.invoke(project, b'{"session_id":"s","reason":"private prompt"}')
             record = json.loads((project / "home/hook-queue.jsonl").read_text())
-            self.assertEqual(record["meta"], {"session_id": "s"})
+            self.assertEqual(record["meta"], {"session_id": "s", "hook_event_name": "stop"})
             self.assertLess(elapsed, 1)
 
     def test_opt_out_and_unwritable_queue_do_not_hinder_harness(self):

@@ -7,6 +7,7 @@ spending tokens is not a leftover process, port, or byte.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +15,8 @@ from typing import Any
 
 from .io import atomic_write_text
 from .schemas import SchemaError
+from .usage import token_report
+from .thresholds import MIN_HEALTH_WINDOW_SECONDS, metric_off
 
 SCHEMA_VERSION = 1
 RESOURCE_METRICS = (
@@ -47,7 +50,7 @@ def parse_stamp(value: str) -> datetime | None:
         return None
     if text.endswith("Z") and "T" in text:
         try:
-            return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            return datetime.fromisoformat(text[:-1] + "+00:00")
         except ValueError:
             return None
     if "T" in text:
@@ -73,6 +76,10 @@ def safe_session_id(session_id: str) -> str:
     cleaned = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in text)[:120]
     if not cleaned:
         raise SchemaError("session_id is required")
+    if cleaned != text and not all(ch.isalnum() or ch in "-_" for ch in text):
+        return f"{cleaned[:96]}-{hashlib.sha256(text.encode()).hexdigest()[:16]}"
+    if len(text) > 120:
+        return f"{cleaned[:96]}-{hashlib.sha256(text.encode()).hexdigest()[:16]}"
     return cleaned
 
 
@@ -115,7 +122,7 @@ def score_session(
     outside: dict[str, Any] | None = None,
     leftover_detail: str = "",
 ) -> dict[str, Any]:
-    """Compare cheap point readings. A metric is off when the end value is higher."""
+    """Compare point readings using the shared per-dimension noise floors."""
     before = normalize_metrics(baseline)
     later = normalize_metrics(after)
     rows: list[dict[str, Any]] = []
@@ -123,7 +130,7 @@ def score_session(
     for key, dimension, unit in RESOURCE_METRICS:
         start = before[key]
         end = later[key]
-        is_off = end > start
+        is_off = metric_off(key, start, end)
         row = {
             "id": key,
             "dimension": dimension,
@@ -143,9 +150,9 @@ def score_session(
     workload_keys = ("processes", "ports", "containers", "simulators")
     workload_before = sum(before[key] for key in workload_keys)
     workload_after = sum(later[key] for key in workload_keys)
-    workload_off = any(later[key] > before[key] for key in workload_keys)
-    health_off = later["memory_bytes"] > before["memory_bytes"] or later["cpu_percent"] > before["cpu_percent"]
-    disk_off = later["disk_bytes"] > before["disk_bytes"]
+    workload_off = any(metric_off(key, before[key], later[key]) for key in workload_keys)
+    health_off = any(metric_off(key, before[key], later[key]) for key in ("memory_bytes", "cpu_percent"))
+    disk_off = metric_off("disk_bytes", before["disk_bytes"], later["disk_bytes"])
     setup_off = int(setup_after) > 0
     dimensions = {
         "storage": {
@@ -177,10 +184,6 @@ def score_session(
             "detail": leftover_detail if health_off else "",
         },
     }
-    token_report = {
-        "trace": None if not tokens else tokens.get("trace"),
-        "session": None if not tokens else tokens.get("session"),
-    }
     return {
         "health": {
             "score": score,
@@ -190,7 +193,7 @@ def score_session(
             "metrics": rows,
         },
         "dimensions": dimensions,
-        "tokens": token_report,
+        "tokens": token_report(tokens),
         "outside_project": outside
         or {"bytes": None, "lower_bound": False, "parts": []},
     }
@@ -209,7 +212,7 @@ def new_session(
     stamp = captured_at or utc_now()
     return {
         "schema_version": SCHEMA_VERSION,
-        "session_id": safe_session_id(session_id),
+        "session_id": session_id,
         "project_id": project_id,
         "project_root": project_root,
         "agent": agent or "unknown",
@@ -218,7 +221,7 @@ def new_session(
         "baseline": {"captured_at": stamp, "metrics": normalize_metrics(metrics)},
         "after": None,
         "health": None,
-        "tokens": {"trace": None, "session": None},
+        "tokens": token_report(None, reason="Session has not ended"),
         "outside_project": outside or {"bytes": None, "lower_bound": False, "parts": []},
         "dimensions": None,
         "stopped": [],
@@ -255,7 +258,21 @@ def close_record(
     document = dict(document)
     document["ended_at"] = stamp
     document["after"] = {"captured_at": stamp, "metrics": normalize_metrics(metrics)}
-    document["health"] = scored["health"]
+    health = scored["health"]
+    start, end = parse_stamp(document.get("started_at")), parse_stamp(stamp)
+    reason = None
+    if document.get("late_open"):
+        reason = "The session baseline was captured after work could have started"
+    elif start is None or end is None or (end - start).total_seconds() < MIN_HEALTH_WINDOW_SECONDS:
+        reason = f"The measured window was shorter than {MIN_HEALTH_WINDOW_SECONDS} seconds or unavailable"
+    elif document.get("late_cache_paths"):
+        reason = "Some cache measurements began after the session baseline"
+    elif document.get("process_baseline") is None:
+        reason = "The session-start process baseline was unavailable"
+    health["reliability"] = "partial" if reason else "reliable"
+    if reason:
+        health.update(score=None, passed=False, label="Partial baseline", reason=reason)
+    document["health"] = health
     document["dimensions"] = scored["dimensions"]
     document["tokens"] = scored["tokens"]
     document["outside_project"] = scored["outside_project"]

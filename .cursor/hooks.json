@@ -1,14 +1,19 @@
 {
   "version": 1,
   "hooks": {
+    "sessionStart": [
+      {
+        "command": "python3 skills/hooks/cue_context.py --host cursor"
+      }
+    ],
     "stop": [
       {
-        "command": "python3 /Users/gopikrishnansasikumar/projects/trace/.trace/hooks/enqueue.py"
+        "command": "python3 skills/hooks/enqueue.py --host cursor --event stop"
       }
     ],
     "sessionEnd": [
       {
-        "command": "python3 /Users/gopikrishnansasikumar/projects/trace/.trace/hooks/enqueue.py"
+        "command": "python3 skills/hooks/enqueue.py --host cursor --event sessionEnd"
       }
     ]
   }

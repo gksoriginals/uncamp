@@ -19,7 +19,7 @@ ensure_shared()
 
 from shared.approvals import approvals_from_event, load_project_approvals  # noqa: E402
 from shared.coverage_ledger import coverage_summary, record_pass  # noqa: E402
-from shared.hook_queue import drain_hooks  # noqa: E402
+from shared.hook_queue import consume_pending  # noqa: E402
 from shared.items import current_items  # noqa: E402
 from shared.memory import default_memory_dir, default_memory_log, read_events  # noqa: E402
 from shared.preferences import read_mode  # noqa: E402
@@ -34,7 +34,7 @@ _RECORD_NEXT = (
     "This helper is not finished Trace work. Find, decide, and record Item / Actions "
     "— when the table is empty, perform a one-time scoped inventory using the "
     "harness's available tools, then record relevant project-work resources via "
-    "the memory writer / record.py (kind-scoped where shared; decision_reasoning on each). "
+    "`tracectl record` (kind-scoped where shared; decision_reasoning on each). "
     "Do not stop because this edit did not create a resource."
 )
 _REMOVAL_NEXT = {
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     mode = read_mode(root)
-    hooks = drain_hooks(root) if args.drain else []
+    hooks = consume_pending(root, include_unscoped=True, review=True) if args.drain else []
     if hooks:
         record_pass(root, drained=hooks, source="full_pass", status="started")
     hint = peek_reconcile(root)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import fcntl
-import posixpath
 import re
 from pathlib import Path
 from typing import Iterable
@@ -26,6 +25,10 @@ def default_memory_log(project_root: Path | str) -> Path:
 
 def validate_event(event: dict, *, redact: bool = True) -> dict:
     payload = dict(event)
+    if isinstance(payload.get("what"), dict):
+        payload["what"] = dict(payload["what"])
+    if isinstance(payload.get("cleanup"), dict):
+        payload["cleanup"] = dict(payload["cleanup"])
     payload.pop("decision_reasoning", None)
     if redact and isinstance(payload.get("why"), str):
         payload["why"] = redact_text(payload["why"])
@@ -121,12 +124,25 @@ def _write_events_markdown(
         event = validate_event(raw, redact=redact)
         if event.get("event_type") == "item_instruction":
             from .items import current_items
-            previous = next((row for row in current_items(read_events(directory))
-                             if posixpath.normpath(row["path"]) == posixpath.normpath(event["what"]["location"]) and not row["legacy"]), None)
-            if previous and previous["id"] != event["what"]["id"]:
-                raise SchemaError("item already exists at this location; reuse its stable what.id")
+            current = [row for row in current_items(read_events(directory)) if not row["legacy"]]
+            item_id = event["what"]["id"]
+            location = event["what"]["location"]
+            previous = next((row for row in current if row["id"] == item_id), None)
             if previous and event.get("correction_of") != previous["event_id"]:
                 raise SchemaError("item changed since it was read; reload and reconcile the latest instruction")
+            if previous and previous["path"] != location and not event.get("correction_of"):
+                raise SchemaError("moving an item requires a revision of its stable what.id")
+            same_location = [
+                row for row in current
+                if row["path"] == location and row["id"] != item_id
+            ]
+            if same_location:
+                existing_anchors = [row.get("anchor") for row in same_location]
+                new_anchor = event["what"].get("anchor")
+                if not new_anchor or any(not anchor for anchor in existing_anchors):
+                    raise SchemaError("multiple items at one location require distinct what.anchor values")
+                if new_anchor in existing_anchors:
+                    raise SchemaError("what.anchor must be unique among current items at this location")
         if "status" not in event:
             event = {**event, "status": "active"}
         meta, body = event_to_frontmatter(event)

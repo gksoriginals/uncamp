@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import math
+import os
 from typing import Any
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 EVENT_TYPES = frozenset({
     "artifact",
@@ -15,6 +19,7 @@ EVENT_TYPES = frozenset({
     "cleanup_proposal",
     "resource_behavior",  # Legacy read compatibility.
     "item_instruction",
+    "resource_observation",
 })
 CLAIMS = frozenset({"observed", "inferred", "verified"})
 CREATED_SOURCES = frozenset({"observed", "inferred", "discovered"})
@@ -43,6 +48,49 @@ def require_list(value: Any, label: str) -> list:
     return value
 
 
+def normalize_location(location: str) -> str:
+    """Expand home-relative paths while preserving typed Trace locations."""
+    if location.startswith("category:") or location.startswith("runtime://"):
+        return location
+    if location.startswith("~/"):
+        return os.path.normpath(str(Path(location).expanduser().absolute()))
+    if not location.startswith("/"):
+        # Preserve validation compatibility for legacy relative artifact notes.
+        # New Item / Actions require canonical absolute paths; projections and
+        # safety operations do not treat relative locations as actionable paths.
+        return location
+    return os.path.normpath(location)
+
+
+def _validate_runtime_identity(value: Any, label: str) -> dict:
+    identity = require_mapping(value, label)
+    kind = require_nonempty_str(identity.get("kind"), f"{label}.kind")
+    identifier = require_nonempty_str(identity.get("id"), f"{label}.id")
+    if kind == "process":
+        require_nonempty_str(identity.get("started_at"), f"{label}.started_at")
+        executable = require_nonempty_str(identity.get("executable"), f"{label}.executable")
+        if not executable.startswith("/"):
+            raise SchemaError(f"{label}.executable must be an absolute executable path")
+    elif "started_at" in identity and identity["started_at"] is not None:
+        require_nonempty_str(identity["started_at"], f"{label}.started_at")
+    if "name" in identity and identity["name"] is not None:
+        require_nonempty_str(identity["name"], f"{label}.name")
+    return {"kind": kind, "id": identifier, **{
+        key: identity[key] for key in ("started_at", "executable", "name")
+        if identity.get(key) is not None
+    }}
+
+
+def _validate_runtime_location(location: str, identity: dict, label: str) -> None:
+    parsed = urlsplit(location)
+    if parsed.scheme != "runtime" or not parsed.netloc or not parsed.path.strip("/"):
+        raise SchemaError(f"{label} must use runtime://<kind>/<id>")
+    if parsed.query or parsed.fragment or "@" in parsed.netloc or ":" in parsed.netloc:
+        raise SchemaError(f"{label} runtime URI must not contain query, fragment, credentials, or port")
+    if parsed.netloc != identity["kind"] or unquote(parsed.path.strip("/")) != identity["id"]:
+        raise SchemaError(f"{label} must match its runtime identity kind and id")
+
+
 def validate_memory_event(event: dict) -> dict:
     """Validate a version-1 memory event. Returns the same object on success."""
     event = require_mapping(event, "event")
@@ -56,7 +104,20 @@ def validate_memory_event(event: dict) -> dict:
     what = require_mapping(event.get("what"), "what")
     require_nonempty_str(what.get("id"), "what.id")
     require_nonempty_str(what.get("kind"), "what.kind")
-    require_nonempty_str(what.get("location"), "what.location")
+    location = normalize_location(require_nonempty_str(what.get("location"), "what.location"))
+    what["location"] = location
+    if what.get("anchor") is not None:
+        require_nonempty_str(what.get("anchor"), "what.anchor")
+    runtime_identity = what.get("runtime_identity")
+    if runtime_identity is not None:
+        runtime_identity = _validate_runtime_identity(runtime_identity, "what.runtime_identity")
+        what["runtime_identity"] = runtime_identity
+    if location.startswith("runtime://"):
+        if runtime_identity is None:
+            raise SchemaError("runtime item locations require what.runtime_identity")
+        _validate_runtime_location(location, runtime_identity, "what.location")
+    elif runtime_identity is not None:
+        raise SchemaError("what.runtime_identity requires a runtime:// location")
     action = event.get("action")
     if action is not None:
         require_nonempty_str(action, "action")
@@ -83,6 +144,50 @@ def validate_memory_event(event: dict) -> dict:
             raise SchemaError("resource_behavior what.kind must be a one- or two-word category")
         if action is None:
             raise SchemaError("resource_behavior requires a concise action")
+    observation = event.get("resource_observation")
+    if event_type == "resource_observation":
+        observation = require_mapping(observation, "resource_observation")
+        require_nonempty_str(observation.get("scope"), "resource_observation.scope")
+        require_nonempty_str(observation.get("observed_at"), "resource_observation.observed_at")
+        require_nonempty_str(observation.get("source"), "resource_observation.source")
+        attribution = observation.get("attribution")
+        if attribution is not None and attribution not in {"host", "project_process", "session", "unknown"}:
+            raise SchemaError(
+                "resource_observation.attribution must be host, project_process, session, or unknown"
+            )
+        readings = require_list(observation.get("readings"), "resource_observation.readings")
+        if not readings:
+            raise SchemaError("resource_observation.readings must not be empty")
+        dimensions = {
+            "cpu",
+            "gpu",
+            "memory",
+            "temperature",
+            "battery",
+            "processes",
+            "ports",
+            "containers",
+            "simulators",
+            "disk",
+            "tokens",
+            "energy",
+        }
+        for index, reading in enumerate(readings):
+            reading = require_mapping(reading, f"resource_observation.readings[{index}]")
+            if reading.get("dimension") not in dimensions:
+                raise SchemaError(f"resource_observation.readings[{index}].dimension is invalid")
+            require_nonempty_str(reading.get("name"), f"resource_observation.readings[{index}].name")
+            value = reading.get("value")
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise SchemaError(f"resource_observation.readings[{index}].value must be numeric")
+            if isinstance(value, float) and not math.isfinite(value):
+                raise SchemaError(f"resource_observation.readings[{index}].value must be finite")
+            require_nonempty_str(reading.get("unit"), f"resource_observation.readings[{index}].unit")
+            qualifier = reading.get("qualifier")
+            if qualifier is not None:
+                require_nonempty_str(qualifier, f"resource_observation.readings[{index}].qualifier")
+    elif observation is not None:
+        raise SchemaError("resource_observation belongs to resource_observation events")
     if "bytes" in what and what["bytes"] is not None and not isinstance(what["bytes"], int):
         raise SchemaError("what.bytes must be an int or null")
     if "completeness" in what and what["completeness"] is not None:
@@ -130,10 +235,14 @@ def validate_memory_event(event: dict) -> dict:
             "moved",
             "restored",
             "kept",
+            "kept_always",
             "skipped",
             "failed",
             "nothing_to_clean",
             "tool_removed",
+            "stopped",
+            "stopped_default",
+            "restarted",
         }:
             raise SchemaError("invalid cleanup.outcome")
         require_nonempty_str(cleanup.get("operation_id"), "cleanup.operation_id")
@@ -144,6 +253,21 @@ def validate_memory_event(event: dict) -> dict:
             require_nonempty_str(cleanup.get("tool"), "cleanup.tool")
             if cleanup.get("trash_destination"):
                 raise SchemaError("tool_removed must not claim a trash_destination")
+        if outcome in {"stopped", "stopped_default", "restarted"} and what.get("bytes") not in (None, 0):
+            raise SchemaError("stopped workload outcomes cannot claim reclaimed bytes")
+        runtime = cleanup.get("runtime_identity")
+        if outcome in {"stopped", "stopped_default", "restarted"}:
+            if runtime is None:
+                raise SchemaError("stopped outcomes require cleanup.runtime_identity")
+            runtime = _validate_runtime_identity(runtime, "cleanup.runtime_identity")
+            cleanup["runtime_identity"] = runtime
+            if not location.startswith("runtime://"):
+                raise SchemaError("stopped outcomes require a runtime:// what.location")
+            _validate_runtime_location(location, runtime, "what.location")
+            if what.get("runtime_identity") != runtime:
+                raise SchemaError("stopped outcome identity must match what.runtime_identity")
+        elif runtime is not None:
+            raise SchemaError("cleanup.runtime_identity is only valid for stopped outcomes")
         if what.get("bytes") is not None and what["bytes"] < 0:
             raise SchemaError("cleanup bytes must be nonnegative")
         for key in ("bytes_moved_to_trash", "free_space_before", "free_space_after"):

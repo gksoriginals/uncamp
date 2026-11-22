@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Close a session: stop owned workloads, score the baseline, print a short report.
 
-Tokens, when supplied, come from a JSON file or stdin: {"trace": N, "session": N}.
+Tokens, when supplied, come from a JSON file or stdin: {"input": N, "output": N, "total": N}.
 ``--caches`` is a JSON file or stdin: {"cache_paths": ["/absolute/path"]}.
 When both arguments are ``-``, one stdin object may carry both keys.
 """
@@ -17,6 +17,10 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
+from shared.cli_session import LATE_WARNING, resolve
+from shared.coverage_ledger import record_pass
+from shared.hook_queue import consume_pending
+from shared.session_contract import session_file
 from shared.footprint import cache_paths_from_json  # noqa: E402
 from shared.health import close_session  # noqa: E402
 from shared.schemas import SchemaError  # noqa: E402
@@ -45,7 +49,7 @@ def _tokens(spec: str | None, shared: dict) -> dict | None:
         return None
     if not isinstance(data, dict):
         raise SchemaError("token JSON must be an object")
-    return {"trace": data.get("trace"), "session": data.get("session")}
+    return data
 
 
 def _cache_paths(spec: str | None, shared: dict) -> list[str] | None:
@@ -58,7 +62,7 @@ def _cache_paths(spec: str | None, shared: dict) -> list[str] | None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
-    parser.add_argument("--session-id", required=True)
+    parser.add_argument("--session-id")
     parser.add_argument("--tokens", help="JSON file, or - for stdin. Never inline shell text.")
     parser.add_argument("--caches", help="JSON file of cache_paths, or - for stdin")
     parser.add_argument("--setup-before", type=int, default=0)
@@ -66,14 +70,22 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     shared: dict = {}
     try:
+        root, identifier, aliases, anchor, _ = resolve(args.project_root, args.session_id)
+        if not session_file(root, identifier).is_file():
+            print(LATE_WARNING, file=sys.stderr)
         document = close_session(
-            args.project_root,
-            session_id=args.session_id,
+            root,
+            session_id=identifier,
+            aliases=aliases,
+            host_anchor=anchor,
             tokens=_tokens(args.tokens, shared),
             cache_paths=_cache_paths(args.caches, shared),
             setup_before=args.setup_before,
             setup_after=args.setup_after,
         )
+        handled = consume_pending(root, session_ids={identifier, *aliases})
+        if handled:
+            record_pass(root, session_ids=[identifier], drained=handled, source="session-end")
     except (SchemaError, OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"session-end failed: {exc}", file=sys.stderr)
         return 1
@@ -83,6 +95,9 @@ def main(argv: list[str] | None = None) -> int:
         "session_id": document["session_id"],
         "label": health.get("label"),
         "score": health.get("score"),
+        "reliability": health.get("reliability"),
+        "reason": health.get("reason"),
+        "late_open": document.get("late_open", False),
         "off_count": health.get("off_count"),
         "stopped": len(document.get("stopped") or []),
         "kept": len(document.get("kept") or []),

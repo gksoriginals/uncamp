@@ -26,16 +26,17 @@ Three portable Agent Skills share schemas, memory rules, and safety helpers. The
 
 Check `--help` for supported hosts and current options. The app's project setup uses local wiring by default (hooks and `.trace` state); the installer also supports standard removable project guidance. Installation changes host/project files, so review its scope.
 
-Hooks only enqueue cues. A project install copies `enqueue.py`, `resolve_shared.py`, and `cue_context.py` into `.trace/hooks/`. Cursor's session-end hook is `sessionEnd`. Codex runs the hook only after you set `[hooks.state."<path>:stop:0:0"] trusted_hash` in `~/.codex/config.toml`; the installer prints that and does not write the file.
+Project wiring installs SessionStart and Stop or SessionEnd adapters and an executable `.trace/bin/tracectl`. SessionStart captures the baseline and supplies the exact host ID and absolute CLI path. At end, a detached worker stops session-owned workloads unless the user chose to keep them, records the result and handles the matching cue. Codex requires hook trust in the host UI.
 
 ```bash
 tracectl brief
-tracectl drain-hooks
-tracectl session-start --session-id ID --project-root PATH
-tracectl session-end --session-id ID --project-root PATH
+tracectl formats
+tracectl full-pass --project-root PATH
+tracectl session-end --session-id ID --tokens .trace/tmp/usage.json
+tracectl doctor
 ```
 
-`tracectl full-pass --project-root <path>` still lists Item / Actions. `tracectl doctor` reports CLI/helper availability. Workload and memory JSON go through `--file` or stdin, never shell-interpolated text.
+Use the command path and ID from hook context. Without that context, start with `brief`, take the ID it prints and expect a late-open warning if no host baseline exists. Use `.trace/tmp` for JSON and logs. `doctor` checks installed skills and the CLI against the install manifest and shows the exact reinstall command for stale copies.
 
 ## Local records
 
@@ -49,6 +50,6 @@ The app maintains a separate database under `~/Library/Application Support/Trace
 
 ## Safety and project scope
 
-Resolve linked worktrees to the primary project root. Stop when the project is not configured for skills. Skip suppressed items and never treat `.trace/` or Trace Application Support as disposable. `record_only` never stops or removes resources. In `default`, stopping or retiring a workload requires current user authorization and an action-time identity/use recheck; filesystem Trash additionally requires this-turn approval or exact path-and-fingerprint approval. Never permanently delete or empty macOS Trash. Record actual outcomes; a workload stop is not reclaimed storage.
+Resolve linked worktrees to the primary project root. Stop when the project is not configured for skills. Skip suppressed items and never treat `.trace/` or Trace Application Support as disposable. Session-owned workloads stop by default in both modes after an identity recheck, subject to keep preferences. `record_only` forbids disk and tool-native removal. In `default`, filesystem Trash requires this-turn approval or exact path-and-fingerprint approval. Never permanently delete or empty macOS Trash. Record actual outcomes; a workload stop is not reclaimed storage.
 
 See [plugins/README.md](../plugins/README.md) for host packaging, [docs/engineering.md](../docs/engineering.md) for data flows, and [docs/agent-policy.md](../docs/agent-policy.md) for repository change policy.

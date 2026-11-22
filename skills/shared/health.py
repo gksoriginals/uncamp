@@ -9,6 +9,8 @@ have no probe, so that reading stays 0 instead of a guessed port list.
 from __future__ import annotations
 
 import json
+import sys
+import time
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -23,14 +25,20 @@ from .footprint import (
     snapshot_tmp_baseline,
     default_tmp_dirs,
 )
+from .file_lock import exclusive_lock
+from .project_root import trace_project_root
 from .session_contract import (
     close_record,
     new_session,
     read_session,
+    session_file,
+    parse_stamp,
     utc_now,
     workloads_file,
     write_session,
 )
+from .thresholds import START_FOOTPRINT_BUDGET_SECONDS
+from .usage import counts, token_report
 from .workloads import ProcessFact, list_processes, stop_session_workloads
 
 
@@ -76,7 +84,8 @@ def capture_point(
     simulators = 0
     if include_host_counts:
         containers = _count_lines(["docker", "ps", "-q"])
-        simulators = _count_lines(["xcrun", "simctl", "list", "devices", "booted"])
+        if sys.platform == "darwin":
+            simulators = _count_lines(["xcrun", "simctl", "list", "devices", "booted"])
     disk = disk_bytes
     if cache_dirs:
         measured = read_caches(cache_dirs)
@@ -117,6 +126,7 @@ def _load_owned(project_root: Path, session_id: str) -> list[ProcessFact]:
                     cwd=str(row.get("cwd") or ""),
                     command=str(row.get("command") or ""),
                     kind=str(row.get("kind") or "process"),
+                    birth=row.get("birth"),
                 )
             )
         except (KeyError, TypeError, ValueError):
@@ -170,7 +180,13 @@ def _baseline_facts(raw: Any) -> list[ProcessFact] | None:
     return rows
 
 
-def open_session(
+def open_session(project_root: Path | str, *, session_id: str, **options) -> dict[str, Any]:
+    root = trace_project_root(project_root)
+    with exclusive_lock(session_file(root, session_id)):
+        return _open_session(root, session_id=session_id, **options)
+
+
+def _open_session(
     project_root: Path | str,
     *,
     session_id: str,
@@ -182,8 +198,30 @@ def open_session(
     cache_paths: list[str] | None = None,
     platform_cache_roots: list[Path] | None = None,
     tmp_dirs: list[Path] | None = None,
+    late_open: bool = False,
+    process_rows: list[ProcessFact] | None = None,
+    captured_at: str | None = None,
+    host_anchor: dict | None = None,
+    require_host_link: bool = False,
+    reopen: bool = False,
 ) -> dict[str, Any]:
-    root = Path(project_root).expanduser()
+    root = Path(project_root)
+    previous = read_session(root, session_id) if session_file(root, session_id).exists() else None
+    if previous and (not reopen or not previous.get("ended_at")):
+        if cache_paths and not previous.get("ended_at"):
+            stored = _path_list(previous.get("cache_paths"))
+            roots = merge_cache_paths(stored, cache_paths_from_json({"cache_paths": cache_paths}))
+            existing = {path.resolve() for path in stored}
+            added = [path for path in roots if path.resolve() not in existing]
+            if added:
+                previous["cache_paths"] = [str(path) for path in roots]
+                previous.setdefault("footprint_mark", {}).setdefault("caches", {}).update(
+                    read_caches(added, deadline=time.monotonic() + START_FOOTPRINT_BUDGET_SECONDS))
+                previous.setdefault("late_cache_paths", []).extend(str(path) for path in added)
+                write_session(root, previous)
+        return previous
+    captured_at = captured_at or utc_now()
+    process_rows = list_processes() if process_rows is None else process_rows
     point = metrics if metrics is not None else capture_point(include_host_counts=measure_footprint)
     extra = cache_paths_from_json({"cache_paths": list(cache_paths or [])})
     platform = measurement_cache_roots() if platform_cache_roots is None else list(platform_cache_roots)
@@ -196,13 +234,18 @@ def open_session(
         project_root=str(root),
         agent=agent,
         metrics=point,
+        captured_at=captured_at,
         outside=outside,
     )
     if measure_footprint:
+        deadline = time.monotonic() + START_FOOTPRINT_BUDGET_SECONDS
+        caches = read_caches(roots, deadline=deadline)
+        if metrics is None:
+            document["baseline"]["metrics"]["disk_bytes"] = sum(size for size in caches.values() if size is not None)
         mark = {
-            "caches": read_caches(roots),
-            "scratch": snapshot_scratch(scratch_roots, session_started_at=document["started_at"]),
-            "tmp_baseline": snapshot_tmp_baseline(scratch_roots),
+            "caches": caches,
+            "scratch": {},
+            "tmp_baseline": snapshot_tmp_baseline(scratch_roots, budget_s=max(0, deadline - time.monotonic())),
         }
         if outside is None:
             outside = diff_footprint(mark["caches"], mark["caches"], mark["scratch"], mark["scratch"])
@@ -214,13 +257,26 @@ def open_session(
     document["cache_paths"] = [str(path) for path in roots]
     document["tmp_dirs"] = [str(path) for path in scratch_roots]
     document["process_baseline"] = [
-        {"pid": row.pid, "started_at": row.started_at} for row in list_processes()
-    ]
+        {"pid": row.pid, "started_at": row.started_at} for row in process_rows
+    ] if process_rows else None
+    document["late_open"] = late_open
+    document["host_anchor"] = host_anchor
+    document["require_host_link"] = require_host_link
+    if previous:
+        document["previous_windows"] = [*previous.pop("previous_windows", []), {
+            key: previous.get(key) for key in ("started_at", "ended_at", "health", "tokens", "stopped", "kept", "candidates")
+        }]
     write_session(root, document)
     return document
 
 
-def close_session(
+def close_session(project_root: Path | str, *, session_id: str, **options) -> dict[str, Any]:
+    root = trace_project_root(project_root)
+    with exclusive_lock(session_file(root, session_id)):
+        return _close_session(root, session_id=session_id, **options)
+
+
+def _close_session(
     project_root: Path | str,
     *,
     session_id: str,
@@ -234,26 +290,60 @@ def close_session(
     cache_paths: list[str] | None = None,
     platform_cache_roots: list[Path] | None = None,
     tmp_dirs: list[Path] | None = None,
+    aliases: list[str] | None = None,
+    agent: str = "unknown",
+    host_anchor: dict | None = None,
+    ended_at: str | None = None,
+    provenance_started_at: str | None = None,
 ) -> dict[str, Any]:
-    root = Path(project_root).expanduser()
+    root = Path(project_root)
+    missing_start = not session_file(root, session_id).exists()
+    if missing_start:
+        _open_session(root, session_id=session_id, project_id=root.name, agent=agent,
+                      late_open=True, host_anchor=host_anchor, require_host_link=True, captured_at=ended_at,
+                      measure_footprint=measure_footprint, platform_cache_roots=platform_cache_roots,
+                      cache_paths=cache_paths, tmp_dirs=tmp_dirs)
     document = read_session(root, session_id)
-    owned = _load_owned(root, session_id)
+    ended, started = parse_stamp(ended_at), parse_stamp(document.get("started_at"))
+    if ended and started and ended < started:
+        return document
+    if document.get("ended_at"):
+        incoming = counts(tokens)
+        if incoming:
+            document["tokens"] = token_report({**counts(document.get("tokens")), **incoming})
+            write_session(root, document)
+        return document
+    owned = [row for identifier in dict.fromkeys([session_id, *(aliases or [])])
+             for row in _load_owned(root, identifier)]
     stopped: list[dict] = []
     kept: list[dict] = []
     candidates: list[dict] = []
+    result: dict = {}
     baseline = _baseline_facts(document.get("process_baseline"))
-    if stop:
+    cutoff = document["started_at"]
+    if missing_start and host_anchor and provenance_started_at:
+        # The host supplied duration, so ancestry and cwd can independently
+        # link children even though the measurement window opened at teardown.
+        cutoff, baseline = provenance_started_at, []
+    if stop and not document.get("stop_phase"):
         result = stop_session_workloads(
             owned,
             project_root=str(root),
-            session_started_at=str(document.get("started_at") or ""),
+            session_started_at=cutoff,
             keep_kinds=_keep_kinds(root),
             baseline=baseline,
+            exclude_baseline_notes=not document.get("late_open"),
             live=live,
+            host_anchor=document.get("host_anchor") or host_anchor,
+            require_host_link=document.get("require_host_link", True),
         )
+        document["stop_phase"] = result
+        write_session(root, document)
+    if stop:
+        result = document["stop_phase"]
         stopped = result["stopped"]
         kept = result["kept"]
-        candidates = result["candidates"]
+        candidates = [*result["candidates"], *result["unresolved"]]
     mark = document.get("footprint_mark") if isinstance(document.get("footprint_mark"), dict) else {}
     if measure_footprint:
         stored_caches = _path_list(document.get("cache_paths") if isinstance(document.get("cache_paths"), list) else [])
@@ -283,7 +373,10 @@ def close_session(
         outside = document.get("outside_project") or {"bytes": 0, "lower_bound": False, "parts": []}
         disk_extra = 0
     if metrics is None:
-        point = capture_point(disk_bytes=disk_extra, include_host_counts=True)
+        remaining = {row["pid"] for row in [*kept, *result.get("unresolved", [])]} if stop else set()
+        disk_baseline = document["baseline"]["metrics"].get("disk_bytes", 0)
+        point = capture_point(owned_pids=sorted(remaining), disk_bytes=disk_baseline + disk_extra,
+                              include_host_counts=measure_footprint)
     else:
         point = dict(metrics)
         point["disk_bytes"] = int(point.get("disk_bytes") or 0) + int(disk_extra)
@@ -295,7 +388,7 @@ def close_session(
     closed = close_record(
         document,
         metrics=point,
-        captured_at=utc_now(),
+        captured_at=ended_at or utc_now(),
         setup_before=setup_before,
         setup_after=setup_after,
         tokens=tokens,
@@ -305,6 +398,7 @@ def close_session(
         candidates=candidates,
         leftover_detail=detail,
     )
+    closed.pop("stop_phase", None)
     write_session(root, closed)
     return closed
 

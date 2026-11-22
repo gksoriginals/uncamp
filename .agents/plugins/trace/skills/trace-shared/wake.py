@@ -14,11 +14,11 @@ from pathlib import Path
 from typing import Any
 
 from .coverage_ledger import coverage_summary
-from .find_signals import evaluate_find_signals, first_run_inventory_reason, worktree_list
 from .hook_queue import list_pending_for_project
 from .items import current_items
 from .memory import default_memory_dir, default_memory_log, read_events
 from .preferences import read_mode
+from .reconcile_hint import peek_reconcile
 
 # Subcommand name for the thin PATH CLI (skills/shared/scripts/tracectl).
 # Named tracectl — macOS ships /usr/bin/trace.
@@ -39,6 +39,15 @@ def count_current_items(project_root: Path | str) -> int:
         return len(current_items(read_events(source), project_root=root))
     except Exception:
         return 0
+
+
+def _first_inventory_reason() -> str:
+    return (
+        "Not about your current edit: this configured project has no Item / Actions yet. "
+        "One-time inventory of relevant project-work resources. Independent of the current "
+        "user request, use the tools available in this coding-agent harness and project; "
+        "Trace does not prescribe a discovery tool or folder names."
+    )
 
 
 def _installed_shared_roots() -> list[Path]:
@@ -130,31 +139,13 @@ def helper_command(project_root: Path | str, *, script: str = "full_pass.py") ->
     return f'python3 "{path}" --project-root "{root}"'
 
 
-def _linked_worktree_count(project_root: Path) -> int:
-    try:
-        rows = worktree_list(project_root)
-    except Exception:
-        return 0
-    root = project_root.resolve()
-    n = 0
-    for row in rows:
-        raw = str(row.get("path") or "")
-        if not raw:
-            continue
-        try:
-            if Path(raw).expanduser().resolve() != root:
-                n += 1
-        except OSError:
-            continue
-    return n
-
-
 def _wake_reasons(
     *,
     pending_hooks: int,
     pending_coverage: int,
-    signals_changed: bool,
+    reconcile_pending: bool,
     inventory_reason: str | None,
+    setup_review_paths: list[str] | None = None,
 ) -> list[str]:
     reasons: list[str] = []
     if pending_hooks:
@@ -162,13 +153,15 @@ def _wake_reasons(
             f"{pending_hooks} pending hook cue{'s' if pending_hooks != 1 else ''} "
             "from earlier session stops"
         )
+    if setup_review_paths:
+        reasons.append("agent-observed project setup changes need harness review: " + ", ".join(setup_review_paths))
     if pending_coverage:
         reasons.append(
             f"{pending_coverage} coverage-ledger session"
             f"{'s' if pending_coverage != 1 else ''} still pending"
         )
-    if signals_changed:
-        reasons.append("cheap find_signals diff (worktrees/lockfiles) changed since last snapshot")
+    if reconcile_pending:
+        reasons.append("a pending project reconciliation needs the current Item / Actions reviewed")
     if inventory_reason:
         reasons.append(inventory_reason)
     return reasons
@@ -184,7 +177,7 @@ def build_wake_message(
     """Compose a short what/why message (ADR-0054).
 
     States outcome and where the thin helper lives; skills + harness choose how
-    to find storage and enact.
+    to find project resources and enact.
     """
     # Recording copy is identical for every mode (live: default agents deferred
     # the whole pass when removal wording led). Removal is a separate line.
@@ -196,10 +189,10 @@ def build_wake_message(
     ]
     if needs_inventory:
         lines.append(
-            "Outcome: one-time inventory of existing project-work storage as Item / Actions. "
+            "Outcome: one-time inventory of relevant project-work resources as Item / Actions. "
             "Independent of the current user request — follow session-end / hygienic-setup skills; "
-            "do not skip because this edit did not create storage. "
-            "The helper returns inventory_work facts to record via record.py."
+            "do not skip because this edit did not create a resource. "
+            "The coding-agent harness chooses how to inspect this project and records relevant findings via the memory writer."
         )
     else:
         lines.append(
@@ -230,29 +223,30 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
     except Exception:
         coverage = {"pending_cues": 0}
     try:
-        # SessionStart must stay fast: cheap profile only (no tree sizing / docker).
-        signals = evaluate_find_signals(
-            root, write_baseline=True, refresh=False, profile="cheap"
-        )
+        reconcile_pending = peek_reconcile(root) is not None
     except Exception:
-        signals = {"changed": False, "baseline_written": False, "profile": "cheap"}
-
+        reconcile_pending = False
     pending_hooks = len(pending_queue) if isinstance(pending_queue, list) else 0
+    setup_review_paths = sorted({
+        str((row.get("meta") or {}).get("changed_path"))
+        for row in pending_queue
+        if row.get("event") == "setup-file-change"
+        and isinstance(row.get("meta"), dict)
+        and (row.get("meta") or {}).get("changed_path")
+    })
     pending_coverage = int(coverage.get("pending_cues") or 0)
-    signals_changed = bool(signals.get("changed"))
     item_count = count_current_items(root)
     needs_inventory = item_count == 0
     inventory_reason: str | None = None
     if needs_inventory:
-        inventory_reason = first_run_inventory_reason(
-            worktree_count=_linked_worktree_count(root)
-        )
+        inventory_reason = _first_inventory_reason()
 
     reasons = _wake_reasons(
         pending_hooks=pending_hooks,
         pending_coverage=pending_coverage,
-        signals_changed=signals_changed,
+        reconcile_pending=reconcile_pending,
         inventory_reason=inventory_reason,
+        setup_review_paths=setup_review_paths,
     )
     wake = bool(reasons)
 
@@ -260,13 +254,13 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
     if cmd:
         helper_hint = (
             f"Next: run `{cmd}` to drain cues / list items — that helper is not finished work. "
-            "Then find, decide, and record Item / Actions per Trace skills (harness tools welcome)."
+            "Then the harness chooses how to inspect relevant project resources, decides, and records Item / Actions per Trace skills."
         )
     else:
         helper_hint = (
             "Next: run `tracectl full-pass` if on PATH, else "
             f'`python3` + absolute `full_pass.py` with `--project-root "{root}"`. '
-            "The helper is not finished work — then find, decide, and record per Trace skills."
+            "The helper is not finished work — then the harness chooses how to inspect, decide, and record per Trace skills."
         )
     message = (
         build_wake_message(
@@ -285,18 +279,13 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
         "mode": mode,
         "project_root": str(root),
         "pending_hooks": pending_hooks,
+        "setup_review_paths": setup_review_paths,
         "pending_coverage": pending_coverage,
-        "signals_changed": signals_changed,
+        "reconcile_pending": reconcile_pending,
         "item_count": item_count,
         "needs_inventory": needs_inventory,
         "helper_command": cmd,
         "reasons": reasons,
-        "signals": {
-            "changed": signals_changed,
-            "baseline_written": bool(signals.get("baseline_written")),
-            "path": signals.get("path"),
-            "profile": signals.get("profile") or "cheap",
-        },
         "message": message,
     }
 
