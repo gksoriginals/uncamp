@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import posixpath
 
-from .categories import is_kind_location, kind_id_from_location, suggest_kind
+from .categories import is_kind_location, kind_id_from_location, recorded_kind
 from .safety import is_trace_state
 from .schemas import normalize_location
 from .suppressions import is_suppressed
@@ -95,7 +95,7 @@ def current_items(events, project_root=None):
 
     def row(event, location, *, legacy=False, kind=None):
         what = event.get("what") or {}
-        resolved = kind or what.get("kind") or suggest_kind(name=what.get("name") or "", path=location)
+        resolved = recorded_kind(kind or what.get("kind"))
         result = {
             "id": (location if legacy else what.get("id")) or event["event_id"],
             "name": what.get("name") or resolved,
@@ -126,9 +126,7 @@ def current_items(events, project_root=None):
         if location.startswith("/"):
             normalized = posixpath.normpath(location)
             covered.add(normalized)
-            kind = (event.get("what") or {}).get("kind") or suggest_kind(
-                name=(event.get("what") or {}).get("name") or "", path=normalized
-            )
+            kind = recorded_kind((event.get("what") or {}).get("kind"))
             if identity not in visible_ids:
                 continue
         else:
@@ -143,7 +141,7 @@ def current_items(events, project_root=None):
         if path in covered:
             continue
         what = event.get("what") or {}
-        kind = what.get("kind") or suggest_kind(name=what.get("name") or "", path=path)
+        kind = recorded_kind(what.get("kind"))
         if suppressed(path, event) or is_suppressed(project_root, location=f"category:{kind}", kind=kind):
             continue
         result.append(row(event, path, legacy=True, kind=kind))

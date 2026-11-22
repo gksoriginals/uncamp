@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from . import preferences as prefs
-from .categories import is_kind_location, kind_id_from_location, kind_location, suggest_kind
+from .categories import is_kind_location, kind_id_from_location, kind_location
 from .project_mode import find_project_root
 
 SUPPRESS_REL = prefs.LEGACY_SUPPRESS_REL
@@ -79,12 +79,15 @@ def unsuppress(project_root: Path | str, *, location: str | None = None, what_id
 
 
 def _kind_from_path_or_meta(location: str, *, kind: str | None = None, name: str = "") -> str | None:
+    """Match a suppression only to a recorded kind or a ``category:`` location.
+
+    Name and path text do not select a kind (ADR-0072).
+    """
+    del name
     if is_kind_location(location):
         return kind_id_from_location(location)
     if kind and kind.strip():
         return kind.strip()
-    if location.startswith("/"):
-        return suggest_kind(name=name, path=location)
     return None
 
 

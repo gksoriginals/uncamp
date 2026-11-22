@@ -26,7 +26,7 @@ That cannot work for an arbitrary resource. The next tool, port, cache, or daemo
 - Detached daemons are owned because of when and where they started, not because of their command name.
 - A process that was already running under the project at session start is not stopped unless it was noted or is in the noted tree or group.
 - Agents that create caches outside the platform roots pass those paths in. Trace does not grow a tool catalog to notice them.
-- Kind-label hints in `categories.py` and `CategoryRegistry.suggestKind`, and project-stack labels in discovery, are not this ownership or footprint decision. Storage tests pin the kind labels. They do not choose a stop, a Trash, or a byte delta. Changing them is a separate decision.
+- Storage kind is the kind the harness records on Item / Actions. Path and name text do not select it ([ADR-0072](0072-recorded-storage-kind.md)). Project-stack strings in discovery stay display labels.
 - Directory names skipped while fingerprinting (`.git`, `node_modules`, and the same) stay a measurement bound so a hash does not walk dependency trees. They are not a delete list.
 
 ## What would change it

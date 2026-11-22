@@ -194,7 +194,10 @@ private struct ProjectItemsCard: View {
                         Spacer(minLength: 8)
                         AgentLogosRow(agents: project.detectedAgents, size: 16)
                             .accessibilityHidden(true)
-                        SessionScoreBadge(session: model.store.latestSession(for: project.id))
+                        SessionScoreBadge(
+                            session: model.store.latestSession(for: project.id),
+                            showsEmptyState: !isExpanded
+                        )
                         Image(systemName: "chevron.down")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(TraceColor.textSecondary.opacity(0.8))
@@ -203,7 +206,7 @@ private struct ProjectItemsCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(project.displayName), \(model.store.latestSession(for: project.id)?.baselineLabel ?? "no session"), items: \(items.map(\.name).joined(separator: ", "))")
+                .accessibilityLabel("\(project.displayName), \(model.store.latestSession(for: project.id)?.baselineLabel ?? "No sessions yet"), items: \(items.map(\.name).joined(separator: ", "))")
                 .accessibilityHint(isExpanded ? "Collapse project details" : "Expand project details")
                 .accessibilityAddTraits(.isButton)
 
@@ -522,30 +525,39 @@ private struct ItemGlyph: View {
 
 private struct SessionScoreBadge: View {
     let session: SessionRecord?
+    var showsEmptyState: Bool = true
 
     var body: some View {
-        let passed = session?.health?.passed == true
-        let score = session?.health?.score
-        HStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .stroke(TraceColor.line.opacity(0.45), lineWidth: 2.5)
-                Circle()
-                    .trim(from: 0, to: CGFloat(score ?? 0) / 100)
-                    .stroke(passed ? TraceColor.safe : TraceColor.review, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(score.map(String.init) ?? "–")
-                    .font(.system(size: 8, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(TraceColor.textPrimary)
+        if let session {
+            let passed = session.health?.passed == true
+            let score = session.health?.score
+            HStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .stroke(TraceColor.line.opacity(0.45), lineWidth: 2.5)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(score ?? 0) / 100)
+                        .stroke(passed ? TraceColor.safe : TraceColor.review, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text(score.map(String.init) ?? "–")
+                        .font(.system(size: 8, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(TraceColor.textPrimary)
+                }
+                .frame(width: 26, height: 26)
+                Text(session.health?.label ?? "No score yet")
+                    .font(TraceType.meta)
+                    .foregroundStyle(passed ? TraceColor.safe : TraceColor.textSecondary)
+                    .lineLimit(1)
             }
-            .frame(width: 26, height: 26)
-            Text(session?.health?.label ?? "No session")
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(session.baselineLabel)
+        } else if showsEmptyState {
+            Text("No sessions yet")
                 .font(TraceType.meta)
-                .foregroundStyle(passed ? TraceColor.safe : TraceColor.textSecondary)
+                .foregroundStyle(TraceColor.textSecondary)
                 .lineLimit(1)
+                .accessibilityLabel("No sessions yet")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(session?.baselineLabel ?? "No session")
     }
 }
 
@@ -559,19 +571,19 @@ private struct SessionLead: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                AgentLogosRow(agents: [AgentKind(rawValue: session?.agent ?? "") ?? .cursor], size: 18)
-                Text(session?.baselineLabel ?? "No session yet")
-                    .font(TraceType.bodyMedium)
-                    .foregroundStyle(session?.health?.passed == true ? TraceColor.safe : TraceColor.textPrimary)
-                if let tokens = session?.tokens {
-                    Text(tokens.label)
-                        .font(TraceType.meta.monospacedDigit())
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .lineLimit(1)
-                }
-            }
             if let session {
+                HStack(spacing: 8) {
+                    AgentLogosRow(agents: [AgentKind(rawValue: session.agent ?? "") ?? .cursor], size: 18)
+                    Text(session.baselineLabel)
+                        .font(TraceType.bodyMedium)
+                        .foregroundStyle(session.health?.passed == true ? TraceColor.safe : TraceColor.textPrimary)
+                    if let tokens = session.tokens {
+                        Text(tokens.label)
+                            .font(TraceType.meta.monospacedDigit())
+                            .foregroundStyle(TraceColor.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
                 chipRow(session)
                 if let openChip, let chip = session.dimensions?.ordered.first(where: { $0.0 == openChip })?.1, chip.off {
                     Text(chip.detail?.isEmpty == false ? chip.detail! : "Still off the baseline.")
@@ -580,6 +592,15 @@ private struct SessionLead: View {
                 }
                 outsideChip(session)
                 stoppedRows(session)
+            } else {
+                HStack(spacing: 8) {
+                    AgentLogosRow(agents: [project.detectedAgents.first ?? .cursor], size: 18)
+                    Text("No sessions yet")
+                        .font(TraceType.bodyMedium)
+                        .foregroundStyle(TraceColor.textPrimary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("No sessions yet")
             }
         }
     }

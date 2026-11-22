@@ -135,23 +135,24 @@ def upsert_category(
     return found
 
 
-def suggest_kind(name: str = "", path: str = "") -> str:
-    text = f"{name} {path}".lower()
-    rules: list[tuple[str, str]] = [
-        (r"worktree|\.claude/worktrees", "worktrees"),
-        (r"deriveddata|xcarchive|\.o\b|/products/|\btarget\b|\.next\b|dist/|/build/", "builds"),
-        (r"node_modules|\.npm|_cache|caches?/|\.gradle", "caches"),
-        (r"docker|container|compose", "containers"),
-        (r"\.gguf|weights|models?/", "models"),
-        (r"skill|hygienic-setup|session-end|memory-writer", "skills"),
-        (r"\.app\b|/applications/", "apps"),
-        (r"test|fixture|pytest|xcresult", "tests"),
-        (r"\.csv|\.sqlite|dataset|data/", "data"),
-    ]
-    for pattern, kind in rules:
-        if re.search(pattern, text):
-            return kind
-    return "other"
+def recorded_kind(kind: str | None = None) -> str:
+    """Display bucket for a kind the harness recorded. Missing stays ``other``.
+
+    ``other`` groups an item that has no recorded kind. It does not mean the
+    path was recognized, and it does not choose Trash, stop, or keep.
+    """
+    text = (kind or "").strip()
+    return text or "other"
+
+
+def suggest_kind(name: str = "", path: str = "", *, kind: str | None = None) -> str:
+    """Kind comes from recorded Item / Actions, not from name or path text.
+
+    ``name`` and ``path`` are accepted so older callers keep importing this
+    function. They are ignored (ADR-0072).
+    """
+    del name, path
+    return recorded_kind(kind)
 
 
 def normalize_action(action: str | None) -> str:

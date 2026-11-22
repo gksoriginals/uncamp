@@ -19,7 +19,7 @@ Storage cleanup already works and stays behind Trash plus approval. Sessions sti
 6. **Hooks.** Project install copies `enqueue.py` together with `resolve_shared.py` and `cue_context.py`. Re-running the installer repairs a copy that only had `enqueue.py`. Cursor’s session-end trigger is `sessionEnd`. Codex runs a hook only after `[hooks.state."<path>:stop:0:0"] trusted_hash` is set in `~/.codex/config.toml`; install prints that and does not write the file.
 7. **Entry points.** `tracectl brief`, `session-start`, `note-workload --file`, `session-end`, and `drain-hooks` are the short commands. Memory and workload JSON come from a file or stdin, never from shell-interpolated text.
 8. **Index.** `upsert_project` is locked. Roots under `/tmp`, `/private/tmp`, or `/var/folders` are not written to the user index and are hidden on Home.
-9. **Home.** The project card leads with the latest session: agent, score, dimension chips, token cost, and an Outside project chip. A red chip shows what was left. Stopped rows carry identity, Restart (copy the command), and Always keep. Insights leads with the baseline pass rate. Point charts sit under Readings. The deferred-notes bell is gone.
+9. **Home.** The project card leads with the latest session: agent, score, dimension chips, token cost, and an Outside project chip. A red chip shows what was left. Stopped rows carry identity, Restart (copy the command), and Always keep. Insights leads with the baseline pass rate. Reading cards sit directly under that hero, grouped by project. The deferred-notes bell is gone. A project card with no session shows one empty state: an icon and “No sessions yet.”
 
 ## Consequences
 

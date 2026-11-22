@@ -165,6 +165,13 @@ class ItemTests(unittest.TestCase):
         with self.assertRaisesRegex(SchemaError, 'unique'):
             write_events_markdown(self.memory, [revised])
 
+    def test_unrecorded_kind_stays_other_when_the_path_looks_familiar(self):
+        event = copy.deepcopy(self.event)
+        event['what'].pop('kind', None)
+        event['what']['name'] = 'DerivedData'
+        event['what']['location'] = '/repo/app/build/DerivedData'
+        self.assertEqual(current_items([event])[0]['kind'], 'other')
+
     def test_tilde_location_is_expanded_before_recording(self):
         event = copy.deepcopy(self.event)
         event['what']['location'] = '~/Library/Developer/DerivedData'

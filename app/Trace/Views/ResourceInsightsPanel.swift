@@ -116,17 +116,14 @@ struct ResourceInsightsView: View {
                 }
                 .accessibilityLabel("Session scores")
             }
-            DisclosureGroup("Readings") {
-                Text(project.measurementCaption)
-                    .font(TraceType.meta)
-                    .foregroundStyle(TraceColor.textSecondary)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: TraceSpace.md) {
-                    ForEach(project.measures) { series in
-                        measureChart(series)
-                    }
+            Text(project.measurementCaption)
+                .font(TraceType.meta)
+                .foregroundStyle(TraceColor.textSecondary)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: TraceSpace.md) {
+                ForEach(project.measures) { series in
+                    measureChart(series)
                 }
             }
-            .font(TraceType.bodyMedium)
         }
     }
 

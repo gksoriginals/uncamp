@@ -578,7 +578,7 @@ struct ItemInstruction: Identifiable, Hashable {
             let path = rawLocation.hasPrefix("~")
                 ? (rawLocation as NSString).expandingTildeInPath
                 : rawLocation
-            let kind = resolvedKind(event: event, path: path, name: event.what?.name ?? "")
+            let kind = resolvedKind(event: event)
             let action = event.action ?? "I’m not sure what to do with it."
             pathRows.append((kind, action, event, path, false))
         }
@@ -589,8 +589,7 @@ struct ItemInstruction: Identifiable, Hashable {
                     projectRoot: root,
                     location: event.what?.location ?? CategoryRegistry.kindLocation(kind),
                     whatId: event.what?.id,
-                    kind: kind,
-                    name: event.what?.name ?? ""
+                    kind: kind
                 )
             }
             pathRows.removeAll { row in
@@ -598,8 +597,7 @@ struct ItemInstruction: Identifiable, Hashable {
                     projectRoot: root,
                     location: row.path,
                     whatId: row.event.what?.id,
-                    kind: row.kind,
-                    name: row.event.what?.name ?? ""
+                    kind: row.kind
                 )
             }
         }
@@ -688,14 +686,13 @@ struct ItemInstruction: Identifiable, Hashable {
         })
         for (path, event) in legacyByPath where !coveredPaths.contains(path) {
             let name = event.what?.name ?? URL(fileURLWithPath: path).lastPathComponent
-            let kind = resolvedKind(event: event, path: path, name: name)
+            let kind = resolvedKind(event: event)
             if let root = projectRoot {
                 let pathSuppressed = SuppressedItems.isSuppressed(
                     projectRoot: root,
                     location: path,
                     whatId: event.what?.id,
-                    kind: kind,
-                    name: name
+                    kind: kind
                 )
                 let kindSuppressed = SuppressedItems.isSuppressed(
                     projectRoot: root,
@@ -724,10 +721,7 @@ struct ItemInstruction: Identifiable, Hashable {
         }
     }
 
-    private static func resolvedKind(event: MemoryEvent, path: String, name: String) -> String {
-        if let kind = event.what?.kind?.trimmingCharacters(in: .whitespacesAndNewlines), !kind.isEmpty {
-            return kind
-        }
-        return CategoryRegistry.suggestKind(name: name, path: path)
+    private static func resolvedKind(event: MemoryEvent) -> String {
+        CategoryRegistry.recordedKind(event.what?.kind)
     }
 }

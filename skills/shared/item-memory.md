@@ -23,7 +23,7 @@ Use the existing version-1 memory envelope and recorder. Prefer **one kind-scope
 
 **What belongs on Home:** project-work resources—stored artifacts, relevant workloads and setup instructions/outcomes. **What does not:** Trace product/runtime plumbing—host skill installs, the installed Trace app, agent wiring, and other machinery required to *run* Trace—unless the user’s current task is explicitly about managing that install. Use judgment; do not invent Item / Actions “baselines” for product plumbing, and do not rely on a fixed denylist of kind names.
 
-- `what.kind`: registry id (`builds`, `skills`, …). Create/extend `<project>/.trace/categories.json` when inventing a kind (allowlisted SF Symbol).
+- `what.kind`: the kind you record after researching the resource. Trace does not infer it from the path or name. Use an id already in `<project>/.trace/categories.json`, or add a row when the kind is new (allowlisted SF Symbol). If you have not recorded a kind, projection shows `other`. That label groups the row for display and decides nothing about Trash, stop, or keep.
 - `what.location`: for a kind policy use `category:<kind>` (see `shared/categories.py` `kind_location`); filesystem findings use a canonical absolute path; runtime findings use `runtime://<kind>/<id>` and a matching `what.runtime_identity`.
 - `what.id`: stable item identity across revisions; `what.name`: understandable name (often the kind title for kind-scoped rows).
 - `what.anchor`: optional semantic location within a source file. Distinct findings at one file path require separate stable IDs and unique anchors; never encode the anchor by changing the filesystem path.

@@ -1,4 +1,4 @@
-"""Kind registry and suggest_kind."""
+"""Kind registry. Kind is recorded, not inferred from path text (ADR-0072)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from shared.categories import (
     ensure_seed,
     kind_location,
     load_categories,
+    recorded_kind,
     suggest_kind,
     upsert_category,
 )
@@ -31,11 +32,15 @@ class CategoryTests(unittest.TestCase):
             again = load_categories(root)
             self.assertTrue(any(r["id"] == "plugins" for r in again))
 
-    def test_suggest_kind(self) -> None:
-        self.assertEqual(suggest_kind(path="/repo/.claude/worktrees/x"), "worktrees")
-        self.assertEqual(suggest_kind(name="Trace skills in Cursor"), "skills")
-        self.assertEqual(suggest_kind(path="/repo/app/build/DerivedData"), "builds")
+    def test_kind_is_recorded_not_inferred_from_path_text(self) -> None:
+        # ADR-0072: these paths used to be labeled by regex. They must not be.
+        self.assertEqual(suggest_kind(path="/repo/.claude/worktrees/x"), "other")
+        self.assertEqual(suggest_kind(name="Trace skills in Cursor"), "other")
+        self.assertEqual(suggest_kind(path="/repo/app/build/DerivedData"), "other")
         self.assertEqual(suggest_kind(path="/tmp/unknown-blob"), "other")
+        self.assertEqual(recorded_kind("builds"), "builds")
+        self.assertEqual(suggest_kind(path="/repo/app/build/DerivedData", kind="builds"), "builds")
+        self.assertEqual(recorded_kind("  "), "other")
         self.assertEqual(kind_location("builds"), "category:builds")
 
 

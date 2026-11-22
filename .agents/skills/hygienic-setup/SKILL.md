@@ -19,6 +19,6 @@ If `.trace/reconcile-hint.json` is pending (`record_only` → `default`), run th
 
 Follow the user’s current task; memory is context, not a gate on requested work. Resolve leftovers before ending the task; ask in the coding harness when unsure (deferred notes only if the user postpones). Do not wait for a hook.
 
-When creating a linked git worktree, compare lockfile hashes with the primary checkout before installing dependencies. Prefer a shared store or APFS clone (`cp -c`); never symlink `node_modules`. Ask first. Record dependencies with `can_go_when` tied to worktree removal.
+When creating a linked git worktree, research how this project stores dependencies and whether a share or clone is safe before installing them. Compare evidence such as lockfiles with the primary checkout. Ask before sharing or replacing a dependency store. Record that store with `can_go_when` tied to worktree removal. A familiar directory name or one copy command is not the decision.
 
 Read [item memory](../trace-shared/item-memory.md) in an installed host, or [source contract](../shared/item-memory.md) here. Safety: no permanent deletion, respect never-touch paths, and recheck identity at action time. Honor `.trace/preferences.json` (`record_only` never Trashes; `default` uses harness consent; skip suppressed items). New installations and cleanup need explicit user authorization; existing scoped authorization does not require another question.

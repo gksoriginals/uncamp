@@ -19,7 +19,7 @@ Use the existing version-1 memory envelope and recorder. Prefer **one kind-scope
 
 **What belongs on Home:** storage left by project work or coding sessions that Trace may later clean with consent. **What does not:** Trace product/runtime plumbing—host skill installs, the installed Trace app, agent wiring, and other machinery required to *run* Trace—unless the user’s current task is explicitly about managing that install. Use judgment; do not invent Item / Actions “baselines” for product plumbing, and do not rely on a fixed denylist of kind names.
 
-- `what.kind`: registry id (`builds`, `skills`, …). Create/extend `<project>/.trace/categories.json` when inventing a kind (allowlisted SF Symbol).
+- `what.kind`: the kind you record after researching the resource. Trace does not infer it from the path or name. Use an id already in `<project>/.trace/categories.json`, or add a row when the kind is new (allowlisted SF Symbol). If you have not recorded a kind, projection shows `other`. That label groups the row for display and decides nothing about Trash, stop, or keep.
 - `what.location`: for a kind policy use `category:<kind>` (see `shared/categories.py` `kind_location`). For an exception use an exact filesystem path.
 - `what.id`: stable item identity across revisions; `what.name`: understandable name (often the kind title for kind-scoped rows).
 - `action`: concise plain-language instruction that the app can show in 2–3 wrapped lines. It is a summary, not an action enum or executable command. Same-kind resources that share a policy should share the same action wording so Home shows one row.

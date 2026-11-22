@@ -65,25 +65,10 @@ enum CategoryRegistry {
             ?? ItemCategory(id: id, title: id.capitalized, symbol: "folder")
     }
 
-    static func suggestKind(name: String, path: String) -> String {
-        let text = "\(name) \(path)".lowercased()
-        let rules: [(String, String)] = [
-            ("worktree|.claude/worktrees", "worktrees"),
-            ("deriveddata|xcarchive|/products|/target|/.next|/dist/|/build/", "builds"),
-            ("node_modules|/.npm|_cache|caches/|.gradle", "caches"),
-            ("docker|container|compose", "containers"),
-            (".gguf|weights|/models/", "models"),
-            ("skill|hygienic-setup|session-end|memory-writer", "skills"),
-            (".app|/applications/", "apps"),
-            ("test|fixture|pytest|xcresult", "tests"),
-            (".csv|.sqlite|dataset|/data/", "data"),
-        ]
-        for (pattern, kind) in rules {
-            if text.range(of: pattern, options: .regularExpression) != nil {
-                return kind
-            }
-        }
-        return "other"
+    /// Display bucket when Item / Actions did not record a kind. Path text does not select one.
+    static func recordedKind(_ kind: String?) -> String {
+        let text = kind?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return text.isEmpty ? "other" : text
     }
 
     static func normalizeAction(_ action: String) -> String {

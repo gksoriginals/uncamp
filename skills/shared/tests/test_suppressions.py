@@ -27,6 +27,10 @@ class SuppressionTests(unittest.TestCase):
             self.assertTrue(is_suppressed(root, location="category:builds"))
             self.assertTrue(is_suppressed(root, location="/tmp/DerivedData/X", kind="builds"))
             self.assertFalse(is_suppressed(root, location="/tmp/node_modules", kind="caches"))
+            self.assertFalse(
+                is_suppressed(root, location="/tmp/DerivedData/X", name="DerivedData"),
+                "path text does not inherit a suppressed kind",
+            )
             unsuppress(root, location="category:builds")
             self.assertEqual(load_suppressions(root), [])
 

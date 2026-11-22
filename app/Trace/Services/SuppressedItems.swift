@@ -40,7 +40,6 @@ enum SuppressedItems {
         location: String?,
         whatId: String? = nil,
         kind: String? = nil,
-        name: String = "",
         fileManager: FileManager = .default
     ) -> Bool {
         let rows = load(projectRoot: projectRoot, fileManager: fileManager)
@@ -65,8 +64,6 @@ enum SuppressedItems {
                     targetKind = CategoryRegistry.kindId(fromLocation: loc)
                 } else if let kind, !kind.isEmpty {
                     targetKind = kind
-                } else if loc.hasPrefix("/") {
-                    targetKind = CategoryRegistry.suggestKind(name: name, path: loc)
                 } else {
                     targetKind = nil
                 }
