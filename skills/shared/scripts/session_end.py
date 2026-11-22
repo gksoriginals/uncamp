@@ -2,6 +2,8 @@
 """Close a session: stop owned workloads, score the baseline, print a short report.
 
 Tokens, when supplied, come from a JSON file or stdin: {"trace": N, "session": N}.
+``--caches`` is a JSON file or stdin: {"cache_paths": ["/absolute/path"]}.
+When both arguments are ``-``, one stdin object may carry both keys.
 """
 from __future__ import annotations
 
@@ -15,24 +17,42 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
+from shared.footprint import cache_paths_from_json  # noqa: E402
 from shared.health import close_session  # noqa: E402
 from shared.schemas import SchemaError  # noqa: E402
 
 
-def _tokens(spec: str | None) -> dict | None:
+def _read_spec(spec: str | None, shared: dict) -> object | None:
     if not spec:
         return None
     if spec == "-":
-        raw = sys.stdin.read()
+        if "stdin" not in shared:
+            shared["stdin"] = sys.stdin.read()
+        raw = shared["stdin"]
     else:
         path = Path(spec)
         if not path.is_file():
-            raise SchemaError("token JSON must be a file path or - for stdin")
+            raise SchemaError("JSON must be a file path or - for stdin")
         raw = path.read_text(encoding="utf-8")
-    data = json.loads(raw)
+    if not raw.strip():
+        return {}
+    return json.loads(raw)
+
+
+def _tokens(spec: str | None, shared: dict) -> dict | None:
+    data = _read_spec(spec, shared)
+    if data is None:
+        return None
     if not isinstance(data, dict):
         raise SchemaError("token JSON must be an object")
     return {"trace": data.get("trace"), "session": data.get("session")}
+
+
+def _cache_paths(spec: str | None, shared: dict) -> list[str] | None:
+    data = _read_spec(spec, shared)
+    if data is None:
+        return None
+    return [str(path) for path in cache_paths_from_json(data)]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -40,18 +60,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--session-id", required=True)
     parser.add_argument("--tokens", help="JSON file, or - for stdin. Never inline shell text.")
+    parser.add_argument("--caches", help="JSON file of cache_paths, or - for stdin")
     parser.add_argument("--setup-before", type=int, default=0)
     parser.add_argument("--setup-after", type=int, default=0)
     args = parser.parse_args(argv)
+    shared: dict = {}
     try:
         document = close_session(
             args.project_root,
             session_id=args.session_id,
-            tokens=_tokens(args.tokens),
+            tokens=_tokens(args.tokens, shared),
+            cache_paths=_cache_paths(args.caches, shared),
             setup_before=args.setup_before,
             setup_after=args.setup_after,
         )
-    except (SchemaError, OSError, json.JSONDecodeError) as exc:
+    except (SchemaError, OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"session-end failed: {exc}", file=sys.stderr)
         return 1
     health = document.get("health") or {}
@@ -63,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         "off_count": health.get("off_count"),
         "stopped": len(document.get("stopped") or []),
         "kept": len(document.get("kept") or []),
+        "candidates": document.get("candidates") or [],
         "tokens": document.get("tokens"),
     }))
     return 0

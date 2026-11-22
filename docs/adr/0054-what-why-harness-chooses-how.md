@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-11-21
 - **Deciders:** Gopi
-- **Related:** [ADR-0047](0047-unknown-kind-research-and-lock.md), [ADR-0048](0048-retire-worktree-assessor-scripts.md), [ADR-0049](0049-full-plugin-enact-loop.md), [ADR-0014](0014-v1-install-unit.md)
+- **Related:** [ADR-0047](0047-unknown-kind-research-and-lock.md), [ADR-0048](0048-retire-worktree-assessor-scripts.md), [ADR-0049](0049-full-plugin-enact-loop.md), [ADR-0014](0014-v1-install-unit.md), [ADR-0071](0071-any-resource-no-hardcoded-judgment.md)
 
 ## Context
 
@@ -20,6 +20,7 @@ Dogfood and product shaping clarified that Trace is not Trash-only: with consent
 
 - Hygienic setup and session-end nudge repetition→cheap-re-run as a find/decide concern, then defer mechanism, capability choice, and presentation to the harness.
 - No Trace script engine, scheduler product, hardcoded UX template, or coded “always use X” oracle (consistent with ADR-0048’s thin shared helpers).
+- Resource identity is not a mechanism menu either. [ADR-0071](0071-any-resource-no-hardcoded-judgment.md) keeps process names, ports, cache folders, and kinds out of Trace’s judgment. The harness identifies the resource. Trace measures, checks safety, and records.
 - Locked Item / Actions record the **outcome and constraints**; optional notes may mention what the harness chose, not a Trace-mandated tool or UI list.
 
 ## What would change it

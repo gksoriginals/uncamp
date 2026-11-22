@@ -1,4 +1,10 @@
-"""Cheap session baseline and end-of-session health report. No sampler daemon."""
+"""Cheap session baseline and end-of-session health report. No sampler daemon.
+
+Container and simulator counts are measurement probes for those session
+dimensions: ``docker ps -q`` and ``xcrun simctl list devices booted`` count
+whatever those tools report. They are not a list of names that count. Ports
+have no probe, so that reading stays 0 instead of a guessed port list.
+"""
 
 from __future__ import annotations
 
@@ -8,10 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from .footprint import (
-    default_cache_dirs,
+    cache_paths_from_json,
     diff_footprint,
+    measurement_cache_roots,
+    merge_cache_paths,
     read_caches,
     snapshot_scratch,
+    snapshot_tmp_baseline,
+    default_tmp_dirs,
 )
 from .session_contract import (
     close_record,
@@ -128,6 +138,38 @@ def _keep_kinds(project_root: Path) -> set[str]:
     return {str(kind).strip().lower() for kind in kinds if str(kind).strip()}
 
 
+def _path_list(values: list[str] | None) -> list[Path]:
+    paths: list[Path] = []
+    for value in values or []:
+        text = str(value).strip()
+        if text:
+            paths.append(Path(text).expanduser())
+    return paths
+
+
+def _baseline_facts(raw: Any) -> list[ProcessFact] | None:
+    if not isinstance(raw, list):
+        return None
+    rows: list[ProcessFact] = []
+    for row in raw:
+        if not isinstance(row, dict) or "pid" not in row:
+            continue
+        try:
+            rows.append(
+                ProcessFact(
+                    pid=int(row["pid"]),
+                    ppid=int(row.get("ppid") or 0),
+                    pgid=int(row.get("pgid") or 0),
+                    started_at=str(row.get("started_at") or ""),
+                    cwd=str(row.get("cwd") or ""),
+                    command=str(row.get("command") or ""),
+                )
+            )
+        except (TypeError, ValueError):
+            continue
+    return rows
+
+
 def open_session(
     project_root: Path | str,
     *,
@@ -137,15 +179,17 @@ def open_session(
     metrics: dict[str, Any] | None = None,
     outside: dict[str, Any] | None = None,
     measure_footprint: bool = True,
+    cache_paths: list[str] | None = None,
+    platform_cache_roots: list[Path] | None = None,
+    tmp_dirs: list[Path] | None = None,
 ) -> dict[str, Any]:
     root = Path(project_root).expanduser()
     point = metrics if metrics is not None else capture_point(include_host_counts=measure_footprint)
-    mark = {"caches": {}, "scratch": {}}
-    if measure_footprint:
-        mark = {"caches": read_caches(default_cache_dirs()), "scratch": snapshot_scratch()}
-        if outside is None:
-            outside = diff_footprint(mark["caches"], mark["caches"], mark["scratch"], mark["scratch"])
-            outside["bytes"] = 0
+    extra = cache_paths_from_json({"cache_paths": list(cache_paths or [])})
+    platform = measurement_cache_roots() if platform_cache_roots is None else list(platform_cache_roots)
+    scratch_roots = list(tmp_dirs) if tmp_dirs is not None else default_tmp_dirs()
+    roots = merge_cache_paths(platform if measure_footprint else [], extra)
+    mark: dict[str, Any] = {"caches": {}, "scratch": {}, "tmp_baseline": {}}
     document = new_session(
         session_id=session_id,
         project_id=project_id,
@@ -154,7 +198,24 @@ def open_session(
         metrics=point,
         outside=outside,
     )
+    if measure_footprint:
+        mark = {
+            "caches": read_caches(roots),
+            "scratch": snapshot_scratch(scratch_roots, session_started_at=document["started_at"]),
+            "tmp_baseline": snapshot_tmp_baseline(scratch_roots),
+        }
+        if outside is None:
+            outside = diff_footprint(mark["caches"], mark["caches"], mark["scratch"], mark["scratch"])
+            outside["bytes"] = 0
+            document["outside_project"] = outside
+    elif tmp_dirs is None:
+        scratch_roots = []
     document["footprint_mark"] = mark
+    document["cache_paths"] = [str(path) for path in roots]
+    document["tmp_dirs"] = [str(path) for path in scratch_roots]
+    document["process_baseline"] = [
+        {"pid": row.pid, "started_at": row.started_at} for row in list_processes()
+    ]
     write_session(root, document)
     return document
 
@@ -170,28 +231,52 @@ def close_session(
     stop: bool = True,
     live: list[ProcessFact] | None = None,
     measure_footprint: bool = True,
+    cache_paths: list[str] | None = None,
+    platform_cache_roots: list[Path] | None = None,
+    tmp_dirs: list[Path] | None = None,
 ) -> dict[str, Any]:
     root = Path(project_root).expanduser()
     document = read_session(root, session_id)
     owned = _load_owned(root, session_id)
     stopped: list[dict] = []
     kept: list[dict] = []
-    if stop and owned:
+    candidates: list[dict] = []
+    baseline = _baseline_facts(document.get("process_baseline"))
+    if stop:
         result = stop_session_workloads(
             owned,
             project_root=str(root),
             session_started_at=str(document.get("started_at") or ""),
             keep_kinds=_keep_kinds(root),
+            baseline=baseline,
             live=live,
         )
         stopped = result["stopped"]
         kept = result["kept"]
+        candidates = result["candidates"]
     mark = document.get("footprint_mark") if isinstance(document.get("footprint_mark"), dict) else {}
     if measure_footprint:
+        stored_caches = _path_list(document.get("cache_paths") if isinstance(document.get("cache_paths"), list) else [])
+        extra = cache_paths_from_json({"cache_paths": list(cache_paths or [])})
+        if platform_cache_roots is not None:
+            platform = list(platform_cache_roots)
+        elif stored_caches:
+            platform = []
+        else:
+            platform = measurement_cache_roots()
+        roots = merge_cache_paths(stored_caches, platform, extra)
+        stored_tmp = _path_list(document.get("tmp_dirs") if isinstance(document.get("tmp_dirs"), list) else [])
+        scratch_roots = list(tmp_dirs) if tmp_dirs is not None else (stored_tmp or default_tmp_dirs())
         before_caches = {key: value for key, value in (mark.get("caches") or {}).items()}
-        before_scratch = {key: int(value) for key, value in (mark.get("scratch") or {}).items()}
-        after_caches = read_caches(default_cache_dirs())
-        after_scratch = snapshot_scratch()
+        before_scratch: dict[str, int | None] = {}
+        for key, value in (mark.get("tmp_baseline") or {}).items():
+            before_scratch[str(key)] = value if value is None else int(value)
+        for key, value in (mark.get("scratch") or {}).items():
+            before_scratch.setdefault(str(key), value if value is None else int(value))
+        after_caches = read_caches(roots)
+        after_scratch = snapshot_scratch(
+            scratch_roots, session_started_at=str(document.get("started_at") or "")
+        )
         outside = diff_footprint(before_caches, after_caches, before_scratch, after_scratch)
         disk_extra = outside["bytes"] or 0
     else:
@@ -217,6 +302,7 @@ def close_session(
         outside=outside,
         stopped=stopped,
         kept=kept,
+        candidates=candidates,
         leftover_detail=detail,
     )
     write_session(root, closed)

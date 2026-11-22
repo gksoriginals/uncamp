@@ -28,8 +28,42 @@ RESOURCE_METRICS = (
 METRIC_IDS = tuple(row[0] for row in RESOURCE_METRICS)
 
 
+_PS_LSTART = "%a %b %d %H:%M:%S %Y"
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def parse_stamp(value: str) -> datetime | None:
+    """Parse an ISO session stamp or a `ps` lstart stamp.
+
+    `ps` lstart is local time. ISO stamps ending in Z are UTC. Tokens that
+    are not timestamps, such as the contract tests' ``t0``, return None so
+    the caller can keep lexicographic order.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if text.endswith("Z") and "T" in text:
+        try:
+            return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    if "T" in text:
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed
+    try:
+        naive = datetime.strptime(text, _PS_LSTART)
+    except ValueError:
+        return None
+    return naive.astimezone()
 
 
 def safe_session_id(session_id: str) -> str:
@@ -189,6 +223,7 @@ def new_session(
         "dimensions": None,
         "stopped": [],
         "kept": [],
+        "candidates": [],
     }
 
 
@@ -203,6 +238,7 @@ def close_record(
     outside: dict[str, Any] | None = None,
     stopped: list[dict[str, Any]] | None = None,
     kept: list[dict[str, Any]] | None = None,
+    candidates: list[dict[str, Any]] | None = None,
     leftover_detail: str = "",
 ) -> dict[str, Any]:
     stamp = captured_at or utc_now()
@@ -225,6 +261,7 @@ def close_record(
     document["outside_project"] = scored["outside_project"]
     document["stopped"] = list(stopped or [])
     document["kept"] = list(kept or [])
+    document["candidates"] = list(candidates or [])
     return document
 
 

@@ -14,18 +14,25 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.footprint import diff_footprint, is_ephemeral_root
+from shared.footprint import (
+    cache_paths_from_json,
+    diff_footprint,
+    is_ephemeral_root,
+    measurement_cache_roots,
+    snapshot_scratch,
+)
 from shared.health import close_session, open_session
 from shared.hook_queue import append_record, drain_hooks
 from shared.index import load_index, upsert_project
 from shared.schemas import SchemaError, validate_memory_event
 from shared.session_contract import score_session
-from shared.workloads import ProcessFact, plan_stops, stop_session_workloads
+from shared.workloads import ProcessFact, candidate_record, plan_stops, stop_session_workloads
 
 HOOK = ROOT / "hooks" / "enqueue.py"
 INSTALLER = ROOT / "install_project.py"
@@ -78,78 +85,115 @@ class HealthScoreTests(unittest.TestCase):
 class StopPolicyTests(unittest.TestCase):
     def test_tree_group_and_detached_daemon_keep_and_stranger(self):
         project = "/work/app"
-        parent = _fact(10, 1, 10, "npm exec nx serve", project)
-        child = _fact(11, 10, 10, "node worker", project)
-        daemon = _fact(12, 1, 99, "/usr/bin/esbuild --service", project)
-        keep = _fact(13, 1, 13, "vite --port 8080", project)
+        parent = _fact(10, 1, 10, "python parent", project)
+        child = _fact(11, 10, 10, "python worker", project)
+        daemon = _fact(12, 1, 99, "/usr/bin/custom-worker --service", project)
+        keep = _fact(13, 1, 13, "python helper", project)
         stranger = _fact(14, 1, 14, "unrelated editor", "/other")
-        live = [parent, child, daemon, keep, stranger]
+        # Same start time and a tool-like command, but present at session start.
+        already = _fact(15, 1, 15, "/usr/bin/esbuild --service", project)
+        live = [parent, child, daemon, keep, stranger, already]
         signals = []
         result = stop_session_workloads(
             [parent],
             project_root=project,
             session_started_at="t0",
             keep_pids={13},
+            baseline=[already],
             live=live,
             signal_one=lambda pid, sig: signals.append(("one", pid, sig)),
             signal_group=lambda pgid, sig: signals.append(("group", pgid, sig)),
         )
         stopped = {row["pid"] for row in result["stopped"]}
         kept = {row["pid"] for row in result["kept"]}
+        candidates = {row["pid"] for row in result["candidates"]}
         self.assertEqual(stopped, {10, 11, 12})
         self.assertEqual(kept, {13})
         self.assertNotIn(14, stopped)
         self.assertNotIn(14, kept)
+        self.assertNotIn(15, stopped)
+        self.assertNotIn(15, kept)
+        self.assertIn(14, candidates)
+        self.assertNotIn(15, candidates)
+        self.assertIn("outside the project", result["candidates"][0]["evidence"])
         self.assertIn(("group", 10, 15), signals)
         self.assertTrue(any(item[0] == "one" and item[1] == 12 for item in signals))
-        self.assertFalse(any(item[1] == 14 for item in signals if item[0] == "one"))
+        self.assertFalse(any(item[1] in {14, 15} for item in signals if item[0] == "one"))
 
     def test_reused_pid_is_not_signaled(self):
         project = "/work/app"
-        expected = _fact(10, 1, 10, "nx serve", project, started="t0")
-        reused = _fact(10, 1, 10, "nx serve", project, started="t1")
-        to_stop, kept = plan_stops([expected], [reused], project_root=project, session_started_at="t0")
+        expected = _fact(10, 1, 10, "serve", project, started="t0")
+        # Same pid, older start: this is not the noted process, and it is not
+        # new to the session, so provenance does not claim it either.
+        reused = _fact(10, 1, 10, "serve", project, started="s0")
+        to_stop, kept, candidates = plan_stops(
+            [expected], [reused], project_root=project, session_started_at="t0", baseline=[],
+        )
         self.assertEqual(to_stop, [])
         self.assertEqual(kept, [])
+        self.assertEqual(candidates, [])
+        # A pid reused by a process that started during the session, under the
+        # project, and absent from the baseline is owned by provenance.
+        later = _fact(10, 1, 10, "serve", project, started="t1")
+        to_stop, kept, candidates = plan_stops(
+            [expected], [later], project_root=project, session_started_at="t0", baseline=[],
+        )
+        self.assertEqual([row.pid for row in to_stop], [10])
+        self.assertEqual(kept, [])
+        self.assertEqual(candidates, [])
 
     def test_real_process_group_and_detached_daemon(self):
+        from datetime import datetime, timezone
+
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp) / "app"
             other = Path(tmp) / "other"
             project.mkdir()
             other.mkdir()
+            session_started_at = datetime.now(timezone.utc).replace(microsecond=0).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+            already = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(40)  # esbuild"],
+                cwd=project, start_new_session=True,
+            )
             parent = subprocess.Popen(
                 [sys.executable, "-c",
                  "import sys,time,subprocess; "
                  "subprocess.Popen([sys.executable,'-c','import time; time.sleep(40)']); "
-                 "time.sleep(40)  # nx"],
+                 "time.sleep(40)"],
                 cwd=project, start_new_session=True,
             )
             detached = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(40)  # esbuild"],
+                [sys.executable, "-c", "import time; time.sleep(40)"],
                 cwd=project, start_new_session=True,
             )
             keep = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(40)  # vite"],
+                [sys.executable, "-c", "import time; time.sleep(40)"],
                 cwd=project, start_new_session=True,
             )
             stranger = subprocess.Popen(
                 [sys.executable, "-c", "import time; time.sleep(40)"],
                 cwd=other, start_new_session=True,
             )
-            spawned = [parent, detached, keep, stranger]
+            spawned = [already, parent, detached, keep, stranger]
             try:
                 time.sleep(0.4)
                 from shared.workloads import hydrate_cwd, list_processes
                 table = list_processes()
                 child = next((row for row in table if row.ppid == parent.pid), None)
-                self.assertIsNotNone(child, "child in the nx process group was not visible")
-                wanted = {parent.pid, child.pid, detached.pid, keep.pid, stranger.pid}
+                self.assertIsNotNone(child, "child in the process group was not visible")
+                wanted = {already.pid, parent.pid, child.pid, detached.pid, keep.pid, stranger.pid}
                 table = hydrate_cwd(table, wanted)
                 by_pid = {row.pid: row for row in table}
                 owned = by_pid[parent.pid]
                 result = stop_session_workloads(
-                    [owned], project_root=str(project), keep_pids={keep.pid}, live=table,
+                    [owned],
+                    project_root=str(project),
+                    session_started_at=session_started_at,
+                    keep_pids={keep.pid},
+                    baseline=[by_pid[already.pid]],
+                    live=table,
                 )
                 deadline = time.time() + 3
                 while time.time() < deadline and any(
@@ -161,16 +205,54 @@ class StopPolicyTests(unittest.TestCase):
                 self.assertNotIn(parent.pid, still)
                 self.assertNotIn(child.pid, still)
                 self.assertNotIn(detached.pid, still)
+                self.assertIn(already.pid, still)
                 self.assertIn(keep.pid, still)
                 self.assertIn(stranger.pid, still)
                 self.assertIn(detached.pid, {row["pid"] for row in result["stopped"]})
                 self.assertIn(keep.pid, {row["pid"] for row in result["kept"]})
+                self.assertNotIn(already.pid, {row["pid"] for row in result["stopped"]})
+                self.assertIn(stranger.pid, {row["pid"] for row in result["candidates"]})
             finally:
                 for proc in spawned:
                     if proc.poll() is None:
                         proc.kill()
                 for proc in spawned:
                     proc.wait(timeout=2)
+
+
+    def test_old_named_process_is_not_owned_and_ambiguous_is_a_candidate(self):
+        project = "/work/app"
+        old = _fact(30, 1, 30, "esbuild --service", project, started="Wed Jan  1 00:00:00 2020")
+        started = datetime(2026, 11, 27, 0, 0, 0).strftime("%a %b %d %H:%M:%S %Y")
+        fresh = _fact(31, 1, 31, "custom-worker", project, started=started)
+        outside = _fact(32, 1, 32, "custom-worker", "/somewhere", started=started)
+        to_stop, kept, candidates = plan_stops(
+            [],
+            [old, fresh, outside],
+            project_root=project,
+            session_started_at="2026-11-22T00:00:00Z",
+            baseline=[],
+        )
+        self.assertEqual([row.pid for row in to_stop], [31])
+        self.assertEqual(kept, [])
+        self.assertEqual([row.pid for row in candidates], [32])
+        evidence = candidate_record(candidates[0], project_root=project, baseline_known=True)["evidence"]
+        self.assertIn("outside the project", evidence)
+
+    def test_keep_kind_still_applies_to_provenance(self):
+        project = "/work/app"
+        daemon = _fact(12, 1, 99, "custom-worker", project, started="t0", kind="dev-server")
+        to_stop, kept, candidates = plan_stops(
+            [],
+            [daemon],
+            project_root=project,
+            session_started_at="t0",
+            baseline=[],
+            keep_kinds={"dev-server"},
+        )
+        self.assertEqual(to_stop, [])
+        self.assertEqual([row.pid for row in kept], [12])
+        self.assertEqual(candidates, [])
 
 
 class HookInstallTests(unittest.TestCase):
@@ -398,6 +480,86 @@ class IndexAndRecordTests(unittest.TestCase):
         reading["resource_observation"]["readings"][0]["dimension"] = "network"
         with self.assertRaises(SchemaError):
             validate_memory_event(reading)
+
+
+class FootprintProvenanceTests(unittest.TestCase):
+    def test_scratch_follows_time_not_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            named = root / "prettier-ancient"
+            named.write_text("old")
+            plain = root / "session-note"
+            plain.write_text("new")
+            future = snapshot_scratch([root], session_started_at="2099-01-01T00:00:00Z")
+            self.assertEqual(future, {})
+            past = snapshot_scratch([root], session_started_at="2000-01-01T00:00:00Z")
+            self.assertIn(str(plain), past)
+            self.assertIn(str(named), past)
+
+    def test_measurement_roots_are_platform_scope_not_tool_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "Library" / "Caches").mkdir(parents=True)
+            (home / ".npm").mkdir()
+            (home / ".cache").mkdir()
+            previous = os.environ.pop("XDG_CACHE_HOME", None)
+            try:
+                roots = {str(path) for path in measurement_cache_roots(home)}
+            finally:
+                if previous is not None:
+                    os.environ["XDG_CACHE_HOME"] = previous
+            self.assertIn(str(home / "Library" / "Caches"), roots)
+            self.assertIn(str(home / ".cache"), roots)
+            self.assertNotIn(str(home / ".npm"), roots)
+
+    def test_cache_paths_reject_relative_and_skip_trace_state(self):
+        with self.assertRaises(ValueError):
+            cache_paths_from_json({"cache_paths": ["relative/cache"]})
+        paths = cache_paths_from_json({
+            "cache_paths": ["/tmp/trace-cache-scope", "/tmp/project/.trace/cache"],
+        })
+        self.assertEqual([str(path) for path in paths], ["/tmp/trace-cache-scope"])
+
+    def test_cache_growth_and_scratch_use_the_session_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = root / "proj"
+            cache = root / "cache"
+            scratch = root / "scratch"
+            project.mkdir()
+            cache.mkdir()
+            scratch.mkdir()
+            old = scratch / "prettier-ancient"
+            old.write_text("leave-me")
+            time.sleep(1.1)
+            (cache / "blob").write_bytes(b"x" * 4096)
+            open_session(
+                project,
+                session_id="s-cache",
+                project_id="p",
+                metrics={"processes": 0, "disk_bytes": 0},
+                measure_footprint=True,
+                cache_paths=[str(cache)],
+                platform_cache_roots=[],
+                tmp_dirs=[scratch],
+            )
+            (cache / "blob").write_bytes(b"y" * 200_000)
+            created = scratch / "plain-scratch"
+            created.write_bytes(b"z" * 5000)
+            closed = close_session(
+                project,
+                session_id="s-cache",
+                metrics={"processes": 0, "disk_bytes": 0},
+                stop=False,
+                measure_footprint=True,
+            )
+            outside = closed["outside_project"]
+            names = {part["name"] for part in outside["parts"]}
+            self.assertGreater(outside["bytes"], 0)
+            self.assertIn(str(cache), names)
+            self.assertIn(str(created), names)
+            self.assertNotIn(str(old), names)
+            self.assertFalse(any("prettier" in name for name in names))
 
 
 class TokenBudgetTests(unittest.TestCase):

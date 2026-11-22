@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Record a session baseline. Prints a short JSON summary."""
+"""Record a session baseline. Prints a short JSON summary.
+
+``--caches`` is a JSON file, or ``-`` for stdin:
+``{"cache_paths": ["/absolute/path"]}`` or a JSON list of absolute paths.
+Those paths are measured with the platform cache roots. They are not a
+built-in tool list.
+"""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +18,24 @@ from _shared_path import ensure_shared  # noqa: E402
 
 ensure_shared()
 
+from shared.footprint import cache_paths_from_json  # noqa: E402
 from shared.health import open_session  # noqa: E402
+from shared.schemas import SchemaError  # noqa: E402
+
+
+def _load_json(spec: str | None) -> object | None:
+    if not spec:
+        return None
+    if spec == "-":
+        raw = sys.stdin.read()
+    else:
+        path = Path(spec)
+        if not path.is_file():
+            raise SchemaError("cache JSON must be a file path or - for stdin")
+        raw = path.read_text(encoding="utf-8")
+    if not raw.strip():
+        return {}
+    return json.loads(raw)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,13 +44,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--session-id", required=True)
     parser.add_argument("--project-id", required=True)
     parser.add_argument("--agent", default="unknown")
+    parser.add_argument("--caches", help="JSON file of cache_paths, or - for stdin")
     args = parser.parse_args(argv)
-    document = open_session(
-        args.project_root,
-        session_id=args.session_id,
-        project_id=args.project_id,
-        agent=args.agent,
-    )
+    try:
+        payload = _load_json(args.caches)
+        cache_paths = [str(path) for path in cache_paths_from_json(payload)] if payload is not None else None
+        document = open_session(
+            args.project_root,
+            session_id=args.session_id,
+            project_id=args.project_id,
+            agent=args.agent,
+            cache_paths=cache_paths,
+        )
+    except (SchemaError, OSError, json.JSONDecodeError, ValueError) as exc:
+        print(f"session-start failed: {exc}", file=sys.stderr)
+        return 1
     metrics = document["baseline"]["metrics"]
     print(json.dumps({
         "ok": True,

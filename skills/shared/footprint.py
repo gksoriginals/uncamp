@@ -2,26 +2,107 @@
 
 Point readings only. A directory we cannot measure stays a lower bound so the
 UI can show ≥ rather than a false zero.
+
+Cache roots are a measurement scope. On macOS that scope is the user cache
+root ``~/Library/Caches`` when it exists, plus the XDG cache home
+(``$XDG_CACHE_HOME`` or ``~/.cache``) when it exists. Those are where the
+platform keeps caches. They are not a list of tools whose folders count.
+The agent reports any other paths for this session as ``cache_paths``.
+
+``/tmp`` scratch is every direct child created or modified on or after the
+session start. Names do not decide what counts.
 """
 
 from __future__ import annotations
 
 import os
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
-SCRATCH_MARKERS = ("prettier-", "page-dump", "pagedump", "page_dump")
+from .session_contract import parse_stamp
 
 
-def default_cache_dirs(home: Path | None = None) -> list[Path]:
+def measurement_cache_roots(home: Path | None = None) -> list[Path]:
+    """Platform cache roots that exist. Measurement scope, not a tool list.
+
+    Included when present: ``~/Library/Caches`` (macOS user caches) and the
+    XDG cache home (``$XDG_CACHE_HOME`` or ``~/.cache``). Missing roots are
+    omitted. Tool folders such as an npm or pnpm cache are not added here;
+    pass those for the session as ``cache_paths``.
+    """
     root = Path(home or Path.home())
-    return [
-        root / ".npm",
-        root / ".cache",
-        root / ".yarn" / "cache",
-        root / "Library" / "Caches" / "pnpm",
+    xdg = os.environ.get("XDG_CACHE_HOME", "").strip()
+    candidates = [
+        root / "Library" / "Caches",
+        Path(xdg).expanduser() if xdg else root / ".cache",
     ]
+    found: list[Path] = []
+    seen: set[str] = set()
+    for path in candidates:
+        try:
+            if not path.is_dir():
+                continue
+            key = str(path.resolve())
+        except OSError:
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append(path)
+    return found
+
+
+def _is_trace_state(path: Path) -> bool:
+    try:
+        resolved = path.expanduser().resolve()
+    except OSError:
+        resolved = path
+    return ".trace" in resolved.parts
+
+
+def cache_paths_from_json(data: Any) -> list[Path]:
+    """Absolute paths from ``{"cache_paths": [...]}`` or a JSON list."""
+    if isinstance(data, list):
+        rows = data
+    elif isinstance(data, dict):
+        rows = data.get("cache_paths", [])
+    else:
+        raise ValueError("cache JSON must be an object or a list")
+    if rows is None:
+        rows = []
+    if not isinstance(rows, list):
+        raise ValueError("cache_paths must be a list")
+    paths: list[Path] = []
+    for row in rows:
+        if not isinstance(row, str) or not row.strip():
+            raise ValueError("each cache path must be a non-empty string")
+        path = Path(row).expanduser()
+        if not path.is_absolute():
+            raise ValueError("cache paths must be absolute")
+        if _is_trace_state(path):
+            continue
+        paths.append(path)
+    return paths
+
+
+def merge_cache_paths(*groups: list[Path]) -> list[Path]:
+    found: list[Path] = []
+    seen: set[str] = set()
+    for group in groups:
+        for path in group:
+            if _is_trace_state(path):
+                continue
+            try:
+                key = str(path.expanduser().resolve())
+            except OSError:
+                key = str(path.expanduser())
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(path.expanduser())
+    return found
 
 
 def default_tmp_dirs() -> list[Path]:
@@ -56,39 +137,104 @@ def measure_tree(path: Path, *, timeout: float = 2.0) -> int | None:
         return None
 
 
-def _scratch_name(name: str) -> bool:
-    text = name.lower()
-    return any(marker in text for marker in SCRATCH_MARKERS)
+def _entry_epoch(path: Path) -> float | None:
+    try:
+        st = path.lstat()
+    except OSError:
+        return None
+    latest = float(st.st_mtime)
+    birth = getattr(st, "st_birthtime", None)
+    if isinstance(birth, (int, float)):
+        latest = max(latest, float(birth))
+    return latest
 
 
-def snapshot_scratch(tmp_dirs: list[Path] | None = None) -> dict[str, int]:
-    """Map scratch path → size for session-shaped files under the tmp roots."""
-    sizes: dict[str, int] = {}
+def touched_on_or_after(path: Path, session_started_at: str) -> bool:
+    """True when the entry was created or modified on or after session start."""
+    cutoff = parse_stamp(session_started_at)
+    if cutoff is None:
+        return False
+    latest = _entry_epoch(path)
+    if latest is None:
+        return False
+    return latest >= cutoff.timestamp()
+
+
+def _child_size(child: Path, *, timeout: float) -> int | None:
+    try:
+        if child.is_symlink():
+            return child.lstat().st_size
+    except OSError:
+        return None
+    measured = measure_tree(child, timeout=timeout)
+    if measured is None and child.is_file():
+        try:
+            return child.stat().st_size
+        except OSError:
+            return None
+    return measured
+
+
+def _tmp_children(tmp_dirs: list[Path] | None) -> list[Path]:
+    children: list[Path] = []
     for root in tmp_dirs if tmp_dirs is not None else default_tmp_dirs():
         if not root.is_dir():
             continue
         try:
-            children = list(root.iterdir())
+            kids = list(root.iterdir())
         except OSError:
             continue
-        for child in children:
-            if not _scratch_name(child.name):
-                continue
-            measured = measure_tree(child, timeout=1.0)
-            if measured is None:
-                try:
-                    measured = child.stat().st_size
-                except OSError:
-                    continue
-            sizes[str(child)] = measured
+        children.extend(kids)
+    return children
+
+
+def snapshot_scratch(
+    tmp_dirs: list[Path] | None = None,
+    *,
+    session_started_at: str = "",
+) -> dict[str, int | None]:
+    """Sizes of direct tmp children created or modified on or after session start.
+
+    Without a parseable session start there is no provenance cutoff, so the
+    reading is empty. Names are not a filter.
+    """
+    if parse_stamp(session_started_at) is None:
+        return {}
+    sizes: dict[str, int | None] = {}
+    for child in _tmp_children(tmp_dirs):
+        if not touched_on_or_after(child, session_started_at):
+            continue
+        sizes[str(child)] = _child_size(child, timeout=1.0)
+    return sizes
+
+
+def snapshot_tmp_baseline(
+    tmp_dirs: list[Path] | None = None,
+    *,
+    budget_s: float = 2.0,
+) -> dict[str, int | None]:
+    """Size of each direct tmp child at session start.
+
+    This is the baseline a later scratch reading diffs against. It does not
+    choose which names count. Children still unread when the budget runs out
+    stay unknown.
+    """
+    deadline = time.monotonic() + budget_s
+    sizes: dict[str, int | None] = {}
+    for child in _tmp_children(tmp_dirs):
+        if time.monotonic() >= deadline:
+            sizes[str(child)] = None
+            continue
+        remaining = max(0.1, deadline - time.monotonic())
+        sizes[str(child)] = _child_size(child, timeout=min(1.0, remaining))
     return sizes
 
 
 def diff_footprint(
     before_caches: dict[str, int | None],
     after_caches: dict[str, int | None],
-    before_scratch: dict[str, int],
-    after_scratch: dict[str, int],
+    before_scratch: dict[str, int | None],
+    after_scratch: dict[str, int | None],
 ) -> dict[str, Any]:
     parts: list[dict[str, Any]] = []
     total = 0
@@ -106,11 +252,19 @@ def diff_footprint(
         if delta:
             parts.append({"name": name, "bytes": delta, "lower_bound": False})
     for path, size in after_scratch.items():
-        previous = before_scratch.get(path, 0)
+        if size is None or (path in before_scratch and before_scratch.get(path) is None):
+            lower = True
+            parts.append({"name": path, "bytes": None, "lower_bound": True})
+            continue
+        if path not in before_scratch:
+            total += size
+            parts.append({"name": path, "bytes": size, "lower_bound": False})
+            continue
+        previous = int(before_scratch[path] or 0)
         delta = max(0, size - previous)
-        if path not in before_scratch or delta:
-            total += delta if path in before_scratch else size
-            parts.append({"name": path, "bytes": delta if path in before_scratch else size, "lower_bound": False})
+        if delta:
+            total += delta
+            parts.append({"name": path, "bytes": delta, "lower_bound": False})
     return {"bytes": total, "lower_bound": lower, "parts": parts}
 
 

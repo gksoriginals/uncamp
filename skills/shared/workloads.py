@@ -1,10 +1,13 @@
-"""Stop session-owned workloads by process tree and process group.
+"""Stop session-owned workloads by process tree, process group, and provenance.
+
+A process is session-owned when it is in the noted tree or process group, or
+when a session-start baseline was recorded and the process was not in it,
+started on or after the session start, and its cwd is under the project.
+Anything else that started during the session is a candidate with evidence.
+It is not signaled.
 
 Identity is pid + start time + cwd/command, rechecked immediately before a
-signal. Keep-items stay. Processes that are not in the owned set are never
-signaled. Detached daemons (new session, reparented) are included when they
-were started during the session, their cwd is the project, and their command
-matches a tool the session started (nx, esbuild, vite, and the same tokens).
+signal. Keep-items stay. The process performing the stop is not signaled.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-DETACHED_TOOLS = ("nx", "esbuild", "vite")
+from .session_contract import parse_stamp
 
 
 @dataclass(frozen=True)
@@ -61,7 +64,17 @@ def _under(cwd: str, root: str) -> bool:
 def _started_on_or_after(started_at: str, session_started_at: str) -> bool:
     if not session_started_at:
         return True
+    left = parse_stamp(started_at)
+    right = parse_stamp(session_started_at)
+    if left is not None and right is not None:
+        return left >= right
     return str(started_at) >= str(session_started_at)
+
+
+def _baseline_keys(baseline: list[ProcessFact] | None) -> set[tuple[int, str]] | None:
+    if baseline is None:
+        return None
+    return {(row.pid, str(row.started_at)) for row in baseline}
 
 
 def identity_matches(live: ProcessFact, expected: ProcessFact) -> bool:
@@ -89,8 +102,15 @@ def plan_stops(
     session_started_at: str = "",
     keep_pids: set[int] | None = None,
     keep_kinds: set[str] | None = None,
-) -> tuple[list[ProcessFact], list[ProcessFact]]:
-    """Return (to_stop, kept) from the live table. Non-owned pids are absent from both."""
+    baseline: list[ProcessFact] | None = None,
+) -> tuple[list[ProcessFact], list[ProcessFact], list[ProcessFact]]:
+    """Return (to_stop, kept, candidates).
+
+    Noted tree and group members are owned. A process is also owned when
+    ``baseline`` was recorded, the process is absent from it, it started on
+    or after the session, and its cwd is under the project. Other processes
+    that started during the session are candidates and are not stopped.
+    """
     keep_pids = keep_pids or set()
     keep_kinds = {kind.strip().lower() for kind in (keep_kinds or set()) if kind.strip()}
     by_pid = {row.pid: row for row in live}
@@ -113,20 +133,20 @@ def plan_stops(
             continue
         if _started_on_or_after(row.started_at, session_started_at) or _under(row.cwd, project_root):
             owned_ids.add(row.pid)
-    owned_commands = " ".join(row.command.lower() for row in matched)
-    for row in live:
-        if row.pid in owned_ids:
-            continue
-        if not _under(row.cwd, project_root):
-            continue
-        if session_started_at and not _started_on_or_after(row.started_at, session_started_at):
-            continue
-        command = row.command.lower()
-        tool = next((name for name in DETACHED_TOOLS if name in command), "")
-        if not tool:
-            continue
-        if tool in owned_commands or any(name in owned_commands for name in DETACHED_TOOLS):
-            owned_ids.add(row.pid)
+    baseline_keys = _baseline_keys(baseline)
+    candidates: list[ProcessFact] = []
+    if session_started_at:
+        for row in live:
+            if row.pid in owned_ids:
+                continue
+            if not _started_on_or_after(row.started_at, session_started_at):
+                continue
+            if baseline_keys is not None and (row.pid, str(row.started_at)) in baseline_keys:
+                continue
+            if baseline_keys is not None and _under(row.cwd, project_root):
+                owned_ids.add(row.pid)
+                continue
+            candidates.append(row)
     to_stop: list[ProcessFact] = []
     kept: list[ProcessFact] = []
     for row in live:
@@ -137,29 +157,74 @@ def plan_stops(
             kept.append(row)
             continue
         to_stop.append(row)
-    return to_stop, kept
+    return to_stop, kept, candidates
+
+
+def candidate_record(row: ProcessFact, *, project_root: str, baseline_known: bool) -> dict:
+    """Evidence for a process that was not stopped."""
+    why = (
+        "not in the session-start process baseline"
+        if baseline_known
+        else "no session-start process baseline was recorded"
+    )
+    if not row.cwd:
+        where = "cwd could not be read"
+    elif _under(row.cwd, project_root):
+        where = "cwd is under the project, but ownership was not proven"
+    else:
+        where = "cwd is outside the project"
+    return {
+        "outcome": "candidate",
+        "pid": row.pid,
+        "ppid": row.ppid,
+        "pgid": row.pgid,
+        "command": row.command,
+        "cwd": row.cwd,
+        "started_at": row.started_at,
+        "identity": row.identity(),
+        "evidence": (
+            f"Started on or after the session start; {why}; {where}. Not stopped."
+        ),
+    }
 
 
 def _process_cwd(pid: int) -> str:
-    proc = Path(f"/proc/{pid}/cwd")
-    try:
-        if proc.exists():
-            return os.path.realpath(proc)
-    except OSError:
-        pass
-    try:
-        out = subprocess.check_output(
-            ["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-            timeout=2,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    for line in out.splitlines():
-        if line.startswith("n"):
-            return line[1:]
-    return ""
+    return _cwds([pid]).get(pid, "")
+
+
+def _cwds(pids: list[int]) -> dict[int, str]:
+    found: dict[int, str] = {}
+    remaining: list[int] = []
+    for pid in pids:
+        proc = Path(f"/proc/{pid}/cwd")
+        try:
+            if proc.exists():
+                found[pid] = os.path.realpath(proc)
+                continue
+        except OSError:
+            pass
+        remaining.append(pid)
+    for start in range(0, len(remaining), 80):
+        chunk = remaining[start : start + 80]
+        if not chunk:
+            continue
+        try:
+            out = subprocess.check_output(
+                ["lsof", "-a", "-p", ",".join(str(pid) for pid in chunk), "-d", "cwd", "-Fn"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        current: int | None = None
+        for line in out.splitlines():
+            if line.startswith("p") and line[1:].isdigit():
+                current = int(line[1:])
+            elif line.startswith("n") and current is not None:
+                found[current] = line[1:]
+                current = None
+    return found
 
 
 def list_processes() -> list[ProcessFact]:
@@ -205,12 +270,14 @@ def list_processes() -> list[ProcessFact]:
 
 
 def hydrate_cwd(rows: list[ProcessFact], pids: set[int]) -> list[ProcessFact]:
+    need = [row.pid for row in rows if row.pid in pids and not row.cwd]
+    found = _cwds(need) if need else {}
     hydrated: list[ProcessFact] = []
     for row in rows:
         if row.pid in pids and not row.cwd:
             hydrated.append(
                 ProcessFact(
-                    row.pid, row.ppid, row.pgid, row.started_at, _process_cwd(row.pid), row.command, row.kind
+                    row.pid, row.ppid, row.pgid, row.started_at, found.get(row.pid, ""), row.command, row.kind
                 )
             )
         else:
@@ -306,6 +373,7 @@ def stop_session_workloads(
     session_started_at: str = "",
     keep_pids: set[int] | None = None,
     keep_kinds: set[str] | None = None,
+    baseline: list[ProcessFact] | None = None,
     live: list[ProcessFact] | None = None,
     recheck: Callable[[], list[ProcessFact]] | None = None,
     signal_one: SignalFn | None = None,
@@ -313,17 +381,27 @@ def stop_session_workloads(
 ) -> dict:
     table = list_processes() if live is None else list(live)
     if live is None:
+        keys = _baseline_keys(baseline)
         interesting = {row.pid for row in owned}
-        interesting.update(row.pid for row in table if _under(row.cwd, project_root))
+        for row in table:
+            if row.pid == os.getpid():
+                continue
+            if keys is not None and (row.pid, str(row.started_at)) in keys:
+                continue
+            if session_started_at and _started_on_or_after(row.started_at, session_started_at):
+                interesting.add(row.pid)
         table = hydrate_cwd(table, interesting)
-    to_stop, kept = plan_stops(
+    to_stop, kept, candidates = plan_stops(
         owned,
         table,
         project_root=project_root,
         session_started_at=session_started_at,
         keep_pids=keep_pids,
         keep_kinds=keep_kinds,
+        baseline=baseline,
     )
+    protected = {os.getpid()}
+    to_stop = [row for row in to_stop if row.pid not in protected]
     kwargs = {}
     if signal_one is not None:
         kwargs["signal_one"] = signal_one
@@ -342,5 +420,10 @@ def stop_session_workloads(
                 "identity": row.identity(),
             }
             for row in kept
+        ],
+        "candidates": [
+            candidate_record(row, project_root=project_root, baseline_known=baseline is not None)
+            for row in candidates
+            if row.pid not in protected
         ],
     }
