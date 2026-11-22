@@ -240,6 +240,15 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func keepWorkloadKind(_ kind: String, project: ProjectIndexRow) {
+        let root = store.projectRoot(for: project)
+        do {
+            try ProjectPreferences.keepWorkloadKind(kind, projectRoot: root)
+        } catch {
+            store.loadError = "Could not save the keep preference: \(error.localizedDescription)"
+        }
+    }
+
     func suppressedItems(for project: ProjectIndexRow) -> [SuppressedItems.Entry] {
         SuppressedItems.load(projectRoot: store.projectRoot(for: project))
     }

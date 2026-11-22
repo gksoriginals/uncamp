@@ -117,8 +117,11 @@ def build_fixture(root: Path, mode: str) -> Path:
         path.write_bytes(b"\0" * size * 1024 * 1024)
     (app / ".claude" / "worktrees" / "feat-old" / ".env").write_text("SECRET=only-here\n")
 
-    proc = sh([sys.executable, str(SKILLS / "install_project.py"), "--project", str(app),
-               "--host", "claude", "--mode", "local"])
+    proc = sh(
+        [sys.executable, str(SKILLS / "install_project.py"), "--project", str(app),
+         "--host", "claude", "--mode", "local"],
+        env=dict(os.environ, TRACE_HOME=str(root / "trace-home"), TRACE_FORCE_PROJECT_HOOKS="1"),
+    )
     if proc.returncode != 0:
         raise RuntimeError(f"install_project failed: {proc.stderr.strip() or proc.stdout.strip()}")
     sh([sys.executable, "-c",

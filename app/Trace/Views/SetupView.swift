@@ -94,7 +94,7 @@ struct SetupView: View {
                     Text("Agents & skills")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(TraceColor.textPrimary)
-                    Text("Trace installs hygiene skills into your coding agents to track and manage project artifacts.")
+                    Text("Trace installs hygiene skills into your coding agents and keeps your Mac at its idle baseline while agents work.")
                         .font(TraceType.body)
                         .foregroundStyle(TraceColor.textSecondary)
                 }
@@ -196,7 +196,7 @@ struct SetupView: View {
                 Text("Projects & scope")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(TraceColor.textPrimary)
-                Text("Select repository roots for Trace. Your agents record project storage as work happens; Trace does not limit reviews to a fixed category list.")
+                Text("Select repository roots for Trace. Trace keeps your Mac at its idle baseline while agents work.")
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textSecondary)
             }

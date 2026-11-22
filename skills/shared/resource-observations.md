@@ -34,7 +34,7 @@ Use `resource_observation` events for actual numeric measurements captured by a 
 }
 ```
 
-Supported dimensions are `cpu`, `gpu`, `memory`, `temperature` and `battery`. Each reading has a human-readable name, numeric value, unit and optional qualifier such as `peak`, `average`, `snapshot`, `used` or `drain rate`. `scope`, `observed_at`, `source` and event-level evidence IDs are required. Record only values actually returned by the tool; keep the source's scope and uncertainty in `why` and the measurement scope.
+Supported dimensions are `cpu`, `gpu`, `memory`, `temperature`, `battery`, `processes`, `ports`, `containers`, `simulators`, `disk`, `tokens`, and `energy`. `network` is not a dimension. Each reading has a human-readable name, numeric value, unit and optional qualifier such as `peak`, `average`, `snapshot`, `used` or `drain rate`. `scope`, `observed_at`, `source` and event-level evidence IDs are required. Record only values actually returned by the tool; keep the source's scope and uncertainty in `why` and the measurement scope.
 
 ## Capturing useful project-impact evidence
 

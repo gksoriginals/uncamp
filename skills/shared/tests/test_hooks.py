@@ -171,7 +171,7 @@ class HookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             # Only install for cursor
-            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1")
+            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1", TRACE_HOME=str(project / "trace-home"))
             subprocess.run(
                 [sys.executable, str(installer), "--project", str(project), "--agents", "cursor"],
                 check=True,
@@ -188,7 +188,7 @@ class HookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             # Install for multiple agents: claude and codex
-            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1")
+            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1", TRACE_HOME=str(project / "trace-home"))
             subprocess.run(
                 [sys.executable, str(installer), "--project", str(project), "--agents", "claude,codex"],
                 check=True,
@@ -222,6 +222,7 @@ class HookTests(unittest.TestCase):
                     "local",
                 ],
                 check=True,
+                env=dict(os.environ, TRACE_HOME=str(project / "trace-home"), TRACE_FORCE_PROJECT_HOOKS="1"),
             )
             self.assertEqual((project / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n")
             self.assertEqual((project / "CLAUDE.md").read_text(encoding="utf-8"), "# Existing Claude\n")

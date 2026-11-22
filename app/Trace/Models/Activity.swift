@@ -49,6 +49,8 @@ struct TraceActivity: Identifiable, Equatable {
     let journal: JournalEntry?
     let sessionId: String?
     let agent: String?
+    let restartCommand: String?
+    let identityLabel: String?
 
     /// App never shows Trash/Execute controls (ADR-0058). Enact is harness-owned.
     var showsCleanupActions: Bool { false }
@@ -112,6 +114,8 @@ struct ActivitySummary {
         return cards.first?.id
     }
 
+    static let outsideProjectId = "outside-project"
+
     static func make(events: [MemoryEvent], journal: [JournalEntry]) -> ActivitySummary {
         let corrected = Set(events.filter { $0.event_type != "item_instruction" }.compactMap(\.correction_of))
         var seen = Set<String>()
@@ -132,11 +136,16 @@ struct ActivitySummary {
             URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
         }
         func recordReclaimed(projectId: String?, bytes: Int?) {
-            guard let projectId, !projectId.isEmpty else { return }
-            var total = reclaimedByProject[projectId, default: ReclaimedTotal()]
+            let key: String
+            if let projectId, !projectId.isEmpty {
+                key = projectId
+            } else {
+                key = Self.outsideProjectId
+            }
+            var total = reclaimedByProject[key, default: ReclaimedTotal()]
             if let bytes, bytes >= 0 { total.bytes += Int64(bytes) }
             else { total.unknownCount += 1 }
-            reclaimedByProject[projectId] = total
+            reclaimedByProject[key] = total
         }
         for entry in entries where entry.outcome == "moved" {
             let projectId = entry.projectId
@@ -175,6 +184,9 @@ struct ActivitySummary {
             var kind: TraceActivity.Kind
             var title: String
             var bytes: Int?
+            let runtime = event.cleanup?.runtime_identity ?? event.what?.runtime_identity
+            var identityLabel: String?
+            var restartCommand: String?
             switch event.event_type {
             case "cleanup_outcome":
                 kind = .cleanupUpdate; title = "Cleanup update"
@@ -193,12 +205,23 @@ struct ActivitySummary {
                         recordReclaimed(projectId: event.project?.id, bytes: bytes)
                     case "restored": kind = .restored; title = "Restored"
                     case "stopped": kind = .stopped; title = "Stopped"
+                    case "stopped_default": kind = .stopped; title = "Stopped by Trace"
+                    case "restarted": kind = .restored; title = "Restarted"
+                    case "kept_always": kind = .decision; title = "Always keep"
                     case "kept": kind = .decision; title = "Kept"
                     case "skipped", "failed": kind = .attention; title = "Needs a closer look"
                     case "tool_removed": kind = .cleaned; title = "Removed with tool"
                     case "nothing_to_clean" where cleanup.scope_complete == true && cleanup.reviewed_paths?.isEmpty == false:
                         kind = .reviewed; title = "Reviewed · nothing to clean"
                     default: break
+                    }
+                    if kind == .stopped || cleanup.outcome == "restarted" || cleanup.outcome == "kept_always" {
+                        identityLabel = [
+                            runtime.map { "pid \($0.id)" },
+                            runtime?.started_at,
+                            runtime?.executable
+                        ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                        restartCommand = runtime?.executable
                     }
                 }
             case "setup_change": kind = .setup; title = "Setup updated"
@@ -254,7 +277,8 @@ struct ActivitySummary {
                 rationale: Self.friendlyRationale(kind: kind, why: event.why, proposalReason: event.proposal?.reason,
                                                   action: event.action,
                                                   path: event.what?.location),
-                journal: nil, sessionId: sessionId, agent: event.agent?.harness
+                journal: nil, sessionId: sessionId, agent: event.agent?.harness,
+                restartCommand: restartCommand, identityLabel: identityLabel
             ))
         }
         let moved = entries.filter { $0.outcome == "moved" }
@@ -291,7 +315,8 @@ struct ActivitySummary {
                 journal: entry, sessionId: sessionId,
                 agent: sessionId.flatMap { session in
                     notes.first(where: { $0.agent?.session_id == session })?.agent?.harness
-                }
+                },
+                restartCommand: nil, identityLabel: nil
             ))
         }
         let known = moved.compactMap(\.bytes).filter { $0 >= 0 }

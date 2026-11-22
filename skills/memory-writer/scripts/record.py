@@ -86,10 +86,16 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _load_events(spec: str) -> list:
+    """Read events from a file or stdin. Inline shell text is refused so backticks cannot run."""
     if spec == "-":
         raw = sys.stdin.read()
     else:
-        raw = Path(spec).read_text(encoding="utf-8")
+        path = Path(spec)
+        if not path.is_file():
+            raise SchemaError(
+                "events must be a JSON file path or - for stdin; do not pass event text on the command line"
+            )
+        raw = path.read_text(encoding="utf-8")
     data = json.loads(raw)
     if isinstance(data, dict) and "events" in data:
         data = data["events"]

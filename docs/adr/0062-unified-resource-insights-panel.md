@@ -1,6 +1,6 @@
 # ADR-0062: Project resource lifecycle and unified insights
 
-- **Status:** accepted
+- **Status:** accepted; §3 keep/stop/defer question and §7 70% target superseded by [ADR-0070](0070-session-baseline-and-idle-mac.md)
 - **Date:** 2026-11-21
 - **Deciders:** Gopi
 - **Related:** [ADR-0032](0032-plain-language-item-instructions.md), [ADR-0047](0047-unknown-kind-research-and-lock.md), [ADR-0049](0049-full-plugin-enact-loop.md), [ADR-0054](0054-what-why-harness-chooses-how.md), [ADR-0058](0058-harness-owned-consent-no-app-execute.md), [ADR-0059](0059-collapse-discovery-full-record-only.md)

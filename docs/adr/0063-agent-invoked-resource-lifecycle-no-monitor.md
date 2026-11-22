@@ -1,6 +1,6 @@
 # ADR-0063: Agent-invoked resource lifecycle; no continuous monitor
 
-**Status:** Accepted  
+**Status:** Accepted; §4 keep/stop/defer question superseded by [ADR-0070](0070-session-baseline-and-idle-mac.md). No-monitor decision stands.  
 **Date:** 21 November 2026  
 **Owners:** Trace product
 

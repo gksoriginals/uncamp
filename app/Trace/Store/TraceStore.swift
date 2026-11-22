@@ -17,6 +17,7 @@ final class TraceStore: ObservableObject {
     @Published var journal: [JournalEntry] = []
     @Published var runHistory: [RunHistoryEntry] = []
     @Published private(set) var latestTraceChangeAtByProject: [String: Date] = [:]
+    @Published private(set) var sessionsByProject: [String: [SessionRecord]] = [:]
 
     @Published private(set) var isRefreshing = false
     private var refreshRevision = 0
@@ -65,7 +66,7 @@ final class TraceStore: ObservableObject {
         do {
             let index = try MarkdownStore.parseIndex(at: indexURL)
             projects = index.projects.filter { row in
-                guard !(row.opt_out ?? false) else { return false }
+                guard !(row.opt_out ?? false), !row.isThrowawayClone else { return false }
                 let root = projectRoot(for: row)
                 let isRepo = fileManager.fileExists(atPath: URL(fileURLWithPath: root).appendingPathComponent(".git").path)
                 let containsIndexedChild = index.projects.contains { other in
@@ -82,6 +83,7 @@ final class TraceStore: ObservableObject {
             var projectItems: [String: [ItemInstruction]] = [:]
             var activityEvents: [MemoryEvent] = []
             var latestChanges: [String: Date] = [:]
+            var sessions: [String: [SessionRecord]] = [:]
             for project in projects {
                 let events = loadMemory(for: project)
                 if let latest = latestTraceChange(events: events, projectId: project.id) {
@@ -99,13 +101,14 @@ final class TraceStore: ObservableObject {
                 queue.append(contentsOf: projectQueue.filter {
                     ["open", "planned", "deferred"].contains($0.status ?? "")
                 })
-
+                sessions[project.id] = SessionStore.load(projectRoot: projectRoot(for: project), fileManager: fileManager)
             }
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
             resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: projects, activity: activity)
             latestTraceChangeAtByProject = latestChanges
+            sessionsByProject = sessions
         } catch {
             loadError = error.localizedDescription
             projects = []
@@ -114,7 +117,12 @@ final class TraceStore: ObservableObject {
             activity = ActivitySummary.make(events: [], journal: journal)
             resourceInsights = ResourceInsightSummary()
             latestTraceChangeAtByProject = [:]
+            sessionsByProject = [:]
         }
+    }
+
+    func latestSession(for projectId: String) -> SessionRecord? {
+        sessionsByProject[projectId]?.first
     }
 
     /// Re-read the full local corpus; never use last-open timestamps to skip older records.
@@ -139,7 +147,7 @@ final class TraceStore: ObservableObject {
             }.value
             guard revision == refreshRevision, !Task.isCancelled else { return }
             let refreshedProjects = index.projects.filter { row in
-                guard !(row.opt_out ?? false) else { return false }
+                guard !(row.opt_out ?? false), !row.isThrowawayClone else { return false }
                 let root = projectRoot(for: row)
                 let isRepo = fileManager.fileExists(atPath: URL(fileURLWithPath: root).appendingPathComponent(".git").path)
                 let containsIndexedChild = index.projects.contains { other in
@@ -155,6 +163,7 @@ final class TraceStore: ObservableObject {
             var projectItems: [String: [ItemInstruction]] = [:]
             var activityEvents: [MemoryEvent] = []
             var latestChanges: [String: Date] = [:]
+            var sessions: [String: [SessionRecord]] = [:]
             for project in refreshedProjects {
                 let (events, projectQueue) = await Task.detached(priority: .utility) { [self] in
                     (loadMemory(for: project), loadQueue(for: project))
@@ -174,7 +183,7 @@ final class TraceStore: ObservableObject {
                 queue.append(contentsOf: projectQueue.filter {
                     ["open", "planned", "deferred"].contains($0.status ?? "")
                 })
-
+                sessions[project.id] = SessionStore.load(projectRoot: projectRoot(for: project), fileManager: fileManager)
             }
             projects = refreshedProjects
             itemsByProject = projectItems
@@ -182,6 +191,7 @@ final class TraceStore: ObservableObject {
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
             resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: refreshedProjects, activity: activity)
             latestTraceChangeAtByProject = latestChanges
+            sessionsByProject = sessions
         } catch {
             guard revision == refreshRevision, !Task.isCancelled else { return }
             loadError = error.localizedDescription
@@ -191,6 +201,7 @@ final class TraceStore: ObservableObject {
             activity = ActivitySummary.make(events: [], journal: journal)
             resourceInsights = ResourceInsightSummary()
             latestTraceChangeAtByProject = [:]
+            sessionsByProject = [:]
         }
     }
 

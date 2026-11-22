@@ -8,6 +8,7 @@ Session-end / full_pass drains via shared.hook_queue (rewrites other projects).
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import select
@@ -43,13 +44,21 @@ def _read_stdin() -> dict:
 
 
 def _append(path: Path, line: str) -> None:
+    """Append under the same lock drain uses (`<queue>.lock`), so a rewrite cannot drop the line."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NONBLOCK, 0o600)
+    lock_path = path.with_name(path.name + ".lock")
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        if stat.S_ISREG(os.fstat(fd).st_mode):
-            os.write(fd, line.encode("utf-8"))
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NONBLOCK, 0o600)
+        try:
+            if stat.S_ISREG(os.fstat(fd).st_mode):
+                os.write(fd, line.encode("utf-8"))
+        finally:
+            os.close(fd)
     finally:
-        os.close(fd)
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        os.close(lock_fd)
 
 
 def _resolve_project(cwd: Path, here: Path) -> Path:

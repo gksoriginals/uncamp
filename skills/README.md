@@ -7,7 +7,7 @@ Three portable Agent Skills share schemas, memory rules, and safety helpers. The
 | Skill | Purpose |
 | --- | --- |
 | `hygienic-setup/` | Inspect actual project setup and resource efficiency; research and improve with authorization, or record the evidence and proposed change. |
-| `session-end-cleanup/` | Drain cues when required, walk Item / Actions, ask about eligible session-owned workloads, and enact only authorized decisions in `default` mode. |
+| `session-end-cleanup/` | Drain cues, stop workloads this session started unless a keep preference says otherwise, and Trash only with approval. |
 | `memory-writer/` | Append and revise Item / Actions instructions, evidence, decision reasoning, and verified stop/removal outcomes. |
 | `trace/` | Show the local Item / Actions table and discuss an item in the coding session. |
 
@@ -26,7 +26,16 @@ Three portable Agent Skills share schemas, memory rules, and safety helpers. The
 
 Check `--help` for supported hosts and current options. The app's project setup uses local wiring by default (hooks and `.trace` state); the installer also supports standard removable project guidance. Installation changes host/project files, so review its scope.
 
-Hooks only enqueue cues. `tracectl full-pass --project-root <path>` drains cues and reports current Item / Actions and inventory facts; running it is not a substitute for the agent's follow-up walk and memory updates. `tracectl doctor` reports CLI/helper availability.
+Hooks only enqueue cues. A project install copies `enqueue.py`, `resolve_shared.py`, and `cue_context.py` into `.trace/hooks/`. Cursor's session-end hook is `sessionEnd`. Codex runs the hook only after you set `[hooks.state."<path>:stop:0:0"] trusted_hash` in `~/.codex/config.toml`; the installer prints that and does not write the file.
+
+```bash
+tracectl brief
+tracectl drain-hooks
+tracectl session-start --session-id ID --project-root PATH
+tracectl session-end --session-id ID --project-root PATH
+```
+
+`tracectl full-pass --project-root <path>` still lists Item / Actions. `tracectl doctor` reports CLI/helper availability. Workload and memory JSON go through `--file` or stdin, never shell-interpolated text.
 
 ## Local records
 

@@ -1,0 +1,93 @@
+{
+  "title": "Trace session baseline",
+  "schema_version": 1,
+  "description": "Shared by the Python skills and the Swift app. Field names are the contract.",
+  "type": "object",
+  "required": ["schema_version", "session_id", "project_id", "started_at", "baseline"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "session_id": {"type": "string"},
+    "project_id": {"type": "string"},
+    "project_root": {"type": "string"},
+    "agent": {"type": "string"},
+    "started_at": {"type": "string"},
+    "ended_at": {"type": ["string", "null"]},
+    "baseline": {"$ref": "#/$defs/snapshot"},
+    "after": {"anyOf": [{"$ref": "#/$defs/snapshot"}, {"type": "null"}]},
+    "health": {"anyOf": [{"$ref": "#/$defs/health"}, {"type": "null"}]},
+    "tokens": {"$ref": "#/$defs/tokens"},
+    "outside_project": {"$ref": "#/$defs/outside"},
+    "dimensions": {"anyOf": [{"$ref": "#/$defs/dimensions"}, {"type": "null"}]},
+    "stopped": {"type": "array"},
+    "kept": {"type": "array"}
+  },
+  "$defs": {
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "processes": {"type": "number"},
+        "ports": {"type": "number"},
+        "containers": {"type": "number"},
+        "simulators": {"type": "number"},
+        "memory_bytes": {"type": "number"},
+        "cpu_percent": {"type": "number"},
+        "disk_bytes": {"type": "number"},
+        "tokens": {"type": "number"}
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["captured_at", "metrics"],
+      "properties": {
+        "captured_at": {"type": "string"},
+        "metrics": {"$ref": "#/$defs/metrics"}
+      }
+    },
+    "health": {
+      "type": "object",
+      "required": ["score", "passed", "off_count", "label", "metrics"],
+      "properties": {
+        "score": {"type": "integer", "minimum": 0, "maximum": 100},
+        "passed": {"type": "boolean"},
+        "off_count": {"type": "integer"},
+        "label": {"type": "string"},
+        "metrics": {"type": "array"}
+      }
+    },
+    "tokens": {
+      "type": "object",
+      "properties": {
+        "trace": {"type": ["integer", "null"]},
+        "session": {"type": ["integer", "null"]}
+      }
+    },
+    "outside": {
+      "type": "object",
+      "properties": {
+        "bytes": {"type": ["integer", "null"]},
+        "lower_bound": {"type": "boolean"},
+        "parts": {"type": "array"}
+      }
+    },
+    "dimensions": {
+      "type": "object",
+      "properties": {
+        "storage": {"$ref": "#/$defs/chip"},
+        "workloads": {"$ref": "#/$defs/chip"},
+        "setup": {"$ref": "#/$defs/chip"},
+        "health": {"$ref": "#/$defs/chip"}
+      }
+    },
+    "chip": {
+      "type": "object",
+      "required": ["before", "after", "off"],
+      "properties": {
+        "before": {"type": "number"},
+        "after": {"type": "number"},
+        "unit": {"type": "string"},
+        "off": {"type": "boolean"},
+        "detail": {"type": "string"}
+      }
+    }
+  }
+}

@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .file_lock import exclusive_lock
 from .io import atomic_write_text
 from .project_root import trace_project_root
 from .project_scope import skills_may_act
@@ -54,13 +55,9 @@ def enqueue_setup_review(
         "note": "agent-observed setup edit; review in the coding harness; no scan or action",
     }
     home_root = Path(home or (Path.home() / ".trace")).expanduser()
+    line_record = record
     for queue in (home_root / "hook-queue.jsonl", root / ".trace" / "hook-queue.jsonl"):
-        queue.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(queue, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NONBLOCK, 0o600)
-        try:
-            os.write(fd, (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8"))
-        finally:
-            os.close(fd)
+        append_record(queue, line_record)
     try:
         from .coverage_ledger import record_cue
 
@@ -85,6 +82,24 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
         if isinstance(row, dict):
             rows.append(row)
     return rows
+
+
+def append_record(path: Path, record: dict[str, Any]) -> None:
+    """Append one JSON object while holding the queue lock.
+
+    Drain holds the same lock across its read and rewrite, so an append cannot
+    land in a file that is about to be replaced.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(record, ensure_ascii=False) + "\n"
+    payload = line.encode("utf-8")
+    with exclusive_lock(path):
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            os.write(fd, payload)
+        finally:
+            os.close(fd)
 
 
 def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -132,9 +147,10 @@ def _belongs(row: dict[str, Any], root: Path) -> bool:
 
 
 def _normalize_event(event: Any) -> str:
-    text = str(event or "").strip().lower()
-    if text in {"stop", "sessionend", "session_end"}:
-        return "sessionend" if "session" in text else "stop"
+    text = str(event or "").strip().lower().replace("_", "")
+    # Headless Cursor fires sessionEnd and never stop. Both are one session-end cue.
+    if text in {"stop", "sessionend"}:
+        return "session-end"
     return text
 
 
@@ -194,14 +210,33 @@ def drain_hooks(
     kept_for_project: list[dict[str, Any]] = []
 
     home_queue = home_path / "hook-queue.jsonl"
-    home_rows = _rotate(home_queue)
-    others = [row for row in home_rows if not _belongs(row, root)]
-    mine = [row for row in home_rows if _belongs(row, root)]
-    kept_for_project.extend(mine)
-    # Critical: put other projects' rows back before touching the project queue.
-    _write_jsonl(home_queue, _dedupe(others))
+    with exclusive_lock(home_queue):
+        home_rows = _read_jsonl(home_queue)
+        others = [row for row in home_rows if not _belongs(row, root)]
+        mine = [row for row in home_rows if _belongs(row, root)]
+        kept_for_project.extend(mine)
+        # Other projects' rows are rewritten before the lock is released.
+        _write_jsonl(home_queue, _dedupe(others))
 
     project_queue = root / ".trace" / "hook-queue.jsonl"
-    kept_for_project.extend(_rotate(project_queue))
+    with exclusive_lock(project_queue):
+        kept_for_project.extend(_read_jsonl(project_queue))
+        _write_jsonl(project_queue, [])
 
     return _dedupe(kept_for_project)
+
+
+def handoff_stranded(
+    project_root: Path | str | None = None,
+    *,
+    home: Path | str | None = None,
+) -> list[dict[str, Any]]:
+    """Drain cues and keep them in the project inbox so they survive no open session."""
+    root = trace_project_root(project_root)
+    rows = drain_hooks(root, home=home)
+    if not rows:
+        return []
+    inbox = root / ".trace" / "pending-cues.jsonl"
+    for row in rows:
+        append_record(inbox, row)
+    return rows

@@ -6,8 +6,8 @@ Trace manages project-work resources, not general Mac clutter, system health or 
 
 ## Current behavior
 
-- Project mode is `default` or `record_only`. Both modes find, decide, and record. `record_only` forbids destructive cleanup; `default` still requires explicit user approval and a current identity check.
-- Skills and hooks work with the app closed. Hooks only enqueue cues. Session-end/full-pass guidance drains cues and requires the agent to walk and record Item / Actions.
+- Project mode is `default` or `record_only`. Both modes find, decide, and record. Session-owned workloads stop at session end unless a keep preference says otherwise. `record_only` never Trashes; `default` still requires explicit approval before a disk deletion.
+- Skills and hooks work with the app closed. Hooks only enqueue cues. `tracectl drain-hooks` persists stranded cues. `tracectl brief` is the short entry point. Session end records a baseline score.
 - The app reads `~/.trace/index.md` and per-project `.trace` records into a local SQLite database. It refreshes local records while active without a model call.
 - App Run is a review/proposal flow. It can write coverage receipts and verified cleanup proposals; it never moves items to Trash. The coding harness owns consent and enactment.
 - Linked worktrees resolve to the primary checkout for project scope. `.trace/` and Trace Application Support are not cleanup targets.
@@ -30,8 +30,11 @@ To install the portable skills for a host:
 ```bash
 ./skills/install.sh --host codex
 ./skills/install.sh --host cursor
+./skills/install.sh --host cursor --project ~/code/project
 ./skills/install.sh --help
 ```
+
+`tracectl` lands in `~/.local/bin`. Codex runs a hook only after you set `[hooks.state."<path>:stop:0:0"] trusted_hash` in `~/.codex/config.toml`. The installer prints that and does not write the file.
 
 Project wiring and opt-out options are documented in [skills/README.md](skills/README.md). Review installer scope before running it because it changes host or project configuration.
 

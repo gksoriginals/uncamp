@@ -17,6 +17,8 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
     var agents: [String]?
     /// default | record_only — mirrored from `.trace/preferences.json` for Home binding.
     var mode: String?
+    /// Throwaway clone indexed under /tmp, /private/tmp, or /var/folders.
+    var ephemeral: Bool? = nil
 
     var projectMode: ProjectMode {
         ProjectMode.parse(mode)
@@ -60,8 +62,23 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
         return id
     }
 
+    var isThrowawayClone: Bool {
+        if ephemeral == true { return true }
+        let paths = roots ?? []
+        guard !paths.isEmpty else { return false }
+        return paths.allSatisfy(Self.isEphemeralPath)
+    }
+
+    static func isEphemeralPath(_ path: String) -> Bool {
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        if resolved == "/tmp" || resolved.hasPrefix("/tmp/") { return true }
+        if resolved == "/private/tmp" || resolved.hasPrefix("/private/tmp/") { return true }
+        if resolved.hasPrefix("/var/folders/") || resolved.hasPrefix("/private/var/folders/") { return true }
+        return false
+    }
+
     enum CodingKeys: String, CodingKey {
-        case id, display_name, roots, memory_log, memory_dir, opt_out, updated_at, agents, mode
+        case id, display_name, roots, memory_log, memory_dir, opt_out, updated_at, agents, mode, ephemeral
     }
 
     init(from decoder: Decoder) throws {
@@ -77,6 +94,7 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
         updated_at = try c.decodeIfPresent(String.self, forKey: .updated_at)
         agents = try c.decodeIfPresent([String].self, forKey: .agents)
         mode = try c.decodeIfPresent(String.self, forKey: .mode)
+        ephemeral = try c.decodeIfPresent(Bool.self, forKey: .ephemeral)
     }
 
     init(
@@ -88,7 +106,8 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
         opt_out: Bool? = nil,
         updated_at: String? = nil,
         agents: [String]? = nil,
-        mode: String? = nil
+        mode: String? = nil,
+        ephemeral: Bool? = nil
     ) {
         self.id = id
         self.display_name = display_name
@@ -99,6 +118,7 @@ struct ProjectIndexRow: Codable, Identifiable, Hashable {
         self.updated_at = updated_at
         self.agents = agents
         self.mode = mode
+        self.ephemeral = ephemeral
     }
 }
 

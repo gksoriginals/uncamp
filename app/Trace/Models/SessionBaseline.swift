@@ -1,0 +1,142 @@
+import Foundation
+
+/// Session file written by the skills (`skills/shared/session.schema.json`).
+struct SessionRecord: Codable, Identifiable, Hashable {
+    var schema_version: Int?
+    var session_id: String
+    var project_id: String?
+    var project_root: String?
+    var agent: String?
+    var started_at: String?
+    var ended_at: String?
+    var health: SessionHealth?
+    var tokens: SessionTokens?
+    var outside_project: OutsideProject?
+    var dimensions: SessionDimensions?
+    var stopped: [SessionStop]?
+    var kept: [SessionStop]?
+
+    var id: String { session_id }
+
+    var baselineLabel: String {
+        health?.label ?? "No score yet"
+    }
+}
+
+struct SessionHealth: Codable, Hashable {
+    var score: Int
+    var passed: Bool
+    var off_count: Int
+    var label: String
+}
+
+struct SessionChip: Codable, Hashable {
+    var before: Double
+    var after: Double
+    var unit: String?
+    var off: Bool
+    var detail: String?
+
+    var beforeText: String { SessionChip.format(before, unit: unit) }
+    var afterText: String { SessionChip.format(after, unit: unit) }
+
+    static func format(_ value: Double, unit: String?) -> String {
+        if unit == "bytes" {
+            return ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .file)
+        }
+        if unit == "percent" {
+            return "\(Int(value))%"
+        }
+        return "\(Int(value))"
+    }
+}
+
+struct SessionDimensions: Codable, Hashable {
+    var storage: SessionChip?
+    var workloads: SessionChip?
+    var setup: SessionChip?
+    var health: SessionChip?
+
+    var ordered: [(String, SessionChip)] {
+        [("Storage", storage), ("Workloads", workloads), ("Setup", setup), ("Health", health)]
+            .compactMap { name, chip in chip.map { (name, $0) } }
+    }
+}
+
+struct SessionTokens: Codable, Hashable {
+    var trace: Int?
+    var session: Int?
+
+    var label: String {
+        switch (trace, session) {
+        case let (trace?, session?):
+            return "Trace \(trace) · session \(session)"
+        case let (trace?, nil):
+            return "Trace \(trace)"
+        case let (nil, session?):
+            return "Session \(session)"
+        default:
+            return "Tokens unavailable"
+        }
+    }
+}
+
+struct OutsideProject: Codable, Hashable {
+    var bytes: Int?
+    var lower_bound: Bool?
+    var parts: [OutsidePart]?
+
+    var label: String {
+        let prefix = lower_bound == true ? "≥ " : ""
+        guard let bytes else { return lower_bound == true ? "≥" : "0 bytes" }
+        return prefix + ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+}
+
+struct OutsidePart: Codable, Hashable {
+    var name: String?
+    var bytes: Int?
+    var lower_bound: Bool?
+}
+
+struct SessionStop: Codable, Hashable, Identifiable {
+    var outcome: String?
+    var pid: Int?
+    var pgid: Int?
+    var command: String?
+    var cwd: String?
+    var started_at: String?
+    var identity: MemoryEvent.RuntimeIdentity?
+
+    var id: String { "\(pid ?? 0)|\(started_at ?? "")|\(command ?? "")" }
+
+    var identityLabel: String {
+        let executable = identity?.executable ?? command ?? "process"
+        let when = identity?.started_at ?? started_at ?? ""
+        let number = identity?.id ?? pid.map(String.init) ?? ""
+        return [number.isEmpty ? nil : "pid \(number)", when.isEmpty ? nil : when, executable]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    var restartCommand: String {
+        if let executable = identity?.executable, executable.hasPrefix("/") { return executable }
+        return command ?? ""
+    }
+}
+
+enum SessionStore {
+    static func load(projectRoot: String, fileManager: FileManager = .default) -> [SessionRecord] {
+        let directory = URL(fileURLWithPath: projectRoot, isDirectory: true)
+            .appendingPathComponent(".trace/sessions", isDirectory: true)
+        guard let names = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
+            return []
+        }
+        let decoder = JSONDecoder()
+        return names.compactMap { url -> SessionRecord? in
+            guard url.pathExtension == "json", !url.lastPathComponent.contains("workloads") else { return nil }
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return try? decoder.decode(SessionRecord.self, from: data)
+        }.sorted { ($0.started_at ?? "") > ($1.started_at ?? "") }
+    }
+}

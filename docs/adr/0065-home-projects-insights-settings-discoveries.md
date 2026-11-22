@@ -1,6 +1,6 @@
 # ADR-0065: Home Projects and Insights; discoveries in Settings
 
-- **Status:** Accepted
+- **Status:** Accepted; the no-health-score sentence is superseded by [ADR-0070](0070-session-baseline-and-idle-mac.md)
 - **Date:** 21 November 2026
 - **Context:** Owner direction in the UI revamp request
 - **Supersedes:** The corner insights overlay and Home Tracked / Unconfigured switch in ADR-0062 and prior Home navigation guidance in the Taste Pack

@@ -22,22 +22,37 @@ struct ResourceInsightsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var sessions: [SessionRecord] {
+        store.sessionsByProject.values.flatMap { $0 }.filter { $0.health != nil }
+    }
+
+    private var passRate: String {
+        let scored = sessions
+        guard !scored.isEmpty else { return "—" }
+        let passed = scored.filter { $0.health?.passed == true }.count
+        return "\(Int((Double(passed) / Double(scored.count) * 100).rounded()))%"
+    }
+
+    private var tokenTotal: String {
+        let trace = sessions.compactMap { $0.tokens?.trace }.reduce(0, +)
+        let session = sessions.compactMap { $0.tokens?.session }.reduce(0, +)
+        let runs = store.runHistory.compactMap { $0.usage?.resolvedTotal }.reduce(0, +)
+        if trace == 0 && session == 0 && runs == 0 { return "unavailable" }
+        return "Trace \(trace) · sessions \(session + runs)"
+    }
+
     private var overview: some View {
-        HStack(spacing: TraceSpace.xl) {
-            metric(title: "Projects measured", value: "\(Set(store.resourceInsights.readings.map(\.projectId)).count)")
-            metric(title: "Task readings", value: "\(store.resourceInsights.readings.count)")
-            VStack(alignment: .leading, spacing: TraceSpace.xs) {
-                Text("Storage moved to Trash")
-                    .font(TraceType.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-                Text(store.activity.reclaimedStorageLabel)
-                    .font(TraceType.section.monospacedDigit())
-                    .foregroundStyle(TraceColor.textPrimary)
-                Text("Free-space change not measured")
-                    .font(TraceType.meta)
-                    .foregroundStyle(TraceColor.textSecondary)
+        VStack(alignment: .leading, spacing: TraceSpace.md) {
+            HStack(spacing: TraceSpace.xl) {
+                metric(title: "Back to baseline", value: passRate)
+                metric(title: "Sessions", value: "\(sessions.count)")
+                metric(title: "Tokens", value: tokenTotal)
             }
-            Spacer(minLength: 0)
+            HStack(spacing: TraceSpace.xl) {
+                metric(title: "Stopped", value: "\(store.resourceInsights.stoppedCount)")
+                metric(title: "Retired", value: "\(store.resourceInsights.retiredCount)")
+                metric(title: "Setup changes", value: "\(store.resourceInsights.setupChangesCount)")
+            }
         }
         .accessibilityElement(children: .contain)
     }
@@ -79,7 +94,7 @@ struct ResourceInsightsView: View {
                 Text(project.name)
                     .font(TraceType.section)
                     .foregroundStyle(TraceColor.textPrimary)
-                Text(project.attribution.label)
+                Text(project.attributionLabel)
                     .font(TraceType.meta)
                     .foregroundStyle(TraceColor.textSecondary)
                 Spacer()
@@ -87,15 +102,37 @@ struct ResourceInsightsView: View {
                     .font(TraceType.meta)
                     .foregroundStyle(TraceColor.textSecondary)
             }
-            Text(project.measurementCaption)
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-            LazyVGrid(columns: columns, alignment: .leading, spacing: TraceSpace.md) {
-                ForEach(project.measures) { series in
-                    measureChart(series)
+            let scores = scores(for: project)
+            if !scores.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(scores.prefix(8)) { session in
+                        Text("\(session.health?.score ?? 0)")
+                            .font(TraceType.meta.monospacedDigit())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill((session.health?.passed == true ? TraceColor.safe : TraceColor.review).opacity(0.18)))
+                            .foregroundStyle(session.health?.passed == true ? TraceColor.safe : TraceColor.review)
+                    }
+                }
+                .accessibilityLabel("Session scores")
+            }
+            DisclosureGroup("Readings") {
+                Text(project.measurementCaption)
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: TraceSpace.md) {
+                    ForEach(project.measures) { series in
+                        measureChart(series)
+                    }
                 }
             }
+            .font(TraceType.bodyMedium)
         }
+    }
+
+    private func scores(for project: ResourceProjectReadings) -> [SessionRecord] {
+        let projectId = project.id.split(separator: "|").first.map(String.init) ?? project.id
+        return sessions.filter { $0.project_id == projectId }
     }
 
     private func measureChart(_ series: ResourceMeasureSeries) -> some View {
@@ -208,12 +245,20 @@ private struct ResourceProjectReadings: Identifiable {
     let readings: [ResourceInsightReading]
     let measures: [ResourceMeasureSeries]
 
+    var attributionLabel: String {
+        if attribution == .session, let session = readings.compactMap(\.sessionId).first, !session.isEmpty {
+            return "Session \(session)"
+        }
+        return attribution.label
+    }
+
     var measurementCaption: String {
-        let present = Set(readings.map(\.dimension))
-        let recorded = ResourceDimension.allCases.filter { present.contains($0) }.map(\.title)
-        let missing = ResourceDimension.allCases.filter { !present.contains($0) }.map(\.title)
-        let recordedText = "Recorded: \(recorded.joined(separator: " / "))"
-        return missing.isEmpty ? recordedText : "\(recordedText) · No \(missing.joined(separator: " / ")) readings"
+        let present = Set(readings.map(\.dimension.rawValue))
+        let recorded = ResourceDimension.chartDimensions.filter { present.contains($0.rawValue) }.map(\.title)
+        let extra = readings.map(\.dimension).filter { !ResourceDimension.chartDimensions.contains($0) }
+        let recordedText = recorded.isEmpty ? "Recorded readings" : "Recorded: \(recorded.joined(separator: " / "))"
+        let extraText = Set(extra.map(\.title)).sorted().joined(separator: " / ")
+        return extraText.isEmpty ? recordedText : "\(recordedText) · \(extraText)"
     }
 }
 

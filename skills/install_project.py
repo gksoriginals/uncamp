@@ -19,8 +19,9 @@ RULE = (
     "Use Trace's hygienic setup, session-end cleanup and memory writer during project-work "
     "resource changes, including storage, workloads and setup. Linked worktrees share the primary checkout's `.trace/`. Always find, "
     "decide, and record what you find or create as Item / Actions — that is the work. Read "
-    "`.trace/preferences.json`: `default` may enact after harness ask or exact path+fingerprint; "
-    "`record_only` records but never Trashes. Drain hook/reconcile cues, walk locked Item / "
+    "`.trace/preferences.json`: `default` stops session-owned workloads unless a keep preference "
+    "says otherwise; disk Trash still needs a yes or exact path+fingerprint; `record_only` never "
+    "Trashes. Read `tracectl brief` instead of Trace source. Drain hook/reconcile cues, walk locked Item / "
     "Actions, and enact clear approvals (Trash, prune, replace, consolidate, or harness-chosen "
     "tool-native steps—not Trash-only). Honor suppressed items; never act on paths under `.trace/` itself. "
     "Ask in the coding harness when unsure; update locked memory; do not rely on Decide-later. "
@@ -33,6 +34,14 @@ RULE = (
 BLOCK = f"{START}\n## Trace\n\n{RULE}\n{END}\n"
 ENQUEUE = ".trace/hooks/enqueue.py"
 HOOK_MARK = ".trace/hooks/enqueue.py"
+HOOK_FILES = ("enqueue.py", "resolve_shared.py", "cue_context.py")
+CODEX_TRUST_NOTE = (
+    "Codex runs a project hook only after it is trusted. Approve the prompt, or record the hash "
+    "Codex shows, in ~/.codex/config.toml. Trace does not write that file. Example:\n"
+    '[hooks.state."<absolute-hook-path>:stop:0:0"]\n'
+    'trusted_hash = "<hash Codex displays>"\n'
+    "Re-running the installer repairs a project whose hook copy is missing resolve_shared.py."
+)
 
 
 def _atomic_write(path: Path, text: str) -> None:
@@ -157,25 +166,34 @@ def _load_json(path: Path) -> dict:
 
 
 def _is_ours(command: str) -> bool:
-    return HOOK_MARK in command
+    return ".trace/hooks/" in command or HOOK_MARK in command
 
 
-def _cursor_hooks(data: dict, base_command: str) -> dict:
+def _cursor_hooks(data: dict, base_command: str, start_command: str) -> dict:
     data = dict(data)
     data["version"] = data.get("version") or 1
     hooks = dict(data.get("hooks") or {})
-    for event in ("stop", "sessionEnd"):
+    # sessionEnd is the session-end trigger: headless cursor-agent never fires stop.
+    for event, command in (
+        ("sessionStart", start_command),
+        ("sessionEnd", f"{base_command} --event sessionEnd --host cursor"),
+        ("stop", f"{base_command} --event stop --host cursor"),
+    ):
         kept = [item for item in (hooks.get(event) or []) if not _is_ours(str(item.get("command", "")))]
-        kept.append({"command": f"{base_command} --event {event} --host cursor"})
+        kept.append({"command": command})
         hooks[event] = kept
     data["hooks"] = hooks
     return data
 
 
-def _claude_or_codex_hooks(data: dict, base_command: str, *, host: str) -> dict:
+def _claude_or_codex_hooks(data: dict, base_command: str, start_command: str, *, host: str) -> dict:
     data = dict(data)
     hooks = dict(data.get("hooks") or {})
-    for event in ("Stop", "SessionEnd"):
+    for event, command in (
+        ("SessionStart", start_command),
+        ("Stop", f"{base_command} --event Stop --host {host}"),
+        ("SessionEnd", f"{base_command} --event SessionEnd --host {host}"),
+    ):
         groups = []
         for group in hooks.get(event) or []:
             inner = [item for item in (group.get("hooks") or []) if not _is_ours(str(item.get("command", "")))]
@@ -188,8 +206,8 @@ def _claude_or_codex_hooks(data: dict, base_command: str, *, host: str) -> dict:
                 "hooks": [
                     {
                         "type": "command",
-                        "command": f"{base_command} --event {event} --host {host}",
-                        "timeout": 3,
+                        "command": command,
+                        "timeout": 5 if event == "SessionStart" else 3,
                     }
                 ]
             }
@@ -250,22 +268,43 @@ def _strip_commands(data: dict) -> dict:
 
 
 def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None) -> None:
-    dest = project / ENQUEUE
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(script_src.read_text(encoding="utf-8"), encoding="utf-8")
-    dest.chmod(0o755)
-    command = f"python3 {dest.resolve()}"
+    """Copy the shared hook trio so a project hook can import resolve_shared.
+
+    Re-running replaces a broken enqueue-only copy. sessionEnd is Cursor's
+    session-end trigger because headless cursor-agent does not fire stop.
+    """
+    source_dir = script_src.parent
+    dest_dir = project / ".trace" / "hooks"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for name in HOOK_FILES:
+        src = source_dir / name
+        if not src.is_file():
+            continue
+        dest = dest_dir / name
+        dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+        dest.chmod(0o755)
+    enqueue = dest_dir / "enqueue.py"
+    cue = dest_dir / "cue_context.py"
+    command = f"python3 {enqueue.resolve()}"
+    start_command = f"python3 {cue.resolve()}"
     has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
 
     if not has_agents_filter or "cursor" in agents or "windsurf" in agents or "copilot" in agents:
         cursor = project / ".cursor" / "hooks.json"
-        _atomic_write(cursor, json.dumps(_cursor_hooks(_load_json(cursor), command), indent=2) + "\n")
+        _atomic_write(
+            cursor,
+            json.dumps(_cursor_hooks(_load_json(cursor), command, start_command), indent=2) + "\n",
+        )
 
     if not has_agents_filter or "codex" in agents or "antigravity" in agents:
         codex = project / ".codex" / "hooks.json"
         _atomic_write(
             codex,
-            json.dumps(_claude_or_codex_hooks(_load_json(codex), command, host="codex"), indent=2) + "\n",
+            json.dumps(
+                _claude_or_codex_hooks(_load_json(codex), command, start_command, host="codex"),
+                indent=2,
+            )
+            + "\n",
         )
 
     if not has_agents_filter or "claude" in agents:
@@ -280,7 +319,10 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
         else:
             _atomic_write(
                 claude,
-                json.dumps(_claude_or_codex_hooks(_load_json(claude), command, host="claude"), indent=2)
+                json.dumps(
+                    _claude_or_codex_hooks(_load_json(claude), command, start_command, host="claude"),
+                    indent=2,
+                )
                 + "\n",
             )
 
@@ -297,9 +339,10 @@ def remove_hooks(project: Path) -> None:
             path.unlink()
         else:
             _atomic_write(path, json.dumps(cleaned, indent=2) + "\n")
-    script = project / ENQUEUE
-    if script.is_file():
-        script.unlink()
+    for name in HOOK_FILES:
+        script = project / ".trace" / "hooks" / name
+        if script.is_file():
+            script.unlink()
 
 
 def opted_out(project: Path) -> bool:
@@ -350,6 +393,13 @@ def wire(
         install_local_rules(project, agents)
     install_hooks(project, script_src, agents)
     ensure_exclude(project)
+    drained = 0
+    try:
+        from shared.hook_queue import handoff_stranded  # noqa: E402
+
+        drained = len(handoff_stranded(project))
+    except Exception:
+        drained = 0
     # Default preferences (clean up with consent). Migrates legacy mode file.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from shared.preferences import load_preferences, preferences_path, write_preferences  # noqa: E402
@@ -361,7 +411,13 @@ def wire(
             write_preferences(project, mode="default", suppressed_items=[])
     agent_msg = f" for {', '.join(sorted(agents))}" if agents and "all" not in agents else ""
     rule_msg = " and rules" if mode == "standard" else " and local rules"
-    return f"wired {mode} hooks{rule_msg} in {project}{agent_msg}"
+    trust = ""
+    installs_codex = agents is None or "all" in agents or "codex" in agents or "antigravity" in agents
+    if installs_codex:
+        hook_path = project / ".trace" / "hooks" / "enqueue.py"
+        trust = "\n" + CODEX_TRUST_NOTE.replace("<absolute-hook-path>", str(hook_path.resolve()))
+    drain_msg = f"; handed off {drained} queued cue(s)" if drained else ""
+    return f"wired {mode} hooks{rule_msg} in {project}{agent_msg}{drain_msg}{trust}"
 
 
 def unwire(project: Path) -> str:

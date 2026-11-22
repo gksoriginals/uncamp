@@ -1,6 +1,6 @@
 # ADR-0069: Project-attributed impact insights
 
-- **Status:** Accepted
+- **Status:** Accepted; session score and bell removal are [ADR-0070](0070-session-baseline-and-idle-mac.md)
 - **Date:** 22 November 2026
 - **Supersedes:** action-first Insights presentation in ADR-0065 and the cross-project chart grouping in ADR-0068
 - **Related:** [ADR-0063](0063-agent-invoked-resource-lifecycle-no-monitor.md), [ADR-0064](0064-harness-owned-discovery-and-resource-scope.md), [ADR-0065](0065-home-projects-insights-settings-discoveries.md), [ADR-0068](0068-evidence-led-resource-charts.md)

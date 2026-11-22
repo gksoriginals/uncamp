@@ -1,6 +1,6 @@
 # ADR-0068: Evidence-led resource charts
 
-- **Status:** Superseded by [ADR-0069](0069-project-attributed-impact-insights.md)
+- **Status:** Superseded by [ADR-0069](0069-project-attributed-impact-insights.md); health-score ban superseded by [ADR-0070](0070-session-baseline-and-idle-mac.md)
 - **Date:** 22 November 2026
 - **Supersedes:** the text-card-only presentation of Insights in ADR-0065
 - **Related:** [ADR-0065](0065-home-projects-insights-settings-discoveries.md), [ADR-0067](0067-top-centered-home-navigation.md)

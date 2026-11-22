@@ -1,31 +1,61 @@
 import Foundation
 
-enum ResourceDimension: String, CaseIterable, Hashable, Identifiable {
-    case cpu
-    case gpu
-    case memory
-    case temperature
-    case battery
-
+/// Open dimension so a reading the schema accepts is not dropped on decode.
+struct ResourceDimension: Hashable, Identifiable, RawRepresentable {
+    let rawValue: String
     var id: String { rawValue }
 
+    init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    static let cpu = ResourceDimension(rawValue: "cpu")
+    static let gpu = ResourceDimension(rawValue: "gpu")
+    static let memory = ResourceDimension(rawValue: "memory")
+    static let temperature = ResourceDimension(rawValue: "temperature")
+    static let battery = ResourceDimension(rawValue: "battery")
+    static let processes = ResourceDimension(rawValue: "processes")
+    static let ports = ResourceDimension(rawValue: "ports")
+    static let containers = ResourceDimension(rawValue: "containers")
+    static let disk = ResourceDimension(rawValue: "disk")
+    static let tokens = ResourceDimension(rawValue: "tokens")
+    static let energy = ResourceDimension(rawValue: "energy")
+
+    /// Original chart set. Other dimensions still render when a reading has them.
+    static let chartDimensions: [ResourceDimension] = [.cpu, .gpu, .memory, .temperature, .battery]
+
     var title: String {
-        switch self {
-        case .cpu: "CPU"
-        case .gpu: "GPU"
-        case .memory: "System memory"
-        case .temperature: "Temperature"
-        case .battery: "Battery"
+        switch rawValue {
+        case "cpu": "CPU"
+        case "gpu": "GPU"
+        case "memory": "System memory"
+        case "temperature": "Temperature"
+        case "battery": "Battery"
+        case "processes": "Processes"
+        case "ports": "Ports"
+        case "containers": "Containers"
+        case "simulators": "Simulators"
+        case "disk": "Disk"
+        case "tokens": "Tokens"
+        case "energy": "Energy"
+        default: rawValue.capitalized
         }
     }
 
     var symbol: String {
-        switch self {
-        case .cpu: "cpu"
-        case .gpu: "chart.bar.fill"
-        case .memory: "memorychip"
-        case .temperature: "thermometer.medium"
-        case .battery: "battery.75percent"
+        switch rawValue {
+        case "cpu": "cpu"
+        case "gpu": "chart.bar.fill"
+        case "memory": "memorychip"
+        case "temperature": "thermometer.medium"
+        case "battery": "battery.75percent"
+        case "processes": "point.3.connected.trianglepath.dotted"
+        case "ports": "network"
+        case "containers": "shippingbox"
+        case "disk": "internaldrive"
+        case "tokens": "number"
+        case "energy": "bolt"
+        default: "circle.fill"
         }
     }
 }
@@ -33,12 +63,14 @@ enum ResourceDimension: String, CaseIterable, Hashable, Identifiable {
 enum ResourceAttribution: String, Hashable {
     case host
     case projectProcess = "project_process"
+    case session
     case unknown
 
     var label: String {
         switch self {
         case .host: "Host context"
         case .projectProcess: "Project process"
+        case .session: "This session"
         case .unknown: "Attribution not recorded"
         }
     }
@@ -57,6 +89,7 @@ struct ResourceInsightReading: Identifiable, Equatable {
     let scope: String
     let source: String
     let observedAt: Date
+    let sessionId: String?
 
     var formattedValue: String {
         let number = value.formatted(.number.precision(.fractionLength(0...1)))
@@ -106,15 +139,26 @@ struct ResourceInsightSummary {
             && !supersededObservations.contains(event.event_id) {
             guard let observation = event.resource_observation,
                   let observedAt = ActivitySummary.date(observation.observed_at) else { continue }
+            let sessionId = event.agent?.session_id?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let attribution: ResourceAttribution = {
+                if let raw = observation.attribution, let parsed = ResourceAttribution(rawValue: raw), parsed != .unknown {
+                    return parsed
+                }
+                if let sessionId, !sessionId.isEmpty, sessionId != "unknown" {
+                    return .session
+                }
+                return .unknown
+            }()
             for (index, reading) in observation.readings.enumerated() {
-                guard let dimension = ResourceDimension(rawValue: reading.dimension),
+                let dimension = ResourceDimension(rawValue: reading.dimension)
+                guard !dimension.rawValue.isEmpty,
                       reading.value.isFinite,
                       !reading.unit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                 let entry = ResourceInsightReading(
                     id: "\(event.event_id):\(index)",
                     projectId: event.project?.id ?? "unknown-project",
                     projectName: event.project?.id.flatMap { projectNames[$0] } ?? "Project",
-                    attribution: ResourceAttribution(rawValue: observation.attribution ?? "unknown") ?? .unknown,
+                    attribution: attribution,
                     dimension: dimension,
                     name: reading.name,
                     value: reading.value,
@@ -123,6 +167,7 @@ struct ResourceInsightSummary {
                     scope: observation.scope,
                     source: observation.source,
                     observedAt: observedAt,
+                    sessionId: sessionId,
                 )
                 readings.append(entry)
             }

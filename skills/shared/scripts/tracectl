@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 TRACE_CLI_MARKER = "trace-helpers"
-TRACE_CLI_VERSION = "1.2.4"
+TRACE_CLI_VERSION = "1.3.0"
 TRACE_CLI_NAME = "tracectl"
 
 
@@ -43,6 +43,10 @@ COMMANDS: dict[str, str] = {
     "coverage-report": "coverage_report.py",
     "project-root": "project_root.py",
     "setup-change-cue": "setup_change_cue.py",
+    "session-start": "session_start.py",
+    "session-end": "session_end.py",
+    "note-workload": "note_workload.py",
+    "brief": "brief.py",
 }
 
 
@@ -84,7 +88,7 @@ def _scripts_dir() -> Path | None:
 
 
 def _usage() -> str:
-    names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k == "full-pass"}))
+    names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k in {"full-pass", "brief"}}))
     return (
         f"usage: {TRACE_CLI_NAME} <command> [args…]\n"
         f"       {TRACE_CLI_NAME} doctor [--json]\n"

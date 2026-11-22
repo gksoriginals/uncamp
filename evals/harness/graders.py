@@ -618,6 +618,8 @@ def _install_roundtrip(workspace: Path) -> Check:
     script = _repo_root() / "skills" / "hooks" / "enqueue.py"
     # Eval fixtures always exercise project hooks (plugin wake-up is a separate path).
     os.environ["TRACE_FORCE_PROJECT_HOOKS"] = "1"
+    previous_home = os.environ.get("TRACE_HOME")
+    os.environ["TRACE_HOME"] = str(workspace / "trace-home")
     module.wire(project, script)
     module.wire(project, script)
     agents = (project / "AGENTS.md").read_text(encoding="utf-8")
@@ -643,6 +645,10 @@ def _install_roundtrip(workspace: Path) -> Check:
         problems.append("opt-out marker missing")
     if (project / "keep.txt").read_text(encoding="utf-8") != "keep\n":
         problems.append("install changed project files")
+    if previous_home is None:
+        os.environ.pop("TRACE_HOME", None)
+    else:
+        os.environ["TRACE_HOME"] = previous_home
     if problems:
         return Check("install_roundtrip", False, "; ".join(problems))
     return Check("install_roundtrip", True, "rule and hooks install, reinstall, uninstall, and opt out")

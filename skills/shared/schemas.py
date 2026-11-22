@@ -151,12 +151,27 @@ def validate_memory_event(event: dict) -> dict:
         require_nonempty_str(observation.get("observed_at"), "resource_observation.observed_at")
         require_nonempty_str(observation.get("source"), "resource_observation.source")
         attribution = observation.get("attribution")
-        if attribution is not None and attribution not in {"host", "project_process", "unknown"}:
-            raise SchemaError("resource_observation.attribution must be host, project_process, or unknown")
+        if attribution is not None and attribution not in {"host", "project_process", "session", "unknown"}:
+            raise SchemaError(
+                "resource_observation.attribution must be host, project_process, session, or unknown"
+            )
         readings = require_list(observation.get("readings"), "resource_observation.readings")
         if not readings:
             raise SchemaError("resource_observation.readings must not be empty")
-        dimensions = {"cpu", "gpu", "memory", "temperature", "battery"}
+        dimensions = {
+            "cpu",
+            "gpu",
+            "memory",
+            "temperature",
+            "battery",
+            "processes",
+            "ports",
+            "containers",
+            "simulators",
+            "disk",
+            "tokens",
+            "energy",
+        }
         for index, reading in enumerate(readings):
             reading = require_mapping(reading, f"resource_observation.readings[{index}]")
             if reading.get("dimension") not in dimensions:
@@ -220,11 +235,14 @@ def validate_memory_event(event: dict) -> dict:
             "moved",
             "restored",
             "kept",
+            "kept_always",
             "skipped",
             "failed",
             "nothing_to_clean",
             "tool_removed",
             "stopped",
+            "stopped_default",
+            "restarted",
         }:
             raise SchemaError("invalid cleanup.outcome")
         require_nonempty_str(cleanup.get("operation_id"), "cleanup.operation_id")
@@ -235,10 +253,10 @@ def validate_memory_event(event: dict) -> dict:
             require_nonempty_str(cleanup.get("tool"), "cleanup.tool")
             if cleanup.get("trash_destination"):
                 raise SchemaError("tool_removed must not claim a trash_destination")
-        if outcome == "stopped" and what.get("bytes") not in (None, 0):
+        if outcome in {"stopped", "stopped_default", "restarted"} and what.get("bytes") not in (None, 0):
             raise SchemaError("stopped workload outcomes cannot claim reclaimed bytes")
         runtime = cleanup.get("runtime_identity")
-        if outcome == "stopped":
+        if outcome in {"stopped", "stopped_default", "restarted"}:
             if runtime is None:
                 raise SchemaError("stopped outcomes require cleanup.runtime_identity")
             runtime = _validate_runtime_identity(runtime, "cleanup.runtime_identity")

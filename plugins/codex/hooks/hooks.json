@@ -1,6 +1,17 @@
 {
-  "description": "Trace stop and session-end hooks. They only enqueue work.",
+  "description": "Trace SessionStart context plus stop and session-end enqueue hooks. SessionEnd is the session-end trigger when the host does not fire Stop.",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/cue_context.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

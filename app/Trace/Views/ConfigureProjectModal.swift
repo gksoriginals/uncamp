@@ -94,7 +94,7 @@ struct ConfigureProjectModal: View {
             Text("Coding agents for this project")
                 .font(TraceType.bodyMedium)
                 .foregroundStyle(TraceColor.textPrimary)
-            Text("Trace will only install rules, skills, and hooks for the coding agents you check below. New projects start in Clean up with consent: agents find, decide, and record Item / Actions, and may clean up only after they ask you in the harness. Switch a project to Record only anytime from its Home card.")
+            Text("Trace will only install rules, skills, and hooks for the coding agents you check below. Trace keeps your Mac at its idle baseline while agents work. Disk cleanup still waits for approval. Session-owned workloads stop when the session ends. Switch a project to Record only anytime from its Home card.")
                 .font(TraceType.caption)
                 .foregroundStyle(TraceColor.textSecondary)
 

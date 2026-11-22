@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SessionStart adapter: inject Trace wake context when cues or signal diffs are pending.
+"""SessionStart adapter: inject Trace wake context for queued or unreconciled work.
 
 Policy lives in shared.wake. This file only loads shared and formats host JSON
 (Claude + Cursor shapes). Fail-open and fast.
@@ -48,6 +48,19 @@ def main() -> int:
 
     try:
         assessment = assess_project_wake(project)
+        try:
+            from shared.hook_queue import handoff_stranded  # noqa: E402
+
+            handed = handoff_stranded(project)
+        except Exception:
+            handed = []
+        if handed and not assessment.get("wake"):
+            assessment = dict(assessment)
+            assessment["wake"] = True
+            assessment["message"] = (
+                f"{len(handed)} queued cues are in .trace/pending-cues.jsonl. "
+                "Run `tracectl brief` for the short entry points."
+            )
         payload = format_wake_hook_output(assessment, host=host)
     except Exception:
         print("{}")
