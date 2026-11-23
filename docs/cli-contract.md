@@ -1,8 +1,8 @@
 # tracectl JSON contract
 
-`tracectl init`, `status`, `doctor`, and `uninstall` support `--json`. Every
-result includes a stable contract name and `contract_version`, currently `1.1`.
-The four output schemas are defined together as `CLI_CONTRACT_SCHEMAS` in
+`tracectl init`, `status`, `doctor`, `uninstall`, and `prefs` support `--json`. Every
+result includes a stable contract name and `contract_version`, currently `1.2`.
+The output schemas are defined together as `CLI_CONTRACT_SCHEMAS` in
 `skills/shared/cli_contract.py` and travel with the shared CLI implementation.
 
 Consumers must ignore unknown fields. Compatible additions, including optional
@@ -40,3 +40,9 @@ Disk artifacts move to Trash during uninstall. Project `.trace` state remains
 protected by default. `uninstall --purge-records` moves Trace session, memory,
 and ledger records to Trash and requires explicit `--yes`; it never permanently
 deletes records. With `--project`, it includes that project's record paths.
+
+`prefs get`, `prefs set-mode`, `prefs suppress`, `prefs unsuppress`, and
+`prefs keep-workload` read or update the canonical project
+`.trace/preferences.json` through `skills/shared/preferences.py`. They preserve
+unknown JSON fields in contract responses and return the current normalized
+preference record.

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .install_manifest import SKILLS
 
-CONTRACT_VERSION = "1.1"
+CONTRACT_VERSION = "1.2"
 CLI_CONTRACT_SCHEMAS = {
     "doctor": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -21,7 +21,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "hosts", "missing", "fixes"],
         "properties": {
-            "contract": {"const": "trace.cli/doctor"}, "contract_version": {"const": "1.1"},
+            "contract": {"const": "trace.cli/doctor"}, "contract_version": {"const": "1.2"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "missing": {"type": "array", "items": {"type": "string"}},
             "fixes": {"type": "array", "items": {"type": "string"}},
@@ -34,7 +34,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "hosts", "actions"],
         "properties": {
-            "contract": {"const": "trace.cli/init"}, "contract_version": {"const": "1.1"},
+            "contract": {"const": "trace.cli/init"}, "contract_version": {"const": "1.2"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "actions": {"type": "array", "items": {"type": "string"}},
         },
@@ -47,7 +47,7 @@ CLI_CONTRACT_SCHEMAS = {
         "required": ["contract", "contract_version", "status", "hosts", "projects", "sessions",
                      "open_sessions", "decide_later_count", "totals"],
         "properties": {
-            "contract": {"const": "trace.cli/status"}, "contract_version": {"const": "1.1"},
+            "contract": {"const": "trace.cli/status"}, "contract_version": {"const": "1.2"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "projects": {"type": "array"}, "sessions": {"type": "array"},
             "open_sessions": {"type": "integer"}, "decide_later_count": {"type": "integer"},
@@ -61,9 +61,21 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "actions"],
         "properties": {
-            "contract": {"const": "trace.cli/uninstall"}, "contract_version": {"const": "1.1"},
+            "contract": {"const": "trace.cli/uninstall"}, "contract_version": {"const": "1.2"},
             "status": {"enum": ["uninstalled", "dry-run"]},
             "actions": {"type": "array", "items": {"type": "string"}},
+        },
+        "additionalProperties": True,
+    },
+    "prefs": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Trace project preferences",
+        "type": "object",
+        "required": ["contract", "contract_version", "status", "project", "preferences"],
+        "properties": {
+            "contract": {"const": "trace.cli/prefs"}, "contract_version": {"const": "1.2"},
+            "status": {"type": "string"}, "project": {"type": "string"},
+            "preferences": {"type": "object"}, "actions": {"type": "array", "items": {"type": "string"}},
         },
         "additionalProperties": True,
     },
@@ -675,8 +687,32 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
     status = subs.add_parser("status"); status.add_argument("--project", type=Path); status.add_argument("--json", action="store_true")
     doctor = subs.add_parser("doctor"); doctor.add_argument("--json", action="store_true")
     uninstall = subs.add_parser("uninstall"); uninstall.add_argument("--project", type=Path); uninstall.add_argument("--host", default="all"); uninstall.add_argument("--dry-run", action="store_true"); uninstall.add_argument("--json", action="store_true"); uninstall.add_argument("--purge-records", action="store_true"); uninstall.add_argument("--yes", action="store_true")
+    prefs = subs.add_parser("prefs"); pref_subs = prefs.add_subparsers(dest="prefs_action", required=True)
+    pref_get = pref_subs.add_parser("get"); pref_get.add_argument("--project", type=Path, required=True); pref_get.add_argument("--json", action="store_true")
+    pref_mode = pref_subs.add_parser("set-mode"); pref_mode.add_argument("--project", type=Path, required=True); pref_mode.add_argument("--mode", choices=("default", "record_only"), required=True); pref_mode.add_argument("--json", action="store_true")
+    pref_suppress = pref_subs.add_parser("suppress"); pref_suppress.add_argument("--project", type=Path, required=True); pref_suppress.add_argument("--location", required=True); pref_suppress.add_argument("--what-id"); pref_suppress.add_argument("--name"); pref_suppress.add_argument("--json", action="store_true")
+    pref_unsuppress = pref_subs.add_parser("unsuppress"); pref_unsuppress.add_argument("--project", type=Path, required=True); pref_unsuppress.add_argument("--location"); pref_unsuppress.add_argument("--what-id"); pref_unsuppress.add_argument("--json", action="store_true")
+    pref_keep = pref_subs.add_parser("keep-workload"); pref_keep.add_argument("--project", type=Path, required=True); pref_keep.add_argument("--kind", required=True); pref_keep.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
-    home = Path.home(); detected = detect_hosts(home)
+    home = Path.home()
+    if args.command == "prefs":
+        from . import preferences as project_preferences
+        project = args.project.expanduser().resolve()
+        action = args.prefs_action
+        if action == "get":
+            status, actions = "ready", []
+        elif action == "set-mode":
+            project_preferences.write_mode(project, args.mode); status, actions = "saved", [f"set mode: {args.mode}"]
+        elif action == "suppress":
+            project_preferences.suppress(project, location=args.location, what_id=args.what_id, name=args.name); status, actions = "saved", [f"suppressed: {args.location}"]
+        elif action == "unsuppress":
+            project_preferences.unsuppress(project, location=args.location, what_id=args.what_id); status, actions = "saved", ["restored suppression"]
+        else:
+            project_preferences.keep_workload_kind(project, args.kind); status, actions = "saved", [f"kept workload kind: {args.kind}"]
+        _emit("prefs", {"status": status, "project": str(project),
+                         "preferences": project_preferences.load_preferences(project), "actions": actions}, args.json)
+        return 0
+    detected = detect_hosts(home)
     if args.command == "init":
         if args.disable_host or args.enable_host:
             selected = args.disable_host or args.enable_host

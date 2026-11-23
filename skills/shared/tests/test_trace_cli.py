@@ -86,8 +86,8 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(payload["contract"], "trace.cli/status")
             self._assert_schema("status", payload)
             self.assertIn("totals", payload)
-            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall"})
-            self.assertEqual(CONTRACT_VERSION, "1.1")
+            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs"})
+            self.assertEqual(CONTRACT_VERSION, "1.2")
             for name, schema in CLI_CONTRACT_SCHEMAS.items():
                 self.assertIn("contract", schema["required"])
                 self.assertEqual(schema["properties"]["contract"]["const"], f"trace.cli/{name}")
@@ -131,6 +131,31 @@ class TraceCliTests(unittest.TestCase):
         payload = json.loads(doc.stdout)
         self.assertEqual(payload["allow_rule"], "tracectl")
         self.assertIn("advice", payload)
+
+    def test_project_preferences_json_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"; home.mkdir()
+            project = home / "project"; project.mkdir()
+            commands = [
+                ("set-mode", "--mode", "record_only"),
+                ("suppress", "--location", "category:builds", "--name", "Builds"),
+                ("keep-workload", "--kind", "preview"),
+            ]
+            for action, *args in commands:
+                result = self._contract_command("prefs", home, action, "--project", str(project), *args, "--json")
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                payload = json.loads(result.stdout)
+                self._assert_schema("prefs", payload)
+                self.assertEqual(payload["contract_version"], CONTRACT_VERSION)
+            result = self._contract_command("prefs", home, "get", "--project", str(project), "--json")
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["preferences"]["mode"], "record_only")
+            self.assertEqual(payload["preferences"]["suppressed_items"][0]["location"], "category:builds")
+            self.assertEqual(payload["preferences"]["keep_workload_kinds"], ["preview"])
+            restored = self._contract_command("prefs", home, "unsuppress", "--project", str(project),
+                                              "--location", "category:builds", "--json")
+            self.assertEqual(restored.returncode, 0, restored.stderr)
+            self.assertEqual(json.loads(restored.stdout)["preferences"]["suppressed_items"], [])
 
     def test_installed_cli_resolves_helpers_from_host_skills(self) -> None:
         """Simulate ~/.local/bin/tracectl without sibling full_pass.py (the live bug)."""

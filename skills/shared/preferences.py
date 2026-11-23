@@ -207,6 +207,18 @@ def write_suppressions(project_root: Path | str, items: list[dict[str, Any]]) ->
     return write_preferences(project_root, suppressed_items=items)
 
 
+def keep_workload_kind(project_root: Path | str, kind: str) -> Path:
+    """Persist a user keep preference without assigning meaning to the kind."""
+    cleaned = str(kind or "").strip().lower()
+    if not cleaned:
+        raise ValueError("kind required")
+    current = load_preferences(project_root)
+    kinds = list(current.get("keep_workload_kinds") or [])
+    if cleaned not in kinds:
+        kinds.append(cleaned)
+    return write_preferences(project_root, keep_workload_kinds=kinds)
+
+
 # Per-project Trace mode: default (clean up with consent) vs record_only.
 
 

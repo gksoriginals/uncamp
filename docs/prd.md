@@ -125,6 +125,10 @@ An explicit app Run covers every selected project. The coding harness chooses th
 - **Home Item / Actions:** policy and receipts only. Suggested cleanups are informational; the app does **not** offer Move to Trash / Execute controls.
 - **Consent and enact:** the coding agent harness asks the user (or skips ask only for an exact path + fingerprint already approved). Skills enact via shared Trash helpers with fingerprint recheck. Trace provides no in-app Restore; recovery is macOS Trash ([ADR-0026](adr/0026-no-in-app-restore.md)). Nonreversible tool-native cleanup stays harness-chosen how with `tool_removed` receipts ([ADR-0054](adr/0054-what-why-harness-chooses-how.md), [ADR-0057](adr/0057-coverage-ledger-trash-risk-harness-tools.md)).
 
+### App and CLI boundary
+
+The native app is a UI surface over the versioned `tracectl` JSON contract. It resolves the installed CLI first, supports an explicit `TRACECTL_PATH` fallback, ignores unknown fields, times out calls, and checks the contract major version. Status totals use `tracectl status --json`; project preference reads and writes use `tracectl prefs`. Other current actions remain supported by their existing app implementations until their CLI replacements and action checks are complete. The authoritative action-by-action migration inventory is [app/README.md](../app/README.md). Setup must use `tracectl init --json` and uninstall must use `tracectl uninstall --json` when those controls are exposed.
+
 ### Home decisions, feedback and optional schedules
 
 Reviewing a Decide-later item uses its existing memory/evidence and a targeted refresh; it need not start a deep Run across the project. Keep/defer needs no model call. If investigation needs the coding agent, the user accepts that scope first, and the result shows usage afterwards. A proposed removal is approved in the coding harness, not via an in-app Execute sheet.

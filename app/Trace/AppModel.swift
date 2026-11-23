@@ -214,7 +214,12 @@ final class AppModel: ObservableObject {
     func suppressItem(_ item: ItemInstruction, project: ProjectIndexRow) {
         let root = store.projectRoot(for: project)
         do {
-            try SuppressedItems.suppress(item, projectRoot: root)
+            for key in SuppressedItems.keys(for: item) {
+                var args = ["prefs", "suppress", "--project", root, "--location", key.location, "--json"]
+                if let whatID = key.what_id { args += ["--what-id", whatID] }
+                if let name = key.name { args += ["--name", name] }
+                _ = try TraceCLIClient().runJSON(args)
+            }
             store.refresh(reloadSettings: false)
         } catch {
             store.loadError = "Could not ignore item: \(error.localizedDescription)"
@@ -225,7 +230,9 @@ final class AppModel: ObservableObject {
     func unsuppressItem(location: String, whatID: String? = nil, project: ProjectIndexRow) {
         let root = store.projectRoot(for: project)
         do {
-            try SuppressedItems.unsuppress(location: location, whatID: whatID, projectRoot: root)
+            var args = ["prefs", "unsuppress", "--project", root, "--json"]
+            args += whatID.map { ["--what-id", $0] } ?? ["--location", location]
+            _ = try TraceCLIClient().runJSON(args)
             store.refresh(reloadSettings: false)
         } catch {
             store.loadError = "Could not restore item: \(error.localizedDescription)"
@@ -235,19 +242,39 @@ final class AppModel: ObservableObject {
     func keepWorkloadKind(_ kind: String, project: ProjectIndexRow) {
         let root = store.projectRoot(for: project)
         do {
-            try ProjectPreferences.keepWorkloadKind(kind, projectRoot: root)
+            _ = try TraceCLIClient().runJSON([
+                "prefs", "keep-workload", "--project", root, "--kind", kind, "--json",
+            ])
         } catch {
             store.loadError = "Could not save the keep preference: \(error.localizedDescription)"
         }
     }
 
     func suppressedItems(for project: ProjectIndexRow) -> [SuppressedItems.Entry] {
-        SuppressedItems.load(projectRoot: store.projectRoot(for: project))
+        do {
+            let response = try TraceCLIClient().runJSON([
+                "prefs", "get", "--project", store.projectRoot(for: project), "--json",
+            ])
+            let prefs = try JSONDecoder().decode(ProjectPrefsResponse.self, from: response.data)
+            return prefs.preferences.suppressed_items
+        } catch {
+            store.loadError = "Could not read ignored items: \(error.localizedDescription)"
+            return []
+        }
     }
 
     /// Flip record_only|default on a configured project. Default may install standard tracked rules.
     func setProjectMode(_ mode: ProjectMode, for project: ProjectIndexRow) {
         let previous = project.projectMode
+        do {
+            _ = try TraceCLIClient().runJSON([
+                "prefs", "set-mode", "--project", store.projectRoot(for: project),
+                "--mode", mode.rawValue, "--json",
+            ])
+        } catch {
+            store.loadError = "Could not save project mode: \(error.localizedDescription)"
+            return
+        }
         store.setProjectMode(mode, for: project)
         if mode == .standard && previous != .standard {
             try? SkillInstaller.installForProject(
@@ -351,6 +378,16 @@ final class AppModel: ObservableObject {
         try? store.database.saveSettings(store.settings)
         store.skillsOptIn.save()
         background.restart()
+    }
+}
+
+private struct ProjectPrefsResponse: Decodable {
+    let contract: String
+    let contract_version: String
+    let preferences: Preferences
+
+    struct Preferences: Decodable {
+        let suppressed_items: [SuppressedItems.Entry]
     }
 }
 

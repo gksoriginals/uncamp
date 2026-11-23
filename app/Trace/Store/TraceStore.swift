@@ -390,15 +390,8 @@ final class TraceStore: ObservableObject {
         }
     }
 
-    /// Persist default|record_only for one project and refresh Home binding.
+    /// Refresh Home/index metadata after tracectl has persisted the project mode.
     func setProjectMode(_ mode: ProjectMode, for project: ProjectIndexRow) {
-        let root = projectRoot(for: project)
-        do {
-            try ProjectMode.write(mode, projectRoot: root, fileManager: fileManager)
-        } catch {
-            loadError = "Could not save project mode: \(error.localizedDescription)"
-            return
-        }
         if let idx = projects.firstIndex(where: { $0.id == project.id }) {
             projects[idx].mode = mode.rawValue
         }
@@ -504,23 +497,11 @@ struct TraceStatusTotals: Decodable {
     }
 
     static func readFromCLI() -> TraceStatusTotals? {
-        guard let executable = AgentPath.resolve("tracectl") else { return nil }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = ["status", "--json"]
-        process.environment = AgentPath.processEnvironment()
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
         do {
-            try process.run()
-            let data = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
-            let response = try JSONDecoder().decode(StatusResponse.self, from: data)
-            guard response.contract == "trace.cli/status",
-                  response.contract_version.split(separator: ".").first == "1" else { return nil }
-            return response.totals
+            let response = try TraceCLIClient().runJSON(["status", "--json"])
+            guard response.contract == "trace.cli/status" else { return nil }
+            // Decodable ignores unknown contract fields, allowing compatible minor additions.
+            return try JSONDecoder().decode(StatusResponse.self, from: response.data).totals
         } catch {
             return nil
         }
