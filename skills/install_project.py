@@ -24,6 +24,7 @@ RULE = (
     "Read `.trace/preferences.json`. Session-owned workloads stop by default unless kept. Disk Trash needs "
     "a yes or exact path and fingerprint approval. `record_only` forbids removal. Use the project-local CLI "
     "and exact session ID from SessionStart. Run `tracectl brief` and `tracectl formats` for commands and JSON. "
+    "Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` and `brief`. "
     "Keep Trace inputs and logs in `.trace/tmp`. Walk locked Item / Actions, honor suppressions and recheck "
     "identity before acting. Ask in the coding harness when ownership or disk consent is unclear. Use /trace "
     "for the table. Hooks measure and close the session. The harness chooses resource discovery and any "
@@ -269,7 +270,7 @@ def hook_files(source: Path) -> list[Path]:
     return sorted(path for path in source.glob("*.py") if path.is_file())
 
 
-def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None) -> None:
+def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None, *, mode: str = "standard") -> None:
     """Copy the hook adapters and their siblings.
 
     Re-running replaces outdated adapters. sessionEnd is Cursor's
@@ -306,7 +307,7 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
         )
 
     if not has_agents_filter or "claude" in agents:
-        claude = project / ".claude" / "settings.local.json"
+        claude = project / ".claude" / ("settings.local.json" if mode == "local" else "settings.json")
         if _claude_plugin_installed():
             # Plugin hooks are the wake-up source; strip project Trace hooks to avoid duplicate Stop rows.
             cleaned = _strip_commands(_load_json(claude) if claude.is_file() else {})
@@ -326,13 +327,15 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
 
 
 def remove_hooks(project: Path) -> None:
-    for rel in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.local.json"):
+    for rel in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.local.json", ".claude/settings.json"):
         path = project / rel
         if not path.is_file():
             continue
         cleaned = _strip_commands(_load_json(path))
         hooks = cleaned.get("hooks") or {}
         empty = all(not value for value in hooks.values())
+        if empty:
+            cleaned.pop("hooks", None)
         if empty and rel.endswith("hooks.json"):
             path.unlink()
         else:
@@ -410,7 +413,7 @@ def wire(
     else:
         install_local_rules(project, agents)
     install_project_cli(project, script_src.parent.parent, agents, mode)
-    install_hooks(project, script_src, agents)
+    install_hooks(project, script_src, agents, mode=mode)
     ensure_exclude(project)
     drained = 0
     try:

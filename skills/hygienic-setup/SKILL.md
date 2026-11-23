@@ -9,7 +9,7 @@ Use before project setup, builds, installs, environments, or other resource-prod
 Run the project-local `tracectl brief` from SessionStart. Use its exact session ID.
 Start long-lived workloads in a dedicated process group with redirected stdio.
 Use `tracectl formats <topic>` for input shapes and keep inputs and logs in `.trace/tmp`.
-Use `tracectl session-status` for session state. Never cat session files or sidecars.
+Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` or `tracectl brief`.
 
 - Read project preferences and walk locked Item / Actions. Honor suppressions.
 - Find relevant project resources using the harness. For an unfamiliar resource, research its purpose, recreation cost, consumers and whether it is a source of truth.

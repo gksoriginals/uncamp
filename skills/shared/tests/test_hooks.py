@@ -127,6 +127,7 @@ class HookTests(unittest.TestCase):
             rows = json.loads(proc.stdout)
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["meta"]["session_id"], "sess-1")
+            self.assertEqual(rows[0]["host"], "claude")
 
     def test_drain_flag_preserves_other_projects(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -171,7 +172,8 @@ class HookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             # Only install for cursor
-            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1", TRACE_HOME=str(project / "trace-home"))
+            env = dict(os.environ, HOME=str(project / "home"), TRACE_FORCE_PROJECT_HOOKS="1",
+                       TRACE_HOME=str(project / "trace-home"))
             subprocess.run(
                 [sys.executable, str(installer), "--project", str(project), "--agents", "cursor"],
                 check=True,
@@ -188,7 +190,8 @@ class HookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             # Install for multiple agents: claude and codex
-            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1", TRACE_HOME=str(project / "trace-home"))
+            env = dict(os.environ, HOME=str(project / "home"), TRACE_FORCE_PROJECT_HOOKS="1",
+                       TRACE_HOME=str(project / "trace-home"))
             subprocess.run(
                 [sys.executable, str(installer), "--project", str(project), "--agents", "claude,codex"],
                 check=True,
@@ -197,10 +200,43 @@ class HookTests(unittest.TestCase):
             self.assertTrue((project / "CLAUDE.md").exists())
             self.assertTrue((project / "AGENTS.md").exists())
             self.assertFalse((project / ".cursor" / "rules" / "trace.mdc").exists())
-            claude = json.loads((project / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
+            claude = json.loads((project / ".claude" / "settings.json").read_text(encoding="utf-8"))
+            self.assertEqual({"SessionStart", "Stop", "SessionEnd"}, set(claude["hooks"]))
+            for event, expected in (("SessionStart", "cue_context.py"), ("Stop", "--event Stop"),
+                                    ("SessionEnd", "--event SessionEnd")):
+                command = claude["hooks"][event][0]["hooks"][0]["command"]
+                self.assertIn(expected, command)
+                self.assertIn("--host claude", command)
+                self.assertIn(str(project / ".trace" / "hooks"), command)
             cmd = claude["hooks"]["Stop"][0]["hooks"][0]["command"]
             self.assertIn("--event Stop", cmd)
             self.assertIn("--host claude", cmd)
+            # Reinstall is idempotent and retains unrelated user settings.
+            claude["permissions"] = {"defaultMode": "acceptEdits"}
+            (project / ".claude" / "settings.json").write_text(json.dumps(claude), encoding="utf-8")
+            subprocess.run([sys.executable, str(installer), "--project", str(project), "--agents", "claude",
+                            "--mode", "standard"], check=True,
+                           env=dict(os.environ, HOME=str(project / "home"), TRACE_HOME=str(project / "trace-home"),
+                                    TRACE_FORCE_PROJECT_HOOKS="1"))
+            again = json.loads((project / ".claude" / "settings.json").read_text(encoding="utf-8"))
+            self.assertEqual(again["permissions"], claude["permissions"])
+            for event in ("SessionStart", "Stop", "SessionEnd"):
+                self.assertEqual(len(again["hooks"][event]), 1)
+            subprocess.run([sys.executable, str(installer), "--project", str(project), "--uninstall"],
+                           check=True, env=dict(os.environ, HOME=str(project / "home"),
+                                                TRACE_HOME=str(project / "trace-home")))
+            self.assertEqual(json.loads((project / ".claude" / "settings.json").read_text())["permissions"],
+                             claude["permissions"])
+            self.assertNotIn("hooks", json.loads((project / ".claude" / "settings.json").read_text()))
+
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            subprocess.run([sys.executable, str(installer), "--project", str(project), "--agents", "claude",
+                            "--mode", "standard"], check=True,
+                           env=dict(os.environ, HOME=str(project / "home"), TRACE_HOME=str(project / "trace-home"),
+                                    TRACE_FORCE_PROJECT_HOOKS="1"))
+            standard = json.loads((project / ".claude" / "settings.json").read_text(encoding="utf-8"))
+            self.assertEqual({"SessionStart", "Stop", "SessionEnd"}, set(standard["hooks"]))
 
     def test_install_project_local_mode_skips_tracked_rules(self):
         installer = SCRIPT.parents[1] / "install_project.py"
@@ -222,7 +258,8 @@ class HookTests(unittest.TestCase):
                     "local",
                 ],
                 check=True,
-                env=dict(os.environ, TRACE_HOME=str(project / "trace-home"), TRACE_FORCE_PROJECT_HOOKS="1"),
+                env=dict(os.environ, HOME=str(project / "home"), TRACE_HOME=str(project / "trace-home"),
+                         TRACE_FORCE_PROJECT_HOOKS="1"),
             )
             self.assertEqual((project / "AGENTS.md").read_text(encoding="utf-8"), "# Existing\n")
             self.assertEqual((project / "CLAUDE.md").read_text(encoding="utf-8"), "# Existing Claude\n")
@@ -239,3 +276,13 @@ class HookTests(unittest.TestCase):
             self.assertIn("CLAUDE.local.md", exclude)
             prefs = json.loads((project / ".trace" / "preferences.json").read_text(encoding="utf-8"))
             self.assertEqual(prefs["mode"], "default")
+            local_claude = json.loads((project / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
+            self.assertEqual({"SessionStart", "Stop", "SessionEnd"}, set(local_claude["hooks"]))
+            for event in ("SessionStart", "Stop", "SessionEnd"):
+                command = local_claude["hooks"][event][0]["hooks"][0]["command"]
+                self.assertIn("--host claude", command)
+                self.assertIn(str(project / ".trace" / "hooks"), command)
+            subprocess.run([sys.executable, str(installer), "--project", str(project), "--uninstall"],
+                           check=True, env=dict(os.environ, HOME=str(project / "home"),
+                                                TRACE_HOME=str(project / "trace-home")))
+            self.assertNotIn("hooks", json.loads((project / ".claude" / "settings.local.json").read_text()))

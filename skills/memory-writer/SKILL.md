@@ -5,7 +5,7 @@ description: Record project-work setup and resource decisions with evidence, own
 
 # Trace memory writer
 
-Run the project-local `tracectl brief` and use its exact session ID. Never cat session files.
+Run the project-local `tracectl brief` and use its exact session ID. Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` or `tracectl brief`.
 Use `tracectl formats memory` or `tracectl formats cleanup` for the input and `tracectl record` to save it.
 
 - Read the current Item / Actions instruction and preferences before changing memory.

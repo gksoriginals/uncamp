@@ -5,7 +5,7 @@ description: At project-work end, stop session-owned workloads by default unless
 
 # Trace session end
 
-Run the project-local `tracectl brief` and use its exact session ID. Use `tracectl session-status` for state. Never cat session files or sidecars.
+Run the project-local `tracectl brief` and use its exact session ID. Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` or `tracectl brief`.
 
 - Run `tracectl full-pass` when there is setup, reconciliation or inventory work to do. Walk locked Item / Actions, honor suppressions, and record relevant findings.
 - SessionEnd stops noted and verified session-owned workloads unless the user chose keep. Stop records the turn cue and usage. If the host has no lifecycle hook, use `tracectl session-end` when the session actually ends.

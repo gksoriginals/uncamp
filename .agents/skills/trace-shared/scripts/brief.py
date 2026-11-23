@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  full-pass {scope}\n  note-workload {scope} --file -\n  session-status {scope}")
     print("  formats <topic>")
     print("Use .trace/tmp for inputs and logs. Walk Item / Actions. Trash needs consent.")
+    print("Never read .trace/sessions or .trace/state files; use session-status or brief.")
     print("Stop checkpoints usage. SessionEnd stops owned workloads unless kept.")
     return 0
 

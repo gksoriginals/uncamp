@@ -354,7 +354,7 @@ def _close_session(
         write_session(root, document)
         return document
     if late_close_reason:
-        document.update(late_close=True, late_close_reason=late_close_reason)
+        document.update(late_close=True, late_close_reason=late_close_reason, close_reason=late_close_reason)
     owned = [row for identifier in dict.fromkeys([session_id, *(aliases or [])])
              for row in _load_owned(root, identifier)]
     stopped: list[dict] = []
@@ -685,7 +685,8 @@ def _session_documents(root: Path):
         if "." in path.stem:
             continue
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            document = read_session(root, raw["session_id"])
             if path == session_file(root, document["session_id"]):
                 yield path, document
         except (KeyError, OSError, TypeError, ValueError):

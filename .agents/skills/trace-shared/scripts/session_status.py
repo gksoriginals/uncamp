@@ -23,8 +23,11 @@ def main() -> int:
     args = parser.parse_args()
     try:
         root, identifier, _, _, _ = resolve(args.project_root, args.session_id)
-        if args.session_id is None and not read_session_exists(root, identifier):
-            identifier = latest_session_id(root)
+        if args.session_id is None:
+            latest = latest_session_id(root)
+            active = (identifier if read_session_exists(root, identifier) and
+                      not read_session(root, identifier).get("ended_at") else None)
+            identifier = active or latest
         if identifier is None:
             print("No Trace sessions exist for this project.", file=sys.stderr)
             return 1

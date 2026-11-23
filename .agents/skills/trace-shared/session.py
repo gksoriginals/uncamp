@@ -6,11 +6,19 @@ import hashlib
 import json
 import os
 import re
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .core import MIN_HEALTH_WINDOW_SECONDS, SchemaError, atomic_write_text, exclusive_lock, metric_off
+from .core import (
+    MIN_HEALTH_WINDOW_SECONDS,
+    SchemaError,
+    atomic_write_bytes,
+    atomic_write_text,
+    exclusive_lock,
+    metric_off,
+)
 
 
 # Session, baseline, and health-score contract (ADR-0070).
@@ -254,6 +262,8 @@ def close_record(
     )
     document = dict(document)
     document["ended_at"] = stamp
+    if document.get("late_close_reason"):
+        document["close_reason"] = document["late_close_reason"]
     document["after"] = {"captured_at": stamp, "metrics": normalize_metrics(metrics)}
     health = scored["health"]
     start, end = parse_stamp(document.get("started_at")), parse_stamp(stamp)
@@ -286,6 +296,15 @@ def close_record(
 
 
 def write_session(project_root: Path | str, document: dict[str, Any]) -> Path:
+    document = dict(document)
+    bulky = ("process_baseline", "footprint_mark", "cache_paths", "reported_cache_paths", "tmp_dirs",
+             "candidates", "stop_phase",
+             "late_cache_paths")
+    sidecar = read_baseline(project_root, document)
+    moved = {key: document.pop(key) for key in bulky if key in document}
+    if moved:
+        sidecar.setdefault("session_fields", {}).update(moved)
+        write_baseline(project_root, document["session_id"], sidecar)
     path = session_file(project_root, document["session_id"])
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, json.dumps(document, indent=2, ensure_ascii=False) + "\n")
@@ -299,6 +318,8 @@ def read_session(project_root: Path | str, session_id: str) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         raise SchemaError("session schema_version must be 1")
+    sidecar = read_baseline(Path(project_root), data)
+    data.update(sidecar.get("session_fields") or {})
     return data
 
 
@@ -458,17 +479,26 @@ def trace_estimate(samples: list[dict], *, transcript: bool = False) -> dict:
 
 
 def baseline_file(project_root: Path | str, session_id: str) -> Path:
-    return session_file(project_root, session_id).with_suffix(".baseline.json")
+    return Path(project_root).expanduser() / ".trace" / "state" / f"{safe_session_id(session_id)}.baseline.z"
 
 
 def read_baseline(root: Path, document: dict) -> dict:
     path = baseline_file(root, document["session_id"])
     if path.is_file():
-        return json.loads(path.read_text(encoding="utf-8"))
+        raw = path.read_bytes()
+        try:
+            return json.loads(zlib.decompress(raw).decode("utf-8"))
+        except zlib.error:
+            return json.loads(raw.decode("utf-8"))
+    # Read pre-state-dir sidecars during upgrade.
+    legacy = session_file(root, document["session_id"]).with_suffix(".baseline.json")
+    if legacy.is_file():
+        return json.loads(legacy.read_text(encoding="utf-8"))
     return {key: document[key] for key in ("process_baseline", "footprint_mark") if key in document}
 
 
 def write_baseline(root: Path, session_id: str, baseline: dict) -> None:
     path = baseline_file(root, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, json.dumps(baseline, separators=(",", ":")) + "\n")
+    payload = json.dumps(baseline, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    atomic_write_bytes(path, zlib.compress(payload, level=9))

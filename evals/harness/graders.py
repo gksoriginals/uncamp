@@ -619,7 +619,9 @@ def _install_roundtrip(workspace: Path) -> Check:
     # Eval fixtures always exercise project hooks (plugin wake-up is a separate path).
     os.environ["TRACE_FORCE_PROJECT_HOOKS"] = "1"
     previous_home = os.environ.get("TRACE_HOME")
+    previous_user_home = os.environ.get("HOME")
     os.environ["TRACE_HOME"] = str(workspace / "trace-home")
+    os.environ["HOME"] = str(workspace / "home")
     module.wire(project, script)
     module.wire(project, script)
     agents = (project / "AGENTS.md").read_text(encoding="utf-8")
@@ -628,7 +630,7 @@ def _install_roundtrip(workspace: Path) -> Check:
     problems = []
     if agents.count(module.START) != 1 or claude.count(module.START) != 1 or rule.count(module.START) != 1:
         problems.append("rule line is missing or duplicated")
-    for rel in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.local.json"):
+    for rel in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json"):
         text = (project / rel).read_text(encoding="utf-8")
         if text.count("enqueue.py") != 2:
             problems.append(f"{rel} does not have stop and session-end")
@@ -649,6 +651,10 @@ def _install_roundtrip(workspace: Path) -> Check:
         os.environ.pop("TRACE_HOME", None)
     else:
         os.environ["TRACE_HOME"] = previous_home
+    if previous_user_home is None:
+        os.environ.pop("HOME", None)
+    else:
+        os.environ["HOME"] = previous_user_home
     if problems:
         return Check("install_roundtrip", False, "; ".join(problems))
     return Check("install_roundtrip", True, "rule and hooks install, reinstall, uninstall, and opt out")

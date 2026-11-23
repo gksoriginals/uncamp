@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -250,6 +251,7 @@ class HookLifecycleTests(unittest.TestCase):
         exited = read_session(self.project, "exited")
         self.assertTrue(exited["late_close"])
         self.assertIn("without SessionEnd", exited["late_close_reason"])
+        self.assertEqual(exited["close_reason"], exited["late_close_reason"])
         self.assertEqual(exited["health"]["reliability"], "partial")
         self.assertIsNone(read_session(self.project, "running")["ended_at"])
 
@@ -331,8 +333,21 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertIn("Session status-after-unattributed", result.stdout)
         self.assertIn("Unattributed CLI calls 2", result.stdout)
 
+    def test_session_status_without_id_selects_latest_ended_session(self):
+        self.start(session_id="ended-status")
+        ended = self.cli("session-end", "--session-id", "ended-status")
+        self.assertEqual(ended.returncode, 0, ended.stdout + ended.stderr)
+        status = self.cli("session-status")
+        self.assertIn("Session ended-status ·", status.stdout)
+
     def test_small_simulated_session_with_context_rereads(self):
         identifier = "budget"
+        # A representative nested home tree exercises the deep footprint mark.
+        for index in range(160):
+            leaf = self.home / f"workspace-{index:03d}" / "nested" / "cache"
+            leaf.mkdir(parents=True)
+            for entry in range(8):
+                (leaf / f"artifact-{entry:02d}.bin").write_bytes(b"x" * 256)
         env = dict(self.env, TRACE_SESSION_ID=identifier)
         started = self.run_command(SKILLS / "hooks" / "cue_context.py", "--host", "codex",
                                    data={"session_id": identifier}, env=env)
@@ -374,9 +389,20 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertEqual(measured["method"], "transcript+cli_bytes/4")
         self.assertGreater(measured["context_estimate"], measured["direct_estimate"] * 10)
         self.assertLessEqual(measured["context_estimate"], TRACE_SESSION_TOKEN_BUDGET)
+        baseline_path = self.state / "state" / "budget.baseline.z"
+        session_path = self.state / "sessions" / "budget.json"
+        sidecar_size = baseline_path.stat().st_size
+        session_size = session_path.stat().st_size
+        expanded_baseline_size = len(zlib.decompress(baseline_path.read_bytes()))
+        legacy_session = {key: value for key, value in document.items()
+                          if key not in {"process_baseline", "footprint_mark"}}
+        expanded_session_size = len((json.dumps(legacy_session, indent=2, ensure_ascii=False) + "\n").encode())
+        self.assertLessEqual(sidecar_size, 50_000)
+        self.assertLessEqual(session_size, 6_000)
         # Budget evidence for maintainers running the fixture.
         print(f"Trace budget fixture: {size} stdout bytes, {measured['direct_estimate']} direct tokens, "
-              f"{measured['context_estimate']} context tokens over {measured['calls']} attributed outputs")
+              f"{measured['context_estimate']} context tokens over {measured['calls']} attributed outputs; "
+              f"session {expanded_session_size}->{session_size} B, sidecar {expanded_baseline_size}->{sidecar_size} B")
 
     def test_formats_and_skills_have_bounded_entry_points(self):
         for topic in (None, "session", "workload", "memory", "cleanup", "items"):
