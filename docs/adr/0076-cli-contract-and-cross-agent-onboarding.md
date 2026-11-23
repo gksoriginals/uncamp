@@ -16,9 +16,14 @@ depending on human-readable output.
 versioned contracts with schemas. Host detection, rule surfaces, skill paths,
 and support tiers live in one data table. Host identity and events remain
 adapter inputs to the shared lifecycle. Uninstall moves host-level Trace
-packages to Trash, removes tagged host rules, and retains protected project
-`.trace` state. Record purging remains unavailable under the existing state
-protection rule.
+packages to Trash and removes tagged host rules. Project `.trace` state is
+retained by default. `uninstall --purge-records --yes` explicitly moves the
+supported Trace record paths to Trash; it never permanently deletes data. Host
+opt-outs are persistent in Trace-owned state, with the environment variable
+retained as an extra override. An install-manifest entry whose host files are
+all gone is treated as a user opt-out during automatic onboarding. Documented
+hook surfaces use the shared Trace hook shim; other hosts receive their
+documented rule surface and next-session fallback.
 
 ## Consequences
 

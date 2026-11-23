@@ -9,11 +9,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 SHARED = Path(__file__).resolve().parents[1]
 CLI_SRC = SHARED / "scripts" / "tracectl"
 sys.path.insert(0, str(SHARED.parent))
+from shared.cli_contract import HOSTS, _configure_project_rules, _doctor_state, detect_hosts, init_hosts  # noqa: E402
 
 
 class TraceCliTests(unittest.TestCase):
@@ -54,7 +56,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(init.returncode, 0, init.stderr)
             installed = json.loads(init.stdout)
             self._assert_schema("init", installed)
-            self.assertEqual((installed["contract"], installed["contract_version"]), ("trace.cli/init", "1.0"))
+            self.assertEqual((installed["contract"], installed["contract_version"]), ("trace.cli/init", "1.1"))
             self.assertTrue((home / ".cursor" / "skills" / "trace-shared" / "scripts" / "tracectl").is_file())
             self.assertTrue((project / ".trace" / "bin" / "tracectl").is_symlink())
             hook_config = home / ".codex" / "hooks.json"; hook_config.parent.mkdir(parents=True, exist_ok=True)
@@ -178,6 +180,106 @@ class TraceCliTests(unittest.TestCase):
             self.assertTrue(payload.get("needs_inventory"))
             self.assertEqual(payload.get("inventory_work"), [])
             self.assertIn("harness's available tools", payload.get("next", ""))
+
+    def test_persistent_host_disable_enable_and_user_removed_install(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"; home.mkdir(); (home / ".cursor").mkdir()
+            disabled = self._contract_command("init", home, "--disable-host", "cursor", "--json")
+            self.assertEqual(disabled.returncode, 0, disabled.stderr)
+            self.assertEqual(json.loads(disabled.stdout)["hosts"]["cursor"]["tier"], "disabled")
+            auto = self._contract_command("init", home, "--host", "auto", "--dry-run", "--json")
+            self.assertFalse(any("cursor skill" in line for line in json.loads(auto.stdout)["actions"]))
+            doctor = json.loads(self._contract_command("doctor", home, "--json").stdout)
+            self.assertTrue(any("cursor is disabled" in advice for advice in doctor["advice"]))
+            self.assertFalse(any(item.startswith("cursor:") for item in doctor["missing"]))
+            enabled = self._contract_command("init", home, "--enable-host", "cursor", "--json")
+            self.assertEqual(enabled.returncode, 0, enabled.stderr)
+            install = self._contract_command("init", home, "--host", "cursor", "--json")
+            self.assertEqual(install.returncode, 0, install.stderr)
+            shutil.rmtree(home / ".cursor" / "skills")
+            (home / ".cursor" / "hooks.json").unlink(missing_ok=True)
+            shutil.rmtree(home / ".cursor" / "plugins", ignore_errors=True)
+            removed = json.loads(self._contract_command("status", home, "--json").stdout)
+            self.assertEqual(removed["hosts"]["cursor"]["tier"], "disabled")
+            self.assertIn("removed by the user", removed["hosts"]["cursor"]["disabled_reason"])
+            auto_again = json.loads(self._contract_command("init", home, "--host", "auto", "--dry-run", "--json").stdout)
+            self.assertFalse(any("cursor skill" in line for line in auto_again["actions"]))
+            doctor = json.loads(self._contract_command("doctor", home, "--json").stdout)
+            self.assertTrue(any("user" in advice and "cursor" in advice for advice in doctor["advice"]))
+
+    def test_documented_host_rules_and_hook_shims_are_installed_idempotently(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"; home.mkdir()
+            (home / ".gemini").mkdir()
+            for host, rule, hook in (("gemini", ".gemini/GEMINI.md", ".gemini/settings.json"),
+                                     ("copilot", ".copilot/copilot-instructions.md", ".copilot/hooks/trace.json"),
+                                     ("kiro", ".kiro/steering/trace.md", ".kiro/hooks/trace.json"),
+                                     ("opencode", ".config/opencode/AGENTS.md", ".config/opencode/plugins/trace.js")):
+                first = self._contract_command("init", home, "--host", host, "--json")
+                self.assertEqual(first.returncode, 0, first.stderr)
+                self.assertIn("trace-rule:start", (home / rule).read_text())
+                self.assertIn("trace-hook", (home / hook).read_text())
+                again = self._contract_command("init", home, "--host", host, "--json")
+                self.assertEqual(again.returncode, 0, again.stderr)
+                self.assertEqual((home / rule).read_text().count("trace-rule:start"), 1)
+            self.assertTrue((home / ".trace" / "bin" / "trace-hook").is_file())
+
+    def test_all_host_adapters_have_global_and_project_rule_surfaces(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp); home = base / "home"; home.mkdir(); project = base / "project"; project.mkdir()
+            init_hosts(list(HOSTS), home, dry_run=False)
+            for host, adapter in HOSTS.items():
+                for relative in adapter["rules"]:
+                    self.assertIn("trace-rule:start", (home / relative).read_text(), host)
+                if adapter.get("hook"):
+                    self.assertTrue((home / adapter["hook_path"]).is_file(), host)
+                    self.assertIn("trace-hook", (home / adapter["hook_path"]).read_text(), host)
+            copilot = json.loads((home / ".copilot/hooks/trace.json").read_text())
+            self.assertEqual(copilot["version"], 1)
+            self.assertIn("type", copilot["hooks"]["sessionStart"][0])
+            kiro = json.loads((home / ".kiro/hooks/trace.json").read_text())
+            self.assertEqual(kiro["version"], "v1")
+            self.assertTrue(all("trigger" in hook and "action" in hook for hook in kiro["hooks"]))
+            goose = json.loads((home / ".agents/plugins/trace/hooks/hooks.json").read_text())
+            self.assertEqual(goose["hooks"]["SessionStart"][0]["hooks"][0]["type"], "command")
+            opencode = (home / ".config/opencode/plugins/trace.js").read_text()
+            self.assertIn("ctx.event.subscribe", opencode)
+            _configure_project_rules(project, list(HOSTS))
+            for host in HOSTS:
+                for relative in __import__("shared.cli_contract", fromlist=["_project_rule_paths"])._project_rule_paths(host):
+                    self.assertIn("trace-rule:start", (project / relative).read_text(), host)
+            with mock.patch.dict(os.environ, {"PATH": str(Path(sys.executable).parent)}):
+                doctor = _doctor_state(home, detect_hosts(home, app_root=base / "no-apps"))
+            self.assertEqual(doctor["missing"], [])
+
+    def test_purge_records_requires_yes_and_moves_records_to_trash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"; home.mkdir()
+            record = home / ".trace" / "sessions" / "one.json"; record.parent.mkdir(parents=True); record.write_text("{}")
+            refused = self._contract_command("uninstall", home, "--purge-records", "--json")
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn("requires explicit --yes", refused.stderr)
+            self.assertTrue(record.exists())
+            fakebin = home / "test-tools"; fakebin.mkdir()
+            swift = fakebin / "swift"
+            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).resolve(); h=Path(os.environ['HOME']).resolve(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+            swift.chmod(0o755)
+            purge = self._contract_command("uninstall", home, "--purge-records", "--yes", "--json", path=f"{fakebin}:{os.environ.get('PATH','')}")
+            self.assertEqual(purge.returncode, 0, purge.stderr + purge.stdout)
+            self.assertFalse(record.exists())
+            self.assertTrue(any("moved to Trash" in line for line in json.loads(purge.stdout)["actions"]))
+
+    def test_status_attributes_linked_trash_bytes_to_session(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"; home.mkdir()
+            project = home / "project"; (project / ".trace" / "sessions").mkdir(parents=True)
+            session = {"session_id": "session-1", "agent": "codex", "started_at": "2026-11-23T10:00:00Z",
+                       "health": {"label": "steady", "passed": True}, "tokens": {}, "stopped": [], "kept": [], "ended_at": "now"}
+            (project / ".trace" / "sessions" / "session-1.json").write_text(json.dumps(session))
+            (project / ".trace" / "trash-ledger.jsonl").write_text(json.dumps({"kind": "trash_move", "session_id": "session-1", "bytes_moved_to_trash": 4321}) + "\n")
+            payload = json.loads(self._contract_command("status", home, "--project", str(project), "--json").stdout)
+            self.assertEqual(payload["sessions"][0]["disk_reclaimed"], 4321)
+            self.assertEqual(payload["totals"]["disk_reclaimed"], 4321)
 
 
 if __name__ == "__main__":

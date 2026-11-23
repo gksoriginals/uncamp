@@ -69,8 +69,8 @@ def is_trace_state(path: Path | str) -> bool:
     return False
 
 
-def is_never_delete(path: Path | str, never_touch: list[str] | None = None) -> bool:
-    if is_trace_state(path):
+def is_never_delete(path: Path | str, never_touch: list[str] | None = None, *, allow_trace_record: bool = False) -> bool:
+    if is_trace_state(path) and not allow_trace_record:
         return True
     raw = Path(path).expanduser()
     # Relative / non-absolute paths are refused (same as app TrashService).
@@ -280,6 +280,7 @@ def move_to_trash(
     enforce_git_guards: bool = True,
     never_touch: list[str] | None = None,
     allow_installed_metadata: bool = False,
+    allow_trace_records: bool = False,
 ) -> Path:
     """Move one relative path into trash_root if it is exactly consented and not protected.
 
@@ -306,11 +307,15 @@ def move_to_trash(
         refuse_trash_if_suppressed(workspace, relative_path=relative_path)
     except ValueError as exc:
         raise TrashError(str(exc)) from exc
+    trace_record_names = {"sessions", "memory", "hook-queue.jsonl", "index.md", "decide-later.md",
+                          "insights.md", "events.jsonl", "trash-ledger.jsonl", "coverage.jsonl"}
+    approved_trace_record = (allow_trace_records and source.parent.name == ".trace"
+                             and source.name in trace_record_names)
     installed_metadata = (allow_installed_metadata and source.parent.name == ".trace"
                           and source.name in {"skills_source.txt", "install-manifest.json"})
-    if is_trace_state(source) and not installed_metadata:
+    if is_trace_state(source) and not (installed_metadata or approved_trace_record):
         raise TrashError(f"trace-state: {relative_path}")
-    if is_never_delete(source, never_touch=never_touch) and not installed_metadata:
+    if is_never_delete(source, never_touch=never_touch, allow_trace_record=approved_trace_record) and not installed_metadata:
         raise TrashError(f"never-delete: {relative_path}")
     if enforce_git_guards and is_linked_worktree_path(source, workspace):
         raise TrashError(f"linked-worktree-agent-enact: {relative_path}")
@@ -499,6 +504,7 @@ def record_trash_move(
     bytes_moved: int | None = None,
     only_copy: bool | None = None,
     content_digest: str | None = None,
+    session_id: str | None = None,
 ) -> dict[str, Any]:
     """Append a Trash move. only_copy defaults to True when no rescue content matches."""
     root = Path(project_root).expanduser().resolve()
@@ -519,6 +525,7 @@ def record_trash_move(
         "fingerprint": fingerprint_before,
         "content_sha256": digest,
         "bytes_moved_to_trash": bytes_moved,
+        "session_id": session_id,
         "rescued_copy_kept": rescued,
         "only_copy_in_trash": bool(only_copy),
         "note": (

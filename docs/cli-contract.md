@@ -1,7 +1,7 @@
 # tracectl JSON contract
 
 `tracectl init`, `status`, `doctor`, and `uninstall` support `--json`. Every
-result includes a stable contract name and `contract_version`, currently `1.0`.
+result includes a stable contract name and `contract_version`, currently `1.1`.
 Schemas live in `skills/shared/contracts/`.
 
 Consumers must ignore unknown fields. Compatible additions, including optional
@@ -13,11 +13,29 @@ versioning is independent and comes from `skills/shared/VERSION`.
 receipts, open-session count, decide-later count, and aggregate outcomes. Host
 capability tiers are adapters from the onboarding research; detection is based
 on PATH executables, config directories, and app bundles. `init --host auto`
-configures detected, non-opted-out hosts. Opt-outs live in
-`~/.trace/host-opt-outs.json` (`{"hosts":["claude"]}`); the
-`TRACE_DISABLED_HOSTS` environment variable can also provide comma-separated
-host opt-outs. Claude config and settings are not inspected for detection.
-`doctor` reports each host's tier,
-missing rule surface, and fix command. Disk artifacts are moved to Trash during
-uninstall; project `.trace` state, including its installed helper and inert hook
-copies, remains protected. `--purge-records` is reserved and currently rejected.
+configures detected, enabled hosts. Persistent opt-outs live in
+`~/.trace/host-opt-outs.json`; use `tracectl init --disable-host H` and
+`--enable-host H`. `TRACE_DISABLED_HOSTS` is an additional process-level
+override. If the install manifest lists a host but its Trace files are all gone,
+status and doctor show it as disabled; auto-init leaves it alone until an
+explicit `init --host H`. Claude config and settings are never inspected.
+
+Host adapters write tagged Trace rule blocks to documented global rule files
+and to project rule files when `init --project` is used. Hosts with documented
+hook/plugin surfaces call the shared `~/.trace/bin/trace-hook`; other hosts
+receive their documented rule surface and next-session fallback. Doctor reports
+disabled hosts with the enabling command, and actionable missing files/hooks
+for enabled hosts. Session-linked Trash ledger rows are included in that
+session's `disk_reclaimed`; unlinked rows still contribute to project totals.
+
+| Tier | Hosts and limits |
+| --- | --- |
+| Tier 1 | Codex, Claude Code, Cursor local, Gemini CLI, Antigravity, Goose, Factory Droid |
+| Tier 1 with host limits | Copilot (hooks preview), Devin Desktop (start fallback), Cline (hooks opt-in), Amp (agent-end fallback), OpenCode (next-start fallback), Kiro (session-end on CLI V3), Junie (early-access hooks) |
+| Tier 2 | Roo Code, Zed |
+| Tier 3 | Aider |
+
+Disk artifacts move to Trash during uninstall. Project `.trace` state remains
+protected by default. `uninstall --purge-records` moves Trace session, memory,
+and ledger records to Trash and requires explicit `--yes`; it never permanently
+deletes records. With `--project`, it includes that project's record paths.

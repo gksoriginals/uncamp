@@ -7,8 +7,13 @@ from shared.trash import fingerprint, move_to_trash
 
 path = Path(sys.argv[1]).expanduser().absolute()
 installed_metadata = len(sys.argv) > 2 and sys.argv[2] == "--installed-metadata"
+purge_records = "--purge-records" in sys.argv[2:]
+record_names = {"sessions", "memory", "hook-queue.jsonl", "index.md", "decide-later.md",
+                "insights.md", "events.jsonl", "trash-ledger.jsonl", "coverage.jsonl"}
 if installed_metadata and (path.parent.name != ".trace" or path.name not in {"skills_source.txt", "install-manifest.json"}):
     raise SystemExit("refusing non-installer metadata path")
+if purge_records and (path.parent.name != ".trace" or path.name not in record_names):
+    raise SystemExit("refusing non-record Trace path")
 if path.exists():
     # Installer callers supply exact owned package paths, never a glob or a parent tree.
     expected = fingerprint(path)
@@ -20,6 +25,7 @@ if path.exists():
         "enforce_project_mode": False,
         "enforce_git_guards": False,
         "allow_installed_metadata": installed_metadata,
+        "allow_trace_records": purge_records,
     }
     if sys.platform == "darwin":
         kwargs["mode"] = "macos"

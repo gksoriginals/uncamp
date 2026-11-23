@@ -26,6 +26,7 @@ from shared.storage import account_after_trash, allocated_bytes, free_space_byte
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
+    parser.add_argument("--session-id", help="Link this Trash move to the active session receipt")
     parser.add_argument("--relative", required=True, help="Path relative to project root")
     parser.add_argument("--consent", action="store_true")
     parser.add_argument(
@@ -77,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         bytes_moved=account.get("bytes_moved_to_trash"),
         only_copy=args.only_copy,
         content_digest=digest_before,
+        session_id=args.session_id,
     )
     print(
         json.dumps(
