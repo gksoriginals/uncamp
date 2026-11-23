@@ -1,66 +1,156 @@
-# Trace implementation guide
+# Trace engineering guide
 
-This guide describes the current checkout. Source code defines behavior; this document records the observed boundaries and points to their implementations. Product intent and history remain in the [PRD](prd.md) and [ADRs](adr/README.md). ADRs preserve past decisions and may describe superseded behavior.
+This guide describes the implementation in this repository: the macOS app, the `tracectl` command surface, the shared Python runtime, the host adapters, project records, and the main lifecycle flows.
 
-## Product boundaries
+## System shape
 
-Trace manages local resources used or created by project work and coding agents: stored artifacts, active workloads, and project-local setup that affects resource use. It does not perform general Mac cleanup or system monitoring. Portable skills nudge the coding-agent harness to inspect, research, act with authorization and record outcomes. The harness chooses discovery and action tools from what the host and project provide. Trace's shared scripts handle wake/record coordination and safety-sensitive filesystem operations; they are not a process manager or a required inventory method. The native app configures projects, reads local memory, requests an optional agent review, and displays proposals. Consent and workload/cleanup enactment happen in the coding-agent harness.
+Trace has three cooperating layers:
 
-Safety invariants:
+1. **Agent-facing layer:** the `trace`, `hygienic-setup`, `session-end-cleanup`, and `memory-writer` skills provide instructions to the coding-agent harness. Host adapters receive lifecycle events and enqueue small cues.
+2. **Local runtime:** `skills/shared/` contains the CLI contract and the Python code for project state, session lifecycle, measurements, resource identities, approval checks, Trash, recovery, and memory records. The project-local `.trace/bin/tracectl` shim resolves the project's installed runtime.
+3. **macOS app:** `app/Trace/` is a SwiftUI window app. Its `TraceCLIClient` calls `tracectl` with JSON, and `TraceStore` projects the response into UI models. The app owns its own settings and presentation database; it is not the writer for project memory or session records.
 
-- Never permanently delete or empty macOS Trash.
-- Respect the never-delete/protected paths and per-item suppressions.
-- Recheck the path fingerprint at action time. A proposal or prior outcome is not consent.
-- `record_only` never Trashes. Session-owned workloads stop by default in either mode unless `keep_workload_kinds` says otherwise. Disk deletion in `default` still needs current approval or an exact path-and-fingerprint approval.
-- Resolve linked worktrees to their primary checkout. Do not act on `.trace/` or Trace Application Support as cleanup resources.
-- Uncertainty means ask in the harness and record the choice.
+The runtime is deliberately not a resource classifier. The coding-agent harness decides which resources matter, investigates unfamiliar resources, reads user context, and chooses any proposed action. The runtime supplies measurements, lifecycle provenance, stable identities, policy checks, and recordkeeping.
 
-## Runtime surfaces
-
-### Skills and shared helpers
-
-The source skills are in `skills/{hygienic-setup,session-end-cleanup,memory-writer,trace}/`. Shared schemas, memory handling, project scope, hook queues, safety checks, Trash helpers, and `tracectl` live under `skills/shared/`. `tracectl init/status/doctor/uninstall/prefs` are the canonical versioned contract commands; see [cli-contract.md](cli-contract.md). `skills/install.sh` is a compatibility wrapper. `scripts/sync_plugins.py` generates checked-in host bundles and Trace-owned repository mirrors from `skills/hooks/`, `plugins/hooks-src/`, and the source skills. `skills/install_project.py` owns project wiring; `skills/trash_existing.py` is the package Trash boundary.
-
-Hooks enqueue only. Project hooks are a self-contained copy of `enqueue.py`, `resolve_shared.py`, and `cue_context.py`. Cursor registers `sessionEnd` as well as `stop`; Claude project hooks use the active local or standard settings file. `tracectl drain-hooks` persists stranded cues into `.trace/pending-cues.jsonl` when no session is open. An agent that observed its own resource-relevant setup edit may call `tracectl setup-change-cue`; it records a relative path and session metadata only. `tracectl brief` is the short entry point. Baseline marks and verbose receipts live in compressed `.trace/state/`; `.trace/sessions/` contains compact readable session summaries. Agents use `tracectl session-status` or `tracectl brief` for session state. `session-start`, `note-workload --file`, and `session-end` record the baseline and stop session-owned workloads. Ownership is the noted tree or group, or a process that was not in the session-start baseline, started on or after session start, and has cwd under the project. Other processes started during the session are candidates and are not signaled. Cache paths for the session come from `--caches` JSON. `/tmp` scratch is by create or modify time. Home entry marks include a bounded nested timestamp probe so deep writes can be compared to a starting size; an incomplete probe affects reliability only when the changed resource is attributable. Unlinked unknown-start paths remain compact context and do not make storage partial. CLI output is attributed to the host session, or the sole open project session; otherwise it goes to `.trace/unattributed-usage.jsonl`, whose count appears in `session-status`. Without an ID, `session-status` selects the host-bound or most recent project session. See ADR-0071 and ADR-0073. Storage kind is the kind recorded on the item; path text does not select it (ADR-0072). `full-pass` drains cues and emits current Item / Actions, setup paths to inspect, coverage and Trash-only-copy risks. It does not scan project resources or return an inventory; the harness chooses how to inspect a project when its skills call for that work. `find-signals` is an optional, limited storage-facts shortcut, never an exhaustive inventory or decision engine. Full-pass is a handoff to the agent, not completion: the agent still walks records, researches unknown kinds, decides, records, and enacts only clear approvals. The installed project gate is checked before skill behavior can write or act.
-
-The source of truth for the memory envelope and revisions is [the shared contract](../skills/shared/item-memory.md). Stable item IDs identify findings; multiple findings in one file require semantic anchors, while workload records use typed runtime URIs and exact identities. Skills append project memory and update the project index. The app does not write skill-owned memory directly; item edits are composed as agent tasks.
+## Repository components
 
 ### macOS app
 
-The app entry point and window lifecycle are in `app/Trace/TraceApp.swift` and `RootView.swift`. `TraceCLIClient` is the shared process boundary for versioned CLI JSON: installed `~/.local/bin/tracectl` is preferred, `TRACECTL_PATH` is the explicit fallback override, calls have a timeout, unknown JSON fields are tolerated, and incompatible contract major versions are rejected. Setup and project wiring use `init`/`uninstall`; settings and project suppressions use `prefs`; `TraceStore.refresh` consumes the `status` project read model; `projects` owns discovery preferences; item edits use `memory set`; and `SessionSupervisor` polls CLI-owned `run` processes. `AppDatabase` retains UI appearance, run history and the legacy action journal. The migration is partial: discovery scanning still uses `ProjectDiscovery`, `TraceStore` retains unused local writers/parsers, and Home still groups activity in Swift. See the action inventory in [app/README.md](../app/README.md) and ADR-0077.
+- `TraceApp.swift`, `RootView.swift`, `AppModel.swift`, and `Views/` implement setup, Home, project cards, settings, activity and session views.
+- `TraceCLIClient.swift` is the app's process boundary. It resolves an installed CLI, accepts only JSON objects with a `trace.cli/*` contract and compatible major version, and turns nonzero command exits into UI errors.
+- `TraceStore.swift` reads global CLI status and app preferences, then loads project-scoped status for session history. It builds the project's current Item / Actions view from status events and items.
+- `AppDatabase.swift` writes app-only settings, action journal, session checkpoints and run history under `~/Library/Application Support/Trace/`.
+- `AgentProbe.swift`, `SessionSupervisor.swift`, and `BackgroundReview.swift` probe and run supported agents. The app's headless review commands currently support Cursor (`cursor-agent -p`) and Codex (`codex exec`). The app polls the CLI run state and can cancel the stored process group after checking its identity.
 
-The CLI `projects scan` currently looks below persisted project roots for git worktrees and returns evidence; dismissal is stored in `~/.trace/app-preferences.json`. The app scan has not yet moved off `ProjectDiscovery`, which still performs its older repository/footprint search. Project setup goes through `tracectl init --project`; project-only uninstall retains `.trace` state.
+The app can configure a discovered project, set its mode, suppress or restore items, set workload keep preferences, set protected paths, and start an agent review. The app is not a cleanup executor: disk actions are proposed and enacted by the coding agent using the CLI's guarded operations.
 
-`tracectl run start|status|cancel` owns headless review process state and logs; the Swift `SessionSupervisor` only starts, polls, cancels and displays results. Cursor and Codex are the current Python launch adapters. The app does not execute Trash. `tracectl memory set` appends an item revision against the base event ID and rejects stale edits.
+### Shared runtime and CLI
 
-`BackgroundReview` is opt-in, hourly, and alive only while the app runs. Its timer starts CLI-owned background runs; enablement is persisted in CLI app preferences. Closing a window is separate from quitting the app.
+`skills/shared/cli_contract.py` implements the versioned JSON contract (`trace.cli/*`, currently contract version 1.3) for app-facing commands: `init`, `status`, `projects`, `doctor`, `uninstall`, `prefs`, `memory`, and `run`. Contract errors use a command envelope with an error code and message. The thin `skills/shared/scripts/tracectl` dispatches other commands to their helper scripts.
 
-The current CLI run launcher supports Cursor and Codex in headless mode. Other host names in setup or installer code do not establish run-launch support.
+The helper command surface includes:
 
-## Data ownership and paths
+- Project and installation: `init`, `status`, `projects`, `doctor`, `uninstall`, `project-root`.
+- Session lifecycle and usage: `session-start`, `session-end`, `session-status`, `session-usage`, `note-workload`, `brief`.
+- Resource review: `full-pass`, `find-signals`, `coverage-report`, `drain-hooks`, `kind-upsert`.
+- Memory and decisions: `items`, `record`, `formats`, `setup-change-cue`.
+- Guarded disk operations and accounting: `consent-check`, `trash-check`, `trash-path`, `trash-worktree`, `rescue-paths`, `space-account`.
 
-| Data | Owner | Location |
+`--json` is supported by the contract commands and lifecycle reports where implemented. The app validates the JSON envelope and contract major version; it does not import Python modules or read private session files.
+
+### Skills, installation and host adapters
+
+The `skills/` directory contains the four agent skills, their shared helpers, and the installer. `install_manifest.py` enumerates the shared runtime and selected skills, hashes their files, writes a manifest, and lets `doctor` report stale or missing installs.
+
+`cli_contract.py` holds host detection and host-specific rule and hook configuration. `install_project.py` installs project rule surfaces and copies lifecycle hook adapters under `.trace/hooks/`. Standard mode uses the tracked rule surfaces supported by each host; local mode writes local rule files. Project opt-out prevents project wiring. Host opt-out state is stored separately from the install manifest.
+
+The repository includes adapters/configuration for Codex, Claude, Cursor, Antigravity, Gemini, Copilot, Devin/Windsurf, Cline, Roo, Amp, OpenCode, Aider, Goose, Kiro, Zed, Junie, and Factory. Detection and lifecycle support differ by host. Host names and capability tiers are data in `cli_contract.py`; they are not equivalent promises that every host fires every event.
+
+Canonical hook implementations live in `skills/hooks/`. `scripts/sync_plugins.py` propagates those sources into host bundles. Hook adapters resolve the shared runtime and project root, normalize host payloads, and call the lifecycle functions. Project hooks enqueue lifecycle cues; draining and agent review are performed by the runtime/harness flow.
+
+## State ownership and layout
+
+### Per-project state
+
+Project-local runtime data lives under `.trace/`, except that linked worktrees resolve to the primary checkout's shared Trace state. The main records include:
+
+- `preferences.json` — project mode, suppressed items and kept workload kinds.
+- memory records under `.trace/memory/` — append-only JSONL events plus a Markdown projection for project Item / Actions and outcome history.
+- `sessions/` — per-session record documents, workload notes, host identity bindings, and resumable window history.
+- `state/` — compressed session baseline sidecars, kept separate from the normal agent-facing read path.
+- `hooks/` and `hook-queue.jsonl` — copied adapters and queued lifecycle cues.
+- `bin/tracectl` and installed skill files — project-local CLI shim and shared runtime.
+- `tmp/` — transient input and log workspace used by agent workflows.
+
+The Python runtime writes project state. Event history is append-oriented; current Item / Actions rows are projections from active events and their revisions. Revising an instruction adds a new event linked to the previous event rather than erasing the earlier one. Cleanup outcomes are separate records from instructions and do not grant future cleanup permission.
+
+### Host and app state
+
+Host install manifests, opt-outs, CLI run handles, and global app preferences live under `~/.trace/`. The app database lives under Application Support and is written by the app. Project preferences are exposed through the CLI contract and mirrored into app state only where the app needs a global project index or presentation setting.
+
+## Session lifecycle
+
+### Start
+
+1. A host SessionStart adapter reads its event payload and resolves a project root and host/session identity.
+2. `hook_lifecycle.start()` validates that the project is configured and not opted out, maps the host identity to a stable session ID, and creates or resumes a session window.
+3. The runtime captures point readings for workload counts, memory, CPU and storage, plus a bounded storage footprint mark. The ports field is currently unprobed and remains zero. It stores the compact session document separately from a compressed baseline sidecar.
+4. The baseline process facts and timestamp support later provenance checks. The host anchor and binding help separate concurrent agent sessions in a shared checkout.
+5. `brief` returns the exact project CLI and session ID plus the commands and safety context for the active session.
+
+If a host only provides a late stop/end cue, the runtime can create a late session record. Its health/attribution is marked partial where the start baseline was unavailable.
+
+### During work
+
+- The harness can note a workload with PID, process group, start time, cwd, command and a harness-chosen kind. The runtime records these facts for later identity matching.
+- Hooks enqueue setup, checkpoint and end cues. Queue operations deduplicate and associate cues with project and session identity. They do not decide what resources count or perform disk cleanup.
+- The harness runs `full-pass` when setup, reconciliation or inventory work warrants it. Resource discovery, external research and decisions remain with the harness.
+- `record` validates and writes memory events. The memory writer may revise Item / Actions or append observed outcomes while retaining prior event history.
+
+### End and stop policy
+
+At session end, the runtime updates usage and transcript-derived token estimates where the host supplies supported data, checks explicitly noted workload identities, and may stop eligible workloads. The workload planner uses noted process facts, process-group/tree relationships, the session-start baseline, start-time window, project cwd, host linkage, concurrent session state, and per-project keep preferences. It rechecks identity immediately before signaling. Ambiguous or unverified processes are kept as candidates/unresolved evidence instead of being signaled.
+
+The session close then captures after readings, compares them with the baseline, records stopped/kept/candidate details, computes health dimensions, and writes the closed session record. Setup cues still queued at end are reflected in the setup dimension. Session-end hooks are the normal lifecycle path; manual `session-end` is available for hosts without a usable end hook.
+
+## Measurements and interpretation
+
+The session code defines these measured metrics:
+
+| Metric | Dimension | Meaning |
 | --- | --- | --- |
-| Project index | Skills/bootstrap | `~/.trace/index.md` (app can read legacy `index.json`). |
-| Item / Actions and evidence | Skills/memory writer | `<project>/.trace/memory/`. |
-| Deferred choices | Skills; CLI status read model | `<project>/.trace/decide-later.json` (markdown remains a legacy source). |
-| Mode, suppressions, hooks, receipts | Skills/shared helpers and project setup | `<project>/.trace/`. |
-| App settings | CLI, except appearance | `~/.trace/app-preferences.json` and app appearance in `~/Library/Application Support/Trace/`. |
-| Headless run state and output | CLI | `~/.trace/app-runs/`. |
-| Legacy run history and recovery journal | App | `~/Library/Application Support/Trace/`; no longer used as the run backend. |
+| Processes | Workloads | Count of session-owned PIDs supplied to the point capture; session-start also stores a separate process identity baseline |
+| Ports | Workloads | No port probe is implemented; this field currently reads as zero |
+| Containers | Workloads | Count returned by `docker ps -q` when Docker is available |
+| Simulators | Workloads | Count returned by `xcrun simctl list devices booted` on macOS |
+| Memory bytes | Health | RSS summed for the supplied session-owned PIDs |
+| CPU percent | Health | CPU readings summed for the supplied session-owned PIDs |
+| Disk bytes | Storage | Captured project storage reading, adjusted by measured extra growth where available |
 
-Never treat project `.trace/` as disposable. Memory is append-oriented: revisions link to prior instructions, and cleanup outcomes retain evidence of what occurred. Current rows are projections; historical events remain available locally.
+Health compares start and end values using per-metric noise floors; it is a baseline comparison, not a general Mac health score. The score is the percentage of metrics within their thresholds. Storage also records measured cache and scratch growth, changed project entries and explicit cache-path evidence. Reading budgets and unreadable paths can produce partial or unknown results. Platform cache roots are measurement scopes; their names do not determine whether an item should be removed.
 
-## Agent sessions
+Host token use is recorded only where transcript or host data is available. Trace also reports its own measured CLI/hook token estimates when supported. Missing usage remains unknown rather than being treated as zero evidence of work.
 
-`SessionSupervisor` owns only the UI polling task and run identifier. The CLI launches the headless agent, persists its process group and output log, returns status/output, and checks the recorded process group before cancellation. The UI cannot reply to interactive agent permission prompts or resume host protocol sessions. Only Cursor and Codex launchers are implemented.
+## Memory and Item / Actions
 
-Run prompts direct the agent to use installed Trace skills and keep consent in the harness. Item edits require the base event ID, and the shared memory writer rejects stale revisions. Run output is a CLI log tail; it is not a structured usage report.
+Memory events are validated against the shared schema logic, redacted for common credential shapes, and appended to the project's event history. Event fields can describe the resource identity and location, the action instruction, reasoning, evidence IDs, user conditions, project consumers, session attribution, review status, resource observations, proposals, cleanup receipts and explicit approvals.
 
-## Installer and support boundaries
+The Item / Actions table is a current-state projection. A revised instruction references its prior event ID through `correction_of`, preserving the previous version. Suppressions are stored in project preferences and hide matching rows from display and agent action. Resource kinds are selected by the harness and can be recorded as categories; the runtime does not ship a fixed cleanup taxonomy as policy.
 
-`skills/install.sh` installs host skills, optional project configuration, hooks, and the `tracectl` helper. Host plugins under `plugins/` package hook behavior. `scripts/install-app.sh` moves its exact prior build Products directory and `/Applications/Trace.app` bundle to macOS Trash with fingerprint rechecks before rebuilding and installing. The never-delete policy still protects the rest of `/Applications` and all contents beneath the Trace bundle. Check both installer branches and plugin manifests before making a support claim. `skills/install.sh --help` is the CLI option reference.
+## Disk safety and recovery
 
-## Verification and docs
+Disk operations pass through shared safety code in `trash.py` and the CLI helpers. The runtime checks project scope, Trace-state protection, never-touch paths, suppression, record-only mode, path identity/fingerprint, Git tracked/dirty state where relevant, and explicit or exact standing approval. A path is fingerprinted again at action time. The operation moves the item to macOS Trash and records a receipt; it does not permanently unlink the item.
 
-The required repository policy is [agent-policy.md](agent-policy.md). Fixture evals and shared checks live in `evals/` and `skills/shared/tests/`; a fixture pass is not a live end-to-end agent result. The design document is a visual/product exploration, not an implementation contract. The dogfood and live eval reports describe dated observations. Numbered ADRs are immutable historical records unless explicitly amended; update their index and current docs when implementation changes.
+Linked-worktree review includes checks for active processes, unpushed commits and ignored files unique to the worktree. Recovery helpers can preserve or restore eligible content from Trace rescue storage. Space accounting reports allocated bytes and free-space effects. These checks provide evidence and guardrails; they do not choose a cleanup candidate on the user's behalf.
+
+## App flow and deep review
+
+On launch, `TraceStore` loads app settings and app-owned journals, reads global `tracectl status`, and projects projects, events, current items, decide-later records, totals and activity. It reads status for each project to populate detailed session history. Project setup and preference mutations call CLI commands and refresh the projection.
+
+When a user starts a review, `SessionSupervisor` asks `tracectl run start` to launch the selected Cursor or Codex command in the project directory. The CLI stores the run ID, process identity, command and output log under `~/.trace/app-runs/`. The app polls status and requests cancellation by run ID. Optional hourly review uses the same run mechanism while the app is open and enabled. It is a harness run with the configured agent, not an in-process inventory engine.
+
+## Project setup, opt-out and uninstall
+
+`init` installs selected skills for detected or explicit hosts, installs the shared CLI and its manifest, and can wire a project to chosen hosts and mode. It is designed to be repeatable. `doctor` checks the installed bundle against manifest hashes and reports repair commands. The app's project discovery identifies candidate repositories and lets a user configure, dismiss or untrack them.
+
+Projects can be configured as `default` or `record_only`. Record-only mode allows evidence and memory recording but blocks cleanup actions. Project opt-out prevents Trace rules/hooks from being installed or used for that project. Host integrations can be disabled independently.
+
+`uninstall` removes Trace wiring and moves installed Trace files to Trash. Project Trace records are retained by default. Purging records is a distinct explicit operation guarded by `--yes` and the Trash safety checks.
+
+## Evaluation and verification code
+
+`skills/shared/tests/` contains unit and contract tests for the runtime, session contracts, memory, approvals, hook lifecycle and CLI behavior. `evals/` contains reference behaviors, fixture cases, harness/grader code and optional live scenarios. These exercise implementation components; they do not by themselves establish a successful live end-to-end session with every host.
+
+## Key source files
+
+- `skills/shared/cli_contract.py` — app CLI contracts, host detection, install/configure/status and command parsing.
+- `skills/shared/hook_lifecycle.py` — session start/end, host identity resolution, hook dispatch and close behavior.
+- `skills/shared/session.py` — session records, baselines, metrics and health scoring.
+- `skills/shared/workloads.py` — process facts, ownership planning, identity checks and signaling.
+- `skills/shared/storage.py` — project/cache/scratch measurements and footprint accounting.
+- `skills/shared/memory.py` — append-only event history and current item projection.
+- `skills/shared/preferences.py` and `skills/shared/approvals.py` — project mode, suppressions, keep preferences and approval matching.
+- `skills/shared/trash.py` — Trash, fingerprints, never-touch checks, rescue and linked-worktree assessment.
+- `skills/shared/hook_queue.py` — enqueue, drain, handoff and cue deduplication.
+- `app/Trace/Services/TraceCLIClient.swift` and `app/Trace/Store/TraceStore.swift` — app/runtime boundary and read projection.
+- `scripts/sync_plugins.py` — generated plugin and hook bundle synchronization.

@@ -1,60 +1,98 @@
 # Trace
 
-Trace helps coding agents manage resources used or created by project work: stored artifacts, active workloads and project setup that affects local resource use. Its current product is a set of portable Agent Skills and a native macOS app. The skills nudge the harness to inspect, research, decide, act with authorization and record outcomes using its own tools. The app configures projects, reads local records, and can request a scoped review. It does not monitor or enact resource actions.
+<p align="center">
+  <img src="app/Trace/Assets.xcassets/TraceMark.imageset/trace-mark.png" alt="Trace radar mark" width="112">
+</p>
 
-Trace manages project-work resources, not general Mac clutter, system health or continuous telemetry. See the [implementation guide](docs/engineering.md) for the current code paths and data boundaries. The [PRD](docs/prd.md), [design](docs/design.md), and [ADRs](docs/adr/README.md) retain product intent and decision history; older proposals are not proof of current behavior.
+**Trace helps keep a developer's Mac clean by managing resources created or used during coding work.** It helps coding agents find and understand project resources, keep useful ones, and clean up leftovers safely.
 
-## Current behavior
+Coding agents can leave behind running processes, temporary files, build data, caches, containers, simulator state, and setup changes. Trace connects these resources to the projects and sessions that use them, so the agent can make informed decisions and the user can see what happened.
 
-- Project mode is `default` or `record_only`. Both modes find, decide, and record. Session-owned workloads stop at session end unless a keep preference says otherwise. `record_only` never Trashes; `default` still requires explicit approval before a disk deletion.
-- Skills and hooks work with the app closed. Hooks only enqueue cues. `tracectl drain-hooks` persists stranded cues. `tracectl brief` is the short entry point. Session end records a baseline score.
-- The app reads `~/.trace/index.md` and per-project `.trace` records into a local SQLite database. It refreshes local records while active without a model call.
-- App Run is a review/proposal flow. It can write coverage receipts and verified cleanup proposals; it never moves items to Trash. The coding harness owns consent and enactment.
-- Linked worktrees resolve to the primary checkout for project scope. `.trace/` and Trace Application Support are not cleanup targets.
+## The distinctive idea
 
-## Install and build
+Trace does not guess that a file or process is unwanted because its name looks familiar. The coding agent brings the judgment: it investigates what a resource does, who depends on it, whether it can be recreated, and whether it should stay. When the answer is unclear, the agent can research the resource and ask the user.
 
-The app targets macOS 14 or later. Build it with Xcode and XcodeGen:
+Trace makes that judgment actionable and safer. It gives the agent project context and session evidence, remembers the user's instructions, checks ownership and identity, requires consent for disk cleanup, and records the outcome. The result is resource management that adapts to the project instead of relying on a fixed list of cleanup rules.
 
-```bash
-cd app
-brew install xcodegen
-xcodegen generate
-open Trace.xcodeproj
+## How Trace works
+
+```mermaid
+flowchart LR
+    A[Project work] --> B[Agent investigates resources]
+    B --> C[Trace checks ownership and user rules]
+    C --> D[Keep, stop a workload, or Trash an approved file]
+    D --> E[Record the outcome]
 ```
 
-To install and launch the local dogfood build, run `./scripts/install-app.sh` from the repository root after quitting Trace. The installer moves the prior exact build products and `/Applications/Trace.app` bundle to macOS Trash with fingerprint checks; other Applications paths remain protected.
+The agent brings the resource judgment. Trace connects it to the project and session, applies the relevant checks, and records what happened. Lifecycle hooks provide session cues; they do not independently classify resources or remove files. Trace does not continuously monitor the Mac.
 
-To install the portable skills for a host:
+## Examples
 
-```bash
-./skills/install.sh --host codex
+### A development server left running
+
+**Example flow:** Start preview → record its process identity → session ends → Trace verifies and stops it unless the project says to keep it. If identity is uncertain, Trace leaves it running for review.
+
+This ties workload cleanup to the session that started it, rather than stopping every process with a familiar name.
+
+### A generated project artifact
+
+**Example flow:** Agent investigates the file → user approves that specific item → Trace rechecks its identity → Trace moves it to macOS Trash and records the result. If the file changed or is protected, Trace refuses the move.
+
+Trace keeps the item recoverable in Trash. The user decides when to empty Trash.
+
+### A project-specific exception
+
+One project relies on a local model or container that should remain running between sessions. The user records a keep instruction for that resource kind. Future session cleanup respects that preference, while other verified session-owned workloads can still be stopped. The decision is stored with the project so it does not have to be rediscovered each time.
+
+## What Trace manages
+
+Trace's scope is resources connected to coding work in configured projects:
+
+- **Active workloads:** processes started for project sessions, with identity and ownership checks before stopping.
+- **Stored project resources:** files and generated artifacts the agent has investigated, with guarded approval and Trash flows for cleanup.
+- **Project setup and decisions:** setup changes, keep preferences, ignored items, protected paths, and durable Item / Actions instructions.
+- **Session effects:** available baseline comparisons for workloads, memory, CPU, storage, and usage, shown alongside the recorded session history.
+
+The agent chooses what to inspect and decides whether a resource is unwanted. Trace provides an optional, limited storage-facts shortcut, not an exhaustive inventory. Measurements may be partial when a host starts late or a path cannot be read.
+
+## Trace for macOS
+
+The native Mac app is the place to manage configured projects and review their resource history. It shows project instructions and activity, session records and impact; supports project discovery and setup; and lets the user set project preferences, ignored items, and protected paths. It can also launch an agent-led review.
+
+The app launches deep reviews through Cursor or Codex. Trace skills and lifecycle adapters also support other coding-agent hosts, with lifecycle capabilities varying by host. The coding agent performs resource investigation and proposes actions; the app itself does not move project files to Trash.
+
+## Safety and privacy
+
+- Trace works within configured project-work scope; it is not a general-purpose Mac cleaner.
+- `record_only` projects can gather and record findings but cannot clean up resources.
+- Disk cleanup needs current user consent or an exact matching standing approval. Trace rechecks identity and moves approved items to Trash, never permanently deleting them.
+- Session-owned workloads stop by default after identity verification, unless a keep preference applies. Uncertain ownership is left for review.
+- Project records are stored locally in the project's `.trace/` directory. App settings and presentation history are stored locally on the Mac.
+- Trace does not scrape credential files. A review that invokes Cursor or Codex may send the selected project scope and prompt to that provider.
+
+## Try Trace from this checkout
+
+Install Trace skills for a detected agent:
+
+```sh
+./skills/install.sh --host auto
+```
+
+Or choose a host explicitly:
+
+```sh
 ./skills/install.sh --host cursor
-./skills/install.sh --host cursor --project ~/code/project
-./skills/install.sh --help
 ```
 
-`tracectl` lands in `~/.local/bin`. Codex runs a hook only after you set `[hooks.state."<path>:stop:0:0"] trusted_hash` in `~/.codex/config.toml`. The installer prints that and does not write the file.
+Connect a project and configure its agent hooks:
 
-Project wiring and opt-out options are documented in [skills/README.md](skills/README.md). Review installer scope before running it because it changes host or project configuration.
-
-## Repository map
-
-- `app/` — SwiftUI macOS app, local store, discovery, and agent session adapters.
-- `skills/` — three skills, shared schemas/helpers, hooks, installer, and CLI.
-- `plugins/` — host-native plugin and hook packaging.
-- `evals/` — fixture evaluations and separately labeled live scenarios.
-- `docs/adr/` — historical decisions, including superseded proposals.
-
-## Contributing
-
-Read [AGENTS.md](AGENTS.md) and [docs/agent-policy.md](docs/agent-policy.md) before changing code. Keep changes focused and update the docs that describe changed behavior. Do not weaken data-safety or compatibility contracts. Follow the repository's testing policy and report the exact checks run.
-
-Useful checks, when applicable:
-
-```bash
-python3 -m unittest discover -s skills/shared/tests -v
-python3 evals/run.py --agent skill --split test
+```sh
+./skills/shared/scripts/tracectl init --project /path/to/project --host cursor --mode local
 ```
 
-Fixture evaluations are not live Cursor or Codex evaluations. See [docs/evals.md](docs/evals.md).
+Start a coding-agent session in that project. Where supported, lifecycle hooks establish the session context. Use `/trace` in the agent to view or update project resource instructions; run `tracectl doctor` to check the installation.
+
+## Learn more
+
+- [Engineering guide](docs/engineering.md) — how the app, agent skills, CLI, session lifecycle, and local records fit together.
+- [CLI contract](docs/cli-contract.md) — command and JSON interfaces.
