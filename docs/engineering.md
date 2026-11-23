@@ -27,15 +27,15 @@ The source of truth for the memory envelope and revisions is [the shared contrac
 
 ### macOS app
 
-The app entry point and window lifecycle are in `app/Trace/TraceApp.swift` and `RootView.swift`. `TraceCLIClient` is the shared process boundary for versioned CLI JSON: installed `~/.local/bin/tracectl` is preferred, `TRACECTL_PATH` is the explicit fallback override, calls have a timeout, unknown JSON fields are tolerated, and incompatible contract major versions are rejected. The totals pill uses `tracectl status --json`; project preference reads and writes use `tracectl prefs`. The rest of the app still has its legacy backend: `TraceStore` reads the shared index and each project's memory/decision files, then computes current Item / Actions; `AppDatabase` owns settings, run history, and recovery journal. Do not describe the app as fully CLI-backed until the action inventory in [app/README.md](../app/README.md) is migrated.
+The app entry point and window lifecycle are in `app/Trace/TraceApp.swift` and `RootView.swift`. `TraceCLIClient` is the shared process boundary for versioned CLI JSON: installed `~/.local/bin/tracectl` is preferred, `TRACECTL_PATH` is the explicit fallback override, calls have a timeout, unknown JSON fields are tolerated, and incompatible contract major versions are rejected. Setup and project wiring use `init`/`uninstall`; settings and project suppressions use `prefs`; `TraceStore.refresh` consumes the `status` project read model; `projects` owns discovery preferences; item edits use `memory set`; and `SessionSupervisor` polls CLI-owned `run` processes. `AppDatabase` retains UI appearance, run history and the legacy action journal. The migration is partial: discovery scanning still uses `ProjectDiscovery`, `TraceStore` retains unused local writers/parsers, and Home still groups activity in Swift. See the action inventory in [app/README.md](../app/README.md) and ADR-0077.
 
-`ProjectDiscovery` looks under selected roots for repositories and recognized storage footprints. It does not perform a whole-disk scan or clean discovered paths. Project setup writes local `.trace` state and hooks; standard project rules are an installer option.
+The CLI `projects scan` currently looks below persisted project roots for git worktrees and returns evidence; dismissal is stored in `~/.trace/app-preferences.json`. The app scan has not yet moved off `ProjectDiscovery`, which still performs its older repository/footprint search. Project setup goes through `tracectl init --project`; project-only uninstall retains `.trace` state.
 
-`RunConductor` and `SkillComposer` create the agent review request. The review is scoped to listed projects, writes a coverage receipt even for a completed clean review, and may record verified cleanup proposals. The app turns eligible proposal records into informational cards. It never enacts Trash. Item memory edits use the same agent session pathway and append a revision through the memory-writer skill.
+`tracectl run start|status|cancel` owns headless review process state and logs; the Swift `SessionSupervisor` only starts, polls, cancels and displays results. Cursor and Codex are the current Python launch adapters. The app does not execute Trash. `tracectl memory set` appends an item revision against the base event ID and rejects stale edits.
 
-`BackgroundReview` is opt-in, hourly, and alive only while the app runs. It invokes project review and never enacts cleanup. Closing a window is separate from quitting the app; terminating the app cancels Trace-owned agent work.
+`BackgroundReview` is opt-in, hourly, and alive only while the app runs. Its timer starts CLI-owned background runs; enablement is persisted in CLI app preferences. Closing a window is separate from quitting the app.
 
-The currently implemented app adapters are Cursor ACP and Codex app-server. Other host names in setup or installer code do not establish app session support.
+The current CLI run launcher supports Cursor and Codex in headless mode. Other host names in setup or installer code do not establish run-launch support.
 
 ## Data ownership and paths
 
@@ -43,18 +43,19 @@ The currently implemented app adapters are Cursor ACP and Codex app-server. Othe
 | --- | --- | --- |
 | Project index | Skills/bootstrap | `~/.trace/index.md` (app can read legacy `index.json`). |
 | Item / Actions and evidence | Skills/memory writer | `<project>/.trace/memory/`. |
-| Deferred choices | Skills; app reads and updates local status | `<project>/.trace/decide-later.md` (legacy JSON supported by parser). |
+| Deferred choices | Skills; CLI status read model | `<project>/.trace/decide-later.json` (markdown remains a legacy source). |
 | Mode, suppressions, hooks, receipts | Skills/shared helpers and project setup | `<project>/.trace/`. |
-| App settings, run history, recovery journal | App only | `~/Library/Application Support/Trace/` (or app-specific configured database path). |
-| App update coordination | App | `<project>/.trace/item-edits/`. |
+| App settings | CLI, except appearance | `~/.trace/app-preferences.json` and app appearance in `~/Library/Application Support/Trace/`. |
+| Headless run state and output | CLI | `~/.trace/app-runs/`. |
+| Legacy run history and recovery journal | App | `~/Library/Application Support/Trace/`; no longer used as the run backend. |
 
 Never treat project `.trace/` as disposable. Memory is append-oriented: revisions link to prior instructions, and cleanup outcomes retain evidence of what occurred. Current rows are projections; historical events remain available locally.
 
 ## Agent sessions
 
-`SessionSupervisor` owns a session and streams adapter events to the UI. `CursorACPAdapter` and `CodexAppServerAdapter` implement their respective protocols; `AgentAdapter` defines the common interface. The UI can reply to a permission request, cancel work, and resume using saved session identifiers. Do not describe this as a universal adapter: the other `AgentKind` cases are not app session adapters.
+`SessionSupervisor` owns only the UI polling task and run identifier. The CLI launches the headless agent, persists its process group and output log, returns status/output, and checks the recorded process group before cancellation. The UI cannot reply to interactive agent permission prompts or resume host protocol sessions. Only Cursor and Codex launchers are implemented.
 
-Run prompts are proposal-only. They instruct the agent to inspect the selected roots, write receipts/proposals, and avoid cleanup. Item-edit prompts limit writes to the listed memory/decision/index files and require conflict detection against the base event. App display of usage is not evidence of complete usage accounting; inspect the adapter and persistence path before making claims about totals.
+Run prompts direct the agent to use installed Trace skills and keep consent in the harness. Item edits require the base event ID, and the shared memory writer rejects stale revisions. Run output is a CLI log tail; it is not a structured usage report.
 
 ## Installer and support boundaries
 

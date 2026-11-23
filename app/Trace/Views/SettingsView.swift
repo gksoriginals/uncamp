@@ -21,11 +21,8 @@ struct SettingsView: View {
 
     /// Opt-outs that are not selected roots — typically Home "Dismiss" on unconfigured cards.
     private var dismissedDiscoveries: [String] {
-        let selected = Set(store.settings.selectedRoots.map { ProjectDiscovery.canonicalPath($0).lowercased() })
-        return store.settings.optedOutProjects
-            .map(ProjectDiscovery.canonicalPath)
-            .filter { !selected.contains($0.lowercased()) }
-            .sorted()
+        let response = try? TraceCLIClient().scanProjects()
+        return (response?.object["dismissed"] as? [String] ?? []).sorted()
     }
 
     var body: some View {
@@ -88,19 +85,19 @@ struct SettingsView: View {
                         Spacer()
                         Toggle("Opt out", isOn: Binding(
                             get: {
-                                let key = ProjectDiscovery.canonicalPath(root)
+                                let key = URL(fileURLWithPath: root).standardizedFileURL.path
                                 return store.settings.optedOutProjects.contains {
-                                    ProjectDiscovery.canonicalPath($0).compare(key, options: [.caseInsensitive, .literal]) == .orderedSame
+                                    URL(fileURLWithPath: $0).standardizedFileURL.path.compare(key, options: [.caseInsensitive, .literal]) == .orderedSame
                                 }
                             },
                             set: { on in
                                 // Persist immediately — same store as Home "Dismiss" on discoveries.
-                                _ = store.setOptedOut(root, optedOut: on)
+                                model.setProjectOptOut(root, optedOut: on)
                             }
                         ))
                         .toggleStyle(.checkbox)
                         Button("Remove") {
-                            store.removeSelectedRoot(root)
+                            model.removeProjectRoot(root)
                         }
                         .foregroundStyle(TraceColor.critical)
                     }
@@ -152,8 +149,7 @@ struct SettingsView: View {
                             Text(path).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Button("Restore") {
-                                _ = store.setOptedOut(path, optedOut: false)
-                                Task { await model.scanForProjects() }
+                                model.restoreDiscovery(path: path)
                             }
                         }
                     }
@@ -347,23 +343,23 @@ struct SettingsView: View {
     }
 
     private func applyStaged() {
-        store.skillsOptIn.save()
         // Normalize opt-out paths so discovery matching stays stable across relaunch.
-        store.settings.optedOutProjects = Array(Set(store.settings.optedOutProjects.map(ProjectDiscovery.canonicalPath))).sorted()
-        try? store.database.saveSettings(store.settings)
+        store.settings.optedOutProjects = Array(Set(store.settings.optedOutProjects.map {
+            URL(fileURLWithPath: $0).standardizedFileURL.resolvingSymlinksInPath().path
+        })).sorted()
         do {
-            let firstRoot = store.settings.selectedRoots.first
-            let opted = firstRoot.map { ProjectDiscovery.canonicalPath($0) }
-            let project: String?
-            if let opted, store.settings.optedOutProjects.contains(where: {
-                ProjectDiscovery.canonicalPath($0).compare(opted, options: [.caseInsensitive, .literal]) == .orderedSame
-            }) {
-                project = nil
-            } else {
-                project = firstRoot
+            let cli = TraceCLIClient()
+            _ = try cli.appPreference("project_roots", value: store.settings.selectedRoots)
+            _ = try cli.appPreference("opted_out_projects", value: store.settings.optedOutProjects)
+            _ = try cli.appPreference("preferred_agent", value: store.settings.preferredAgent)
+            _ = try cli.appPreference("enabled_agents", value: store.settings.enabledAgents)
+            _ = try cli.appPreference("never_touch", value: store.settings.neverTouch)
+            _ = try cli.appPreference("background_review_enabled", value: store.settings.backgroundReviewEnabled)
+            _ = try cli.appPreference("skills_by_agent", value: store.skillsOptIn.agents)
+            for agent in enabledAgents {
+                let skills = store.skillsOptIn[agent].skillDirectoryNames
+                _ = try cli.runJSON(["init", "--host", agent.rawValue, "--skills", skills.joined(separator: ","), "--json"], timeout: 120)
             }
-            let enabled = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
-            _ = try SkillInstaller.install(optIn: store.skillsOptIn, enabledAgents: enabled, projectPath: project)
         } catch {
             probeMessage = error.localizedDescription
         }

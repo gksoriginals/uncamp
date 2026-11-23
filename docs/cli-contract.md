@@ -1,7 +1,8 @@
 # tracectl JSON contract
 
-`tracectl init`, `status`, `doctor`, `uninstall`, and `prefs` support `--json`. Every
-result includes a stable contract name and `contract_version`, currently `1.2`.
+`tracectl init`, `status`, `doctor`, `uninstall`, `prefs`, `projects`, `memory`, and
+`run` support `--json`. Every result includes a stable contract name and
+`contract_version`, currently `1.3`.
 The output schemas are defined together as `CLI_CONTRACT_SCHEMAS` in
 `skills/shared/cli_contract.py` and travel with the shared CLI implementation.
 
@@ -10,8 +11,12 @@ fields, use a minor contract-version bump. Removing or changing a field's
 meaning or type requires a major bump and a new schema. CLI/skills package
 versioning is independent and comes from `skills/shared/VERSION`.
 
-`status` is a read model: host detection, indexed projects, recent session
-receipts, open-session count, decide-later count, and aggregate outcomes. Host
+`status` is the app read model: host detection, indexed projects with evidence
+and mirrored mode, current Item / Actions rows, session records, open
+Decide-later rows, activity events and aggregate outcomes. `status --project
+PATH --json` scopes those rows to one project. `projects scan|dismiss|restore`
+owns persisted discovery state; `projects untrack` removes a project from the
+app index and selected roots without unwiring it. Host
 capability tiers are adapters from the onboarding research; detection is based
 on PATH executables, config directories, and app bundles. `init --host auto`
 configures detected, enabled hosts. Persistent opt-outs live in
@@ -41,8 +46,22 @@ protected by default. `uninstall --purge-records` moves Trace session, memory,
 and ledger records to Trash and requires explicit `--yes`; it never permanently
 deletes records. With `--project`, it includes that project's record paths.
 
-`prefs get`, `prefs set-mode`, `prefs suppress`, `prefs unsuppress`, and
-`prefs keep-workload` read or update the canonical project
+`prefs get`, `prefs set-mode`, `prefs suppress`, `prefs suppress-item`,
+`prefs unsuppress`, and `prefs keep-workload` read or update the canonical project
 `.trace/preferences.json` through `skills/shared/preferences.py`. They preserve
 unknown JSON fields in contract responses and return the current normalized
 preference record.
+
+`prefs app-get` and `prefs app-set --key KEY --value JSON` store app configuration
+under `~/.trace/app-preferences.json`; the app's appearance remains local UI
+state. `init --project PATH --project-only --host HOST --mode local|standard`
+configures one project through the existing project installer. `uninstall
+--project PATH` unwires only that project and retains its `.trace` records.
+
+`memory set --project PATH --item ID --base-event-id EVENT_ID` appends a revision
+to the current item. A stale base event is rejected. `run start --project PATH
+--agent cursor|codex --json` creates a headless review and returns a `run_id`;
+`run status --run-id ID` reads its state/output and `run cancel --run-id ID`
+cancels only the process group created for that run. `--background` marks starts
+made by the app's optional scheduler in CLI preferences. Cleanup consent and
+Trash enactment remain harness-owned under ADR-0058.

@@ -75,6 +75,53 @@ struct TraceCLIClient {
         guard major == Self.supportedMajor else { throw ClientError.incompatibleVersion(version) }
         return Response(data: dataBox.data, object: object, contract: contract, contractVersion: version)
     }
+
+    func status(project: String? = nil) throws -> Response {
+        var arguments = ["status"]
+        if let project { arguments += ["--project", project] }
+        arguments.append("--json")
+        let response = try runJSON(arguments)
+        guard response.contract == "trace.cli/status" else { throw ClientError.invalidContract }
+        return response
+    }
+
+    func scanProjects() throws -> Response {
+        let response = try runJSON(["projects", "scan", "--json"])
+        guard response.contract == "trace.cli/projects" else { throw ClientError.invalidContract }
+        return response
+    }
+
+    func updateDiscovery(_ action: String, path: String) throws -> Response {
+        guard ["dismiss", "restore", "untrack"].contains(action) else { throw ClientError.invalidContract }
+        return try runJSON(["projects", action, "--path", path, "--json"])
+    }
+
+    func configureProject(_ path: String, hosts: [String], mode: String, projectOnly: Bool = false) throws -> Response {
+        var args = ["init", "--project", path, "--host", hosts.isEmpty ? "auto" : hosts.joined(separator: ","),
+                    "--mode", mode, "--json"]
+        if projectOnly { args.append("--project-only") }
+        return try runJSON(args, timeout: 120)
+    }
+
+    func appPreference(_ key: String, value: Any) throws -> Response {
+        let data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys])
+        let encoded = String(data: data, encoding: .utf8) ?? "null"
+        return try runJSON(["prefs", "app-set", "--key", key, "--value", encoded, "--json"])
+    }
+
+    func startRun(project: String, agent: String, background: Bool = false) throws -> Response {
+        var args = ["run", "start", "--project", project, "--agent", agent, "--json"]
+        if background { args.append("--background") }
+        return try runJSON(args)
+    }
+
+    func runStatus(id: String) throws -> Response {
+        try runJSON(["run", "status", "--run-id", id, "--json"])
+    }
+
+    func cancelRun(id: String) throws -> Response {
+        try runJSON(["run", "cancel", "--run-id", id, "--json"])
+    }
 }
 
 private final class DataBox: @unchecked Sendable {

@@ -41,7 +41,9 @@ final class AppModel: ObservableObject {
         get { AppearanceMode(rawValue: store.settings.appearance) ?? .system }
         set {
             store.settings.appearance = newValue.rawValue
-            try? store.database.saveSettings(store.settings)
+            var appOnly = store.database.loadSettings()
+            appOnly.appearance = newValue.rawValue
+            try? store.database.saveSettings(appOnly)
             objectWillChange.send()
         }
     }
@@ -57,7 +59,6 @@ final class AppModel: ObservableObject {
 
     let store: TraceStore
     let supervisor: SessionSupervisor
-    let conductor: RunConductor
     let background: BackgroundReview
 
     private var cancellables = Set<AnyCancellable>()
@@ -67,7 +68,6 @@ final class AppModel: ObservableObject {
         let supervisor = SessionSupervisor()
         self.store = store
         self.supervisor = supervisor
-        self.conductor = RunConductor()
         self.background = BackgroundReview()
         self.destination = store.hasCompletedSetup ? .home : .setup
         self.setupDraft = SetupDraft.from(store: store)
@@ -77,9 +77,6 @@ final class AppModel: ObservableObject {
             self?.objectWillChange.send()
         }.store(in: &cancellables)
         supervisor.objectWillChange.sink { [weak self] _ in
-            self?.objectWillChange.send()
-        }.store(in: &cancellables)
-        conductor.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
 
@@ -104,11 +101,7 @@ final class AppModel: ObservableObject {
     }
 
     func showItemMemory(_ item: ItemInstruction, project: ProjectIndexRow) {
-        let latest = ItemInstruction.current(
-            events: store.events(for: project.id),
-            projectRoot: store.projectRoot(for: project)
-        ).first { $0.id == item.id } ?? item
-        itemMemoryPresentation = ItemMemoryPresentation(item: latest, project: project)
+        itemMemoryPresentation = ItemMemoryPresentation(item: item, project: project)
     }
 
     func updateItem(_ item: ItemInstruction, project: ProjectIndexRow, action: String?, memory: String?) {
@@ -150,23 +143,17 @@ final class AppModel: ObservableObject {
         guard !isScanningForProjects else { return }
         isScanningForProjects = true
         defer { isScanningForProjects = false }
-
-        await store.refreshAutomatically()
-
-        let existingRoots = Set(store.projects.map { store.projectRoot(for: $0) })
-        // Dismissed discoveries persist in settings.optedOutProjects (not an in-memory set).
-        let optedOut = Set(store.settings.optedOutProjects.map(ProjectDiscovery.canonicalPath))
-        let defaultAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
-
-        let candidates = await ProjectDiscovery.shared.discoverProjects(
-            selectedRoots: store.settings.selectedRoots,
-            existingProjectRoots: existingRoots,
-            optedOut: optedOut,
-            defaultAgent: defaultAgent
-        )
-
-        withAnimation(.easeInOut) {
-            self.discoveredProjects = candidates
+        do {
+            let response = try TraceCLIClient().scanProjects()
+            let candidates = try JSONDecoder().decode([DiscoveryRow].self,
+                                                       from: JSONSerialization.data(withJSONObject: response.object["discoveries"] ?? []))
+                .map { DiscoveredProject(id: $0.id, path: $0.path, displayName: $0.name, stack: "Repository", detectedAgents: []) }
+            let projects = try JSONDecoder().decode([ProjectIndexRow].self,
+                                                    from: JSONSerialization.data(withJSONObject: response.object["projects"] ?? []))
+            store.projects = projects.filter { !$0.isThrowawayClone && $0.opt_out != true }
+            withAnimation(.easeInOut) { discoveredProjects = candidates }
+        } catch {
+            store.loadError = "Could not scan projects: \(error.localizedDescription)"
         }
     }
 
@@ -188,15 +175,17 @@ final class AppModel: ObservableObject {
             projectAgents = [defaultAgent]
         }
 
-        // 2. Add to selected roots and index; clear any prior dismiss/opt-out for this path
-        store.setOptedOut(project.path, optedOut: false)
-        store.addSelectedRoot(project.path)
-
-        // 3. Ensure project trace files exist (defaults to default mode when missing)
-        store.ensureProjectTraceFiles(at: project.path)
-
-        // 4. Local wire by default: hooks + .trace only (no tracked AGENTS.md / CLAUDE.md).
-        try? SkillInstaller.installForProject(at: project.path, agents: projectAgents, installMode: "local")
+        do {
+            _ = try TraceCLIClient().updateDiscovery("restore", path: project.path)
+            var roots = store.settings.selectedRoots
+            if !roots.contains(project.path) { roots.append(project.path) }
+            _ = try TraceCLIClient().appPreference("project_roots", value: roots)
+            let hosts = projectAgents.map(\.cliHost)
+            _ = try TraceCLIClient().configureProject(project.path, hosts: hosts, mode: "local", projectOnly: true)
+        } catch {
+            store.loadError = "Could not configure project: \(error.localizedDescription)"
+            return
+        }
 
         // 5. Refresh store so the newly created project appears immediately as an active project card
         await store.refreshAutomatically()
@@ -214,12 +203,12 @@ final class AppModel: ObservableObject {
     func suppressItem(_ item: ItemInstruction, project: ProjectIndexRow) {
         let root = store.projectRoot(for: project)
         do {
-            for key in SuppressedItems.keys(for: item) {
-                var args = ["prefs", "suppress", "--project", root, "--location", key.location, "--json"]
-                if let whatID = key.what_id { args += ["--what-id", whatID] }
-                if let name = key.name { args += ["--name", name] }
-                _ = try TraceCLIClient().runJSON(args)
-            }
+            var args = ["prefs", "suppress-item", "--project", root, "--item-id", item.id,
+                        "--location", item.path, "--kind", item.categoryId, "--name", item.name, "--json"]
+            for path in item.memberPaths { args += ["--member-path", path] }
+            if item.isKindScoped { args.append("--kind-scoped") }
+            if item.isLegacy, let id = item.event.what?.id { args += ["--what-id", id] }
+            _ = try TraceCLIClient().runJSON(args)
             store.refresh(reloadSettings: false)
         } catch {
             store.loadError = "Could not ignore item: \(error.localizedDescription)"
@@ -265,7 +254,6 @@ final class AppModel: ObservableObject {
 
     /// Flip record_only|default on a configured project. Default may install standard tracked rules.
     func setProjectMode(_ mode: ProjectMode, for project: ProjectIndexRow) {
-        let previous = project.projectMode
         do {
             _ = try TraceCLIClient().runJSON([
                 "prefs", "set-mode", "--project", store.projectRoot(for: project),
@@ -275,15 +263,16 @@ final class AppModel: ObservableObject {
             store.loadError = "Could not save project mode: \(error.localizedDescription)"
             return
         }
-        store.setProjectMode(mode, for: project)
-        if mode == .standard && previous != .standard {
-            try? SkillInstaller.installForProject(
-                at: store.projectRoot(for: project),
-                agents: project.detectedAgents,
-                installMode: "standard"
-            )
-            // Install must not leave mode stranded: re-assert after host wiring.
-            store.setProjectMode(.standard, for: project)
+        if mode == .standard {
+            do {
+                _ = try TraceCLIClient().configureProject(store.projectRoot(for: project),
+                                                         hosts: project.detectedAgents.map(\.cliHost),
+                                                         mode: "standard", projectOnly: true)
+                _ = try TraceCLIClient().runJSON(["prefs", "set-mode", "--project", store.projectRoot(for: project),
+                                                  "--mode", mode.rawValue, "--json"])
+            } catch {
+                store.loadError = "Could not install standard project rules: \(error.localizedDescription)"
+            }
         }
         store.refresh(reloadSettings: false)
     }
@@ -291,12 +280,15 @@ final class AppModel: ObservableObject {
     /// Unconfigures a project: unwires rules/hooks from the repository, removes from project index, and refreshes.
     func unconfigureProject(_ project: ProjectIndexRow) async {
         let root = store.projectRoot(for: project)
-
-        // 1. Unwire rules and hooks from the project directory
-        try? SkillInstaller.unwireProject(at: root)
-
-        // 2. Remove project from store index and settings
-        store.removeProject(project)
+        do {
+            _ = try TraceCLIClient().runJSON(["uninstall", "--project", root, "--json"], timeout: 120)
+            var roots = store.settings.selectedRoots
+            roots.removeAll { $0 == root }
+            _ = try TraceCLIClient().appPreference("project_roots", value: roots)
+        } catch {
+            store.loadError = "Could not unconfigure project: \(error.localizedDescription)"
+            return
+        }
 
         // 3. Refresh and trigger a fast discovery scan so it can show up as discovered again if needed
         await store.refreshAutomatically()
@@ -306,16 +298,31 @@ final class AppModel: ObservableObject {
     /// Hide an unconfigured discovery card permanently until the user clears opt-out in Settings
     /// or configures the project. Writes `settings.optedOutProjects` immediately.
     func dismissDiscoveredProject(_ project: DiscoveredProject) {
-        let normalized = store.setOptedOut(project.path, optedOut: true)
+        do {
+            _ = try TraceCLIClient().updateDiscovery("dismiss", path: project.path)
+        } catch {
+            store.loadError = "Could not dismiss discovery: \(error.localizedDescription)"
+            return
+        }
+        let normalized = URL(fileURLWithPath: project.path).standardizedFileURL.path
         withAnimation(.spring) {
             discoveredProjects.removeAll {
-                ProjectDiscovery.canonicalPath($0.path).compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame
+                URL(fileURLWithPath: $0.path).standardizedFileURL.path.compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame
                     || $0.id == project.id
             }
             if let configuring = configuringProject,
-               ProjectDiscovery.canonicalPath(configuring.path).compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame {
+               URL(fileURLWithPath: configuring.path).standardizedFileURL.path.compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame {
                 configuringProject = nil
             }
+        }
+    }
+
+    func restoreDiscovery(path: String) {
+        do {
+            _ = try TraceCLIClient().updateDiscovery("restore", path: path)
+            Task { await scanForProjects() }
+        } catch {
+            store.loadError = "Could not restore discovery: \(error.localizedDescription)"
         }
     }
 
@@ -331,7 +338,17 @@ final class AppModel: ObservableObject {
             guard response == .OK, let self else { return }
             Task { @MainActor in
                 for url in panel.urls {
-                    self.store.addSelectedRoot(url.path)
+                    do {
+                        _ = try TraceCLIClient().configureProject(url.path,
+                            hosts: self.store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:)).map(\.cliHost),
+                            mode: "local", projectOnly: true)
+                        var roots = self.store.settings.selectedRoots
+                        if !roots.contains(url.path) { roots.append(url.path) }
+                        _ = try TraceCLIClient().appPreference("project_roots", value: roots)
+                        self.store.settings.selectedRoots = roots
+                    } catch {
+                        self.store.loadError = "Could not add project root: \(error.localizedDescription)"
+                    }
                 }
             }
         }
@@ -344,22 +361,45 @@ final class AppModel: ObservableObject {
         lastRunOutcome = nil
     }
 
+    func setProjectOptOut(_ path: String, optedOut: Bool) {
+        var values = store.settings.optedOutProjects
+        values.removeAll { URL(fileURLWithPath: $0).standardizedFileURL.path == URL(fileURLWithPath: path).standardizedFileURL.path }
+        if optedOut { values.append(path) }
+        do {
+            _ = try TraceCLIClient().appPreference("opted_out_projects", value: values)
+            store.settings.optedOutProjects = values
+        } catch { store.loadError = error.localizedDescription }
+    }
+
+    func removeProjectRoot(_ path: String) {
+        do {
+            _ = try TraceCLIClient().updateDiscovery("untrack", path: path)
+            store.settings.selectedRoots.removeAll { $0 == path }
+            store.refresh(reloadSettings: false)
+        } catch { store.loadError = "Could not remove project root: \(error.localizedDescription)" }
+    }
+
     func finishSetup() async {
         applySetupDraft()
         do {
-            let enabled = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
-            let projectsToWire = setupDraft.projectPaths.filter { !setupDraft.optedOutProjects.contains($0) }
-            if projectsToWire.isEmpty {
-                _ = try SkillInstaller.install(optIn: store.skillsOptIn, enabledAgents: enabled, projectPath: nil)
+            let enabled = setupDraft.enabledAgents.map(\.cliHost)
+            if enabled.isEmpty {
+                _ = try TraceCLIClient().runJSON(["init", "--host", "auto", "--json"], timeout: 120)
             } else {
-                for project in projectsToWire {
-                    _ = try SkillInstaller.install(optIn: store.skillsOptIn, enabledAgents: enabled, projectPath: project)
+                for agent in setupDraft.enabledAgents {
+                    let skills = setupDraft.skillsByAgent[agent]?.skillDirectoryNames ?? []
+                    var install = ["init", "--host", agent.cliHost, "--json"]
+                    install += ["--skills", skills.joined(separator: ",")]
+                    _ = try TraceCLIClient().runJSON(install, timeout: 120)
                 }
+            }
+            let projectsToWire = setupDraft.projectPaths.filter { !setupDraft.optedOutProjects.contains($0) }
+            for project in projectsToWire {
+                _ = try TraceCLIClient().configureProject(project, hosts: enabled, mode: "local", projectOnly: true)
             }
         } catch {
             setupDraft.lastMessage = error.localizedDescription
         }
-        store.seedProjectsFromSelectedRoots()
         store.markSetupComplete()
         destination = .home
 
@@ -375,8 +415,17 @@ final class AppModel: ObservableObject {
         store.settings.backgroundReviewEnabled = setupDraft.backgroundReview
         store.settings.optedOutProjects = setupDraft.optedOutProjects
         store.settings.enabledAgents = setupDraft.enabledAgents.map(\.rawValue).sorted()
-        try? store.database.saveSettings(store.settings)
-        store.skillsOptIn.save()
+        do {
+            _ = try TraceCLIClient().appPreference("project_roots", value: setupDraft.projectPaths)
+            _ = try TraceCLIClient().appPreference("opted_out_projects", value: setupDraft.optedOutProjects)
+            _ = try TraceCLIClient().appPreference("preferred_agent", value: setupDraft.preferredAgent.rawValue)
+            _ = try TraceCLIClient().appPreference("enabled_agents", value: setupDraft.enabledAgents.map(\.cliHost).sorted())
+            _ = try TraceCLIClient().appPreference("skills_by_agent", value: setupDraft.skillsByAgent.mapValues(\.skillDirectoryNames))
+            _ = try TraceCLIClient().appPreference("never_touch", value: setupDraft.neverTouch)
+            _ = try TraceCLIClient().appPreference("background_review_enabled", value: setupDraft.backgroundReview)
+        } catch {
+            setupDraft.lastMessage = error.localizedDescription
+        }
         background.restart()
     }
 }
@@ -389,6 +438,21 @@ private struct ProjectPrefsResponse: Decodable {
     struct Preferences: Decodable {
         let suppressed_items: [SuppressedItems.Entry]
     }
+}
+
+private struct DiscoveryRow: Decodable {
+    let id: String
+    let name: String
+    let path: String
+}
+
+struct DiscoveredProject: Identifiable, Hashable {
+    let id: String
+    let path: String
+    let displayName: String
+    let stack: String
+    let detectedAgents: [AgentKind]
+    var isConfiguring: Bool = false
 }
 
 struct SetupDraft {
@@ -504,4 +568,13 @@ extension Notification.Name {
     static let traceOpenHome = Notification.Name("trace.openHome")
     static let traceOpenSettings = Notification.Name("trace.openSettings")
     static let traceStopAgent = Notification.Name("trace.stopAgent")
+}
+
+extension AgentKind {
+    var cliHost: String {
+        switch self {
+        case .windsurf: return "devin"
+        default: return rawValue
+        }
+    }
 }

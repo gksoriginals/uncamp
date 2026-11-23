@@ -1,38 +1,28 @@
 import Foundation
 
+/// Agent availability and version facts are reported by the CLI host adapters.
 enum AgentProbe {
-    static func probeAll() async -> (cursor: (String?, AgentAuthStatus), codex: (String?, AgentAuthStatus)) {
-        async let c = AgentRegistry.adapter(for: .cursor).probe()
-        async let x = AgentRegistry.adapter(for: .codex).probe()
-        let (cr, xr) = await (c, x)
-        return ((cr.version, cr.auth), (xr.version, xr.auth))
+    static func suggestProjectRoots() -> [String] {
+        guard let response = try? TraceCLIClient().scanProjects() else { return [] }
+        let projects = response.object["projects"] as? [[String: Any]] ?? []
+        let discoveries = response.object["discoveries"] as? [[String: Any]] ?? []
+        let paths = projects.flatMap { ($0["roots"] as? [String]) ?? [$0["path"] as? String ?? ""] }
+            + discoveries.compactMap { $0["path"] as? String }
+        var seen = Set<String>()
+        return paths.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
-    static func suggestProjectRoots() -> [String] {
-        var roots: [String] = []
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let candidates = [
-            home.appendingPathComponent("projects"),
-            home.appendingPathComponent("Developer"),
-            home.appendingPathComponent("code"),
-            home.appendingPathComponent("src"),
-        ]
-        for dir in candidates {
-            guard let kids = try? FileManager.default.contentsOfDirectory(
-                at: dir,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            ) else { continue }
-            for kid in kids.prefix(12) {
-                var isDir: ObjCBool = false
-                if FileManager.default.fileExists(atPath: kid.path, isDirectory: &isDir), isDir.boolValue {
-                    let git = kid.appendingPathComponent(".git")
-                    if FileManager.default.fileExists(atPath: git.path) {
-                        roots.append(kid.path)
-                    }
-                }
+    static func probeAll() async -> (cursor: (String?, AgentAuthStatus), codex: (String?, AgentAuthStatus)) {
+        do {
+            let response = try TraceCLIClient().runJSON(["status", "--json"])
+            let hosts = response.object["hosts"] as? [String: [String: Any]] ?? [:]
+            func result(_ name: String) -> (String?, AgentAuthStatus) {
+                let row = hosts[name] ?? [:]
+                return (row["version"] as? String, row["detected"] as? Bool == true ? .ready : .unsupported)
             }
+            return (result("cursor"), result("codex"))
+        } catch {
+            return ((nil, .unknown), (nil, .unknown))
         }
-        return Array(Set(roots)).sorted()
     }
 }

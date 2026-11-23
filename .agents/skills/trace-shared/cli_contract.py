@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .install_manifest import SKILLS
 
-CONTRACT_VERSION = "1.2"
+CONTRACT_VERSION = "1.3"
 CLI_CONTRACT_SCHEMAS = {
     "doctor": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -21,7 +21,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "hosts", "missing", "fixes"],
         "properties": {
-            "contract": {"const": "trace.cli/doctor"}, "contract_version": {"const": "1.2"},
+            "contract": {"const": "trace.cli/doctor"}, "contract_version": {"const": "1.3"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "missing": {"type": "array", "items": {"type": "string"}},
             "fixes": {"type": "array", "items": {"type": "string"}},
@@ -34,7 +34,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "hosts", "actions"],
         "properties": {
-            "contract": {"const": "trace.cli/init"}, "contract_version": {"const": "1.2"},
+            "contract": {"const": "trace.cli/init"}, "contract_version": {"const": "1.3"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "actions": {"type": "array", "items": {"type": "string"}},
         },
@@ -47,11 +47,12 @@ CLI_CONTRACT_SCHEMAS = {
         "required": ["contract", "contract_version", "status", "hosts", "projects", "sessions",
                      "open_sessions", "decide_later_count", "totals"],
         "properties": {
-            "contract": {"const": "trace.cli/status"}, "contract_version": {"const": "1.2"},
+            "contract": {"const": "trace.cli/status"}, "contract_version": {"const": "1.3"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "projects": {"type": "array"}, "sessions": {"type": "array"},
             "open_sessions": {"type": "integer"}, "decide_later_count": {"type": "integer"},
-            "totals": {"type": "object"},
+            "totals": {"type": "object"}, "items": {"type": "array"},
+            "decide_later": {"type": "array"}, "activity": {"type": "array"},
         },
         "additionalProperties": True,
     },
@@ -61,7 +62,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "actions"],
         "properties": {
-            "contract": {"const": "trace.cli/uninstall"}, "contract_version": {"const": "1.2"},
+            "contract": {"const": "trace.cli/uninstall"}, "contract_version": {"const": "1.3"},
             "status": {"enum": ["uninstalled", "dry-run"]},
             "actions": {"type": "array", "items": {"type": "string"}},
         },
@@ -73,10 +74,31 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "project", "preferences"],
         "properties": {
-            "contract": {"const": "trace.cli/prefs"}, "contract_version": {"const": "1.2"},
+            "contract": {"const": "trace.cli/prefs"}, "contract_version": {"const": "1.3"},
             "status": {"type": "string"}, "project": {"type": "string"},
             "preferences": {"type": "object"}, "actions": {"type": "array", "items": {"type": "string"}},
         },
+        "additionalProperties": True,
+    },
+    "run": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace run",
+        "type": "object", "required": ["contract", "contract_version", "status", "run_id"],
+        "properties": {"contract": {"const": "trace.cli/run"}, "contract_version": {"const": "1.3"},
+                       "status": {"type": "string"}, "run_id": {"type": "string"}},
+        "additionalProperties": True,
+    },
+    "projects": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace projects",
+        "type": "object", "required": ["contract", "contract_version", "status", "projects", "discoveries"],
+        "properties": {"contract": {"const": "trace.cli/projects"}, "contract_version": {"const": "1.3"},
+                       "status": {"type": "string"}, "projects": {"type": "array"}, "discoveries": {"type": "array"}},
+        "additionalProperties": True,
+    },
+    "memory": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace memory update",
+        "type": "object", "required": ["contract", "contract_version", "status", "item", "event_id"],
+        "properties": {"contract": {"const": "trace.cli/memory"}, "contract_version": {"const": "1.3"},
+                       "status": {"type": "string"}, "item": {"type": "string"}, "event_id": {"type": "string"}},
         "additionalProperties": True,
     },
 }
@@ -253,8 +275,12 @@ def _skills_roots(host: str) -> list[str]:
     }[host]
 
 
-def init_hosts(hosts: list[str], home: Path, *, dry_run: bool) -> list[str]:
+def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str] | None = None) -> list[str]:
     source, actions, installed_hosts = _source_root(), [], []
+    selected_skills = list(SKILLS if skills is None else skills)
+    unknown_skills = set(selected_skills) - set(SKILLS)
+    if unknown_skills:
+        raise ValueError("unknown Trace skill(s): " + ", ".join(sorted(unknown_skills)))
     for host in hosts:
         try:
             optouts = set(json.loads((home / ".trace" / "host-opt-outs.json").read_text(encoding="utf-8")).get("hosts", []))
@@ -266,7 +292,7 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool) -> list[str]:
         installed_hosts.append(host)
         for relative in _skills_roots(host):
             target = home / relative
-            for skill in SKILLS:
+            for skill in selected_skills:
                 if not dry_run:
                     target.mkdir(parents=True, exist_ok=True)
                     shutil.copytree(source / skill, target / skill, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
@@ -326,7 +352,7 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool) -> list[str]:
             try: prior = json.loads(manifest.read_text(encoding="utf-8"))
             except (OSError, ValueError): prior = {}
         prior.update({"version": "1.0", "hosts": sorted(set(prior.get("hosts", [])) | set(installed_hosts)),
-                      "source": str(source), "skill_names": list(SKILLS)})
+                      "source": str(source), "skill_names": selected_skills})
         manifest.write_text(json.dumps(prior, indent=2) + "\n", encoding="utf-8")
     return actions
 
@@ -373,14 +399,176 @@ def _projects(home: Path) -> list[dict]:
     for entry in entries:
         roots = entry.get("roots") or []
         primary = str(Path(roots[0]).expanduser()) if roots else ""
-        rows.append({"id": entry.get("id"), "name": entry.get("display_name"), "path": primary,
-                     "exists": Path(primary).is_dir() if primary else False, "opt_out": bool(entry.get("opt_out"))})
+        root = Path(primary) if primary else None
+        prefs = {}
+        if root:
+            try:
+                from .preferences import load_preferences
+                prefs = load_preferences(root)
+            except (OSError, ValueError, TypeError):
+                pass
+        rows.append({"id": entry.get("id"), "name": entry.get("display_name"), "display_name": entry.get("display_name"), "path": primary,
+                     "roots": roots, "memory_dir": entry.get("memory_dir") or entry.get("memory_log"),
+                     "memory_log": entry.get("memory_log") or entry.get("memory_dir"),
+                     "exists": root.is_dir() if root else False, "opt_out": bool(entry.get("opt_out")),
+                     "mode": (prefs or {}).get("mode", entry.get("mode", "default")),
+                     "evidence": ["indexed"]})
     return rows
+
+
+def _discover_projects(home: Path) -> list[dict]:
+    """Discover git roots below persisted user roots; never inspect unrelated home paths."""
+    config = _read_app_preferences(home)
+    configured = {str(Path(row["path"]).expanduser().resolve()) for row in _projects(home) if row.get("path")}
+    dismissed = {str(Path(p).expanduser().resolve()) for p in config.get("dismissed_discoveries", [])}
+    found: dict[str, dict] = {}
+    for raw in config.get("project_roots", []):
+        base = Path(raw).expanduser()
+        if not base.is_dir():
+            continue
+        candidates = [base] if (base / ".git").exists() else []
+        if not candidates:
+            try:
+                candidates = [p for p in base.iterdir() if p.is_dir() and (p / ".git").exists()]
+            except OSError:
+                candidates = []
+        for root in candidates:
+            path = str(root.resolve())
+            if path in configured or path in dismissed:
+                continue
+            found[path] = {"id": path, "name": root.name, "path": path,
+                           "evidence": ["git-worktree"], "dismissed": False}
+    return sorted(found.values(), key=lambda row: row["path"].casefold())
+
+
+def _app_preferences_path(home: Path) -> Path:
+    return home / ".trace" / "app-preferences.json"
+
+
+def _read_app_preferences(home: Path) -> dict:
+    try:
+        value = json.loads(_app_preferences_path(home).read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _mirror_project_mode(home: Path, root: Path, mode: str) -> None:
+    """Keep the user's project index mode as a CLI-owned cache of preferences."""
+    from .project_root import default_index_path, load_index
+    path = default_index_path(home / ".trace")
+    index = load_index(path)
+    target = str(root.expanduser().resolve())
+    changed = False
+    for entry in index.get("projects", []):
+        roots = [str(Path(value).expanduser().resolve()) for value in entry.get("roots") or []]
+        if target in roots:
+            entry["mode"] = mode
+            changed = True
+    if changed:
+        projects = index["projects"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Trace project index. Skills maintain this file. The app reads it.\n\n```json\n" +
+                        json.dumps(projects, indent=2, ensure_ascii=False) + "\n```\n", encoding="utf-8")
+
+
+def _register_project(home: Path, root: Path, mode: str) -> None:
+    import hashlib
+    from .project_root import default_index_path, upsert_project
+    root = root.expanduser().resolve()
+    digest = hashlib.sha256(str(root).encode()).hexdigest()[:8]
+    memory = root / ".trace" / "memory"
+    upsert_project(default_index_path(home / ".trace"), project_id=f"{root.name}-{digest}",
+                   memory_dir=memory, display_name=root.name, roots=[str(root)])
+    from .preferences import write_preferences
+    current = write_preferences(root, configured=True)
+    _mirror_project_mode(home, root, current and _read_project_mode(root))
+
+
+def _read_project_mode(root: Path) -> str:
+    from .preferences import load_preferences
+    return load_preferences(root).get("mode", "default")
+
+
+def _unregister_project(home: Path, root: Path) -> None:
+    from .project_root import default_index_path, load_index
+    root = root.expanduser().resolve()
+    path = default_index_path(home / ".trace")
+    index = load_index(path)
+    projects = [row for row in index.get("projects", [])
+                if str(root) not in [str(Path(value).expanduser().resolve()) for value in row.get("roots") or []]]
+    if len(projects) != len(index.get("projects", [])):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Trace project index. Skills maintain this file. The app reads it.\n\n```json\n" +
+                        json.dumps(projects, indent=2, ensure_ascii=False) + "\n```\n", encoding="utf-8")
+
+
+def _write_app_preferences(home: Path, value: dict) -> None:
+    path = _app_preferences_path(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _project_surface(root: Path) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+    from .memory import current_items, default_memory_dir, read_events
+    events = read_events(default_memory_dir(root))
+    event_by_id = {event.get("event_id"): event for event in events}
+    items = [{**row, "event": event_by_id.get(row.get("event_id"))}
+             for row in current_items(events, project_root=root)]
+    sessions = []
+    for file in (root / ".trace" / "sessions").glob("*.json"):
+        if "." in file.stem:
+            continue
+        try:
+            doc = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if doc.get("session_id") != file.stem:
+            continue
+        health, tokens = doc.get("health") or {}, doc.get("tokens") or {}
+        sessions.append({**doc, "project_root": str(root), "open": not bool(doc.get("ended_at"))})
+    decisions = []
+    decision_file = root / ".trace" / "decide-later.json"
+    if decision_file.is_file():
+        try:
+            payload = json.loads(decision_file.read_text(encoding="utf-8"))
+            decisions = [{**item, "project_id": item.get("project_id"), "project_root": str(root)}
+                         for item in payload.get("items", []) if item.get("status", "open") in {"open", "planned", "deferred"}]
+        except (OSError, ValueError, AttributeError):
+            decisions = []
+    activity = [{"event_id": e.get("event_id"), "event_type": e.get("event_type"),
+                 "title": (e.get("what") or {}).get("name") or e.get("event_type"),
+                 "detail": e.get("action") or e.get("why"), "at": (e.get("created") or {}).get("at"),
+                 "path": (e.get("what") or {}).get("location"), "project": str(root), "event": e} for e in events]
+    activity.sort(key=lambda row: row.get("at") or "", reverse=True)
+    ledger = root / ".trace" / "trash-ledger.jsonl"
+    reclaimed: dict[str, int] = {}
+    if ledger.is_file():
+        for line in ledger.read_text(encoding="utf-8", errors="ignore").splitlines():
+            try:
+                entry = json.loads(line)
+                if entry.get("kind") == "trash_move" and entry.get("session_id") and isinstance(entry.get("bytes_moved_to_trash"), int):
+                    reclaimed[entry["session_id"]] = reclaimed.get(entry["session_id"], 0) + entry["bytes_moved_to_trash"]
+            except (ValueError, AttributeError):
+                continue
+    for session in sessions:
+        session["disk_reclaimed"] = reclaimed.get(session["session_id"])
+    sessions.sort(key=lambda row: row.get("started_at") or "", reverse=True)
+    return items, sessions, decisions, activity
 
 
 def status_payload(home: Path, project: Path | None = None) -> dict:
     projects = _projects(home)
     roots = [project] if project else [Path(row["path"]) for row in projects if row["path"] and Path(row["path"]).is_dir()]
+    items, activity, detailed_sessions, decisions_rows = [], [], [], []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        project_items, project_sessions, project_decisions, project_activity = _project_surface(root)
+        items.extend({**row, "project": str(root)} for row in project_items)
+        detailed_sessions.extend(project_sessions)
+        decisions_rows.extend(project_decisions)
+        activity.extend(project_activity)
     sessions = []
     for root in roots:
         for file in (root / ".trace" / "sessions").glob("*.json"):
@@ -418,11 +606,118 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
     for session in sessions:
         key = (session["project"], str(session["session_id"]))
         session["disk_reclaimed"] = reclaimed_by_session.get(key) if key in reclaimed_by_session else None
-    return {"status": "ready", "hosts": detect_hosts(home), "projects": projects, "sessions": sessions[:50],
+    if project:
+        matched = next((row for row in projects if Path(row.get("path") or "").resolve() == project.resolve()), None)
+        if not matched:
+            from .preferences import load_preferences
+            matched = {"id": str(project), "name": project.name, "path": str(project), "roots": [str(project)],
+                       "memory_dir": str(project / ".trace" / "memory"), "exists": project.is_dir(),
+                       "opt_out": False, "mode": load_preferences(project).get("mode", "default"), "evidence": ["requested"]}
+        projects = [matched]
+        decisions = len(decisions_rows)
+    app_preferences = _read_app_preferences(home)
+    activity.sort(key=lambda row: row.get("at") or "", reverse=True)
+    return {"status": "ready", "hosts": detect_hosts(home), "projects": projects, "sessions": (detailed_sessions if project else sessions)[:50],
+        "items": items, "decide_later": decisions_rows, "activity": activity[:200],
+        "events": [{**row["event"], "trace_project_root": row.get("project")}
+                   for row in activity if isinstance(row.get("event"), dict)],
+        "discoveries": _discover_projects(home), "app_preferences": app_preferences,
         "open_sessions": sum(s["open"] for s in sessions), "decide_later_count": decisions,
         "totals": {"back_to_baseline": sum(bool(s["back_to_baseline"]) for s in finished), "sessions": len(finished),
             "processes_stopped": sum(s["stopped"] for s in sessions), "disk_reclaimed": disk_reclaimed,
             "avg_trace_tokens": round(sum((s["trace_tokens"] if isinstance(s["trace_tokens"], int) else (s["trace_tokens"] or {}).get("direct_estimate", 0)) for s in sessions) / len(sessions), 2) if sessions else 0}}
+
+
+def _set_item_memory(project: Path, item_id: str, action: str | None, memory: str | None,
+                     base_event_id: str | None) -> dict:
+    from datetime import datetime, timezone
+    from .memory import current_items, default_memory_dir, read_events, write_events_markdown
+    events = read_events(default_memory_dir(project))
+    row = next((item for item in current_items(events, project_root=project) if item.get("id") == item_id), None)
+    if not row:
+        raise ValueError(f"item not found: {item_id}")
+    if base_event_id and row.get("event_id") != base_event_id:
+        raise ValueError("item changed since it was read; reload before editing")
+    previous = next((event for event in events if event.get("event_id") == row["event_id"]), None)
+    if not previous:
+        raise ValueError("current item revision is missing")
+    revised = dict(previous)
+    revised["event_id"] = "item-edit-" + os.urandom(12).hex()
+    revised["correction_of"] = previous["event_id"]
+    revised["created"] = {"at": datetime.now(timezone.utc).isoformat(), "source": "observed"}
+    revised["evidence_ids"] = list(dict.fromkeys([*(previous.get("evidence_ids") or []), "cli-memory-set"]))
+    revised["agent"] = {**(previous.get("agent") or {}), "harness": "tracectl", "session_id": "app"}
+    if action is not None:
+        revised["action"] = action
+    if memory is not None:
+        revised["why"] = memory
+    write_events_markdown(default_memory_dir(project), [revised])
+    return {"item": item_id, "event_id": revised["event_id"], "previous_event_id": previous["event_id"]}
+
+
+def _run_command(args, home: Path) -> dict:
+    run_dir = home / ".trace" / "app-runs"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    run_id = getattr(args, "run_id", None) or ("run-" + os.urandom(12).hex())
+    state_path = run_dir / f"{run_id}.json"
+    if args.run_action == "start":
+        if not args.agent or not args.project:
+            raise ValueError("run start requires --agent and --project")
+        project = args.project.expanduser().resolve()
+        prompt = args.prompt or (
+            "Review the project using the installed Trace skills. Read preferences and current Item / Actions, "
+            "research unfamiliar resources, inspect relevant evidence, and record clear updates with the memory writer. "
+            "Ask the user in the coding harness when ownership or disk consent is unclear. Do not enact Trash from this run."
+        )
+        agents = {"cursor": ["cursor-agent", "-p", prompt], "codex": ["codex", "exec", prompt]}
+        command = agents.get(args.agent)
+        if command is None:
+            raise ValueError(f"headless review is not supported for agent: {args.agent}")
+        executable = shutil.which(command[0])
+        if not executable:
+            raise ValueError(f"agent executable unavailable: {command[0]}")
+        log_path = run_dir / f"{run_id}.log"
+        with log_path.open("ab") as log:
+            proc = subprocess.Popen([executable, *command[1:]], cwd=project, stdin=subprocess.DEVNULL,
+                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        state = {"run_id": run_id, "status": "running", "agent": args.agent,
+                 "project": str(project), "pid": proc.pid, "process_group": proc.pid,
+                 "command": [executable, *command[1:]], "log": str(log_path),
+                 "started_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        if args.background:
+            prefs = _read_app_preferences(home)
+            prefs["background_review"] = {"enabled": True, "run_id": run_id, "project": str(project),
+                                          "agent": args.agent, "started_at": state["started_at"]}
+            _write_app_preferences(home, prefs)
+        return state
+    if not state_path.is_file():
+        raise ValueError(f"run not found: {run_id}")
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    pid = int(state.get("pid") or 0)
+    alive = False
+    if pid > 0:
+        try:
+            os.kill(pid, 0)
+            alive = True
+        except OSError:
+            alive = False
+    if args.run_action == "cancel" and alive:
+        try:
+            expected_group = int(state.get("process_group") or pid)
+            if pid == expected_group and os.getpgid(pid) == expected_group:
+                os.killpg(int(state.get("process_group") or pid), 15)
+                state["status"] = "cancelled"
+            else:
+                raise ValueError("run process identity changed; not cancelling")
+        except ProcessLookupError:
+            alive = False
+    elif not alive and state.get("status") == "running":
+        state["status"] = "completed"
+        state["finished_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    state["output"] = Path(state["log"]).read_text(encoding="utf-8", errors="replace")[-32000:] if state.get("log") else ""
+    state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    return state
 
 
 def _move_to_trash(path: Path, home: Path, dry: bool, *, installed_metadata: bool = False, purge_records: bool = False) -> str:
@@ -483,6 +778,13 @@ def host_hooks_configured(host: str, home: Path) -> bool:
 def _project_installer_module():
     import importlib
     candidates = [_source_root()]
+    try:  # a project-local copy records the source checkout it was installed from
+        from shared.install_manifest import NAME as _MANIFEST
+    except ImportError:
+        _MANIFEST = None
+    if _MANIFEST:
+        try: candidates.append(Path(json.loads((Path(__file__).resolve().parent / _MANIFEST).read_text(encoding="utf-8"))["source"]))
+        except (OSError, ValueError, KeyError): pass
     marker = Path.home() / ".trace" / "skills_source.txt"
     if marker.is_file():
         try: candidates.insert(0, Path(marker.read_text(encoding="utf-8").strip()).expanduser())
@@ -683,28 +985,61 @@ def _doctor_state(home: Path, detected: dict) -> dict:
 def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tracectl")
     subs = parser.add_subparsers(dest="command", required=True)
-    init = subs.add_parser("init"); init.add_argument("--project", type=Path); init.add_argument("--host", default="auto"); group = init.add_mutually_exclusive_group(); group.add_argument("--disable-host"); group.add_argument("--enable-host"); init.add_argument("--mode", choices=("local", "standard"), default="standard"); init.add_argument("--dry-run", action="store_true"); init.add_argument("--json", action="store_true")
+    init = subs.add_parser("init"); init.add_argument("--project", type=Path); init.add_argument("--project-only", action="store_true"); init.add_argument("--host", default="auto"); group = init.add_mutually_exclusive_group(); group.add_argument("--disable-host"); group.add_argument("--enable-host"); init.add_argument("--mode", choices=("local", "standard"), default="standard"); init.add_argument("--skills", help="Comma-separated Trace skills to install (default: all)"); init.add_argument("--dry-run", action="store_true"); init.add_argument("--json", action="store_true")
     status = subs.add_parser("status"); status.add_argument("--project", type=Path); status.add_argument("--json", action="store_true")
+    projects = subs.add_parser("projects"); project_subs = projects.add_subparsers(dest="projects_action", required=True)
+    project_scan = project_subs.add_parser("scan"); project_scan.add_argument("--json", action="store_true")
+    for action in ("dismiss", "restore", "untrack"):
+        p = project_subs.add_parser(action); p.add_argument("--path", required=True); p.add_argument("--json", action="store_true")
     doctor = subs.add_parser("doctor"); doctor.add_argument("--json", action="store_true")
-    uninstall = subs.add_parser("uninstall"); uninstall.add_argument("--project", type=Path); uninstall.add_argument("--host", default="all"); uninstall.add_argument("--dry-run", action="store_true"); uninstall.add_argument("--json", action="store_true"); uninstall.add_argument("--purge-records", action="store_true"); uninstall.add_argument("--yes", action="store_true")
+    uninstall = subs.add_parser("uninstall"); uninstall.add_argument("--project", type=Path); uninstall.add_argument("--host"); uninstall.add_argument("--dry-run", action="store_true"); uninstall.add_argument("--json", action="store_true"); uninstall.add_argument("--purge-records", action="store_true"); uninstall.add_argument("--yes", action="store_true")
     prefs = subs.add_parser("prefs"); pref_subs = prefs.add_subparsers(dest="prefs_action", required=True)
     pref_get = pref_subs.add_parser("get"); pref_get.add_argument("--project", type=Path, required=True); pref_get.add_argument("--json", action="store_true")
     pref_mode = pref_subs.add_parser("set-mode"); pref_mode.add_argument("--project", type=Path, required=True); pref_mode.add_argument("--mode", choices=("default", "record_only"), required=True); pref_mode.add_argument("--json", action="store_true")
     pref_suppress = pref_subs.add_parser("suppress"); pref_suppress.add_argument("--project", type=Path, required=True); pref_suppress.add_argument("--location", required=True); pref_suppress.add_argument("--what-id"); pref_suppress.add_argument("--name"); pref_suppress.add_argument("--json", action="store_true")
+    pref_suppress_item = pref_subs.add_parser("suppress-item"); pref_suppress_item.add_argument("--project", type=Path, required=True); pref_suppress_item.add_argument("--item-id", required=True); pref_suppress_item.add_argument("--location", required=True); pref_suppress_item.add_argument("--kind", required=True); pref_suppress_item.add_argument("--name"); pref_suppress_item.add_argument("--what-id"); pref_suppress_item.add_argument("--member-path", action="append", default=[]); pref_suppress_item.add_argument("--kind-scoped", action="store_true"); pref_suppress_item.add_argument("--json", action="store_true")
     pref_unsuppress = pref_subs.add_parser("unsuppress"); pref_unsuppress.add_argument("--project", type=Path, required=True); pref_unsuppress.add_argument("--location"); pref_unsuppress.add_argument("--what-id"); pref_unsuppress.add_argument("--json", action="store_true")
     pref_keep = pref_subs.add_parser("keep-workload"); pref_keep.add_argument("--project", type=Path, required=True); pref_keep.add_argument("--kind", required=True); pref_keep.add_argument("--json", action="store_true")
+    app_get = pref_subs.add_parser("app-get"); app_get.add_argument("--json", action="store_true")
+    app_set = pref_subs.add_parser("app-set"); app_set.add_argument("--key", required=True); app_set.add_argument("--value", required=True); app_set.add_argument("--json", action="store_true")
+    memory = subs.add_parser("memory"); memory_subs = memory.add_subparsers(dest="memory_action", required=True)
+    memory_set = memory_subs.add_parser("set"); memory_set.add_argument("--project", type=Path, required=True); memory_set.add_argument("--item", required=True); memory_set.add_argument("--base-event-id"); memory_set.add_argument("--action"); memory_set.add_argument("--memory"); memory_set.add_argument("--json", action="store_true")
+    run = subs.add_parser("run"); run_subs = run.add_subparsers(dest="run_action", required=True)
+    run_start = run_subs.add_parser("start"); run_start.add_argument("--project", type=Path, required=True); run_start.add_argument("--agent", required=True); run_start.add_argument("--prompt"); run_start.add_argument("--background", action="store_true"); run_start.add_argument("--json", action="store_true")
+    for action in ("status", "cancel"):
+        p = run_subs.add_parser(action); p.add_argument("--run-id", required=True); p.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     home = Path.home()
     if args.command == "prefs":
         from . import preferences as project_preferences
+        if args.prefs_action == "app-get":
+            _emit("prefs", {"status": "ready", "project": "", "preferences": _read_app_preferences(home)}, args.json)
+            return 0
+        if args.prefs_action == "app-set":
+            value = json.loads(args.value)
+            prefs = _read_app_preferences(home); prefs[args.key] = value; _write_app_preferences(home, prefs)
+            _emit("prefs", {"status": "saved", "project": "", "preferences": prefs, "actions": [f"saved {args.key}"]}, args.json)
+            return 0
         project = args.project.expanduser().resolve()
         action = args.prefs_action
         if action == "get":
             status, actions = "ready", []
         elif action == "set-mode":
             project_preferences.write_mode(project, args.mode); status, actions = "saved", [f"set mode: {args.mode}"]
+            _mirror_project_mode(home, project, args.mode)
         elif action == "suppress":
             project_preferences.suppress(project, location=args.location, what_id=args.what_id, name=args.name); status, actions = "saved", [f"suppressed: {args.location}"]
+        elif action == "suppress-item":
+            kind = args.kind.strip().lower()
+            if args.member_path:
+                keys = [{"location": value, "what_id": None, "name": args.name} for value in args.member_path]
+            elif args.kind_scoped:
+                keys = [{"location": f"category:{kind}", "what_id": args.what_id or args.item_id, "name": args.name}]
+            else:
+                keys = [{"location": args.location, "what_id": args.what_id or args.item_id, "name": args.name}]
+            for key in keys:
+                project_preferences.suppress(project, **key)
+            status, actions = "saved", [f"suppressed item: {args.item_id}"]
         elif action == "unsuppress":
             project_preferences.unsuppress(project, location=args.location, what_id=args.what_id); status, actions = "saved", ["restored suppression"]
         else:
@@ -712,6 +1047,33 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
         _emit("prefs", {"status": status, "project": str(project),
                          "preferences": project_preferences.load_preferences(project), "actions": actions}, args.json)
         return 0
+    if args.command == "projects":
+        prefs = _read_app_preferences(home)
+        path = str(Path(getattr(args, "path", "")).expanduser().resolve()) if getattr(args, "path", None) else None
+        dismissed = {str(Path(value).expanduser().resolve()) for value in prefs.get("dismissed_discoveries", [])}
+        if args.projects_action == "dismiss": dismissed.add(path)
+        elif args.projects_action == "restore": dismissed.discard(path)
+        elif args.projects_action == "untrack":
+            _unregister_project(home, Path(path))
+            prefs["project_roots"] = [value for value in prefs.get("project_roots", [])
+                                       if str(Path(value).expanduser().resolve()) != path]
+        if args.projects_action != "scan":
+            prefs["dismissed_discoveries"] = sorted(dismissed); _write_app_preferences(home, prefs)
+        _emit("projects", {"status": "ready", "projects": _projects(home), "discoveries": _discover_projects(home),
+                            "dismissed": sorted(dismissed), "actions": [args.projects_action]}, args.json)
+        return 0
+    if args.command == "memory":
+        try:
+            result = _set_item_memory(args.project.expanduser().resolve(), args.item, args.action, args.memory, args.base_event_id)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        _emit("memory", {"status": "saved", **result}, args.json); return 0
+    if args.command == "run":
+        try:
+            result = _run_command(args, home)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            parser.error(str(exc))
+        _emit("run", result, args.json); return 0
     detected = detect_hosts(home)
     if args.command == "init":
         if args.disable_host or args.enable_host:
@@ -725,9 +1087,10 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
             path.write_text(json.dumps({"hosts": sorted(current)}, indent=2) + "\n", encoding="utf-8")
             action = f"disabled {selected}" if args.disable_host else f"enabled {selected}"
             _emit("init", {"status": action, "hosts": detect_hosts(home), "actions": [action]}, args.json); return 0
-        hosts = [n for n, row in detected.items() if row["detected"] and not row["disabled"]] if args.host == "auto" else list(HOSTS) if args.host == "all" else [args.host]
+        hosts = [n for n, row in detected.items() if row["detected"] and not row["disabled"]] if args.host == "auto" else list(HOSTS) if args.host == "all" else [name for name in args.host.split(",") if name]
         if any(n not in HOSTS for n in hosts): parser.error("unknown host")
-        actions = init_hosts(hosts, home, dry_run=args.dry_run)
+        selected_skills = [value for value in args.skills.split(",") if value] if args.skills else None
+        actions = [] if args.project_only else init_hosts(hosts, home, dry_run=args.dry_run, skills=selected_skills)
         actions.extend(f"skipped {name}: Trace host opt-out is active" for name, row in detected.items()
                        if row["detected"] and row["disabled"] and args.host in {"auto", "all", name})
         if args.project:
@@ -736,10 +1099,11 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
             elif args.dry_run: actions.append(f"would configure project rules/hooks/state: {project}")
             else:
                 actions.extend(_configure_project_rules(project, hosts))
-                script = _source_root() / "install_project.py"
+                script = Path(_project_installer_module().__file__)
                 completed = subprocess.run([sys.executable, str(script), "--project", str(project), "--host", ",".join(hosts), "--mode", args.mode], check=True, capture_output=args.json, text=args.json)
                 if args.json and completed.stdout.strip():
                     actions.append(completed.stdout.strip())
+                _register_project(home, project, args.mode)
                 actions.append(f"configured project: {project}")
         _emit("init", {"status": "dry-run" if args.dry_run else "installed", "hosts": detected, "actions": actions}, args.json); return 0
     if args.command == "status":
@@ -757,12 +1121,13 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
                           "installs": {"project": manifest_state}})
         _emit("doctor", state, args.json); return 0
     if args.purge_records and not args.yes: parser.error("--purge-records moves Trace records to Trash and requires explicit --yes")
-    hosts = list(HOSTS) if args.host == "all" else [args.host]
+    project_only = bool(args.project and args.host is None)
+    hosts = [] if project_only else list(HOSTS) if args.host in (None, "all") else [args.host]
     if any(n not in HOSTS for n in hosts): parser.error("unknown host")
     manifest = home / ".trace" / "install-manifest.json"
     try: installed_hosts = set(json.loads(manifest.read_text(encoding="utf-8")).get("hosts", []))
-    except (OSError, ValueError, AttributeError): installed_hosts = set(hosts)
-    remaining_hosts = installed_hosts - set(hosts)
+    except (OSError, ValueError, AttributeError): installed_hosts = set() if project_only else set(hosts)
+    remaining_hosts = installed_hosts if project_only else installed_hosts - set(hosts)
     actions = []
     if args.purge_records:
         if args.dry_run:
@@ -793,20 +1158,20 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
     if "cursor" in hosts and "cursor" not in remaining_hosts: actions.append(_move_to_trash(home / ".cursor" / "plugins" / "local" / "trace", home, args.dry_run))
     if any(name in hosts for name in ("codex", "claude")) and not any(name in remaining_hosts for name in ("codex", "claude")):
         actions.append(_move_to_trash(home / ".trace-plugins" / "marketplace", home, args.dry_run))
-    if not args.dry_run and not remaining_hosts:
+    if not args.dry_run and not project_only and not remaining_hosts:
         cli = home / ".local" / "bin" / "tracectl"
         if cli.is_file() and "trace-helpers" in cli.read_text(encoding="utf-8", errors="ignore"):
             actions.append(_move_to_trash(cli, home, False))
         if manifest.is_file(): actions.append(_move_to_trash(manifest, home, False, installed_metadata=True))
         marker = home / ".trace" / "skills_source.txt"
         if marker.is_file(): actions.append(_move_to_trash(marker, home, False, installed_metadata=True))
-    elif not args.dry_run and manifest.is_file():
+    elif not args.dry_run and not project_only and manifest.is_file():
         manifest.write_text(json.dumps({"version": "1.0", "hosts": sorted(remaining_hosts)}, indent=2) + "\n", encoding="utf-8")
     if args.project:
         if args.dry_run: actions.append(f"would remove project Trace wiring: {args.project}")
         else:
             actions.extend(_configure_project_rules(args.project.expanduser().resolve(), hosts, remove=True))
-            script = _source_root() / "install_project.py"
+            script = Path(_project_installer_module().__file__)
             if not script.is_file():
                 marker = home / ".trace" / "skills_source.txt"
                 try:
@@ -815,5 +1180,6 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
                     pass
             subprocess.run([sys.executable, str(script), "--project", str(args.project), "--uninstall"], check=True,
                            stdout=subprocess.DEVNULL if args.json else None)
+            _unregister_project(home, args.project.expanduser().resolve())
             actions.append(f"removed host references; retained protected .trace state: {args.project}")
     _emit("uninstall", {"status": "dry-run" if args.dry_run else "uninstalled", "actions": actions}, args.json); return 0

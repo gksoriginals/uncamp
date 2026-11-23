@@ -49,14 +49,4 @@ enum ProjectMode: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Legacy path retained for migrate-on-read markers.
-    static let relativePath = ProjectPreferences.legacyModePath
-
-    static func read(projectRoot: String, fileManager: FileManager = .default) -> ProjectMode {
-        parse(ProjectPreferences.load(projectRoot: projectRoot, fileManager: fileManager).mode)
-    }
-
-    static func write(_ mode: ProjectMode, projectRoot: String, fileManager: FileManager = .default) throws {
-        try ProjectPreferences.update(projectRoot: projectRoot, mode: mode, fileManager: fileManager)
-    }
 }

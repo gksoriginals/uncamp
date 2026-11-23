@@ -20,6 +20,28 @@ from shared.cli_contract import (CLI_CONTRACT_SCHEMAS, CONTRACT_VERSION, HOSTS, 
 
 
 class TraceCliTests(unittest.TestCase):
+    def test_app_action_routes_use_trace_cli_commands(self) -> None:
+        app = SHARED.parents[1] / "app" / "Trace"
+        app_model = (app / "AppModel.swift").read_text(encoding="utf-8")
+        client = (app / "Services" / "TraceCLIClient.swift").read_text(encoding="utf-8")
+        supervisor = (app / "Agents" / "SessionSupervisor.swift").read_text(encoding="utf-8")
+        background = (app / "Services" / "BackgroundReview.swift").read_text(encoding="utf-8")
+        item_update = (app / "Services" / "ItemMemoryUpdate.swift").read_text(encoding="utf-8")
+        self.assertIn('"init"', app_model)
+        self.assertIn('"uninstall"', app_model)
+        self.assertIn('updateDiscovery("dismiss"', app_model)
+        self.assertIn('updateDiscovery("restore"', app_model)
+        self.assertIn('updateDiscovery("untrack"', app_model)
+        self.assertIn('scanProjects()', app_model)
+        self.assertIn('["projects", action, "--path", path, "--json"]', client)
+        self.assertIn('"prefs", "suppress-item"', app_model)
+        self.assertIn('"memory", "set"', item_update)
+        self.assertIn('startRun(project:', supervisor)
+        self.assertIn('runStatus(id:', supervisor)
+        self.assertIn('cancelRun(id:', supervisor)
+        self.assertIn('background: true', background)
+        self.assertIn('"run", "start"', client)
+
     def _assert_schema(self, name: str, payload: dict) -> None:
         schema = CLI_CONTRACT_SCHEMAS[name]
         for key in schema["required"]:
@@ -86,8 +108,8 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(payload["contract"], "trace.cli/status")
             self._assert_schema("status", payload)
             self.assertIn("totals", payload)
-            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs"})
-            self.assertEqual(CONTRACT_VERSION, "1.2")
+            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs", "run", "projects", "memory"})
+            self.assertEqual(CONTRACT_VERSION, "1.3")
             for name, schema in CLI_CONTRACT_SCHEMAS.items():
                 self.assertIn("contract", schema["required"])
                 self.assertEqual(schema["properties"]["contract"]["const"], f"trace.cli/{name}")
@@ -156,6 +178,77 @@ class TraceCliTests(unittest.TestCase):
                                               "--location", "category:builds", "--json")
             self.assertEqual(restored.returncode, 0, restored.stderr)
             self.assertEqual(json.loads(restored.stdout)["preferences"]["suppressed_items"], [])
+
+    def test_app_preferences_discovery_status_and_memory_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp); home = base / "home"; home.mkdir()
+            root = base / "repo"; (root / ".git").mkdir(parents=True)
+            memory = root / ".trace" / "memory"
+            memory.mkdir(parents=True)
+            event = {"schema_version": 1, "event_id": "item-a", "event_type": "item_instruction",
+                     "what": {"id": "stable-a", "kind": "builds", "name": "Build output", "location": str(root / "build")},
+                     "action": "Keep while reviewing", "why": "Active review output", "claim": "observed",
+                     "agent": {"harness": "codex", "session_id": "test"}, "project": {"id": "repo"},
+                     "created": {"at": "2026-11-23T00:00:00Z", "source": "observed"},
+                     "can_go_when": "After review", "evidence_ids": ["evidence-a"], "correction_of": None}
+            from shared.memory import write_events_markdown
+            write_events_markdown(memory, [event])
+            seeded = self._contract_command("prefs", home, "app-set", "--key", "project_roots",
+                                            "--value", json.dumps([str(root)]), "--json")
+            self.assertEqual(seeded.returncode, 0, seeded.stderr)
+            self.assertEqual(json.loads(seeded.stdout)["preferences"]["project_roots"], [str(root)])
+            discoveries = self._contract_command("projects", home, "scan", "--json")
+            self.assertEqual(discoveries.returncode, 0, discoveries.stderr)
+            self.assertEqual(Path(json.loads(discoveries.stdout)["discoveries"][0]["path"]), root.resolve())
+            dismissed = self._contract_command("projects", home, "dismiss", "--path", str(root), "--json")
+            self.assertEqual(dismissed.returncode, 0, dismissed.stderr)
+            self.assertEqual(json.loads(self._contract_command("projects", home, "scan", "--json").stdout)["discoveries"], [])
+            registered = self._contract_command("init", home, "--host", "cursor", "--project", str(root), "--dry-run", "--json")
+            self.assertEqual(registered.returncode, 0, registered.stderr)
+            index = home / ".trace" / "index.md"
+            from shared.project_root import upsert_project
+            upsert_project(index, project_id="repo", memory_dir=memory, roots=[str(root)], display_name="repo")
+            status = self._contract_command("status", home, "--project", str(root), "--json")
+            payload = json.loads(status.stdout)
+            self.assertEqual(payload["contract_version"], CONTRACT_VERSION)
+            self.assertEqual(payload["items"][0]["id"], "stable-a")
+            update = self._contract_command("memory", home, "set", "--project", str(root), "--item", "stable-a",
+                                            "--base-event-id", "item-a", "--action", "Keep after review", "--json")
+            self.assertEqual(update.returncode, 0, update.stderr)
+            self.assertEqual(json.loads(update.stdout)["status"], "saved")
+
+    def test_project_only_init_and_uninstall_keep_global_cli_installation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp); home = base / "home"; home.mkdir(); project = base / "repo"; project.mkdir()
+            init = self._contract_command("init", home, "--host", "cursor", "--project", str(project),
+                                          "--project-only", "--mode", "local", "--json")
+            self.assertEqual(init.returncode, 0, init.stderr)
+            self.assertTrue((project / ".trace" / "preferences.json").is_file())
+            self.assertFalse((home / ".local" / "bin" / "tracectl").exists())
+            uninstall = self._contract_command("uninstall", home, "--project", str(project), "--json")
+            self.assertEqual(uninstall.returncode, 0, uninstall.stderr + uninstall.stdout)
+            self.assertFalse(json.loads(self._contract_command("status", home, "--json").stdout)["projects"])
+            self.assertFalse((home / ".local" / "bin" / "tracectl").exists())
+
+    def test_run_start_status_cancel_use_temp_home_and_report_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp); home = base / "home"; home.mkdir(); project = base / "repo"; project.mkdir()
+            bin_dir = base / "bin"; bin_dir.mkdir()
+            fake_agent = bin_dir / "cursor-agent"
+            fake_agent.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(3)\n")
+            fake_agent.chmod(0o755)
+            started = self._contract_command("run", home, "start", "--project", str(project), "--agent", "cursor", "--json",
+                                              path=f"{bin_dir}:{os.environ.get('PATH','')}")
+            self.assertEqual(started.returncode, 0, started.stderr)
+            state = json.loads(started.stdout)
+            self.assertEqual(state["contract_version"], CONTRACT_VERSION)
+            run_id = state["run_id"]
+            status = self._contract_command("run", home, "status", "--run-id", run_id, "--json")
+            self.assertEqual(status.returncode, 0, status.stderr)
+            cancelled = self._contract_command("run", home, "cancel", "--run-id", run_id, "--json",
+                                               path=f"{bin_dir}:{os.environ.get('PATH','')}")
+            self.assertEqual(cancelled.returncode, 0, cancelled.stderr)
+            self.assertIn(json.loads(cancelled.stdout)["status"], {"cancelled", "completed"})
 
     def test_installed_cli_resolves_helpers_from_host_skills(self) -> None:
         """Simulate ~/.local/bin/tracectl without sibling full_pass.py (the live bug)."""
