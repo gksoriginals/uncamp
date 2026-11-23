@@ -136,17 +136,6 @@ final class TraceStore: ObservableObject {
         refresh()
     }
 
-    func recordRun(_ entry: RunHistoryEntry) {
-        try? database.appendRunHistory(entry)
-        runHistory = database.loadRunHistory()
-    }
-
-    func runs(for projectId: String) -> [RunHistoryEntry] { runHistory.filter { $0.projectIds.contains(projectId) } }
-
-    func hasCoverageReceipt(for project: ProjectIndexRow) -> Bool {
-        eventsByProject[project.id, default: []].contains { $0.event_type == "coverage_receipt" && $0.review != nil }
-    }
-
     func events(for projectId: String) -> [MemoryEvent] { eventsByProject[projectId] ?? [] }
 
     nonisolated func projectRoot(for project: ProjectIndexRow) -> String {

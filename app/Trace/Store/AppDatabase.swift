@@ -25,9 +25,6 @@ final class AppDatabase: @unchecked Sendable {
     var settingsURL: URL { root.appendingPathComponent("settings.json") }
     var runHistoryURL: URL { root.appendingPathComponent("run-history.json") }
 
-    /// Cap kept History rows so the file stays local and skim-friendly.
-    static let runHistoryLimit = 100
-
     struct Settings: Codable {
         var neverTouch: [String] = []
         var selectedRoots: [String] = []
@@ -71,30 +68,6 @@ final class AppDatabase: @unchecked Sendable {
         return try decoder.decode([JournalEntry].self, from: Data(contentsOf: journalURL))
     }
 
-    func checkedJournal() throws -> [JournalEntry] { try readJournal() }
-
-    func appendJournal(_ entries: [JournalEntry]) throws {
-        var all = try readJournal()
-        all.append(contentsOf: entries)
-        try encoder.encode(all).write(to: journalURL, options: .atomic)
-    }
-
-    func updateJournal(_ entry: JournalEntry) throws {
-        var all = try readJournal()
-        guard let index = all.firstIndex(where: { $0.id == entry.id }) else {
-            throw NSError(domain: "TraceJournal", code: 1, userInfo: [NSLocalizedDescriptionKey: "Journal intent missing"])
-        }
-        all[index] = entry
-        try encoder.encode(all).write(to: journalURL, options: .atomic)
-    }
-
-    func recordRestore(id: String) throws {
-        var entries = try readJournal()
-        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-        entries[index].restoredAt = ISO8601DateFormatter().string(from: Date())
-        try encoder.encode(entries).write(to: journalURL, options: .atomic)
-    }
-
     func loadCheckpoints() -> [SessionCheckpoint] {
         guard let data = try? Data(contentsOf: checkpointsURL),
               let rows = try? decoder.decode([SessionCheckpoint].self, from: data) else {
@@ -119,12 +92,4 @@ final class AppDatabase: @unchecked Sendable {
         return rows
     }
 
-    func appendRunHistory(_ entry: RunHistoryEntry) throws {
-        var all = loadRunHistory()
-        all.insert(entry, at: 0)
-        if all.count > Self.runHistoryLimit {
-            all = Array(all.prefix(Self.runHistoryLimit))
-        }
-        try encoder.encode(all).write(to: runHistoryURL, options: .atomic)
-    }
 }

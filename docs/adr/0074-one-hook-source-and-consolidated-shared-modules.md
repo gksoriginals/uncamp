@@ -1,5 +1,7 @@
 # ADR-0074: One hook source and consolidated shared modules
 
+> **Superseded note:** The `shared.diagnostics` and `shared.project_scope` compatibility shims are removed; manifest retirement still preserves old installed copies.
+
 - **Status** Accepted
 - **Date** 2026-11-23
 - **Related** [ADR-0014](0014-v1-install-unit.md), [ADR-0051](0051-shared-trash-policy-and-host-plugins.md), [ADR-0073](0073-hook-owned-session-lifecycle.md)

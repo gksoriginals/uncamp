@@ -36,12 +36,6 @@ enum CategoryRegistry {
         (location ?? "").hasPrefix(locationPrefix)
     }
 
-    static func kindId(fromLocation location: String) -> String? {
-        guard isKindLocation(location) else { return nil }
-        let id = String(location.dropFirst(locationPrefix.count)).trimmingCharacters(in: .whitespaces)
-        return id.isEmpty ? nil : id
-    }
-
     static func load(projectRoot: String, fileManager: FileManager = .default) -> [ItemCategory] {
         var byId = Dictionary(uniqueKeysWithValues: seed.map { ($0.id, $0) })
         let url = URL(fileURLWithPath: projectRoot, isDirectory: true).appendingPathComponent(relativePath)
@@ -65,13 +59,4 @@ enum CategoryRegistry {
             ?? ItemCategory(id: id, title: id.capitalized, symbol: "folder")
     }
 
-    /// Display bucket when Item / Actions did not record a kind. Path text does not select one.
-    static func recordedKind(_ kind: String?) -> String {
-        let text = kind?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return text.isEmpty ? "other" : text
-    }
-
-    static func normalizeAction(_ action: String) -> String {
-        action.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-    }
 }

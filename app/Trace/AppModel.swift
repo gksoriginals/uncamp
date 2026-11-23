@@ -354,13 +354,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func clearRunBanner() {
-        supervisor.dismissStatus()
-        activeRunProjectId = nil
-        activeRunLabel = nil
-        lastRunOutcome = nil
-    }
-
     func setProjectOptOut(_ path: String, optedOut: Bool) {
         var values = store.settings.optedOutProjects
         values.removeAll { URL(fileURLWithPath: $0).standardizedFileURL.path == URL(fileURLWithPath: path).standardizedFileURL.path }

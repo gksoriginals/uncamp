@@ -598,46 +598,6 @@ struct ActivitySummary {
         }
     }
 
-    static func fallbackAction(_ kind: TraceActivity.Kind) -> String {
-        switch kind {
-        case .proposal: "Review"
-        case .cleaned: "Removed"
-        case .restored: "Restored"
-        case .stopped: "Stopped"
-        case .decision: "Kept"
-        case .attention: "Needs review"
-        case .reviewed: "Reviewed"
-        case .setup: "Updated"
-        case .cleanupUpdate: "Changed"
-        }
-    }
-
-    static func displayAction(_ value: String) -> String {
-        value.replacingOccurrences(of: "_", with: " ")
-            .replacingOccurrences(of: "-", with: " ")
-            .split(whereSeparator: \.isWhitespace)
-            .map(String.init)
-            .joined(separator: " ")
-            .capitalized
-    }
-
-    static func displayCategory(_ value: String) -> String {
-        let words = value.replacingOccurrences(of: "_", with: " ")
-            .replacingOccurrences(of: "-", with: " ")
-            .split(whereSeparator: \.isWhitespace)
-            .map(String.init)
-        return words.joined(separator: " ").capitalized
-    }
-
-    static func categoryKey(_ value: String) -> String {
-        let normalized = value.lowercased()
-            .replacingOccurrences(of: "_", with: " ")
-            .replacingOccurrences(of: "-", with: " ")
-            .split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-        return ["build", "build output"].contains(normalized) ? "build output" : normalized
-    }
-
     private static func looksTechnical(_ text: String) -> Bool {
         let markers = ["swiftc", "lsof", "skills/install", ".cursor/hooks", "operation_id",
                        "coverage_receipt", "DerivedDataPath", "`", "pytest", "node_modules/"]

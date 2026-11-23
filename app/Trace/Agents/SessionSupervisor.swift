@@ -21,8 +21,6 @@ final class SessionSupervisor: ObservableObject {
         } catch { return (nil, .unknown, []) }
     }
 
-    func beginRunLogging(runId: String) { self.runId = runId }
-
     func start(kind: AgentKind, projectRoot: String, resumeId: String?, prompt: String, readOnly: Bool = false) async {
         await cancelCurrentIfNeeded()
         pendingPermission = nil

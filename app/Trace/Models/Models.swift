@@ -450,35 +450,6 @@ struct UsageReport: Codable, Hashable {
         return parts.isEmpty ? "unavailable" : parts.joined(separator: " · ")
     }
 
-    func merged(with other: UsageReport) -> UsageReport {
-        guard other.available else { return self }
-        guard available else { return other }
-        return UsageReport(
-            inputTokens: sum(inputTokens, other.inputTokens),
-            outputTokens: sum(outputTokens, other.outputTokens),
-            totalTokens: sum(resolvedTotal, other.resolvedTotal),
-            cost: sum(cost, other.cost),
-            available: true
-        )
-    }
-
-    private func sum(_ a: Int?, _ b: Int?) -> Int? {
-        switch (a, b) {
-        case let (x?, y?): return x + y
-        case let (x?, nil): return x
-        case let (nil, y?): return y
-        default: return nil
-        }
-    }
-
-    private func sum(_ a: Double?, _ b: Double?) -> Double? {
-        switch (a, b) {
-        case let (x?, y?): return x + y
-        case let (x?, nil): return x
-        case let (nil, y?): return y
-        default: return nil
-        }
-    }
 }
 
 /// A short projection of the full instruction; history remains in memory events.

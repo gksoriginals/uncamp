@@ -266,11 +266,6 @@ extension View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    func traceFocusRing() -> some View {
-        self.focusable()
-            .focusEffectDisabled(false)
-    }
-
     /// Compact floating controls use Liquid Glass on macOS 26+ and a quiet fallback below it.
     func traceFloatingGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
         modifier(TraceFloatingGlassModifier(shape: shape, interactive: interactive))
