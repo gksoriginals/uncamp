@@ -1,11 +1,13 @@
 # ADR-0069: Project-attributed impact insights
 
-- **Status:** Accepted; session score and bell removal are [ADR-0070](0070-session-baseline-and-idle-mac.md)
+- **Status:** Superseded for the app's Insights destination and presentation by [ADR-0075](0075-ui-simplification.md); session score and bell removal are [ADR-0070](0070-session-baseline-and-idle-mac.md)
 - **Date:** 22 November 2026
 - **Supersedes:** action-first Insights presentation in ADR-0065 and the cross-project chart grouping in ADR-0068
 - **Related:** [ADR-0063](0063-agent-invoked-resource-lifecycle-no-monitor.md), [ADR-0064](0064-harness-owned-discovery-and-resource-scope.md), [ADR-0065](0065-home-projects-insights-settings-discoveries.md), [ADR-0068](0068-evidence-led-resource-charts.md)
 
 ## Context
+
+**UI history:** This project-grouped Insights surface is removed by [ADR-0075](0075-ui-simplification.md). Its attribution and measurement caveats remain relevant wherever the underlying observation records are used.
 
 Insights should explain system conditions in the context of projects run by coding agents. A list of cleanup actions and charts mixing readings from different projects says what Trace did or when a host sample was recorded, but does not show which project the sample belongs to. Existing observations are sparse, task-scoped and may describe the whole host rather than an attributable project process.
 

@@ -4,6 +4,7 @@ import SwiftUI
 struct AppChrome<Content: View>: View {
     @ObservedObject var model: AppModel
     let content: Content
+    @State private var totalsExpanded = false
 
     private var store: TraceStore { model.store }
 
@@ -11,13 +12,15 @@ struct AppChrome<Content: View>: View {
         ZStack {
             content
                 .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 48) }
-                .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 48) }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: model.destination == .home && totalsExpanded ? 126 : 48)
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(spacing: 0) {
                 topToolbar.frame(height: 48)
                 Spacer(minLength: 0)
-                bottomDock.frame(height: 48)
+                bottomDock.frame(height: bottomDockHeight, alignment: .bottom)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -134,67 +137,96 @@ struct AppChrome<Content: View>: View {
             }
             .padding(.horizontal, TraceSpace.lg)
 
-            if model.destination == .home {
-                HomeSectionPicker(model: model)
-            }
         }
         .frame(maxWidth: .infinity)
     }
 
     private var bottomDock: some View {
-        HStack(alignment: .center, spacing: TraceSpace.md) {
+        HStack(alignment: .bottom, spacing: TraceSpace.md) {
+            if model.destination == .home {
+                TraceTotalsPill(store: store, isExpanded: $totalsExpanded)
+            }
+            Spacer(minLength: TraceSpace.lg)
             if store.isRefreshing || model.isScanningForProjects {
                 ProgressView().controlSize(.small)
                     .accessibilityLabel("Scanning projects and refreshing memory")
             }
-            Spacer(minLength: TraceSpace.lg)
         }
         .padding(.horizontal, TraceSpace.lg)
     }
+    private var bottomDockHeight: CGFloat {
+        model.destination == .home && totalsExpanded ? 126 : 48
+    }
 }
 
-/// Top-centered destination switch for the two Home surfaces.
-struct HomeSectionPicker: View {
-    @ObservedObject var model: AppModel
+private struct TraceTotalsPill: View {
+    @ObservedObject var store: TraceStore
+    @Binding var isExpanded: Bool
+
+    private var totals: TraceStatusTotals? { store.statusTotals }
 
     var body: some View {
-        HStack(spacing: 2) {
-            segmentButton(title: "Projects", symbol: "square.grid.2x2", section: .projects)
-            segmentButton(title: "Insights", symbol: "chart.bar.xaxis", section: .insights)
-        }
-        .padding(3)
-        .traceGlassPill(interactive: true)
-    }
-
-    private func segmentButton(title: String, symbol: String, section: AppModel.HomeSection) -> some View {
-        let isSelected = model.homeSection == section
-        return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
-                model.homeSection = section
+        Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                isExpanded.toggle()
             }
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .medium))
-                Text(title)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? TraceColor.textPrimary : TraceColor.textSecondary)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .foregroundStyle(isSelected ? TraceColor.textPrimary : TraceColor.textSecondary)
-            .background(
-                Group {
-                    if isSelected {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(TraceColor.elevated)
+            Group {
+                if isExpanded {
+                    VStack(alignment: .leading, spacing: 5) {
+                        totalRow("Sessions back to baseline", value: baselineValue)
+                        totalRow("Processes stopped", value: number(totals?.processesStopped))
+                        totalRow("Disk reclaimed", value: diskValue)
+                        totalRow("Trace tokens per session (avg)", value: tokenValue)
                     }
+                    .padding(.vertical, 9)
+                } else {
+                    Text("Trace totals")
+                        .font(TraceType.meta)
+                        .frame(height: 36)
                 }
-            )
-            .contentShape(Rectangle())
+            }
+            .padding(.horizontal, 12)
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .foregroundStyle(TraceColor.textPrimary)
+        .traceFloatingGlass(in: RoundedRectangle(cornerRadius: 18, style: .continuous), interactive: true)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel("Trace totals")
+        .accessibilityValue(isExpanded ? totalsAccessibilityValue : "Collapsed")
+        .accessibilityHint(isExpanded ? "Collapse totals" : "Expand totals")
+    }
+
+    private func totalRow(_ title: String, value: String) -> some View {
+        HStack(spacing: 12) {
+            Text(title).foregroundStyle(TraceColor.textSecondary)
+            Spacer(minLength: 12)
+            Text(value).monospacedDigit().foregroundStyle(TraceColor.textPrimary)
+        }
+        .font(TraceType.meta)
+    }
+
+    private func number(_ value: Int?) -> String {
+        value.map(String.init) ?? "—"
+    }
+
+    private var baselineValue: String {
+        guard let totals else { return "— of —" }
+        return "\(totals.backToBaseline) of \(totals.sessions)"
+    }
+
+    private var diskValue: String {
+        guard let bytes = totals?.diskReclaimed else { return "—" }
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    private var tokenValue: String {
+        guard let totals, totals.sessions > 0 else { return "—" }
+        return String(format: "%.0f", totals.avgTraceTokens)
+    }
+
+    private var totalsAccessibilityValue: String {
+        "Sessions back to baseline \(baselineValue), processes stopped \(number(totals?.processesStopped)), disk reclaimed \(diskValue), Trace tokens per session average \(tokenValue)"
     }
 }

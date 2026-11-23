@@ -1,11 +1,13 @@
 # ADR-0068: Evidence-led resource charts
 
-- **Status:** Superseded by [ADR-0069](0069-project-attributed-impact-insights.md); health-score ban superseded by [ADR-0070](0070-session-baseline-and-idle-mac.md)
+- **Status:** Superseded by [ADR-0069](0069-project-attributed-impact-insights.md) and, for the Insights UI, [ADR-0075](0075-ui-simplification.md); health-score ban superseded by [ADR-0070](0070-session-baseline-and-idle-mac.md)
 - **Date:** 22 November 2026
 - **Supersedes:** the text-card-only presentation of Insights in ADR-0065
 - **Related:** [ADR-0065](0065-home-projects-insights-settings-discoveries.md), [ADR-0067](0067-top-centered-home-navigation.md)
 
 ## Context
+
+**UI history:** Resource charts are removed from the app under [ADR-0075](0075-ui-simplification.md). The task-scoped observation contract and evidence limits remain applicable to recorded resource data.
 
 The full-page Insights destination summarized resource outcomes and task readings with large text-and-icon cards. The owner asked for a chart-led presentation. Trace's recorded observations are sparse and can differ by measure, source meaning, unit and task scope; showing a continuous trend without qualification could imply comparability that the evidence does not establish.
 

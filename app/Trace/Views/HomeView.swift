@@ -32,12 +32,7 @@ struct HomeView: View {
                 }
                 agentBanner
 
-                switch model.homeSection {
-                case .projects:
-                    trackedProjectsView
-                case .insights:
-                    ResourceInsightsView(store: store)
-                }
+                trackedProjectsView
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,7 +191,6 @@ private struct ProjectItemsCard: View {
                             .accessibilityHidden(true)
                         SessionScoreBadge(
                             session: model.store.latestSession(for: project.id),
-                            showsEmptyState: !isExpanded
                         )
                         Image(systemName: "chevron.down")
                             .font(.system(size: 10, weight: .semibold))
@@ -206,7 +200,7 @@ private struct ProjectItemsCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(project.displayName), \(model.store.latestSession(for: project.id)?.baselineLabel ?? "No sessions yet"), items: \(items.map(\.name).joined(separator: ", "))")
+                .accessibilityLabel("\(project.displayName), items: \(items.map(\.name).joined(separator: ", "))")
                 .accessibilityHint(isExpanded ? "Collapse project details" : "Expand project details")
                 .accessibilityAddTraits(.isButton)
 
@@ -525,7 +519,6 @@ private struct ItemGlyph: View {
 
 private struct SessionScoreBadge: View {
     let session: SessionRecord?
-    var showsEmptyState: Bool = true
 
     var body: some View {
         if let session {
@@ -552,12 +545,6 @@ private struct SessionScoreBadge: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(session.baselineLabel)
-        } else if showsEmptyState {
-            Text("No sessions yet")
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-                .lineLimit(1)
-                .accessibilityLabel("No sessions yet")
         }
     }
 }
@@ -593,15 +580,6 @@ private struct SessionLead: View {
                 }
                 outsideChip(session)
                 stoppedRows(session)
-            } else {
-                HStack(spacing: 8) {
-                    AgentLogosRow(agents: [project.detectedAgents.first ?? .cursor], size: 18)
-                    Text("No sessions yet")
-                        .font(TraceType.bodyMedium)
-                        .foregroundStyle(TraceColor.textPrimary)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("No sessions yet")
             }
         }
     }

@@ -1,12 +1,14 @@
 # ADR-0065: Home Projects and Insights; discoveries in Settings
 
-- **Status:** Accepted; the no-health-score sentence is superseded by [ADR-0070](0070-session-baseline-and-idle-mac.md)
+- **Status:** superseded for Projects / Insights navigation and the full-page Insights destination by [ADR-0075](0075-ui-simplification.md); the no-health-score sentence is superseded by [ADR-0070](0070-session-baseline-and-idle-mac.md)
 - **Date:** 21 November 2026
 - **Context:** Owner direction in the UI revamp request
 - **Supersedes:** The corner insights overlay and Home Tracked / Unconfigured switch in ADR-0062 and prior Home navigation guidance in the Taste Pack
 - **Related:** [ADR-0032](0032-plain-language-item-instructions.md), [ADR-0062](0062-unified-resource-insights-panel.md), [ADR-0063](0063-agent-invoked-resource-lifecycle-no-monitor.md)
 
 ## Context
+
+**UI history:** The full-page Insights destination and navigation described here are retained as design history; [ADR-0075](0075-ui-simplification.md) is the current Home direction.
 
 The previous Home has a top Tracked / Unconfigured selector and a lower-corner storage pill that opens a small panel. The panel primarily shows raw measurements, while the product direction calls for outcomes first. Unconfigured projects are setup candidates and fit with project configuration in Settings.
 

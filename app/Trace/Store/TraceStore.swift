@@ -9,7 +9,6 @@ final class TraceStore: ObservableObject {
     @Published var itemsByProject: [String: [ItemInstruction]] = [:]
     @Published var decideLater: [DecideLaterItem] = []
     @Published var activity = ActivitySummary.make(events: [], journal: [])
-    @Published private(set) var resourceInsights = ResourceInsightSummary()
     @Published var loadError: String?
     @Published var hasCompletedSetup: Bool
     @Published var skillsOptIn: SkillsOptIn
@@ -18,9 +17,12 @@ final class TraceStore: ObservableObject {
     @Published var runHistory: [RunHistoryEntry] = []
     @Published private(set) var latestTraceChangeAtByProject: [String: Date] = [:]
     @Published private(set) var sessionsByProject: [String: [SessionRecord]] = [:]
+    @Published private(set) var statusTotals: TraceStatusTotals?
 
     @Published private(set) var isRefreshing = false
     private var refreshRevision = 0
+    private var isLoadingStatusTotals = false
+    private var lastStatusTotalsRefreshAt: Date?
 
     private let fileManager: FileManager
     let database: AppDatabase
@@ -51,6 +53,7 @@ final class TraceStore: ObservableObject {
     }
 
     func refresh(reloadSettings: Bool = true) {
+        refreshStatusTotalsIfNeeded()
         refreshRevision += 1
         loadError = nil
         journal = database.loadJournal()
@@ -106,7 +109,6 @@ final class TraceStore: ObservableObject {
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
-            resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: projects, activity: activity)
             latestTraceChangeAtByProject = latestChanges
             sessionsByProject = sessions
         } catch {
@@ -115,7 +117,6 @@ final class TraceStore: ObservableObject {
             itemsByProject = [:]
             decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
-            resourceInsights = ResourceInsightSummary()
             latestTraceChangeAtByProject = [:]
             sessionsByProject = [:]
         }
@@ -129,6 +130,7 @@ final class TraceStore: ObservableObject {
     func refreshAutomatically() async {
         guard !isRefreshing else { return }
         isRefreshing = true
+        refreshStatusTotalsIfNeeded()
         let revision = refreshRevision
         defer { isRefreshing = false }
         loadError = nil
@@ -189,7 +191,6 @@ final class TraceStore: ObservableObject {
             itemsByProject = projectItems
             decideLater = queue.sorted { ($0.last_observed ?? "") > ($1.last_observed ?? "") }
             activity = ActivitySummary.make(events: activityEvents, journal: journal)
-            resourceInsights = ResourceInsightSummary.make(events: activityEvents, projects: refreshedProjects, activity: activity)
             latestTraceChangeAtByProject = latestChanges
             sessionsByProject = sessions
         } catch {
@@ -199,9 +200,23 @@ final class TraceStore: ObservableObject {
             itemsByProject = [:]
             decideLater = []
             activity = ActivitySummary.make(events: [], journal: journal)
-            resourceInsights = ResourceInsightSummary()
             latestTraceChangeAtByProject = [:]
             sessionsByProject = [:]
+        }
+    }
+
+    private func refreshStatusTotalsIfNeeded() {
+        guard !isLoadingStatusTotals,
+              lastStatusTotalsRefreshAt.map({ Date().timeIntervalSince($0) >= 60 }) ?? true else { return }
+        isLoadingStatusTotals = true
+        Task { [weak self] in
+            let refreshed = await Task.detached(priority: .utility) {
+                TraceStatusTotals.readFromCLI()
+            }.value
+            guard let self else { return }
+            self.statusTotals = refreshed
+            self.lastStatusTotalsRefreshAt = Date()
+            self.isLoadingStatusTotals = false
         }
     }
 
@@ -464,5 +479,50 @@ final class TraceStore: ObservableObject {
             .filter { $0.projectId == projectId && ($0.outcome == "moved" || $0.restoredAt != nil) }
             .compactMap { ActivitySummary.date($0.restoredAt ?? $0.at) }
         return (memoryDates + journalDates).max()
+    }
+}
+
+struct TraceStatusTotals: Decodable {
+    let backToBaseline: Int
+    let sessions: Int
+    let processesStopped: Int
+    let diskReclaimed: Int
+    let avgTraceTokens: Double
+
+    private enum CodingKeys: String, CodingKey {
+        case backToBaseline = "back_to_baseline"
+        case sessions
+        case processesStopped = "processes_stopped"
+        case diskReclaimed = "disk_reclaimed"
+        case avgTraceTokens = "avg_trace_tokens"
+    }
+
+    private struct StatusResponse: Decodable {
+        let contract: String
+        let contract_version: String
+        let totals: TraceStatusTotals
+    }
+
+    static func readFromCLI() -> TraceStatusTotals? {
+        guard let executable = AgentPath.resolve("tracectl") else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = ["status", "--json"]
+        process.environment = AgentPath.processEnvironment()
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { return nil }
+            let response = try JSONDecoder().decode(StatusResponse.self, from: data)
+            guard response.contract == "trace.cli/status",
+                  response.contract_version.split(separator: ".").first == "1" else { return nil }
+            return response.totals
+        } catch {
+            return nil
+        }
     }
 }

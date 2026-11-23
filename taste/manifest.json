@@ -2,15 +2,14 @@
   "name": "Trace",
   "version": "0.1.1",
   "surfaces": [
-    "Home and app chrome",
-    "Resource insights"
+    "Home and app chrome"
   ],
-  "setupStatus": "usable_partial",
+  "setupStatus": "in_progress",
   "setupPolicy": {
     "minimumUsableEvidence": "source_reviewed"
   },
   "setupScope": {
-    "description": "Fixed forest glow with transparent window controls and storage mark",
+    "description": "Fixed forest glow with transparent window controls and a compact status totals pill",
     "selection": "user_confirmed",
     "repositoryApps": [
       "Trace"
@@ -22,7 +21,7 @@
       "Other surfaces",
       "Outdated Pencil design"
     ],
-    "coverageTarget": "Projects / Insights Home navigation, project-attributed impact insights, project Item / Actions cards, and unconfigured discoveries in Settings; no chat UI",
+    "coverageTarget": "Tracked project Home, status totals pill, project Item / Actions cards, and unconfigured discoveries in Settings; no Insights page or chat UI",
     "requiredCoverage": [
       "home-layout"
     ]
@@ -67,8 +66,8 @@
         {
           "type": "source_reviewed",
           "reference": "app/Trace/Views/Chrome.swift",
-          "checkedAt": "2026-11-22",
-          "note": "HomeSectionPicker is centered in the top control row per ADR-0067; rendered behavior remains unverified."
+          "checkedAt": "2026-11-23",
+          "note": "TraceTotalsPill expands at bottom-left per ADR-0075; rendered behavior remains unverified until the app is built and inspected."
         },
         {
           "type": "source_reviewed",
@@ -87,115 +86,16 @@
         },
         {
           "type": "source_reviewed",
-          "reference": "docs/adr/0065-home-projects-insights-settings-discoveries.md",
-          "checkedAt": "2026-11-21"
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "docs/adr/0067-top-centered-home-navigation.md",
-          "checkedAt": "2026-11-22"
-        },
-        {
-          "type": "rendered",
-          "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
-          "checkedAt": "2026-11-22",
-          "statesObserved": [
-            "populated"
-          ],
-          "note": "Chart-led Insights visually inspected at the default and compact supported window sizes."
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
-          "checkedAt": "2026-11-21",
-          "note": "Source reviewed after owner feedback established the Insights content-density rule; rendered behavior remains unverified."
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "app/Trace/Models/ResourceInsights.swift",
-          "checkedAt": "2026-11-21"
-        },
-        {
-          "type": "rendered",
-          "reference": "docs/adr/0020-ambient-green-glow.md",
-          "checkedAt": "2026-11-14",
-          "note": "Prior layout only; does not verify the current Projects / Insights navigation or full-page Insights."
-        },
-        {
-          "type": "rendered",
-          "reference": "docs/adr/0032-plain-language-item-instructions.md",
-          "checkedAt": "2026-11-15",
-          "note": "Native screenshot/accessibility inspected populated Item / Actions; one live Codex detailed-memory save verified."
+          "reference": "docs/adr/0075-ui-simplification.md",
+          "checkedAt": "2026-11-23"
         }
       ],
       "guidanceFiles": [
         "skills/product-design/references/home-layout.md"
       ],
-      "gap": "Unconfigured project discovery in Settings remains unverified; the chart-led Insights state was visually checked at default and compact window sizes.",
-      "statesObserved": [
-        "populated"
-      ],
-      "journey": "Switch Projects and Insights, review project-attributed readings, then find unconfigured projects in Settings"
-    },
-    {
-      "id": "resource-insights",
-      "app": "Trace",
-      "surface": "Resource insights",
-      "status": "source_reviewed",
-      "evidence": [
-        {
-          "type": "source_reviewed",
-          "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
-          "checkedAt": "2026-11-21"
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "app/Trace/Models/ResourceInsights.swift",
-          "checkedAt": "2026-11-21"
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "docs/adr/0065-home-projects-insights-settings-discoveries.md",
-          "checkedAt": "2026-11-21"
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "docs/adr/0068-evidence-led-resource-charts.md",
-          "checkedAt": "2026-11-22"
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "docs/adr/0069-project-attributed-impact-insights.md",
-          "checkedAt": "2026-11-22"
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "skills/shared/resource-observations.md",
-          "checkedAt": "2026-11-22"
-        },
-        {
-          "type": "source_reviewed",
-          "reference": "skills/hygienic-setup/SKILL.md",
-          "checkedAt": "2026-11-22"
-        },
-        {
-          "type": "rendered",
-          "reference": "app/Trace/Views/ResourceInsightsPanel.swift",
-          "checkedAt": "2026-11-22",
-          "statesObserved": [
-            "populated"
-          ],
-          "note": "Project-grouped task-reading points verified in the running Release build; project samples remain separate."
-        }
-      ],
-      "guidanceFiles": [
-        "skills/product-design/references/insights.md"
-      ],
-      "gap": "A populated Insights state is rendered; the empty-data state and a broader set of project/resource samples remain unverified.",
-      "statesObserved": [
-        "populated"
-      ],
-      "journey": "Review project-grouped task readings and attribution labels"
+      "gap": "The new pill has not been rendered at default or minimum window size; unconfigured project discovery in Settings remains unverified.",
+      "statesObserved": [],
+      "journey": "Read project cards, expand the totals pill, then find unconfigured projects in Settings"
     }
   ]
 }

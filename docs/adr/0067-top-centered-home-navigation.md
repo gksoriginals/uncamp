@@ -1,12 +1,14 @@
 # ADR-0067: Top-centered Home navigation
 
-- **Status:** Accepted
+- **Status:** superseded by [ADR-0075](0075-ui-simplification.md)
 - **Date:** 22 November 2026
 - **Context:** Owner direction after reviewing the Home Projects / Insights switch
 - **Supersedes:** The bottom-left placement only in [ADR-0065](0065-home-projects-insights-settings-discoveries.md)
 - **Related:** [ADR-0036](0036-modal-settings-sonar-icon-and-clean-chrome.md), [ADR-0065](0065-home-projects-insights-settings-discoveries.md)
 
 ## Context
+
+**UI history:** The top-centered Projects / Insights control is no longer present; [ADR-0075](0075-ui-simplification.md) records the current Home chrome.
 
 Projects / Insights switches between the two full Home destinations. The owner chose the top middle so the primary navigation is more prominent. The existing bottom-left placement is no longer the desired direction.
 
