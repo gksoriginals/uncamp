@@ -14,6 +14,12 @@ from pathlib import Path
 from .install_manifest import SKILLS
 
 CONTRACT_VERSION = "1.3"
+CLI_ERROR_SCHEMA = {
+    "type": "object",
+    "required": ["code", "message"],
+    "properties": {"code": {"type": "string"}, "message": {"type": "string"}},
+    "additionalProperties": True,
+}
 CLI_CONTRACT_SCHEMAS = {
     "doctor": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -63,7 +69,7 @@ CLI_CONTRACT_SCHEMAS = {
         "required": ["contract", "contract_version", "status", "actions"],
         "properties": {
             "contract": {"const": "trace.cli/uninstall"}, "contract_version": {"const": "1.3"},
-            "status": {"enum": ["uninstalled", "dry-run"]},
+            "status": {"enum": ["uninstalled", "dry-run", "error"]},
             "actions": {"type": "array", "items": {"type": "string"}},
         },
         "additionalProperties": True,
@@ -102,6 +108,38 @@ CLI_CONTRACT_SCHEMAS = {
         "additionalProperties": True,
     },
 }
+
+# Success payload fields remain required for successful responses. Error
+# responses use the same command contract/version envelope and this shared
+# error shape instead.
+for _schema in CLI_CONTRACT_SCHEMAS.values():
+    _success_required = _schema["required"]
+    _schema["required"] = ["contract", "contract_version", "status"]
+    _schema["$defs"] = {"error": CLI_ERROR_SCHEMA}
+    _schema["allOf"] = [{
+        "if": {"properties": {"status": {"const": "error"}}, "required": ["status"]},
+        "then": {"required": ["error"], "properties": {"error": {"$ref": "#/$defs/error"}}},
+        "else": {"required": _success_required},
+    }]
+
+
+def _contract_error(name: str, code: str, message: str, *, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps({"contract": f"trace.cli/{name}", "contract_version": CONTRACT_VERSION,
+                          "status": "error", "error": {"code": code, "message": message}},
+                         ensure_ascii=False))
+    else:
+        print(f"tracectl {name}: error: {message}", file=sys.stderr)
+
+
+class _ContractArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        args = sys.argv[1:]
+        command = next((arg for arg in args if arg in CLI_CONTRACT_SCHEMAS), None)
+        if command and "--json" in args:
+            _contract_error(command, "invalid_request", message, as_json=True)
+            raise SystemExit(2)
+        super().error(message)
 RULE_START = "<!-- trace-rule:start v=1.0 -->"
 RULE_END = "<!-- trace-rule:end -->"
 RULE_TEXT = ("Use Trace's hygienic setup, session-end cleanup and memory writer for project-work resource changes. "
@@ -255,6 +293,26 @@ def _project_rule_paths(host: str) -> tuple[str, ...]:
 
 
 def _source_root() -> Path:
+    package = Path(__file__).resolve().parent
+    candidates: list[Path] = []
+    try:
+        manifest = json.loads((package / "INSTALL-MANIFEST.json").read_text(encoding="utf-8"))
+        candidates.append(Path(manifest["source"]).expanduser())
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    marker = Path.home() / ".trace" / "skills_source.txt"
+    try:
+        candidates.append(Path(marker.read_text(encoding="utf-8").strip()).expanduser())
+    except OSError:
+        pass
+    candidates.append(Path(__file__).resolve().parents[1])
+    for candidate in candidates:
+        if ((candidate / "shared" / "VERSION").is_file()
+                and (candidate / "install_project.py").is_file()
+                and (candidate / "hooks" / "enqueue.py").is_file()):
+            return candidate.resolve()
+    # Preserve helper-only installs: callers already have their own fallback
+    # for operations that require the source checkout.
     return Path(__file__).resolve().parents[1]
 
 
@@ -982,8 +1040,8 @@ def _doctor_state(home: Path, detected: dict) -> dict:
             "local_bin_on_path": any(Path(p).expanduser().resolve() == cli.parent.resolve() for p in os.environ.get("PATH", "").split(os.pathsep) if p)}
 
 
-def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="tracectl")
+def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> int:
+    parser = _ContractArgumentParser(prog="tracectl")
     subs = parser.add_subparsers(dest="command", required=True)
     init = subs.add_parser("init"); init.add_argument("--project", type=Path); init.add_argument("--project-only", action="store_true"); init.add_argument("--host", default="auto"); group = init.add_mutually_exclusive_group(); group.add_argument("--disable-host"); group.add_argument("--enable-host"); init.add_argument("--mode", choices=("local", "standard"), default="standard"); init.add_argument("--skills", help="Comma-separated Trace skills to install (default: all)"); init.add_argument("--dry-run", action="store_true"); init.add_argument("--json", action="store_true")
     status = subs.add_parser("status"); status.add_argument("--project", type=Path); status.add_argument("--json", action="store_true")
@@ -1066,13 +1124,17 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
         try:
             result = _set_item_memory(args.project.expanduser().resolve(), args.item, args.action, args.memory, args.base_event_id)
         except (OSError, ValueError) as exc:
-            parser.error(str(exc))
+            message = str(exc)
+            code = "item_not_found" if message.startswith("item not found:") else "invalid_request"
+            _contract_error("memory", code, message, as_json=args.json)
+            return 2
         _emit("memory", {"status": "saved", **result}, args.json); return 0
     if args.command == "run":
         try:
             result = _run_command(args, home)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            parser.error(str(exc))
+            _contract_error("run", "invalid_request", str(exc), as_json=args.json)
+            return 2
         _emit("run", result, args.json); return 0
     detected = detect_hosts(home)
     if args.command == "init":
@@ -1183,3 +1245,17 @@ def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> 
             _unregister_project(home, args.project.expanduser().resolve())
             actions.append(f"removed host references; retained protected .trace state: {args.project}")
     _emit("uninstall", {"status": "dry-run" if args.dry_run else "uninstalled", "actions": actions}, args.json); return 0
+
+
+def main(argv: list[str] | None = None, *, project_shim: Path | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    command = arguments[0] if arguments else None
+    json_requested = "--json" in arguments
+    try:
+        return _main(arguments, project_shim=project_shim)
+    except Exception as exc:
+        if command in CLI_CONTRACT_SCHEMAS and json_requested:
+            code = "invalid_request" if isinstance(exc, (OSError, ValueError, subprocess.SubprocessError)) else "internal_error"
+            _contract_error(command, code, str(exc), as_json=True)
+            return 1
+        raise

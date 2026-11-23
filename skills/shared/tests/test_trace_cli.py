@@ -12,10 +12,11 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
+REPO = Path(__file__).resolve().parents[3]
 SHARED = Path(__file__).resolve().parents[1]
 CLI_SRC = SHARED / "scripts" / "tracectl"
 sys.path.insert(0, str(SHARED.parent))
-from shared.cli_contract import (CLI_CONTRACT_SCHEMAS, CONTRACT_VERSION, HOSTS, _configure_project_rules,
+from shared.cli_contract import (CLI_CONTRACT_SCHEMAS, CLI_ERROR_SCHEMA, CONTRACT_VERSION, HOSTS, _configure_project_rules,
                                  _doctor_state, detect_hosts, init_hosts)  # noqa: E402
 
 
@@ -133,6 +134,34 @@ class TraceCliTests(unittest.TestCase):
             self.assertNotIn("trace-hook", hook_config.read_text())
             self.assertIn("user-command", hook_config.read_text())
 
+    def test_project_init_repairs_from_source_after_install_and_uninstall(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp); home = base / "home"; home.mkdir()
+            project = base / "repo"; project.mkdir()
+
+            def init_project():
+                result = self._contract_command("init", home, "--project", str(project), "--host", "codex",
+                                                "--mode", "local", "--json")
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertEqual(json.loads(result.stdout)["status"], "installed")
+                self.assertTrue((project / ".trace" / "hooks" / "enqueue.py").is_file())
+
+            init_project()
+            init_project()  # Existing project shim must still resolve the source checkout.
+            removed = self._contract_command("uninstall", home, "--project", str(project), "--json")
+            self.assertEqual(removed.returncode, 0, removed.stderr + removed.stdout)
+            self.assertTrue((project / ".trace").is_dir())
+            init_project()  # Repair after uninstall retains protected .trace state.
+
+            shell_project = base / "shell-project"; shell_project.mkdir()
+            for _ in range(2):
+                result = subprocess.run(["bash", str(REPO / "skills" / "install.sh"), "--project",
+                                         str(shell_project), "--host", "codex", "--mode", "local"],
+                                        capture_output=True, text=True, check=False,
+                                        env=dict(os.environ, HOME=str(home)))
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertTrue((shell_project / ".trace" / "hooks" / "enqueue.py").is_file())
+
     def test_version_and_doctor_json(self) -> None:
         ver = subprocess.run(
             [sys.executable, str(CLI_SRC), "--version"],
@@ -216,6 +245,15 @@ class TraceCliTests(unittest.TestCase):
                                             "--base-event-id", "item-a", "--action", "Keep after review", "--json")
             self.assertEqual(update.returncode, 0, update.stderr)
             self.assertEqual(json.loads(update.stdout)["status"], "saved")
+            missing = self._contract_command("memory", home, "set", "--project", str(root), "--item", "missing",
+                                             "--action", "Keep after review", "--json")
+            self.assertEqual(missing.returncode, 2)
+            error = json.loads(missing.stdout)
+            self.assertEqual(error, {"contract": "trace.cli/memory", "contract_version": CONTRACT_VERSION,
+                                     "status": "error", "error": {"code": "item_not_found",
+                                                                         "message": "item not found: missing"}})
+            self.assertEqual(set(error["error"]), set(CLI_ERROR_SCHEMA["required"]))
+            self.assertEqual(CLI_CONTRACT_SCHEMAS["memory"]["$defs"]["error"], CLI_ERROR_SCHEMA)
 
     def test_project_only_init_and_uninstall_keep_global_cli_installation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -381,8 +419,12 @@ class TraceCliTests(unittest.TestCase):
             home = Path(tmp) / "home"; home.mkdir()
             record = home / ".trace" / "sessions" / "one.json"; record.parent.mkdir(parents=True); record.write_text("{}")
             refused = self._contract_command("uninstall", home, "--purge-records", "--json")
-            self.assertNotEqual(refused.returncode, 0)
-            self.assertIn("requires explicit --yes", refused.stderr)
+            self.assertEqual(refused.returncode, 2)
+            refused_payload = json.loads(refused.stdout)
+            self.assertEqual(refused_payload["contract"], "trace.cli/uninstall")
+            self.assertEqual(refused_payload["status"], "error")
+            self.assertEqual(refused_payload["error"]["code"], "invalid_request")
+            self.assertIn("requires explicit --yes", refused_payload["error"]["message"])
             self.assertTrue(record.exists())
             fakebin = home / "test-tools"; fakebin.mkdir()
             swift = fakebin / "swift"

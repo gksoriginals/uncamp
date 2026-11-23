@@ -5,6 +5,10 @@
 `contract_version`, currently `1.3`.
 The output schemas are defined together as `CLI_CONTRACT_SCHEMAS` in
 `skills/shared/cli_contract.py` and travel with the shared CLI implementation.
+When a command fails with `--json`, it emits this envelope on stdout and exits
+nonzero: `{"contract":"trace.cli/<command>","contract_version":"1.3","status":"error","error":{"code":"...","message":"..."}}`.
+The `error` object requires string `code` and `message` fields. The app displays
+`error.message`; `memory set` uses `item_not_found` when the item does not exist.
 
 Consumers must ignore unknown fields. Compatible additions, including optional
 fields, use a minor contract-version bump. Removing or changing a field's

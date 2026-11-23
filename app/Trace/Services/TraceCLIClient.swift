@@ -64,7 +64,15 @@ struct TraceCLIClient {
         }
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            throw ClientError.failed(process.terminationStatus, String(data: dataBox.data, encoding: .utf8) ?? "")
+            let detail: String
+            if let object = try? JSONSerialization.jsonObject(with: dataBox.data) as? [String: Any],
+               let error = object["error"] as? [String: Any],
+               let message = error["message"] as? String {
+                detail = message
+            } else {
+                detail = String(data: dataBox.data, encoding: .utf8) ?? ""
+            }
+            throw ClientError.failed(process.terminationStatus, detail)
         }
         guard let object = try? JSONSerialization.jsonObject(with: dataBox.data) as? [String: Any],
               let contract = object["contract"] as? String,
