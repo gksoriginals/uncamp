@@ -114,6 +114,9 @@ def bundle_artifacts() -> dict[Path, Artifact]:
         "rules": "./rules",
         "hooks": default_hooks,
     })
+    rule_source = ROOT / PLUGIN_ROOT / "rules-src"
+    artifacts[PLUGIN_ROOT / "cursor/rules/trace.mdc"] = Artifact.read(rule_source / "project-cursor.mdc")
+    artifacts[PLUGIN_ROOT / "antigravity/rules/AGENTS.md"] = Artifact.read(rule_source / "agents-plugin.md")
     return artifacts
 
 
@@ -204,6 +207,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="list generated files that differ from source")
     mode.add_argument("--bundles-only", action="store_true", help="refresh only the installable host bundles")
+    mode.add_argument("--unprotected-only", action="store_true", help="refresh bundles and repository mirrors outside .agents/ and .codex/")
     mode.add_argument("--out-patch", type=Path, help="write a git patch for the protected .agents/ and .codex/ mirrors")
     args = parser.parse_args()
     artifacts = bundle_artifacts()
@@ -213,6 +217,13 @@ def main() -> int:
         return 0
     mirrors = repository_artifacts(artifacts)
     mirror_extras = extra_repository_files(mirrors)
+    if args.unprotected_only:
+        mirrors = {rel: artifact for rel, artifact in mirrors.items() if rel.parts[0] not in {".agents", ".codex"}}
+        mirror_extras = {rel for rel in mirror_extras if rel.parts[0] not in {".agents", ".codex"}}
+        artifacts.update(mirrors)
+        extras.update(mirror_extras)
+        write_changes(ROOT, artifacts, extras)
+        return 0
     if args.out_patch:
         write_patch(args.out_patch, mirrors, mirror_extras)
         return 0

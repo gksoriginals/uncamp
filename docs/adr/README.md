@@ -95,6 +95,7 @@ All numbered records are retained, including accepted, partially superseded, and
 - [ADR-0072: Storage kind is recorded, not inferred](0072-recorded-storage-kind.md)
 - [ADR-0073: Host hooks own the Trace session lifecycle](0073-hook-owned-session-lifecycle.md)
 - [ADR-0074: One hook source and consolidated shared modules](0074-one-hook-source-and-consolidated-shared-modules.md)
+- [ADR-0076: Versioned CLI contract and cross-agent onboarding](0076-cli-contract-and-cross-agent-onboarding.md)
 
 ## Adding a decision
 

@@ -59,6 +59,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("topic", nargs="?", choices=TOPICS)
     args = parser.parse_args()
+    print("CLI JSON shapes and versioning: docs/cli-contract.md (schemas: skills/shared/contracts/).")
     print("Use the project CLI. FILE|- means a file in .trace/tmp or JSON on stdin.")
     print(TOPICS[args.topic].strip() if args.topic else "tracectl formats <" + "|".join(TOPICS) + ">")
 

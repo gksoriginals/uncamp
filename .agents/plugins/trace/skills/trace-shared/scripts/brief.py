@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     if health.get("reason"):
         print(health["reason"])
     print(f"Project CLI {shlex.quote(str(cli_path(root)))}")
+    print("CLI JSON contracts: docs/cli-contract.md")
     scope = f"--session-id {shlex.quote(identifier)}"
     print(f"  full-pass {scope}\n  note-workload {scope} --file -\n  session-status {scope}")
     print("  formats <topic>")

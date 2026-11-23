@@ -4,16 +4,18 @@ The host bundles package lifecycle hooks and host-specific metadata. Hooks captu
 
 ## Installer and CLI
 
-Use `./skills/install.sh --help` for current host/option support. Common forms:
+Use `tracectl init --help` for the canonical installer interface. `skills/install.sh`
+is a compatibility wrapper around the same Python CLI implementation. Common forms:
 
 ```bash
 ./skills/install.sh --host cursor --project ~/code/project
 ./skills/install.sh --host codex --project ~/code/project
 ./skills/install.sh --host claude --project ~/code/project
-tracectl doctor
+tracectl doctor --json
+tracectl status --json
 ```
 
-The installer puts `tracectl` in `~/.local/bin` and shared helpers with the installed skills. The command is named `tracectl` to avoid collision with macOS `/usr/bin/trace`. If the command is unavailable, use the installed `trace-shared/scripts/full_pass.py` with `python3`.
+The installer puts `tracectl` in `~/.local/bin` and shared helpers with the installed skills. The command is named `tracectl` to avoid collision with macOS `/usr/bin/trace`. `init --host auto` detects known coding agents from PATH, app bundles, and config directories, then skips hosts with a Trace opt-out marker. Contract names and schemas are documented in [the CLI contract](../docs/cli-contract.md).
 
 `tracectl full-pass --project-root <project>` drains queued cues and reports coverage, risks, and Item / Actions. The harness must still walk the returned items and record its decisions. Setup cues are wake-up hints. End cues are handled once the session receipt is recorded.
 

@@ -15,7 +15,7 @@ INSTALL = REPO / "skills" / "install.sh"
 
 
 def fixture_env(home: Path, *, path: str) -> dict:
-    env = dict(os.environ, HOME=str(home), PATH=path)
+    env = dict(os.environ, HOME=str(home), PATH=path, PYTHON=sys.executable)
     if sys.platform != "darwin":
         return env
     # FileManager uses the signed-in user's Trash even with temporary HOME.

@@ -12,10 +12,11 @@ import json
 import shlex
 import shutil
 import os
+import re
 import sys
 from pathlib import Path
 
-START = "<!-- trace-rule:start -->"
+START = "<!-- trace-rule:start v=1.0 -->"
 END = "<!-- trace-rule:end -->"
 RULE = (
     "Use Trace's hygienic setup, session-end cleanup and memory writer for project-work resource changes. "
@@ -49,10 +50,9 @@ def _atomic_write(path: Path, text: str) -> None:
 
 
 def _upsert(text: str) -> str:
-    if START in text and END in text:
-        pre, rest = text.split(START, 1)
-        _, post = rest.split(END, 1)
-        return pre + BLOCK + post.lstrip("\n")
+    marker = re.compile(r"<!-- trace-rule:start(?: v=[^>]*)? -->.*?<!-- trace-rule:end -->", re.S)
+    if marker.search(text):
+        return marker.sub(lambda _: BLOCK, text, count=1)
     if "trace-memory-writer" in text or "trace-hygienic-setup" in text:
         return text.rstrip() + "\n\n" + BLOCK
     body = text.rstrip()
@@ -62,12 +62,8 @@ def _upsert(text: str) -> str:
 
 
 def _strip(text: str) -> str:
-    if START not in text or END not in text:
-        return text
-    pre, rest = text.split(START, 1)
-    _, post = rest.split(END, 1)
-    merged = (pre.rstrip() + "\n" + post.lstrip("\n")).strip()
-    return (merged + "\n") if merged else ""
+    marker = re.compile(r"<!-- trace-rule:start(?: v=[^>]*)? -->.*?<!-- trace-rule:end -->", re.S)
+    return marker.sub("", text, count=1)
 
 
 def _cursor_rule(path: Path) -> None:
@@ -77,7 +73,14 @@ def _cursor_rule(path: Path) -> None:
         "alwaysApply: true\n"
         "---\n\n"
     )
-    _atomic_write(path, front + BLOCK)
+    current = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if not current.strip():
+        current = front + BLOCK + "\n"
+    elif re.search(r"<!-- trace-rule:start(?: v=[^>]*)? -->", current):
+        current = _upsert(current)
+    else:
+        current = current.rstrip() + "\n\n" + BLOCK + "\n"
+    _atomic_write(path, current)
 
 
 def install_rules(project: Path, agents: set[str] | None = None) -> list[str]:
@@ -140,16 +143,14 @@ def remove_rules(project: Path) -> None:
         if not path.is_file():
             continue
         stripped = _strip(path.read_text(encoding="utf-8"))
-        if stripped.strip():
-            _atomic_write(path, stripped if stripped.endswith("\n") else stripped + "\n")
-        else:
-            path.unlink()
+        _atomic_write(path, stripped)
     for rule in (
         project / ".cursor" / "rules" / "trace.mdc",
         project / ".claude" / "rules" / "trace.md",
     ):
-        if rule.is_file() and START in rule.read_text(encoding="utf-8"):
-            rule.unlink()
+        if rule.is_file() and re.search(r"<!-- trace-rule:start(?: v=[^>]*)? -->", rule.read_text(encoding="utf-8")):
+            stripped = _strip(rule.read_text(encoding="utf-8"))
+            _atomic_write(rule, stripped)
 
 
 def _load_json(path: Path) -> dict:
@@ -163,7 +164,7 @@ def _load_json(path: Path) -> dict:
 
 
 def _is_ours(command: str) -> bool:
-    return ".trace/hooks/" in command or HOOK_MARK in command
+    return ".trace/hooks/" in command or HOOK_MARK in command or "trace-hook" in command
 
 
 def _cursor_hooks(data: dict, base_command: str, start_command: str) -> dict:
@@ -336,10 +337,8 @@ def remove_hooks(project: Path) -> None:
             path.unlink()
         else:
             _atomic_write(path, json.dumps(cleaned, indent=2) + "\n")
-    for source in hook_files(Path(__file__).resolve().parent / "hooks"):
-        script = project / ".trace" / "hooks" / source.name
-        if script.is_file():
-            script.unlink()
+    # Project hook copies are inside .trace and are protected Trace state.
+    # Remove host references; retain the inert copies with project records.
 
 
 def opted_out(project: Path) -> bool:

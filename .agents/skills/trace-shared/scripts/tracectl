@@ -70,9 +70,9 @@ def _host_script_dirs() -> list[Path]:
 
 def _project_arg(args: list[str]) -> Path:
     for index, arg in enumerate(args):
-        if arg == "--project-root" and index + 1 < len(args):
+        if arg in {"--project-root", "--project"} and index + 1 < len(args):
             return Path(args[index + 1]).expanduser()
-        if arg.startswith("--project-root="):
+        if arg.startswith("--project-root=") or arg.startswith("--project="):
             return Path(arg.split("=", 1)[1]).expanduser()
     return Path.cwd()
 
@@ -278,7 +278,22 @@ def _dispatch(args: list[str], shim: Path | None) -> int:
     if args[0] in {"-V", "--version", "version"}:
         print(f"{TRACE_CLI_NAME} {TRACE_CLI_VERSION} ({TRACE_CLI_MARKER})")
         return 0
+    if args[0] not in {"session-start", "session-end", "session_start", "session_end"}:
+        try:
+            from shared.project_root import skills_may_act, trace_project_root
+            project = trace_project_root(_project_arg(args[1:]))
+            if skills_may_act(project):
+                from shared.hook_lifecycle import close_abandoned
+                close_abandoned(project)
+        except (OSError, ValueError):
+            pass
+    if args[0] in {"init", "status", "uninstall"}:
+        from shared.cli_contract import main as contract_main
+        return contract_main(args, project_shim=shim)
     if args[0] == "doctor":
+        if "--json" in args[1:]:
+            from shared.cli_contract import main as contract_main
+            return contract_main(args, project_shim=shim)
         return _doctor(as_json="--json" in args[1:], project_shim=shim)
     cmd = args[0]
     script_name = COMMANDS.get(cmd)

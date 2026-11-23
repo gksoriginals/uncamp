@@ -279,6 +279,7 @@ def move_to_trash(
     enforce_project_mode: bool = True,
     enforce_git_guards: bool = True,
     never_touch: list[str] | None = None,
+    allow_installed_metadata: bool = False,
 ) -> Path:
     """Move one relative path into trash_root if it is exactly consented and not protected.
 
@@ -305,9 +306,11 @@ def move_to_trash(
         refuse_trash_if_suppressed(workspace, relative_path=relative_path)
     except ValueError as exc:
         raise TrashError(str(exc)) from exc
-    if is_trace_state(source):
+    installed_metadata = (allow_installed_metadata and source.parent.name == ".trace"
+                          and source.name in {"skills_source.txt", "install-manifest.json"})
+    if is_trace_state(source) and not installed_metadata:
         raise TrashError(f"trace-state: {relative_path}")
-    if is_never_delete(source, never_touch=never_touch):
+    if is_never_delete(source, never_touch=never_touch) and not installed_metadata:
         raise TrashError(f"never-delete: {relative_path}")
     if enforce_git_guards and is_linked_worktree_path(source, workspace):
         raise TrashError(f"linked-worktree-agent-enact: {relative_path}")

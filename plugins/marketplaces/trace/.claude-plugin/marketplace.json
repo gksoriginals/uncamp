@@ -11,7 +11,7 @@
       "name": "trace",
       "source": "./",
       "description": "Trace project hooks that only enqueue work for Full drain→enact.",
-      "version": "1.6.1",
+      "version": "1.7.0",
       "category": "productivity"
     }
   ]
