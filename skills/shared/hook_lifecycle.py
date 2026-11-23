@@ -288,6 +288,7 @@ def _open_session(
     elif tmp_dirs is None:
         scratch_roots = []
     document["cache_paths"] = [str(path) for path in roots]
+    document["reported_cache_paths"] = [str(path) for path in extra]
     document["tmp_dirs"] = [str(path) for path in scratch_roots]
     process_baseline = [{"pid": row.pid, "started_at": row.started_at} for row in process_rows]
     write_baseline(root, session_id, {"process_baseline": process_baseline or None, "footprint_mark": mark})
@@ -414,6 +415,10 @@ def _close_session(
         after_scratch = snapshot_scratch(scratch_roots, session_started_at=document["started_at"],
                                          session_ended_at=captured_end, deadline=deadline, project=root)
         aggregates = diff_footprint(before_caches, after_caches, before_scratch, after_scratch)
+        reported = set(document.get("reported_cache_paths", [])) | {str(path) for path in extra}
+        for part in aggregates["parts"]:
+            if part.get("name") in reported and part.get("status") in {"unknown_start", "unmeasured"}:
+                part["candidate"] = True
         outside = footprint_report([*aggregates["parts"], *changed])
         disk_extra = outside["measured_growth_bytes"]
     else:

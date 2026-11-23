@@ -15,6 +15,7 @@ from typing import Any
 
 from .core import (
     FOOTPRINT_CHEAP_DIRECTORY_ENTRIES,
+    FOOTPRINT_DEEP_DIRECTORY_ENTRIES,
     FOOTPRINT_ENTRY_TIMEOUT_SECONDS,
     START_FOOTPRINT_BUDGET_SECONDS,
     metric_off,
@@ -732,10 +733,13 @@ def footprint_report(parts: list[dict]) -> dict:
         else:
             totals[part["name"]] = part["bytes"]
     growth = sum(max(totals.get(path, 0), nested.get(path, 0)) for path in totals.keys() | nested.keys())
-    return {"bytes": growth if measured or not (unknown_start or unavailable) else None,
-            "measured_growth_bytes": growth if measured or not (unknown_start or unavailable) else None,
+    attributable_unknown = [part for part in unknown_start if part.get("candidate")]
+    attributable_unavailable = [part for part in unavailable if part.get("candidate")]
+    incomplete = bool(attributable_unknown or attributable_unavailable)
+    return {"bytes": growth if measured or not incomplete else None,
+            "measured_growth_bytes": growth if measured or not incomplete else None,
             "measured_growth": measured, "unknown_start": unknown_start, "unmeasured": unavailable,
-            "lower_bound": bool(unknown_start or unavailable), "parts": parts}
+            "lower_bound": incomplete, "parts": parts}
 
 
 def diff_footprint(before_caches, after_caches, before_scratch, after_scratch) -> dict:
@@ -827,6 +831,31 @@ def _shallow_directory_mark(path: Path, deadline: float) -> tuple[int | None, di
         return None, children_mark
 
 
+def _deep_directory_mark(path: Path, deadline: float) -> tuple[dict, bool]:
+    """Bounded nested metadata mark; names are opaque and only timestamps are retained."""
+    marks: dict[str, int] = {}
+    pending = [path]
+    while pending:
+        current = pending.pop()
+        try:
+            with os.scandir(current) as children:
+                for child in children:
+                    if (len(marks) >= FOOTPRINT_DEEP_DIRECTORY_ENTRIES or
+                            time.monotonic() >= deadline):
+                        return marks, True
+                    try:
+                        info = child.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    relative = str(Path(child.path).relative_to(path))
+                    marks[relative] = info.st_mtime_ns
+                    if stat.S_ISDIR(info.st_mode):
+                        pending.append(Path(child.path))
+        except OSError:
+            continue
+    return marks, False
+
+
 def footprint_mark(project: Path, platform_roots: list[Path], deadline: float) -> dict:
     scopes = list(dict.fromkeys(root.resolve() for root in [Path.home(), *platform_roots]))
     entries, unavailable = _entry_marks(scopes, project, deadline)
@@ -836,6 +865,11 @@ def footprint_mark(project: Path, platform_roots: list[Path], deadline: float) -
             break
         if entry["directory"] and Path(name) not in scopes:
             entry["size"], entry["children"] = _shallow_directory_mark(Path(name), deadline)
+            entry["deep_children"], entry["deep_incomplete"] = _deep_directory_mark(Path(name), deadline)
+            if entry["size"] is None and not entry["deep_incomplete"]:
+                remaining = deadline - time.monotonic()
+                if remaining > 0:
+                    entry["size"] = measure_tree(Path(name), timeout=min(remaining, FOOTPRINT_ENTRY_TIMEOUT_SECONDS))
     return {"scopes": [str(scope) for scope in scopes], "entries": entries, "unavailable": unavailable}
 
 
@@ -871,19 +905,34 @@ def changed_footprint(mark: dict, project: Path, started_at: str, ended_at: str,
                     child_witness = str(path / child)
                     observed_stamp = mtime
                     break
+            deep_children, deep_incomplete = _deep_directory_mark(path, deadline)
+            previous_deep = old.get("deep_children", {}) if old else {}
+            if not child_witness:
+                for child, mtime in deep_children.items():
+                    if start_ns <= mtime <= end_ns and previous_deep.get(child) != mtime:
+                        child_witness = str(path / child)
+                        observed_stamp = mtime
+                        break
+            if deep_incomplete and child_witness:
+                # The changed subtree was attributable, but its bounded mark was incomplete.
+                parts.append(unmeasured(name, "Footprint deep-entry budget exhausted",
+                                        witness=child_witness))
+                continue
         if not child_witness and (not start_ns <= observed_stamp <= end_ns or
                                  old and all(old[key] == now[key] for key in ("device", "inode", "mtime_ns"))):
             continue
         covering = next((cache for scope, cache in caches.items() if scope in path.parents), None)
-        evidence = {"candidate": True, "mtime_before_ns": previous_stamp,
+        evidence = {"mtime_before_ns": previous_stamp,
                     "mtime_after_ns": now["mtime_ns"], "evidence": "Entry mtime changed during the session"}
         if child_witness:
-            evidence.update(evidence="A direct child's mtime changed during the session", witness=child_witness,
+            evidence.update(evidence="A nested entry's mtime changed during the session", witness=child_witness,
                             witness_mtime_ns=observed_stamp)
         if now["directory"] and size is None and time.monotonic() < deadline:
             size = measure_tree(path, timeout=min(deadline - time.monotonic(), FOOTPRINT_ENTRY_TIMEOUT_SECONDS))
         part = _growth(name, old["size"] if old else None, size, **evidence)
         if part:
+            if part["status"] == "measured":
+                part["candidate"] = True
             if covering and cache_readings[covering]:
                 part["included_in"] = covering
             parts.append(part)

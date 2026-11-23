@@ -31,6 +31,10 @@ def _usage_file(root: Path, identifier: str, suffix: str) -> Path:
     return session_file(root, identifier).with_suffix(suffix)
 
 
+def _unattributed_file(root: Path) -> Path:
+    return root / ".trace" / "unattributed-usage.jsonl"
+
+
 def measured_trace(root: Path, identifier: str) -> dict:
     calls_path = _usage_file(root, identifier, ".usage.jsonl")
     transcript_path = _usage_file(root, identifier, ".transcript.json")
@@ -97,7 +101,12 @@ def _update_usage(root: Path, document: dict, *, tokens: dict | None = None,
     document["tokens"] = token_report(old, trace=measured_trace(root, identifier))
 
 
-def record_cli_usage(root: Path, identifier: str, command: str, stdout_bytes: int, stderr_bytes: int) -> None:
+def record_cli_usage(root: Path, identifier: str | None, command: str, stdout_bytes: int, stderr_bytes: int) -> None:
+    if not identifier:
+        path = _unattributed_file(root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        append_record(path, {"command": command, "stdout_bytes": stdout_bytes, "stderr_bytes": stderr_bytes})
+        return
     with exclusive_lock(session_file(root, identifier)):
         path = _usage_file(root, identifier, ".usage.jsonl")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -108,7 +117,7 @@ def record_cli_usage(root: Path, identifier: str, command: str, stdout_bytes: in
             write_session(root, document)
 
 
-def session_summary(document: dict) -> str:
+def session_summary(document: dict, *, unattributed_count: int = 0) -> str:
     usage = token_report(document.get("tokens"))
     host = usage["host"]
     total = host.get("total")
@@ -119,7 +128,45 @@ def session_summary(document: dict) -> str:
     state = health.get("label") or ("Late baseline" if document.get("late_open") else "Open")
     trace = usage["trace"]
     return (f'Session {document["session_id"]} · {state} · Host tokens {host_label} · '
-            f'Trace ~{trace["direct_estimate"]} direct / ~{trace["context_estimate"]} with context')
+            f'Trace ~{trace["direct_estimate"]} direct / ~{trace["context_estimate"]} with context · '
+            f'Unattributed CLI calls {unattributed_count}')
+
+
+def unattributed_cli_count(root: Path) -> int:
+    path = _unattributed_file(root)
+    if not path.is_file():
+        return 0
+    with path.open(encoding="utf-8") as handle:
+        return sum(1 for row in _json_lines(handle) if isinstance(row, dict))
+
+
+def latest_session_id(root: Path) -> str | None:
+    directory = Path(root) / ".trace" / "sessions"
+    documents = []
+    for path in directory.glob("*.json") if directory.is_dir() else ():
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(document, dict) and document.get("session_id"):
+            documents.append(document)
+    if not documents:
+        return None
+    documents.sort(key=lambda row: str(row.get("ended_at") or row.get("started_at") or ""))
+    return str(documents[-1]["session_id"])
+
+
+def single_open_session_id(root: Path) -> str | None:
+    directory = Path(root) / ".trace" / "sessions"
+    opened = []
+    for path in directory.glob("*.json") if directory.is_dir() else ():
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(document, dict) and document.get("session_id") and not document.get("ended_at"):
+            opened.append(str(document["session_id"]))
+    return opened[0] if len(opened) == 1 else None
 
 
 def footprint_summary(document: dict) -> str:

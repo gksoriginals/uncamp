@@ -28,6 +28,7 @@ That cannot work for an arbitrary resource. The next tool, port, cache, or daemo
 - Agents that create caches outside the platform roots pass those paths in. Trace does not grow a tool catalog to notice them.
 - Storage kind is the kind the harness records on Item / Actions. Path and name text do not select it ([ADR-0072](0072-recorded-storage-kind.md)). Project-stack strings in discovery stay display labels.
 - Directory names skipped while fingerprinting (`.git`, `node_modules`, and the same) stay a measurement bound so a hash does not walk dependency trees. They are not a delete list.
+- Home entry marks use a bounded nested timestamp probe so deeper writes can be compared against a starting size without recognizing a package manager or cache name. Unlinked unknown-start paths remain context; they do not create storage candidates or partial health. A measurement gap affects reliability only when evidence ties it to the session.
 
 ## What would change it
 

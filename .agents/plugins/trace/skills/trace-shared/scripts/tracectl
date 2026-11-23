@@ -360,7 +360,8 @@ class _MeteredOutputBytes:
 
 def _meter(args, stdout_bytes: int, stderr_bytes: int) -> None:
     from shared.project_root import skills_may_act, trace_project_root
-    from shared.hook_lifecycle import record_cli_usage, resolve
+    from shared.hook_lifecycle import record_cli_usage
+    from shared.usage_tracking import single_open_session_id
     from shared.session import env_id, session_file
 
     root = trace_project_root(_project_arg(args[1:]))
@@ -375,11 +376,13 @@ def _meter(args, stdout_bytes: int, stderr_bytes: int) -> None:
     command = args[0].replace("_", "-") if args else "help"
     if command not in COMMANDS and command not in {"doctor", "help"}:
         command = "version" if command in {"-V", "--version", "version"} else "help"
-    identifier = requested if command == "session-usage" else env_id()
+    identifier = requested if requested and session_file(root, requested).is_file() else env_id()
+    if identifier and not session_file(root, identifier).is_file():
+        identifier = None
     if not identifier and requested and session_file(root, requested).is_file():
         identifier = requested
     if not identifier:
-        _, identifier, _, _, _ = resolve(root, requested)
+        identifier = single_open_session_id(root)
     record_cli_usage(root, identifier, command, stdout_bytes, stderr_bytes)
 
 

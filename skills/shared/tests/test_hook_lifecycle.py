@@ -304,6 +304,33 @@ class HookLifecycleTests(unittest.TestCase):
         self.cli("session-usage", "--session", ident, "--tokens", "-", data={"total": 222})
         self.assertEqual(read_session(self.project, ident)["tokens"]["host"]["total"], 222)
 
+    def test_cli_usage_without_session_id_uses_single_open_session_and_status_defaults(self):
+        ident = "implicit-session"
+        self.start(session_id=ident)
+        brief = self.cli("brief")
+        self.assertEqual(brief.returncode, 0, brief.stdout + brief.stderr)
+        sidecar = self.state / "sessions" / f"{ident}.usage.jsonl"
+        rows = [json.loads(line) for line in sidecar.read_text().splitlines()]
+        self.assertIn("brief", [row["command"] for row in rows])
+        self.assertFalse((self.state / "sessions" / "local.json").exists())
+        status = self.cli("session-status", env=dict(self.env, TRACE_SESSION_ID=ident))
+        self.assertIn(f"Session {ident}", status.stdout)
+        data = self.cli("session-status", "--json", env=dict(self.env, TRACE_SESSION_ID=ident))
+        self.assertEqual(json.loads(data.stdout)["unattributed_cli_calls"], 0)
+
+    def test_no_session_usage_is_separate_and_status_surfaces_its_count(self):
+        brief = self.cli("version")
+        self.assertEqual(brief.returncode, 0, brief.stdout + brief.stderr)
+        rows = [json.loads(line) for line in (self.state / "unattributed-usage.jsonl").read_text().splitlines()]
+        self.assertEqual([row["command"] for row in rows], ["version"])
+        no_session = self.cli("session-status", check=False)
+        self.assertNotEqual(no_session.returncode, 0)
+        self.assertIn("No Trace sessions exist", no_session.stderr)
+        self.start(session_id="status-after-unattributed")
+        result = self.cli("session-status")
+        self.assertIn("Session status-after-unattributed", result.stdout)
+        self.assertIn("Unattributed CLI calls 2", result.stdout)
+
     def test_small_simulated_session_with_context_rereads(self):
         identifier = "budget"
         env = dict(self.env, TRACE_SESSION_ID=identifier)

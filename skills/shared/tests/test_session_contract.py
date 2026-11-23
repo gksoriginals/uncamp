@@ -24,6 +24,9 @@ sys.path.insert(0, str(ROOT))
 from shared.storage import (
     cache_paths_from_json,
     diff_footprint,
+    footprint_mark,
+    changed_footprint,
+    footprint_report,
     is_ephemeral_root,
     measurement_cache_roots,
     snapshot_scratch,
@@ -562,6 +565,9 @@ class FootprintProvenanceTests(unittest.TestCase):
             cache, unreadable = home / ".npm-style", home / ".cache"
             cache.mkdir(parents=True)
             unreadable.mkdir()
+            # An existing nested home subtree (present on macOS by default);
+            # created here so the expectation does not depend on the host.
+            (home / "Library" / "Preferences").mkdir(parents=True)
             project.mkdir()
             file = cache / "blob"
             file.write_bytes(b"x" * 4096)
@@ -601,11 +607,14 @@ class FootprintProvenanceTests(unittest.TestCase):
             self.assertNotIn("bytes", outside["unknown_start"][0])
             self.assertEqual([part["name"] for part in outside["unmeasured"]], [str(unreadable)])
             self.assertTrue(outside["unmeasured"][0]["reason"])
-            self.assertEqual(closed["dimensions"]["storage"]["reliability"], "partial")
-            self.assertIsNone(closed["health"]["score"])
-            self.assertEqual({call.args[0] for call in measure.call_args_list}, {unreadable})
+            self.assertNotIn("reliability", closed["dimensions"]["storage"])
+            self.assertIsNotNone(closed["health"]["score"])
+            # The nested home mark also sizes the existing Library subtree so
+            # later nested writes can be compared to a known start.
+            self.assertEqual({call.args[0] for call in measure.call_args_list},
+                             {unreadable, home / "Library"})
 
-    def test_footprint_budget_exhaustion_marks_dimension_partial(self):
+    def test_unattributed_footprint_budget_exhaustion_does_not_mark_partial(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
             home, project = root / "home", root / "project"
@@ -618,10 +627,26 @@ class FootprintProvenanceTests(unittest.TestCase):
                 open_session(project, session_id="budget", project_id="p",
                              platform_cache_roots=[], tmp_dirs=[])
                 closed = close_session(project, session_id="budget", stop=False, tmp_dirs=[])
-            self.assertTrue(closed["outside_project"]["lower_bound"])
-            self.assertIsNone(closed["outside_project"]["measured_growth_bytes"])
+            self.assertFalse(closed["outside_project"]["lower_bound"])
             self.assertTrue(any("budget exhausted" in row["reason"]
                                 for row in closed["outside_project"]["unmeasured"]))
+            self.assertNotIn("reliability", closed["dimensions"]["storage"])
+
+    def test_harness_reported_cache_measurement_gap_is_partial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            home, project, cache = root / "home", root / "project", root / "reported-cache"
+            home.mkdir()
+            project.mkdir()
+            cache.mkdir()
+            start = datetime.now(timezone.utc) - timedelta(minutes=2)
+            end = start + timedelta(seconds=30)
+            with patch.dict(os.environ, {"HOME": str(home)}), \
+                 patch("shared.storage.measure_tree", return_value=None):
+                open_session(project, session_id="reported", project_id="p", captured_at=start.isoformat(),
+                             cache_paths=[str(cache)], platform_cache_roots=[], tmp_dirs=[])
+                closed = close_session(project, session_id="reported", stop=False, ended_at=end.isoformat())
+            self.assertTrue(closed["outside_project"]["lower_bound"])
             self.assertEqual(closed["dimensions"]["storage"]["reliability"], "partial")
 
     def test_cache_paths_reject_relative_and_skip_trace_state(self):
@@ -684,17 +709,48 @@ class TokenBudgetTests(unittest.TestCase):
         self.assertIn("not Trace-configured", proc.stdout)
         self.assertFalse(proc.stderr)
 
-    def test_unknown_cache_size_is_a_lower_bound(self):
+    def test_unknown_cache_size_without_provenance_is_context(self):
         report = diff_footprint(
             {"/Users/x/.npm": None},
             {"/Users/x/.npm": None},
             {},
             {},
         )
-        self.assertTrue(report["lower_bound"])
-        self.assertIsNone(report["measured_growth_bytes"])
+        self.assertFalse(report["lower_bound"])
+        self.assertEqual(report["measured_growth_bytes"], 0)
         self.assertEqual(report["unmeasured"][0]["status"], "unmeasured")
         self.assertTrue(report["unmeasured"][0]["reason"])
+
+    def test_nested_home_growth_is_measured_without_resource_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            project = Path(tmp) / "project"
+            home.mkdir()
+            project.mkdir()
+            nested = home / "opaque" / "one" / "two" / "three" / "four"
+            nested.mkdir(parents=True)
+            before = "2026-01-01T00:00:00Z"
+            after = "2026-01-01T00:00:02Z"
+            with patch.dict(os.environ, {"HOME": str(home)}):
+                mark = footprint_mark(project, [], time.monotonic() + 5)
+                payload = nested / "blob"
+                payload.write_bytes(b"x" * 200_000)
+                stamp = datetime(2026, 1, 1, 0, 0, 1, tzinfo=timezone.utc).timestamp()
+                os.utime(payload, (stamp, stamp))
+                changed = changed_footprint(mark, project, before, after, {},
+                                            time.monotonic() + 5, [])
+            report = footprint_report(changed)
+            self.assertGreater(report["measured_growth_bytes"], 0)
+            self.assertTrue(report["measured_growth"][0]["candidate"])
+
+    def test_unlinked_unknown_start_is_context_not_partial(self):
+        report = footprint_report([{"name": "/home/other", "status": "unknown_start",
+                                    "reason": "Starting byte size unavailable"}])
+        self.assertFalse(report["lower_bound"])
+        self.assertEqual(report["unknown_start"][0]["name"], "/home/other")
+        linked = footprint_report([{"name": "/home/owned", "status": "unmeasured",
+                                    "candidate": True, "reason": "Sizing budget exhausted"}])
+        self.assertTrue(linked["lower_bound"])
 
 
 if __name__ == "__main__":

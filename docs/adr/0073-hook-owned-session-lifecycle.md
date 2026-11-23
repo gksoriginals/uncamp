@@ -25,6 +25,8 @@ Late and short windows have partial health with a reason and no numeric score. S
 
 Trace needs no monitor or extra model turn at teardown. The harness still discovers resources, notes detached workloads, maintains Item / Actions and governs disk cleanup. `tracectl brief` and `tracectl formats` are the supported agent entry points. Project wiring puts the CLI in `.trace/bin` and uses `.trace/tmp` for inputs and logs. `doctor` compares installed content and CLI against the installation manifest and available source. Older session records remain readable.
 
+CLI output receipts bind to the host session when its exact ID resolves, or to the only open session in the project. If neither resolves, receipts go to a separate unattributed log rather than creating a synthetic session. `session-status` defaults to the host-bound or most recent project session and reports the unattributed receipt count. Footprint reliability only becomes partial when an incomplete measurement is attributable to the session; unrelated unknown-start paths remain context.
+
 ## What would change it
 
 A host that cannot provide a usable session identity or execute a lifecycle hook, or process evidence that links an unrelated workload to a session, would require revisiting the adapter or ownership proof.

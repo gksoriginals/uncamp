@@ -10,8 +10,9 @@ from _shared_path import ensure_shared
 ensure_shared()
 
 from shared.core import SchemaError
-from shared.hook_lifecycle import resolve, session_summary
-from shared.session import read_session
+from shared.hook_lifecycle import resolve
+from shared.session import read_session, session_file
+from shared.usage_tracking import latest_session_id, session_summary, unattributed_cli_count
 
 
 def main() -> int:
@@ -22,12 +23,25 @@ def main() -> int:
     args = parser.parse_args()
     try:
         root, identifier, _, _, _ = resolve(args.project_root, args.session_id)
+        if args.session_id is None and not read_session_exists(root, identifier):
+            identifier = latest_session_id(root)
+        if identifier is None:
+            print("No Trace sessions exist for this project.", file=sys.stderr)
+            return 1
         document = read_session(root, identifier)
     except (SchemaError, OSError, ValueError) as exc:
         print(f"session-status failed: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(document, ensure_ascii=False) if args.json else session_summary(document))
+    count = unattributed_cli_count(root)
+    if args.json:
+        print(json.dumps({**document, "unattributed_cli_calls": count}, ensure_ascii=False))
+    else:
+        print(session_summary(document, unattributed_count=count))
     return 0
+
+
+def read_session_exists(root: Path, identifier: str) -> bool:
+    return session_file(root, identifier).is_file()
 
 
 if __name__ == "__main__":
