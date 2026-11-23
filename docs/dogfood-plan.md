@@ -9,7 +9,7 @@ Skills run **in-session** or via **app-composed prompts** to Cursor/Codex ([ADR-
 | Loop | Gate |
 | --- | --- |
 | Hygienic setup / session-end / memory writer + Item / Actions | `evals/run.py --agent skill` |
-| Install unit (skills, rule, enqueue hooks, Cursor local plugin) | `./skills/install.sh --project …` ([ADR-0014](adr/0014-v1-install-unit.md), [ADR-0050](adr/0050-product-shape-after-dogfood.md)) |
+| Install unit (skills, rule, enqueue hooks, Cursor local plugin) | `./scripts/install-skills.sh --project …` ([ADR-0014](adr/0014-v1-install-unit.md), [ADR-0050](adr/0050-product-shape-after-dogfood.md)) |
 | Full drain → walk → enact | `shared/scripts/full_pass.py` + session-end skill ([ADR-0049](adr/0049-full-plugin-enact-loop.md)) |
 
 Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, optional deferred `decide-later.md`.
@@ -26,11 +26,11 @@ Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, optional deferred
 ## Try
 
 ```bash
-./skills/install.sh --project ~/code/my-project
+./scripts/install-skills.sh --project ~/code/my-project
 ./scripts/package-dmg.sh && open build/dmg/Trace-dogfood.dmg
 # Or from source: cd app && brew install xcodegen && xcodegen generate && open Trace.xcodeproj
 python3 evals/run.py --agent skill
-python3 -m unittest discover -s skills/shared/tests -v
+python3 -m unittest discover -s runtime/shared/tests -v
 ```
 
 Full Setup → Home → Run lives in the main window. There is no menu bar companion ([ADR-0012](adr/0012-no-menu-bar-companion.md)). See [app/README.md](../app/README.md) for the current surface contract.

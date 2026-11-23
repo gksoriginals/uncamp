@@ -21,6 +21,7 @@ def package_roots(here: Path) -> list[Path]:
     if here.parent.parent.name == ".trace":
         project_roots.insert(0, here.parent.parent / "skills" / "trace-shared")
     roots: list[Path] = [
+        here.parents[2] / "runtime" / "shared",
         here.parents[1] / "shared",
         here.parents[2] / "shared",
         here.parents[1] / "trace-shared",
@@ -36,6 +37,7 @@ def package_roots(here: Path) -> list[Path]:
         try:
             recorded = Path(src.read_text(encoding="utf-8").strip()).expanduser()
             if recorded.is_dir():
+                roots.append(recorded / "runtime" / "shared")
                 roots.append(recorded / "shared")
                 roots.append(recorded.parent / "skills" / "shared")
         except OSError:

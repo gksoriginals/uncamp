@@ -14,9 +14,9 @@ ADR-0004 shipped three portable skills, a project line, optional hooks, and no p
 v1 installs four pieces together. Still no MCP server. The app remains the only writer of its database. Skills keep writing versioned files with atomic writes.
 
 1. **Skills.** The same three Agent Skills, plus the shared schemas, scripts, and safety rules. Descriptions name the concrete situations (npm install, a session-ending pytest cache, a build directory that was just created) so a model can fire them without the user asking.
-2. **Rule line.** One block, installed per project into `AGENTS.md`, `.cursor/rules/trace.mdc`, and `CLAUDE.md`. Writing it again replaces the block. Uninstall removes it. A per-project opt-out (`./skills/install.sh --opt-out --project …`) removes it and records `.trace/opt-out`.
+2. **Rule line.** One block, installed per project into `AGENTS.md`, `.cursor/rules/trace.mdc`, and `CLAUDE.md`. Writing it again replaces the block. Uninstall removes it. A per-project opt-out (`./scripts/install-skills.sh --opt-out --project …`) removes it and records `.trace/opt-out`.
 3. **Hooks.** On by default for Cursor and Codex, and for Claude Code. Stop and session-end hooks only append one line to `~/.trace/hook-queue.jsonl`. That append has to finish well under a second. The hook never cleans up. The app, the next session, project install, and `tracectl drain-hooks` drain the queue ([ADR-0070](0070-session-baseline-and-idle-mac.md)).
-4. **Plugin.** The install unit per harness: `plugins/cursor`, `plugins/claude`, and `plugins/codex`. Each bundle carries the hook script and a manifest. `./skills/install.sh` is the installer that writes skills, the rule, and the hooks in one step, and the matching uninstall.
+4. **Plugin.** The install unit per harness: `plugins/cursor`, `plugins/claude`, and `plugins/codex`. Each bundle carries the hook script and a manifest. `./scripts/install-skills.sh` is the installer that writes skills, the rule, and the hooks in one step, and the matching uninstall.
 
 ## Consequences
 

@@ -14,6 +14,8 @@ SKILLS_ROOT = SKILL_ROOT.parent
 sys.path.insert(0, str(SKILLS_ROOT))
 # install layout
 _install_shared = SKILL_ROOT.parent / "trace-shared"
+if not _install_shared.is_dir() and (SKILLS_ROOT.parent / "runtime" / "shared").is_dir():
+    _install_shared = SKILLS_ROOT.parent / "runtime" / "shared"
 if _install_shared.is_dir():
     import types
     if "shared" not in sys.modules:

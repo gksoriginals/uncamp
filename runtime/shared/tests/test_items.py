@@ -72,7 +72,7 @@ class ItemTests(unittest.TestCase):
     def test_cli_and_current_projection_match_without_writes(self):
         write_events_markdown(self.memory, [self.event])
         before = {p: p.read_bytes() for p in self.memory.iterdir() if p.is_file()}
-        script = Path(__file__).resolve().parents[2] / 'trace/scripts/items.py'
+        script = Path(__file__).resolve().parents[3] / 'skills/trace/scripts/items.py'
         result = subprocess.run([sys.executable, str(script), '--project-root', str(self.root), '--json'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), current_items(read_events(self.memory)))
@@ -85,10 +85,10 @@ class ItemTests(unittest.TestCase):
 
     def test_installed_skill_layout_and_opt_out(self):
         import shutil
-        source = Path(__file__).resolve().parents[2]
+        source = Path(__file__).resolve().parents[3]
         installed = self.root / 'host'
-        shutil.copytree(source/'shared', installed/'trace-shared', ignore=shutil.ignore_patterns('__pycache__'))
-        shutil.copytree(source/'trace', installed/'trace')
+        shutil.copytree(source/'runtime'/'shared', installed/'trace-shared', ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(source/'skills'/'trace', installed/'trace')
         write_events_markdown(self.memory, [self.event])
         command = [sys.executable, str(installed/'trace/scripts/items.py'), '--project-root', str(self.root)]
         self.assertIn('| Release build |', subprocess.run(command, capture_output=True, text=True).stdout)
@@ -107,7 +107,7 @@ class ItemTests(unittest.TestCase):
         before = index.read_bytes(), index.stat().st_mtime_ns
         event_file = self.root / 'new-event.json'
         event_file.write_text(json.dumps([self.event]))
-        script = Path(__file__).resolve().parents[2] / 'memory-writer/scripts/record.py'
+        script = Path(__file__).resolve().parents[3] / 'skills/memory-writer/scripts/record.py'
         result = subprocess.run([sys.executable, str(script), '--project-root', str(self.root),
                                  '--project-id', 'p', '--index', str(index), '--events', str(event_file)],
                                 capture_output=True, text=True)

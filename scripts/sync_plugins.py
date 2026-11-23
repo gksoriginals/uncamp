@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS_ROOT = ROOT / "skills"
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(SKILLS_ROOT))
+sys.path.insert(0, str(ROOT / "runtime"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 from install_project import hook_files
 from shared.install_manifest import SKILLS, bundle_files
@@ -61,7 +61,7 @@ class Artifact:
 
 def bundle_artifacts() -> dict[Path, Artifact]:
     artifacts = {}
-    hooks = {path.name: Artifact.read(path) for path in hook_files(SKILLS_ROOT / "hooks")}
+    hooks = {path.name: Artifact.read(path) for path in hook_files(ROOT / "integrations" / "hooks")}
     configs = {host: Artifact.read(ROOT / PLUGIN_ROOT / "hooks-src" / f"{host}.json")
                for host in BUNDLE_HOSTS}
     for bundle in BUNDLES:
@@ -73,7 +73,7 @@ def bundle_artifacts() -> dict[Path, Artifact]:
     artifacts[MARKETPLACE / "hooks/hooks.json"] = configs["claude"]
     artifacts[MARKETPLACE / "hooks/codex.json"] = configs["codex"]
 
-    version = (SKILLS_ROOT / "shared/VERSION").read_text(encoding="utf-8").strip()
+    version = (ROOT / "runtime/shared/VERSION").read_text(encoding="utf-8").strip()
     base = {
         "name": "trace",
         "description": "Trace skills and hooks for project-work session baselines and cleanup.",
@@ -125,19 +125,19 @@ def repository_artifacts(bundles: dict[Path, Artifact]) -> dict[Path, Artifact]:
         AGENT_PLUGIN / "hooks.json": bundles[PLUGIN_ROOT / "antigravity/hooks.json"],
         AGENT_PLUGIN / "plugin.json": bundles[PLUGIN_ROOT / "antigravity/plugin.json"],
     }
-    for name in hook_files(SKILLS_ROOT / "hooks"):
+    for name in hook_files(ROOT / "integrations" / "hooks"):
         path = Path("hooks") / name.name
         artifacts[AGENT_PLUGIN / path] = bundles[PLUGIN_ROOT / "antigravity" / path]
     rules = ROOT / PLUGIN_ROOT / "rules-src"
     artifacts[AGENT_PLUGIN / "rules/AGENTS.md"] = Artifact.read(rules / "agents-plugin.md")
     artifacts[Path(".cursor/rules/trace.mdc")] = Artifact.read(rules / "project-cursor.mdc")
     artifacts[Path(".cursor/hooks.json")] = Artifact(
-        bundles[PLUGIN_ROOT / "cursor/hooks/hooks.json"].content.replace(b"python3 hooks/", b"python3 skills/hooks/")
+        bundles[PLUGIN_ROOT / "cursor/hooks/hooks.json"].content.replace(b"python3 hooks/", b"python3 integrations/hooks/")
     )
     artifacts[Path(".codex/hooks.json")] = Artifact(
-        bundles[PLUGIN_ROOT / "codex/hooks/hooks.json"].content.replace(b"${PLUGIN_ROOT}/hooks/", b"skills/hooks/")
+        bundles[PLUGIN_ROOT / "codex/hooks/hooks.json"].content.replace(b"${PLUGIN_ROOT}/hooks/", b"integrations/hooks/")
     )
-    for name, path in bundle_files(SKILLS_ROOT, SKILLS, shared="shared"):
+    for name, path in bundle_files(ROOT, SKILLS):
         artifact = Artifact.read(path)
         artifacts[AGENT_SKILLS / name] = artifact
         artifacts[AGENT_PLUGIN / "skills" / name] = artifact
@@ -154,7 +154,7 @@ def extra_hook_scripts(directory: Path, artifacts: dict[Path, Artifact]) -> set[
 def extra_repository_files(artifacts: dict[Path, Artifact]) -> set[Path]:
     extras = extra_hook_scripts(AGENT_PLUGIN / "hooks", artifacts)
     for root in (AGENT_SKILLS, AGENT_PLUGIN / "skills"):
-        for name, path in bundle_files(ROOT / root, SKILLS, shared="trace-shared"):
+        for name, path in bundle_files(ROOT / root, SKILLS, shared="trace-shared", skills_root=None):
             rel = root / name
             # Generated skill payloads only. Leave host-local files alone.
             if rel not in artifacts and (path.suffix in {".py", ".md"} or path.name.endswith(".schema.json")):

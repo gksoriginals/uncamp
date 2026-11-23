@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-INSTALL = REPO / "skills" / "install.sh"
+INSTALL = REPO / "scripts" / "install-skills.sh"
 
 
 def fixture_env(home: Path, *, path: str) -> dict:

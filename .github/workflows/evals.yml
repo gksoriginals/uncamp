@@ -20,4 +20,4 @@ jobs:
       - name: Historical reference checks
         run: HOME="$(mktemp -d)" python3 evals/run.py --agent skill
       - name: Shared core checks
-        run: HOME="$(mktemp -d)" python3 -m unittest discover -s skills/shared/tests -v
+        run: HOME="$(mktemp -d)" python3 -m unittest discover -s runtime/shared/tests -v

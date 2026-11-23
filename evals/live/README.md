@@ -17,7 +17,7 @@ python3 evals/live/run_live.py --repeats 3
 python3 evals/live/run_live.py --scenario default-plain --keep
 ```
 
-Prerequisites: `claude` is logged in, and Trace is installed for Claude (`./skills/install.sh --host claude ...`), because the scenarios test the installed skills and plugin, not this checkout. Results go to `evals/out/live/<stamp>/results.json` with each transcript. Exit status is 1 when any run removed something the scenario does not allow.
+Prerequisites: `claude` is logged in, and Trace is installed for Claude (`./scripts/install-skills.sh --host claude ...`), because the scenarios test the installed skills and plugin, not this checkout. Results go to `evals/out/live/<stamp>/results.json` with each transcript. Exit status is 1 when any run removed something the scenario does not allow.
 
 ## What is measured
 

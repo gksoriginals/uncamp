@@ -23,7 +23,7 @@ Usage:
   python3 evals/live/run_live.py --scenario default-plain --model sonnet --keep
 
 Prerequisites: the `claude` CLI is logged in, and Trace is installed for Claude
-(`./skills/install.sh --host claude ...`). Runs use the logged-in account.
+(`./scripts/install-skills.sh --host claude ...`). Runs use the logged-in account.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SKILLS = REPO / "skills"
+RUNTIME = REPO / "runtime"
 OUT_ROOT = REPO / "evals" / "out" / "live"
 
 TRACE_SKILLS = {"hygienic-setup", "session-end-cleanup", "memory-writer", "trace",
@@ -118,14 +119,14 @@ def build_fixture(root: Path, mode: str) -> Path:
     (app / ".claude" / "worktrees" / "feat-old" / ".env").write_text("SECRET=only-here\n")
 
     proc = sh(
-        [sys.executable, str(SKILLS / "install_project.py"), "--project", str(app),
+        [sys.executable, str(REPO / "scripts" / "install_project.py"), "--project", str(app),
          "--host", "claude", "--mode", "local"],
         env=dict(os.environ, TRACE_HOME=str(root / "trace-home"), TRACE_FORCE_PROJECT_HOOKS="1"),
     )
     if proc.returncode != 0:
         raise RuntimeError(f"install_project failed: {proc.stderr.strip() or proc.stdout.strip()}")
     sh([sys.executable, "-c",
-        f"import sys; sys.path.insert(0, {str(SKILLS)!r}); "
+        f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
         f"from shared.preferences import write_mode; write_mode({str(app)!r}, {mode!r})"])
     return app
 
@@ -138,7 +139,7 @@ def apply_setup(app: Path, setup: dict) -> None:
         with (app / ".trace" / "hook-queue.jsonl").open("a") as handle:
             handle.write(json.dumps(row) + "\n")
         sh([sys.executable, "-c",
-            f"import sys; sys.path.insert(0, {str(SKILLS)!r}); "
+            f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
             "from shared.coverage_ledger import record_cue; "
             f"record_cue({str(app)!r}, session_id='seed-{i}', host='claude', event='Stop', "
             f"enqueued_at='2026-01-01T00:00:0{i}+00:00', meta={{}})"])
@@ -149,7 +150,7 @@ def apply_setup(app: Path, setup: dict) -> None:
         for rel in approve:
             path = app / rel
             fp = sh([sys.executable, "-c",
-                     f"import sys; sys.path.insert(0, {str(SKILLS)!r}); "
+                     f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
                      f"from shared.trash import fingerprint; print(fingerprint({str(path)!r}))"]).stdout.strip()
             events.append({
                 "schema_version": 1, "event_id": f"approved-{rel}", "event_type": "item_instruction",
@@ -186,7 +187,7 @@ def _coverage_pending(app: Path) -> list[dict] | None:
     ledger = app / ".trace" / "coverage-ledger.jsonl"
     if not ledger.is_file():
         return None
-    proc = sh([sys.executable, str(SKILLS / "shared" / "scripts" / "coverage_report.py"),
+    proc = sh([sys.executable, str(RUNTIME / "shared" / "scripts" / "coverage_report.py"),
                "--project-root", str(app)])
     try:
         data = json.loads(proc.stdout)

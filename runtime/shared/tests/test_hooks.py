@@ -8,7 +8,8 @@ import tempfile
 import time
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "hooks" / "enqueue.py"
+REPO = Path(__file__).resolve().parents[3]
+SCRIPT = REPO / "integrations" / "hooks" / "enqueue.py"
 
 
 class HookTests(unittest.TestCase):
@@ -168,7 +169,7 @@ class HookTests(unittest.TestCase):
             self.assertNotIn(str(proj), remaining)
 
     def test_install_project_agent_filtering(self):
-        installer = SCRIPT.parents[1] / "install_project.py"
+        installer = REPO / "scripts" / "install_project.py"
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             # Only install for cursor
@@ -239,7 +240,7 @@ class HookTests(unittest.TestCase):
             self.assertEqual({"SessionStart", "Stop", "SessionEnd"}, set(standard["hooks"]))
 
     def test_install_project_local_mode_skips_tracked_rules(self):
-        installer = SCRIPT.parents[1] / "install_project.py"
+        installer = REPO / "scripts" / "install_project.py"
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             (project / ".git" / "info").mkdir(parents=True)

@@ -14,21 +14,35 @@ NAME = "INSTALL-MANIFEST.json"
 SKILLS = ("hygienic-setup", "session-end-cleanup", "memory-writer", "trace")
 
 
-def bundle_files(root: Path, names, *, shared: str) -> Iterator[tuple[str, Path]]:
+def bundle_files(root: Path, names, *, shared: str = "runtime/shared",
+                 skills_root: str | None = "skills") -> Iterator[tuple[str, Path]]:
     for name in ("trace-shared", *names):
-        subtree = root / (shared if name == "trace-shared" else name)
+        if name == "trace-shared":
+            subtree = root / shared
+        else:
+            subtree = root / skills_root / name if skills_root else root / name
         for path in sorted(subtree.rglob("*")):
             relative = path.relative_to(subtree)
             if (any(part in {"tests", "__pycache__"} or part.startswith(".") for part in relative.parts)
                     or path.name == NAME or path.suffix == ".pyc" or not path.is_file()):
                 continue
             yield f"{name}/{relative.as_posix()}", path
+    prompt_root = root / "prompts"
+    if not prompt_root.is_dir():
+        prompt_root = root / shared / "prompts"
+    for path in sorted(prompt_root.rglob("*")) if prompt_root.is_dir() else ():
+        relative = path.relative_to(prompt_root)
+        if (any(part in {"__pycache__"} or part.startswith(".") for part in relative.parts)
+                or path.suffix == ".pyc" or not path.is_file()):
+            continue
+        yield f"trace-shared/prompts/{relative.as_posix()}", path
 
 
-def inventory(root: Path, names, *, shared: str) -> dict[str, str]:
+def inventory(root: Path, names, *, shared: str = "runtime/shared",
+              skills_root: str | None = "skills") -> dict[str, str]:
     return {
         name: hashlib.sha256(path.read_bytes()).hexdigest()
-        for name, path in bundle_files(root, names, shared=shared)
+        for name, path in bundle_files(root, names, shared=shared, skills_root=skills_root)
     }
 
 
@@ -59,8 +73,8 @@ def retire_project_modules(source: Path, installed: Path) -> None:
 
 def write_manifest(source: Path, installed: Path, names, reinstall: list[str]) -> None:
     manifest = {"source": str(source.resolve()), "skills": list(names),
-                "version": (source / "shared" / "VERSION").read_text().strip(),
-                "files": inventory(source, names, shared="shared"), "reinstall": shlex.join(reinstall)}
+                "version": (source / "runtime/shared" / "VERSION").read_text().strip(),
+                "files": inventory(source, names), "reinstall": shlex.join(reinstall)}
     atomic_write_text(installed / "trace-shared" / NAME, json.dumps(manifest, indent=2) + "\n")
 
 
@@ -70,9 +84,9 @@ def check_manifest(shared: Path, cli: Path, *, launcher: Path | None = None) -> 
         names = manifest["skills"]
         expected = manifest["files"]
         source = Path(manifest["source"])
-        installed = inventory(shared.parent, names, shared=shared.name)
-        source_exists = (source / "shared" / "VERSION").is_file()
-        current = inventory(source, names, shared="shared") if source_exists else expected
+        installed = inventory(shared.parent, names, shared=shared.name, skills_root=None)
+        source_exists = (source / "runtime/shared" / "VERSION").is_file()
+        current = inventory(source, names) if source_exists else expected
         cli_hash = hashlib.sha256(cli.read_bytes()).hexdigest() if cli.is_file() else None
         reasons = []
         if expected != installed:

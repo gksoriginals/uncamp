@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compatibility entrypoint. tracectl owns the installer implementation.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PYTHON_BIN="${PYTHON:-python3}"
 ARGS=()
 COMMAND=init
@@ -19,6 +19,6 @@ if [[ "$COMMAND" == opt-out ]]; then
     if [[ "${ARGS[$i]}" == --project ]]; then PROJECT="${ARGS[$((i+1))]}"; fi
   done
   [[ -n "$PROJECT" ]] || { echo "--opt-out needs --project" >&2; exit 2; }
-  exec "$PYTHON_BIN" "$ROOT/install_project.py" --project "$PROJECT" --opt-out
+  exec "$PYTHON_BIN" "$ROOT/scripts/install_project.py" --project "$PROJECT" --opt-out
 fi
-exec "$PYTHON_BIN" "$ROOT/shared/scripts/tracectl" "$COMMAND" "${ARGS[@]}"
+exec "$PYTHON_BIN" "$ROOT/runtime/shared/scripts/tracectl" "$COMMAND" "${ARGS[@]}"

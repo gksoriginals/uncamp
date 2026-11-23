@@ -32,7 +32,9 @@ from shared.session import close_record, new_session, read_session, score_sessio
 from shared.session import ENV_FIELDS, baseline_file, payload_ids, read_baseline
 from shared.workloads import ProcessFact, list_processes, stop_session_workloads
 
-SKILLS = Path(__file__).resolve().parents[2]
+RUNTIME = Path(__file__).resolve().parents[2]
+REPO = RUNTIME.parent
+SKILLS = REPO / "skills"
 PYTHON = sys.executable
 
 
@@ -57,16 +59,16 @@ class HookLifecycleTests(unittest.TestCase):
                               check=check, timeout=20)
 
     def start(self, host="cursor", **payload):
-        return json.loads(self.run_command(SKILLS / "hooks" / "cue_context.py", "--host", host, data=payload).stdout)
+        return json.loads(self.run_command(REPO / "integrations" / "hooks" / "cue_context.py", "--host", host, data=payload).stdout)
 
     def end(self, host="cursor", *, env=None, **payload):
-        return self.run_command(SKILLS / "hooks" / "enqueue.py", "--host", host, "--event", "stop", data=payload, env=env)
+        return self.run_command(REPO / "integrations" / "hooks" / "enqueue.py", "--host", host, "--event", "stop", data=payload, env=env)
 
     def cli(self, *args, **kwargs):
-        return self.run_command(SKILLS / "shared" / "scripts" / "tracectl", *args, **kwargs)
+        return self.run_command(RUNTIME / "shared" / "scripts" / "tracectl", *args, **kwargs)
 
     def install(self):
-        return self.run_command(SKILLS / "install_project.py", "--project", self.project,
+        return self.run_command(REPO / "scripts" / "install_project.py", "--project", self.project,
                                 "--agents", "codex,cursor,claude", "--mode", "local")
 
     def child(self, kind="preview"):
@@ -349,7 +351,7 @@ class HookLifecycleTests(unittest.TestCase):
             for entry in range(8):
                 (leaf / f"artifact-{entry:02d}.bin").write_bytes(b"x" * 256)
         env = dict(self.env, TRACE_SESSION_ID=identifier)
-        started = self.run_command(SKILLS / "hooks" / "cue_context.py", "--host", "codex",
+        started = self.run_command(REPO / "integrations" / "hooks" / "cue_context.py", "--host", "codex",
                                    data={"session_id": identifier}, env=env)
         proc, note = self.child()
         commands = [

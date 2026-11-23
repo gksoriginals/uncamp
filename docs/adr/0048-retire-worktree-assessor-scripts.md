@@ -13,7 +13,7 @@ The scripts were unused by the app and by live skills after the research→lock 
 
 ## Decision
 
-1. **Remove** `skills/shared/worktrees.py`, `assess_worktree.py`, and `remove_worktree.py` (and dogfood copies).
+1. **Remove** `runtime/shared/worktrees.py`, `assess_worktree.py`, and `remove_worktree.py` (and dogfood copies).
 2. **Keep** ADR-0009 safety: never `git worktree remove` / permanent `rm`; Trash then prune; journal/repair notes remain guidance for the coding agent when enacting.
 3. **Policy** for worktrees (and every kind) is locked Item / Actions via ADR-0047. Enact uses harness Trash (`shared.trash` / macOS Trash) + fingerprint/consent and normal git tools—not a Trace assessor oracle.
 4. The app continues to skip linked worktrees in `TrashService` so Home does not half-remove a tree without prune; reason `linked-worktree-agent-enact`.

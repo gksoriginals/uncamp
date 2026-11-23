@@ -8,7 +8,7 @@ Pen designs for Trace M1/M2 surfaces (S1–S15) moved primary navigation from a 
 
 1. **Chrome:** Top nav — Trace mark = Home; Ask; Memory; Settings. Setup is not a primary nav item.
 2. **Skills:** `SkillsOptIn` stores `agents[host] → { hygienicSetup, sessionEnd, memoryWriter }`, migrating the older flat shape on load.
-3. **Install:** `skills/install.sh` accepts `--host cursor|codex|all` and `--skills a,b,c`; the app installs only opted-in skills per host.
+3. **Install:** `scripts/install-skills.sh` accepts `--host cursor|codex|all` and `--skills a,b,c`; the app installs only opted-in skills per host.
 4. **Settings:** Add agent / re-detect instead of re-opening the first-run wizard. Ask is chat-style, memory-first.
 
 ## Consequences

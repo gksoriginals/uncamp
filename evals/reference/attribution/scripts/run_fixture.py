@@ -8,8 +8,8 @@ import json
 import sys
 from pathlib import Path
 
-SKILLS_ROOT = Path(__file__).resolve().parents[4] / "skills"
-sys.path.insert(0, str(SKILLS_ROOT))
+RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "runtime"
+sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from reference_core.attribution import attribute_artifacts  # noqa: E402

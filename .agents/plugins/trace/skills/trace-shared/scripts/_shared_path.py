@@ -1,6 +1,6 @@
 """Make this package importable as ``shared`` from source or installed hosts.
 
-Source layout:  skills/shared/scripts/*.py
+Source layout:  runtime/shared/scripts/*.py
 Installed host: ~/.cursor/skills/trace-shared/scripts/*.py
 """
 from __future__ import annotations

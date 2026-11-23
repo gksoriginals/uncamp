@@ -16,20 +16,12 @@ import re
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "runtime"))
+
 START = "<!-- trace-rule:start v=1.0 -->"
 END = "<!-- trace-rule:end -->"
-RULE = (
-    "Use Trace's hygienic setup, session-end cleanup and memory writer for project-work resource changes. "
-    "Linked worktrees share the primary checkout's `.trace/`. Find, decide and record Item / Actions. "
-    "Read `.trace/preferences.json`. Session-owned workloads stop by default unless kept. Disk Trash needs "
-    "a yes or exact path and fingerprint approval. `record_only` forbids removal. Use the project-local CLI "
-    "and exact session ID from SessionStart. Run `tracectl brief` and `tracectl formats` for commands and JSON. "
-    "Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` and `brief`. "
-    "Keep Trace inputs and logs in `.trace/tmp`. Walk locked Item / Actions, honor suppressions and recheck "
-    "identity before acting. Ask in the coding harness when ownership or disk consent is unclear. Use /trace "
-    "for the table. Hooks measure and close the session. The harness chooses resource discovery and any "
-    "approved disk action. Preserve history and protected paths. The user empties macOS Trash."
-)
+RULE = (ROOT / "prompts" / "project-rule.md").read_text(encoding="utf-8").strip()
 
 BLOCK = f"{START}\n## Trace\n\n{RULE}\n{END}\n"
 ENQUEUE = ".trace/hooks/enqueue.py"
@@ -378,16 +370,17 @@ def install_project_cli(project: Path, source: Path, agents: set[str] | None, mo
 
     skills = project / ".trace" / "skills"
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "tests", ".DS_Store")
-    for name in ("shared", *SKILLS):
-        dest = skills / ("trace-shared" if name == "shared" else name)
-        shutil.copytree(source / name, dest, dirs_exist_ok=True, ignore=ignore)
-    retire_project_modules(source / "shared", skills / "trace-shared")
+    for name in SKILLS:
+        shutil.copytree(source / "skills" / name, skills / name, dirs_exist_ok=True, ignore=ignore)
+    shutil.copytree(source / "runtime" / "shared", skills / "trace-shared", dirs_exist_ok=True, ignore=ignore)
+    shutil.copytree(source / "prompts", skills / "trace-shared" / "prompts", dirs_exist_ok=True, ignore=ignore)
+    retire_project_modules(source / "runtime" / "shared", skills / "trace-shared")
     shim = project / ".trace" / "bin" / "tracectl"
     shim.parent.mkdir(parents=True, exist_ok=True)
     if not shim.is_symlink():
         shim.symlink_to("../skills/trace-shared/scripts/tracectl")
     (project / ".trace" / "tmp").mkdir(exist_ok=True)
-    reinstall = ["python3", str(source / "install_project.py"), "--project", str(project), "--mode", mode]
+    reinstall = ["python3", str(source / "scripts" / "install_project.py"), "--project", str(project), "--mode", mode]
     if agents:
         reinstall += ["--agents", ",".join(sorted(agents))]
     write_manifest(source, skills, SKILLS, reinstall)
@@ -412,7 +405,7 @@ def wire(
         install_rules(project, agents)
     else:
         install_local_rules(project, agents)
-    install_project_cli(project, script_src.parent.parent, agents, mode)
+    install_project_cli(project, ROOT, agents, mode)
     install_hooks(project, script_src, agents, mode=mode)
     ensure_exclude(project)
     drained = 0
@@ -471,7 +464,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     project = Path(args.project).expanduser()
-    script = Path(__file__).resolve().parent / "hooks" / "enqueue.py"
+    script = ROOT / "integrations" / "hooks" / "enqueue.py"
 
     agents_arg = args.agents or args.host
     selected_agents: set[str] | None = None

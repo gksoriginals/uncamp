@@ -19,6 +19,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
+REPO = ROOT.parent
 sys.path.insert(0, str(ROOT))
 
 from shared.storage import (
@@ -38,9 +39,9 @@ from shared.core import SchemaError, validate_memory_event
 from shared.session import score_session
 from shared.workloads import ProcessFact, plan_stops, stop_session_workloads
 
-INSTALLER = ROOT / "install_project.py"
+INSTALLER = REPO / "scripts" / "install_project.py"
 CLI = ROOT / "shared" / "scripts" / "tracectl"
-RECORD = ROOT / "memory-writer" / "scripts" / "record.py"
+RECORD = REPO / "skills" / "memory-writer" / "scripts" / "record.py"
 
 
 def _fact(pid, ppid, pgid, command, cwd, started="t0", kind="process"):

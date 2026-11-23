@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
-SKILLS_ROOT = Path(__file__).resolve().parents[4] / "skills"
-sys.path.insert(0, str(SKILLS_ROOT))
+RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "runtime"
+sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402

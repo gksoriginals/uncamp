@@ -13,9 +13,9 @@ Live SessionStart wakes that embedded `sys.executable` (e.g. Homebrew `…/pytho
 
 ## Decision
 
-1. **Ship a thin `tracectl` CLI** (`skills/shared/scripts/tracectl`). It only dispatches to existing helpers (`full-pass`, `find-signals`, …). Not a second product surface; skills still own find/decide/enact (ADR-0054).
+1. **Ship a thin `tracectl` CLI** (`runtime/shared/scripts/tracectl`). It only dispatches to existing helpers (`full-pass`, `find-signals`, …). Not a second product surface; skills still own find/decide/enact (ADR-0054).
 2. **Name is `tracectl`**, not `trace`, so PATH and allow-rules never hit Apple’s `/usr/bin/trace`. Installer retires a prior Trace-owned `~/.local/bin/trace` if present.
-3. **`./skills/install.sh` installs** `~/.local/bin/tracectl` (outside `~/.trace/`, ADR-0051) and prints an allow-rule tip for `tracectl` (or `python3 …/full_pass.py`).
+3. **`./scripts/install-skills.sh` installs** `~/.local/bin/tracectl` (outside `~/.trace/`, ADR-0051) and prints an allow-rule tip for `tracectl` (or `python3 …/full_pass.py`).
 4. **When installed to `~/.local/bin`, helpers resolve from host skill trees** (`~/.<host>/skills/trace-shared/scripts`), not beside the CLI binary.
 5. **Wake `helper_command`** prefers PATH `tracectl full-pass …`, else absolute installed `tracectl`, else `python3 "/abs/…/full_pass.py"` under a **host skill install**. Never emit `sys.executable`.
 6. **`full_pass` starts work:** empty Item / Actions → `inventory_work` facts + record-next. Recording copy is mode-identical; removal is a separate line.

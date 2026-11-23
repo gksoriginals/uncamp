@@ -3,6 +3,7 @@
 import sys
 from pathlib import Path
 import time
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from shared.trash import fingerprint, move_to_trash
 
 path = Path(sys.argv[1]).expanduser().absolute()

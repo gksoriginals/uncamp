@@ -13,7 +13,7 @@
 
 1. Dogfood app install replaces **exact** Trace-owned paths in place (`rm -rf` that path, then copy). No Trash from the installer.
 2. Finding and deciding what to do with obsolete builds/apps is the coding agent’s job when Trace skills nudge find→decide.
-3. Skills host install (`skills/install.sh`) is unchanged by this ADR.
+3. Skills host install (`scripts/install-skills.sh`) is unchanged by this ADR.
 
 ## Consequences
 

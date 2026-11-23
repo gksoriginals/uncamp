@@ -75,19 +75,19 @@ The app launches deep reviews through Cursor or Codex. Trace skills and lifecycl
 Install Trace skills for a detected agent:
 
 ```sh
-./skills/install.sh --host auto
+./scripts/install-skills.sh --host auto
 ```
 
 Or choose a host explicitly:
 
 ```sh
-./skills/install.sh --host cursor
+./scripts/install-skills.sh --host cursor
 ```
 
 Connect a project and configure its agent hooks:
 
 ```sh
-./skills/shared/scripts/tracectl init --project /path/to/project --host cursor --mode local
+./runtime/shared/scripts/tracectl init --project /path/to/project --host cursor --mode local
 ```
 
 Start a coding-agent session in that project. Where supported, lifecycle hooks establish the session context. Use `/trace` in the agent to view or update project resource instructions; run `tracectl doctor` to check the installation.

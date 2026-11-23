@@ -142,11 +142,17 @@ class _ContractArgumentParser(argparse.ArgumentParser):
         super().error(message)
 RULE_START = "<!-- trace-rule:start v=1.0 -->"
 RULE_END = "<!-- trace-rule:end -->"
-RULE_TEXT = ("Use Trace's hygienic setup, session-end cleanup and memory writer for project-work resource changes. "
-             "Use the project-local tracectl and exact session ID from SessionStart. Read preferences and locked "
-             "Item / Actions; respect suppressions and preserve history. Session-owned workloads stop by default "
-             "unless kept. Disk Trash requires consent and a fresh identity check. `record_only` forbids removal. "
-             "The harness chooses resource discovery and approved actions. Keep Trace inputs in `.trace/tmp`.")
+
+
+def _prompt_text(name: str) -> str:
+    for path in (Path(__file__).resolve().parent / "prompts" / name,
+                 Path(__file__).resolve().parents[2] / "prompts" / name):
+        if path.is_file():
+            return path.read_text(encoding="utf-8").strip()
+    raise FileNotFoundError(f"Trace prompt is missing: {name}")
+
+
+RULE_TEXT = _prompt_text("cli-project-rule.md")
 RULE_BLOCK = f"{RULE_START}\n## Trace\n\n{RULE_TEXT}\n{RULE_END}"
 
 # Host detection and capability differences are contracts, not resource policy.
@@ -305,20 +311,22 @@ def _source_root() -> Path:
         candidates.append(Path(marker.read_text(encoding="utf-8").strip()).expanduser())
     except OSError:
         pass
-    candidates.append(Path(__file__).resolve().parents[1])
+    candidates.append(Path(__file__).resolve().parents[2])
     for candidate in candidates:
-        if ((candidate / "shared" / "VERSION").is_file()
-                and (candidate / "install_project.py").is_file()
-                and (candidate / "hooks" / "enqueue.py").is_file()):
+        if (candidate / "shared" / "VERSION").is_file() and (candidate / "install_project.py").is_file():
+            candidate = candidate.parent  # pre-separation skills/ source root
+        if ((candidate / "runtime/shared/VERSION").is_file()
+                and (candidate / "scripts/install_project.py").is_file()
+                and (candidate / "integrations/hooks/enqueue.py").is_file()):
             return candidate.resolve()
     # Preserve helper-only installs: callers already have their own fallback
     # for operations that require the source checkout.
-    return Path(__file__).resolve().parents[1]
+    return Path(__file__).resolve().parents[2]
 
 
 def _shared_root(source: Path | None = None) -> Path:
     source = source or _source_root()
-    return source / "shared" if (source / "shared" / "VERSION").is_file() else source / "trace-shared"
+    return source / "runtime/shared" if (source / "runtime/shared/VERSION").is_file() else source / "trace-shared"
 
 
 def _skills_roots(host: str) -> list[str]:
@@ -353,10 +361,11 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
             for skill in selected_skills:
                 if not dry_run:
                     target.mkdir(parents=True, exist_ok=True)
-                    shutil.copytree(source / skill, target / skill, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
+                    shutil.copytree(source / "skills" / skill, target / skill, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
                 actions.append(f"{'would install' if dry_run else 'installed'} {host} skill {skill} -> {target / skill}")
             if not dry_run:
                 shutil.copytree(_shared_root(source), target / "trace-shared", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
+                shutil.copytree(source / "prompts", target / "trace-shared" / "prompts", dirs_exist_ok=True)
         for relative_rule in HOSTS[host]["rules"]:
             path = home / relative_rule
             if not dry_run: upsert_rule(path)
@@ -377,15 +386,15 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
         marker = home / ".trace" / "skills_source.txt"; marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(str(source) + "\n", encoding="utf-8")
     actions.append(f"{'would install' if dry_run else 'installed'} CLI -> {cli_dest}")
-    if "cursor" in hosts and (source.parent / "plugins" / "cursor").is_dir():
-        source_plugin, target = source.parent / "plugins" / "cursor", home / ".cursor" / "plugins" / "local" / "trace"
+    if "cursor" in hosts and (source / "plugins" / "cursor").is_dir():
+        source_plugin, target = source / "plugins" / "cursor", home / ".cursor" / "plugins" / "local" / "trace"
         if not dry_run:
             for item in (".cursor-plugin", "hooks", "rules"):
                 src = source_plugin / item
                 if src.is_dir(): shutil.copytree(src, target / item, dirs_exist_ok=True)
         actions.append(f"{'would install' if dry_run else 'installed'} Cursor plugin -> {target}")
-    if any(name in hosts for name in ("codex", "claude")) and (source.parent / "plugins" / "marketplaces" / "trace").is_dir():
-        source_plugin, target = source.parent / "plugins" / "marketplaces" / "trace", home / ".trace-plugins" / "marketplace"
+    if any(name in hosts for name in ("codex", "claude")) and (source / "plugins" / "marketplaces" / "trace").is_dir():
+        source_plugin, target = source / "plugins" / "marketplaces" / "trace", home / ".trace-plugins" / "marketplace"
         if not dry_run: shutil.copytree(source_plugin, target, dirs_exist_ok=True)
         actions.append(f"{'would install' if dry_run else 'installed'} plugin marketplace -> {target}")
     for host in hosts:
@@ -781,11 +790,11 @@ def _run_command(args, home: Path) -> dict:
 def _move_to_trash(path: Path, home: Path, dry: bool, *, installed_metadata: bool = False, purge_records: bool = False) -> str:
     if not path.exists() and not path.is_symlink(): return f"missing: {path}"
     if dry: return f"would move to Trash: {path}"
-    helper = _source_root() / "trash_existing.py"
+    helper = _source_root() / "scripts" / "trash_existing.py"
     if not helper.is_file():
         marker = home / ".trace" / "skills_source.txt"
         try:
-            helper = Path(marker.read_text(encoding="utf-8").strip()).expanduser() / "trash_existing.py"
+            helper = Path(marker.read_text(encoding="utf-8").strip()).expanduser() / "scripts" / "trash_existing.py"
         except OSError:
             pass
     command = [sys.executable, str(helper), str(path)]
@@ -848,8 +857,10 @@ def _project_installer_module():
         try: candidates.insert(0, Path(marker.read_text(encoding="utf-8").strip()).expanduser())
         except OSError: pass
     for candidate in candidates:
-        if (candidate / "install_project.py").is_file():
-            sys.path.insert(0, str(candidate))
+        installer = candidate / "scripts" / "install_project.py"
+        if installer.is_file():
+            sys.path.insert(0, str(candidate / "runtime"))
+            sys.path.insert(0, str(candidate / "scripts"))
             return importlib.import_module("install_project")
     raise RuntimeError("Trace project hook adapter source is unavailable")
 
@@ -863,7 +874,7 @@ def _install_global_hooks(host: str, home: Path) -> None:
     hook_dir = home / ".trace" / "hooks"
     hook_dir.mkdir(parents=True, exist_ok=True)
     for name in ("enqueue.py", "cue_context.py", "resolve_shared.py"):
-        shutil.copy2(source / "hooks" / name, hook_dir / name)
+        shutil.copy2(source / "integrations" / "hooks" / name, hook_dir / name)
     shim = _global_hook_shim(home)
     shim.parent.mkdir(parents=True, exist_ok=True)
     shim.write_text(
@@ -896,7 +907,7 @@ def _install_host_hooks(host: str, home: Path) -> None:
     hook_dir = home / ".trace" / "hooks"
     hook_dir.mkdir(parents=True, exist_ok=True)
     for name in ("enqueue.py", "cue_context.py", "resolve_shared.py"):
-        shutil.copy2(source / "hooks" / name, hook_dir / name)
+        shutil.copy2(source / "integrations" / "hooks" / name, hook_dir / name)
     shim = _global_hook_shim(home)
     shim.parent.mkdir(parents=True, exist_ok=True)
     shim.write_text("#!/usr/bin/env python3\nimport argparse, subprocess, sys\nfrom pathlib import Path\n"
@@ -1027,7 +1038,7 @@ def _doctor_state(home: Path, detected: dict) -> dict:
     if not python: missing.append("python3 is not on PATH")
     fixes = [f"tracectl init --host {name}" for name in existing if detected[name]["missing"]]
     if not cli.is_file() or not helper:
-        fixes.append("python3 skills/shared/scripts/tracectl init --host auto")
+        fixes.append("python3 runtime/shared/scripts/tracectl init --host auto")
     advice = ["Harness allow-rule: permit `tracectl` once.",
               "After full-pass, find and record Item / Actions."]
     advice.extend(f"{name} is disabled ({row['disabled_reason']}); use tracectl init --enable-host {name}, then tracectl init --host {name}."
@@ -1237,7 +1248,7 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
             if not script.is_file():
                 marker = home / ".trace" / "skills_source.txt"
                 try:
-                    script = Path(marker.read_text(encoding="utf-8").strip()).expanduser() / "install_project.py"
+                    script = Path(marker.read_text(encoding="utf-8").strip()).expanduser() / "scripts" / "install_project.py"
                 except OSError:
                     pass
             subprocess.run([sys.executable, str(script), "--project", str(args.project), "--uninstall"], check=True,

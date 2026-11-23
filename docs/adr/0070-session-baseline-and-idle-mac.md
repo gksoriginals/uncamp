@@ -23,7 +23,7 @@ Storage cleanup already works and stays behind Trash plus approval. Sessions sti
 
 ## Consequences
 
-Agents can close a session without reading schema source. The app and the skills share `skills/shared/session.schema.json`. Storage tests and storage eval expectations stay as they are. `record_only` still never Trashes. A keep kind is a preference, not a guess.
+Agents can close a session without reading schema source. The app and the skills share `runtime/shared/session.schema.json`. Storage tests and storage eval expectations stay as they are. `record_only` still never Trashes. A keep kind is a preference, not a guess.
 
 ## What would change it
 

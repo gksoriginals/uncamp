@@ -21,7 +21,7 @@ The app duplicated project reads, settings writes, setup installation and agent 
 - Setup, project install/uninstall, project discovery, mode and suppression operations, item edits, review sessions, and background scheduling route through `TraceCLIClient` and the versioned CLI contract. `TraceStore` decodes `status` JSON; Swift no longer scans project roots, parses memory Markdown, writes the project index, or mirrors mode/suppression records.
 - SwiftUI owns presentation, local appearance, and the app database's run history. `ActivitySummary` groups decoded contract events for display; the CLI owns the underlying Home read model.
 - Each migrated action needs CLI-side behavior coverage and a Swift check that it invokes the corresponding command.
-- Contract evolution remains centralized in `skills/shared/cli_contract.py` and `docs/cli-contract.md`.
+- Contract evolution remains centralized in `runtime/shared/cli_contract.py` and `docs/cli-contract.md`.
 
 ## 2026-11-23 update: queue 6 migration state
 

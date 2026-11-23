@@ -7,12 +7,23 @@ This guide describes the implementation in this repository: the macOS app, the `
 Trace has three cooperating layers:
 
 1. **Agent-facing layer:** the `trace`, `hygienic-setup`, `session-end-cleanup`, and `memory-writer` skills provide instructions to the coding-agent harness. Host adapters receive lifecycle events and enqueue small cues.
-2. **Local runtime:** `skills/shared/` contains the CLI contract and the Python code for project state, session lifecycle, measurements, resource identities, approval checks, Trash, recovery, and memory records. The project-local `.trace/bin/tracectl` shim resolves the project's installed runtime.
+2. **Local runtime:** `runtime/shared/` contains the CLI contract and the Python code for project state, session lifecycle, measurements, resource identities, approval checks, Trash, recovery, and memory records. The project-local `.trace/bin/tracectl` shim resolves the project's installed runtime.
 3. **macOS app:** `app/Trace/` is a SwiftUI window app. Its `TraceCLIClient` calls `tracectl` with JSON, and `TraceStore` projects the response into UI models. The app owns its own settings and presentation database; it is not the writer for project memory or session records.
 
 The runtime is deliberately not a resource classifier. The coding-agent harness decides which resources matter, investigates unfamiliar resources, reads user context, and chooses any proposed action. The runtime supplies measurements, lifecycle provenance, stable identities, policy checks, and recordkeeping.
 
 ## Repository components
+
+### Source layout and generated bundles
+
+- `skills/` contains the four portable Agent Skill packages: each skill's `SKILL.md` and its skill-specific scripts or references.
+- `runtime/shared/` is the canonical Python runtime, CLI, schemas, and runtime reference contracts. The project installer packages it as the sibling `trace-shared` directory expected by host skills.
+- `integrations/hooks/` contains the canonical host lifecycle adapters. `scripts/sync_plugins.py` copies them into the checked-in host bundles.
+- `prompts/` contains reusable project-rule text. The runtime bundle generator packages these files beside the shared runtime; installers read the project rule from the same source.
+- `scripts/` contains the host and project installers, bundle generator, and app packaging tools. `runtime/shared/tests/` exercises runtime and installer contracts.
+- `plugins/` and Trace-owned `.agents/` files are generated or packaged host-facing outputs. Edit their canonical sources above and regenerate them with `python3 scripts/sync_plugins.py`.
+
+The source folders are intentionally separate from install output. A project install still produces `.trace/skills/trace-shared` plus the four skill folders, `.trace/hooks/` adapters, and the same `.trace/bin/tracectl` shim. A host skill install likewise packages the shared runtime alongside the selected skills. This keeps host import paths stable while letting each source area have one owner.
 
 ### macOS app
 
@@ -26,7 +37,7 @@ The app can configure a discovered project, set its mode, suppress or restore it
 
 ### Shared runtime and CLI
 
-`skills/shared/cli_contract.py` implements the versioned JSON contract (`trace.cli/*`, currently contract version 1.3) for app-facing commands: `init`, `status`, `projects`, `doctor`, `uninstall`, `prefs`, `memory`, and `run`. Contract errors use a command envelope with an error code and message. The thin `skills/shared/scripts/tracectl` dispatches other commands to their helper scripts.
+`runtime/shared/cli_contract.py` implements the versioned JSON contract (`trace.cli/*`, currently contract version 1.3) for app-facing commands: `init`, `status`, `projects`, `doctor`, `uninstall`, `prefs`, `memory`, and `run`. Contract errors use a command envelope with an error code and message. The thin `runtime/shared/scripts/tracectl` dispatches other commands to their helper scripts.
 
 The helper command surface includes:
 
@@ -40,13 +51,13 @@ The helper command surface includes:
 
 ### Skills, installation and host adapters
 
-The `skills/` directory contains the four agent skills, their shared helpers, and the installer. `install_manifest.py` enumerates the shared runtime and selected skills, hashes their files, writes a manifest, and lets `doctor` report stale or missing installs.
+`runtime/shared/install_manifest.py` enumerates the canonical runtime, standalone prompts, and selected skills; it hashes their packaged files, writes a manifest, and lets `doctor` report stale or missing installs. `scripts/install-skills.sh` is the host installer entry point, and `scripts/install_project.py` installs project rule surfaces and copies lifecycle hook adapters under `.trace/hooks/`.
 
-`cli_contract.py` holds host detection and host-specific rule and hook configuration. `install_project.py` installs project rule surfaces and copies lifecycle hook adapters under `.trace/hooks/`. Standard mode uses the tracked rule surfaces supported by each host; local mode writes local rule files. Project opt-out prevents project wiring. Host opt-out state is stored separately from the install manifest.
+`runtime/shared/cli_contract.py` holds host detection and host-specific rule and hook configuration. Standard mode uses the tracked rule surfaces supported by each host; local mode writes local rule files. Project opt-out prevents project wiring. Host opt-out state is stored separately from the install manifest.
 
 The repository includes adapters/configuration for Codex, Claude, Cursor, Antigravity, Gemini, Copilot, Devin/Windsurf, Cline, Roo, Amp, OpenCode, Aider, Goose, Kiro, Zed, Junie, and Factory. Detection and lifecycle support differ by host. Host names and capability tiers are data in `cli_contract.py`; they are not equivalent promises that every host fires every event.
 
-Canonical hook implementations live in `skills/hooks/`. `scripts/sync_plugins.py` propagates those sources into host bundles. Hook adapters resolve the shared runtime and project root, normalize host payloads, and call the lifecycle functions. Project hooks enqueue lifecycle cues; draining and agent review are performed by the runtime/harness flow.
+Canonical hook implementations live in `integrations/hooks/`. `scripts/sync_plugins.py` propagates those sources into host bundles. Hook adapters resolve the shared runtime and project root, normalize host payloads, and call the lifecycle functions. Project hooks enqueue lifecycle cues; draining and agent review are performed by the runtime/harness flow.
 
 ## State ownership and layout
 
@@ -139,18 +150,18 @@ Projects can be configured as `default` or `record_only`. Record-only mode allow
 
 ## Evaluation and verification code
 
-`skills/shared/tests/` contains unit and contract tests for the runtime, session contracts, memory, approvals, hook lifecycle and CLI behavior. `evals/` contains reference behaviors, fixture cases, harness/grader code and optional live scenarios. These exercise implementation components; they do not by themselves establish a successful live end-to-end session with every host.
+`runtime/shared/tests/` contains unit and contract tests for the runtime, session contracts, memory, approvals, hook lifecycle and CLI behavior. `evals/` contains reference behaviors, fixture cases, harness/grader code and optional live scenarios. These exercise implementation components; they do not by themselves establish a successful live end-to-end session with every host.
 
 ## Key source files
 
-- `skills/shared/cli_contract.py` — app CLI contracts, host detection, install/configure/status and command parsing.
-- `skills/shared/hook_lifecycle.py` — session start/end, host identity resolution, hook dispatch and close behavior.
-- `skills/shared/session.py` — session records, baselines, metrics and health scoring.
-- `skills/shared/workloads.py` — process facts, ownership planning, identity checks and signaling.
-- `skills/shared/storage.py` — project/cache/scratch measurements and footprint accounting.
-- `skills/shared/memory.py` — append-only event history and current item projection.
-- `skills/shared/preferences.py` and `skills/shared/approvals.py` — project mode, suppressions, keep preferences and approval matching.
-- `skills/shared/trash.py` — Trash, fingerprints, never-touch checks, rescue and linked-worktree assessment.
-- `skills/shared/hook_queue.py` — enqueue, drain, handoff and cue deduplication.
+- `runtime/shared/cli_contract.py` — app CLI contracts, host detection, install/configure/status and command parsing.
+- `runtime/shared/hook_lifecycle.py` — session start/end, host identity resolution, hook dispatch and close behavior.
+- `runtime/shared/session.py` — session records, baselines, metrics and health scoring.
+- `runtime/shared/workloads.py` — process facts, ownership planning, identity checks and signaling.
+- `runtime/shared/storage.py` — project/cache/scratch measurements and footprint accounting.
+- `runtime/shared/memory.py` — append-only event history and current item projection.
+- `runtime/shared/preferences.py` and `runtime/shared/approvals.py` — project mode, suppressions, keep preferences and approval matching.
+- `runtime/shared/trash.py` — Trash, fingerprints, never-touch checks, rescue and linked-worktree assessment.
+- `runtime/shared/hook_queue.py` — enqueue, drain, handoff and cue deduplication.
 - `app/Trace/Services/TraceCLIClient.swift` and `app/Trace/Store/TraceStore.swift` — app/runtime boundary and read projection.
 - `scripts/sync_plugins.py` — generated plugin and hook bundle synchronization.

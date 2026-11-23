@@ -4,13 +4,13 @@ The host bundles package lifecycle hooks and host-specific metadata. Hooks captu
 
 ## Installer and CLI
 
-Use `tracectl init --help` for the canonical installer interface. `skills/install.sh`
+Use `tracectl init --help` for the canonical installer interface. `scripts/install-skills.sh`
 is a compatibility wrapper around the same Python CLI implementation. Common forms:
 
 ```bash
-./skills/install.sh --host cursor --project ~/code/project
-./skills/install.sh --host codex --project ~/code/project
-./skills/install.sh --host claude --project ~/code/project
+./scripts/install-skills.sh --host cursor --project ~/code/project
+./scripts/install-skills.sh --host codex --project ~/code/project
+./scripts/install-skills.sh --host claude --project ~/code/project
 tracectl doctor --json
 tracectl status --json
 ```
@@ -21,7 +21,7 @@ The installer puts `tracectl` in `~/.local/bin` and shared helpers with the inst
 
 ## Current host packaging
 
-Edit the hook scripts in `skills/hooks/` and the four host configs in `plugins/hooks-src/`. Plugin versions come from `skills/shared/VERSION`. Run `python3 scripts/sync_plugins.py` to regenerate the checked-in bundles and Trace-owned repository mirrors. CI runs the same command with `--check` to detect drift. In a checkout with read-only mirrors, use `--bundles-only` and `--out-patch <file>`, then apply the patch in a writable checkout.
+Edit the hook scripts in `integrations/hooks/` and the four host configs in `plugins/hooks-src/`. Plugin versions come from `runtime/shared/VERSION`. Run `python3 scripts/sync_plugins.py` to regenerate the checked-in bundles and Trace-owned repository mirrors. CI runs the same command with `--check` to detect drift. In a checkout with read-only mirrors, use `--bundles-only` and `--out-patch <file>`, then apply the patch in a writable checkout.
 
 | Host | Generated bundle | Hook packaging |
 | --- | --- | --- |

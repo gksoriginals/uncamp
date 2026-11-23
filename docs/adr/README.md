@@ -98,6 +98,7 @@ All numbered records are retained, including accepted, partially superseded, and
 - [ADR-0074: One hook source and consolidated shared modules](0074-one-hook-source-and-consolidated-shared-modules.md)
 - [ADR-0076: Versioned CLI contract and cross-agent onboarding](0076-cli-contract-and-cross-agent-onboarding.md)
 - [ADR-0077: App as a CLI contract surface](0077-app-as-cli-contract-surface.md)
+- [ADR-0079: Separate canonical sources from skill packages](0079-canonical-source-layout.md)
 
 ## Adding a decision
 

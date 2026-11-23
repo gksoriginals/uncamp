@@ -28,7 +28,7 @@ The app should make the broader evidence visible without turning Home into a gen
 - Update the PRD and design specification for project setup hygiene, active workloads, evidence-backed memory, and the unified panel.
 - Extend the existing plugin skills and memory contracts rather than introducing an app-owned process manager.
 - Add resource-specific stop/removal contracts only after identity, current-use checks, consent, restart/recovery and outcome recording are defined.
-- Home can summarize only data already available in local project memory and receipts; it does not invent live system measurements. Structured readings follow [the task-scoped resource observation contract](../../skills/shared/resource-observations.md).
+- Home can summarize only data already available in local project memory and receipts; it does not invent live system measurements. Structured readings follow [the task-scoped resource observation contract](../../runtime/shared/resource-observations.md).
 
 ## Supersedes
 

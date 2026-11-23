@@ -12,9 +12,9 @@ Each host bundle and the repository's own Trace plugin carried hand-maintained c
 
 ## Decision
 
-Use `skills/hooks/` for the hook scripts and `plugins/hooks-src/` for the four host configurations. The project installer and the bundle generator enumerate the same hook source directory. The repository's own Codex and Cursor hook configurations derive their command paths from the corresponding host configuration. The project and plugin rule text live in `plugins/rules-src/` where the generator uses them.
+Use `integrations/hooks/` for the hook scripts and `plugins/hooks-src/` for the four host configurations. The project installer and the bundle generator enumerate the same hook source directory. The repository's own Codex and Cursor hook configurations derive their command paths from the corresponding host configuration. The project and plugin rule text live in `plugins/rules-src/` where the generator uses them.
 
-Keep generated host bundles in Git so marketplace consumers can install directly from a checkout. Generate the Trace-owned `.agents/` skill and plugin mirrors, `.codex/hooks.json`, and the two Trace Cursor files with the same command. `skills/shared/VERSION` supplies plugin manifest versions and the Claude catalog entry. The shell installer refreshes the public bundles before copying. The app build scripts package the Swift app and resolve skills separately at runtime.
+Keep generated host bundles in Git so marketplace consumers can install directly from a checkout. Generate the Trace-owned `.agents/` skill and plugin mirrors, `.codex/hooks.json`, and the two Trace Cursor files with the same command. `runtime/shared/VERSION` supplies plugin manifest versions and the Claude catalog entry. The shell installer refreshes the public bundles before copying. The app build scripts package the Swift app and resolve skills separately at runtime.
 
 Consolidate around the runtime concerns below. The package initializer keeps its public exports. Earlier shipped hooks still import `shared.project_scope.skills_may_act` and `shared.diagnostics.append_diagnostic`, so those two modules re-export those symbols. Files with substantive implementations keep their names where older hooks also use them.
 

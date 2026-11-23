@@ -21,6 +21,14 @@ from shared.cli_contract import (CLI_CONTRACT_SCHEMAS, CLI_ERROR_SCHEMA, CONTRAC
 
 
 class TraceCliTests(unittest.TestCase):
+    def test_source_cli_dispatches_skill_helpers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for command in ("items", "record"):
+                result = subprocess.run([sys.executable, str(CLI_SRC), command, "--help"],
+                                        cwd=tmp, capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("usage:", result.stdout)
+
     def test_app_action_routes_use_trace_cli_commands(self) -> None:
         app = SHARED.parents[1] / "app" / "Trace"
         app_model = (app / "AppModel.swift").read_text(encoding="utf-8")
@@ -155,7 +163,7 @@ class TraceCliTests(unittest.TestCase):
 
             shell_project = base / "shell-project"; shell_project.mkdir()
             for _ in range(2):
-                result = subprocess.run(["bash", str(REPO / "skills" / "install.sh"), "--project",
+                result = subprocess.run(["bash", str(REPO / "scripts" / "install-skills.sh"), "--project",
                                          str(shell_project), "--host", "codex", "--mode", "local"],
                                         capture_output=True, text=True, check=False,
                                         env=dict(os.environ, HOME=str(home)))

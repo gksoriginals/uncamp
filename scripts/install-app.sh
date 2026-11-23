@@ -30,7 +30,7 @@ trash_owned_dir() {
       echo "Refusing non-directory replacement: $path" >&2
       exit 1
     fi
-    python3 "$ROOT/skills/trash_existing.py" "$path"
+    python3 "$ROOT/scripts/trash_existing.py" "$path"
   fi
 }
 

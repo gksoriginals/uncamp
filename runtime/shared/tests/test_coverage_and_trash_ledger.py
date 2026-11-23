@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+REPO = ROOT.parent
 sys.path.insert(0, str(ROOT))
 
 from shared.coverage_ledger import coverage_summary, record_cue, record_pass  # noqa: E402
@@ -20,7 +21,7 @@ from shared.trash import fingerprint  # noqa: E402
 from shared.trash import open_only_copy_risks, record_trash_move  # noqa: E402
 
 
-ENQUEUE = ROOT / "hooks" / "enqueue.py"
+ENQUEUE = REPO / "integrations" / "hooks" / "enqueue.py"
 TRASH_PATH = ROOT / "shared" / "scripts" / "trash_path.py"
 FULL_PASS = ROOT / "shared" / "scripts" / "full_pass.py"
 

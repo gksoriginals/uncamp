@@ -6,9 +6,12 @@ from pathlib import Path
 import sys
 import types
 root = Path(__file__).resolve().parents[2]
-if (root / "trace-shared").is_dir():
+shared = root / "trace-shared"
+if not shared.is_dir() and (root.parent / "runtime" / "shared").is_dir():
+    shared = root.parent / "runtime" / "shared"
+if shared.is_dir():
     package = types.ModuleType("shared")
-    package.__path__ = [str(root / "trace-shared")]
+    package.__path__ = [str(shared)]
     sys.modules["shared"] = package
 sys.path.insert(0, str(root))
 from shared.memory import current_items, decisions_for_item, read_decisions, read_events

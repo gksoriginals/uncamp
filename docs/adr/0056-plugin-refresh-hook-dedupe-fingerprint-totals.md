@@ -11,7 +11,7 @@ Dogfood and a live external review at `c1b6004` showed: Claude kept a cached Tra
 
 ## Decision
 
-1. **Plugin version + install refresh.** Bump Trace plugin manifests to `1.1.0`. `skills/install.sh` uninstalls then reinstalls `trace@trace-local` (falls back to `plugin update`) so caches pick up hook-path and version changes.
+1. **Plugin version + install refresh.** Bump Trace plugin manifests to `1.1.0`. `scripts/install-skills.sh` uninstalls then reinstalls `trace@trace-local` (falls back to `plugin update`) so caches pick up hook-path and version changes.
 2. **One wake-up source per Claude host.** When the Claude Trace plugin is installed, `install_project` strips project Trace enqueue hooks from `.claude/settings.local.json`. Otherwise it installs project hooks with explicit `--event` / `--host`. Drain collapses duplicate wake rows for the same session cue (`hook_queue._dedupe`). Eval fixtures set `TRACE_FORCE_PROJECT_HOOKS=1` so round-trips still exercise project hooks.
 3. **Fingerprint totals.** Directory digests still sample up to 4,096 entries for detail, and always fold whole-tree `entries` / `bytes` / `newest` / `sampled` into the hash (Python and `Fingerprint.swift`). Edits past the sample cutoff invalidate consent.
 4. **Worktree checks.** Unique-ignored compares file content digests with the primary (secrets-first sample up to 400). Unpushed commits against a remote default block; local-only repos are `n/a`. `lsof` timeout or failure is `unknown` and blocks. Hold generalized check-pipeline / Docker mounts / regenerable registry for a later ADR.

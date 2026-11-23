@@ -83,7 +83,7 @@ class WakeTests(unittest.TestCase):
             self.assertNotIn("tracectl", cmd)
             self.assertIn("full_pass.py", cmd)
             # Under a temp HOME with no host installs, fall back to this checkout's scripts.
-            self.assertIn("/skills/shared/scripts/full_pass.py", cmd.replace("\\", "/"))
+            self.assertIn("/runtime/shared/scripts/full_pass.py", cmd.replace("\\", "/"))
 
     def test_lockfile_hashes_does_not_walk_dependency_trees(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

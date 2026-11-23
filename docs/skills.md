@@ -1,6 +1,6 @@
 # Trace skills
 
-Three portable Agent Skills share schemas, memory rules, and safety helpers. They nudge the coding-agent harness to inspect project setup and resources, research what they do, decide with the user, use that harness's own tools for one-time or appropriate repeatable work, and keep Item / Actions current. There is no continuous monitor; the app reads local records, and the coding agent remains responsible for consent and action.
+Four portable Agent Skills share schemas, memory rules, and safety helpers. They nudge the coding-agent harness to inspect project setup and resources, research what they do, decide with the user, use that harness's own tools for one-time or appropriate repeatable work, and keep Item / Actions current. There is no continuous monitor; the app reads local records, and the coding agent remains responsible for consent and action.
 
 ## Skills
 
@@ -11,17 +11,17 @@ Three portable Agent Skills share schemas, memory rules, and safety helpers. The
 | `memory-writer/` | Append and revise Item / Actions instructions, evidence, decision reasoning, and verified stop/removal outcomes. |
 | `trace/` | Show the local Item / Actions table and discuss an item in the coding session. |
 
-`shared/` contains the shared contract and helper scripts. `plugins/` packages host hooks; it is not a separate memory or cleanup engine.
+The skill packages live in `../skills/`. The canonical Python runtime is in `../runtime/shared/`, project hook adapters are in `../integrations/hooks/`, project-rule text is in `../prompts/`, and installer/build scripts are in `../scripts/`. `../plugins/` contains generated host bundles; it is not a separate memory or cleanup engine.
 
 ## Install
 
 ```bash
-./skills/install.sh --help
-./skills/install.sh --host codex
-./skills/install.sh --host cursor
-./skills/install.sh --project ~/code/my-project
-./skills/install.sh --opt-out --project ~/code/my-project
-./skills/install.sh --uninstall --project ~/code/my-project
+./scripts/install-skills.sh --help
+./scripts/install-skills.sh --host codex
+./scripts/install-skills.sh --host cursor
+./scripts/install-skills.sh --project ~/code/my-project
+./scripts/install-skills.sh --opt-out --project ~/code/my-project
+./scripts/install-skills.sh --uninstall --project ~/code/my-project
 ```
 
 Check `--help` for supported hosts and current options. The app's project setup uses local wiring by default (hooks and `.trace` state); the installer also supports standard removable project guidance. Installation changes host/project files, so review its scope.
@@ -46,10 +46,10 @@ Use the command path and ID from hook context. Without that context, start with 
 - `<project>/.trace/preferences.json` — project mode and suppressions.
 - `<project>/.trace/hook-queue.jsonl` — project-local hook cues.
 
-The app maintains a separate database under `~/Library/Application Support/Trace/`. Skills do not write that database. Read [the shared item-memory contract](shared/item-memory.md) and each skill's `SKILL.md` before changing the memory format or lifecycle.
+The app maintains a separate database under `~/Library/Application Support/Trace/`. Skills do not write that database. Read [the shared item-memory contract](../runtime/shared/item-memory.md) and each skill's `SKILL.md` before changing the memory format or lifecycle.
 
 ## Safety and project scope
 
 Resolve linked worktrees to the primary project root. Stop when the project is not configured for skills. Skip suppressed items and never treat `.trace/` or Trace Application Support as disposable. Session-owned workloads stop by default in both modes after an identity recheck, subject to keep preferences. `record_only` forbids disk and tool-native removal. In `default`, filesystem Trash requires this-turn approval or exact path-and-fingerprint approval. Never permanently delete or empty macOS Trash. Record actual outcomes; a workload stop is not reclaimed storage.
 
-See [plugins/README.md](../plugins/README.md) for host packaging, [docs/engineering.md](../docs/engineering.md) for data flows, and [docs/agent-policy.md](../docs/agent-policy.md) for repository change policy.
+See [host packaging](../plugins/README.md), [engineering](engineering.md), and [repository change policy](agent-policy.md).

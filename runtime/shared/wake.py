@@ -19,7 +19,7 @@ from .memory import default_memory_dir, default_memory_log, read_events
 from .preferences import read_mode
 from .preferences import peek_reconcile
 
-# Subcommand name for the thin PATH CLI (skills/shared/scripts/tracectl).
+# Subcommand name for the thin PATH CLI (runtime/shared/scripts/tracectl).
 # Named tracectl — macOS ships /usr/bin/trace.
 _FULL_PASS_CLI = "full-pass"
 _TRACE_CLI_NAME = "tracectl"

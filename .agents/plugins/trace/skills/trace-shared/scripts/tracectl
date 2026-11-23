@@ -126,6 +126,7 @@ def _scripts_dir() -> Path | None:
         try:
             recorded = Path(src.read_text(encoding="utf-8").strip()).expanduser()
             for candidate in (
+                recorded / "runtime" / "shared" / "scripts",
                 recorded / "shared" / "scripts",
                 recorded.parent / "skills" / "shared" / "scripts",
             ):
@@ -134,6 +135,15 @@ def _scripts_dir() -> Path | None:
         except OSError:
             pass
     return None
+
+
+def _skill_package_root(scripts: Path) -> Path:
+    """Return the sibling skills directory for source and installed layouts."""
+    shared_root = scripts.parent
+    runtime_root = shared_root.parent
+    if shared_root.name == "shared" and runtime_root.name == "runtime":
+        return runtime_root.parent / "skills"
+    return shared_root.parent
 
 
 def _usage() -> str:
@@ -196,32 +206,33 @@ def _doctor(*, as_json: bool = False, project_shim: Path | None = None) -> int:
         installed_cli = bundle / "scripts" / TRACE_CLI_NAME if project_shim else cli_path
         installs[name] = checker(bundle, installed_cli, launcher=project_shim) if checker else {
             "status": "stale", "reasons": ["install manifest support missing"]}
-    source_dir = Path(__file__).resolve().parent.parent.parent
+    source_dir = Path(__file__).resolve().parents[3]
     marker = home / ".trace" / "skills_source.txt"
-    if not (source_dir / "install.sh").is_file() and marker.is_file():
+    if not (source_dir / "scripts" / "install-skills.sh").is_file() and marker.is_file():
         source_dir = Path(marker.read_text().strip())
     for name, row in installs.items():
         if row["status"] != "stale" or row.get("reinstall"):
             continue
         if name == "project":
-            row["reinstall"] = shlex.join(["python3", str(source_dir / "install_project.py"),
+            row["reinstall"] = shlex.join(["python3", str(source_dir / "scripts" / "install_project.py"),
                                            "--project", str(project_shim.parents[2]), "--mode", "local"])
         else:
-            row["reinstall"] = shlex.join(["bash", str(source_dir / "install.sh") if (source_dir / "install.sh").is_file()
-                                           else "./skills/install.sh", "--host", name.split("/")[0]])
+            row["reinstall"] = shlex.join(["bash", str(source_dir / "scripts" / "install-skills.sh")
+                                           if (source_dir / "scripts" / "install-skills.sh").is_file()
+                                           else "./scripts/install-skills.sh", "--host", name.split("/")[0]])
     stale = any(row["status"] == "stale" for row in installs.values())
     advice: list[str] = [f"Reinstall {name}: {row['reinstall']}"
                          for name, row in installs.items() if row["status"] == "stale"]
     if not ok_python:
         advice.append("Install python3 on PATH (hooks call `python3 …`).")
     if not ok_cli:
-        advice.append(f"Run ./skills/install.sh so ~/.local/bin/{TRACE_CLI_NAME} is installed.")
+        advice.append(f"Run ./scripts/install-skills.sh so ~/.local/bin/{TRACE_CLI_NAME} is installed.")
     elif not which_cli:
         advice.append(f"Add $HOME/.local/bin to PATH so `{TRACE_CLI_NAME}` resolves.")
     if not ok_helpers:
         advice.append(
             "Helpers missing: install skills "
-            f"(./skills/install.sh --host claude|cursor|all) so "
+            f"(./scripts/install-skills.sh --host claude|cursor|all) so "
             f"~/.<host>/skills/trace-shared/scripts/full_pass.py exists."
         )
     advice.append(
@@ -312,7 +323,7 @@ def _dispatch(args: list[str], shim: Path | None) -> int:
         from shared.storage import find_signals_main
         return find_signals_main(args[1:])
     skill = {"record": "memory-writer", "items": "trace"}.get(cmd)
-    script = (scripts.parent.parent / skill / "scripts" if skill else scripts) / script_name
+    script = (_skill_package_root(scripts) / skill / "scripts" if skill else scripts) / script_name
     if not script.is_file():
         print(f"missing helper script: {script}", file=sys.stderr)
         return 2

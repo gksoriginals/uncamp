@@ -563,7 +563,7 @@ def _hook_enqueue(workspace: Path) -> Check:
     import subprocess
     import time
 
-    script = _repo_root() / "skills" / "hooks" / "enqueue.py"
+    script = _repo_root() / "integrations" / "hooks" / "enqueue.py"
     home = workspace / "trace-home"
     env = os.environ.copy()
     env["TRACE_HOME"] = str(home)
@@ -609,13 +609,13 @@ def _install_roundtrip(workspace: Path) -> Check:
     project = workspace / "wired-project"
     project.mkdir(parents=True, exist_ok=True)
     (project / "keep.txt").write_text("keep\n", encoding="utf-8")
-    module_path = _repo_root() / "skills" / "install_project.py"
+    module_path = _repo_root() / "scripts" / "install_project.py"
     spec = importlib.util.spec_from_file_location("trace_install_project", module_path)
     if spec is None or spec.loader is None:
         return Check("install_roundtrip", False, "could not load install_project.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    script = _repo_root() / "skills" / "hooks" / "enqueue.py"
+    script = _repo_root() / "integrations" / "hooks" / "enqueue.py"
     # Eval fixtures always exercise project hooks (plugin wake-up is a separate path).
     os.environ["TRACE_FORCE_PROJECT_HOOKS"] = "1"
     previous_home = os.environ.get("TRACE_HOME")
