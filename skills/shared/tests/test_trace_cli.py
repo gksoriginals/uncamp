@@ -15,16 +15,20 @@ from pathlib import Path
 SHARED = Path(__file__).resolve().parents[1]
 CLI_SRC = SHARED / "scripts" / "tracectl"
 sys.path.insert(0, str(SHARED.parent))
-from shared.cli_contract import HOSTS, _configure_project_rules, _doctor_state, detect_hosts, init_hosts  # noqa: E402
+from shared.cli_contract import (CLI_CONTRACT_SCHEMAS, CONTRACT_VERSION, HOSTS, _configure_project_rules,
+                                 _doctor_state, detect_hosts, init_hosts)  # noqa: E402
 
 
 class TraceCliTests(unittest.TestCase):
     def _assert_schema(self, name: str, payload: dict) -> None:
-        schema = json.loads((SHARED / "contracts" / f"{name}.schema.json").read_text())
-        self.assertEqual(payload.get("contract"), schema["properties"]["contract"]["const"])
+        schema = CLI_CONTRACT_SCHEMAS[name]
         for key in schema["required"]:
             self.assertIn(key, payload)
         for key, rule in schema["properties"].items():
+            if "const" in rule:
+                self.assertEqual(payload.get(key), rule["const"], f"{name}.{key}")
+            if "enum" in rule and key in payload:
+                self.assertIn(payload[key], rule["enum"], f"{name}.{key}")
             if key not in payload or "type" not in rule:
                 continue
             expected = rule["type"]
@@ -56,7 +60,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(init.returncode, 0, init.stderr)
             installed = json.loads(init.stdout)
             self._assert_schema("init", installed)
-            self.assertEqual((installed["contract"], installed["contract_version"]), ("trace.cli/init", "1.1"))
+            self.assertEqual((installed["contract"], installed["contract_version"]), ("trace.cli/init", CONTRACT_VERSION))
             self.assertTrue((home / ".cursor" / "skills" / "trace-shared" / "scripts" / "tracectl").is_file())
             self.assertTrue((project / ".trace" / "bin" / "tracectl").is_symlink())
             hook_config = home / ".codex" / "hooks.json"; hook_config.parent.mkdir(parents=True, exist_ok=True)
@@ -82,11 +86,13 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(payload["contract"], "trace.cli/status")
             self._assert_schema("status", payload)
             self.assertIn("totals", payload)
-            schema_dir = SHARED / "contracts"
-            for name in ("init", "status", "doctor", "uninstall"):
-                schema = json.loads((schema_dir / f"{name}.schema.json").read_text())
+            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall"})
+            self.assertEqual(CONTRACT_VERSION, "1.1")
+            for name, schema in CLI_CONTRACT_SCHEMAS.items():
                 self.assertIn("contract", schema["required"])
                 self.assertEqual(schema["properties"]["contract"]["const"], f"trace.cli/{name}")
+                self.assertIn("contract_version", schema["required"])
+                self.assertEqual(schema["properties"]["contract_version"]["const"], CONTRACT_VERSION)
             # The fake `swift` boundary redirects the macOS Trash operation into this fixture.
             fakebin = home / "test-tools"; fakebin.mkdir()
             swift = fakebin / "swift"

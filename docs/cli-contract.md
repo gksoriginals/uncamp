@@ -2,7 +2,8 @@
 
 `tracectl init`, `status`, `doctor`, and `uninstall` support `--json`. Every
 result includes a stable contract name and `contract_version`, currently `1.1`.
-Schemas live in `skills/shared/contracts/`.
+The four output schemas are defined together as `CLI_CONTRACT_SCHEMAS` in
+`skills/shared/cli_contract.py` and travel with the shared CLI implementation.
 
 Consumers must ignore unknown fields. Compatible additions, including optional
 fields, use a minor contract-version bump. Removing or changing a field's

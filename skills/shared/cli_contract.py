@@ -14,6 +14,60 @@ from pathlib import Path
 from .install_manifest import SKILLS
 
 CONTRACT_VERSION = "1.1"
+CLI_CONTRACT_SCHEMAS = {
+    "doctor": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Trace doctor",
+        "type": "object",
+        "required": ["contract", "contract_version", "status", "hosts", "missing", "fixes"],
+        "properties": {
+            "contract": {"const": "trace.cli/doctor"}, "contract_version": {"const": "1.1"},
+            "status": {"type": "string"}, "hosts": {"type": "object"},
+            "missing": {"type": "array", "items": {"type": "string"}},
+            "fixes": {"type": "array", "items": {"type": "string"}},
+        },
+        "additionalProperties": True,
+    },
+    "init": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Trace init result",
+        "type": "object",
+        "required": ["contract", "contract_version", "status", "hosts", "actions"],
+        "properties": {
+            "contract": {"const": "trace.cli/init"}, "contract_version": {"const": "1.1"},
+            "status": {"type": "string"}, "hosts": {"type": "object"},
+            "actions": {"type": "array", "items": {"type": "string"}},
+        },
+        "additionalProperties": True,
+    },
+    "status": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Trace status",
+        "type": "object",
+        "required": ["contract", "contract_version", "status", "hosts", "projects", "sessions",
+                     "open_sessions", "decide_later_count", "totals"],
+        "properties": {
+            "contract": {"const": "trace.cli/status"}, "contract_version": {"const": "1.1"},
+            "status": {"type": "string"}, "hosts": {"type": "object"},
+            "projects": {"type": "array"}, "sessions": {"type": "array"},
+            "open_sessions": {"type": "integer"}, "decide_later_count": {"type": "integer"},
+            "totals": {"type": "object"},
+        },
+        "additionalProperties": True,
+    },
+    "uninstall": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Trace uninstall",
+        "type": "object",
+        "required": ["contract", "contract_version", "status", "actions"],
+        "properties": {
+            "contract": {"const": "trace.cli/uninstall"}, "contract_version": {"const": "1.1"},
+            "status": {"enum": ["uninstalled", "dry-run"]},
+            "actions": {"type": "array", "items": {"type": "string"}},
+        },
+        "additionalProperties": True,
+    },
+}
 RULE_START = "<!-- trace-rule:start v=1.0 -->"
 RULE_END = "<!-- trace-rule:end -->"
 RULE_TEXT = ("Use Trace's hygienic setup, session-end cleanup and memory writer for project-work resource changes. "

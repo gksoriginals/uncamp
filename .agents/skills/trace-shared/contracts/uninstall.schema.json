@@ -1,1 +1,0 @@
-{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"Trace uninstall","type":"object","required":["contract","contract_version","status","actions"],"properties":{"contract":{"const":"trace.cli/uninstall"},"contract_version":{"const":"1.1"},"status":{"enum":["uninstalled","dry-run"]},"actions":{"type":"array","items":{"type":"string"}}},"additionalProperties":true}

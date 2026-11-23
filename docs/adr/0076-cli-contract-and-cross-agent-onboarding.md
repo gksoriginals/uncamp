@@ -32,3 +32,18 @@ optional within a major version. Host capability drift is documented in the
 adapter table and onboarding research; reports must distinguish detected hosts
 from installed wiring. Missing session-end events use the existing
 identity-checked `close_abandoned` lifecycle during SessionStart.
+
+## 2026-11-23 update: keep CLI schemas together
+
+The initial contract added one schema file per CLI command, then copied those
+files into each generated shared-skill mirror. Four schemas are a single
+contract surface and need the same release and version as `cli_contract.py`.
+Keeping their definitions as `CLI_CONTRACT_SCHEMAS` in that module removes the
+separate source directory and its mirrored copies while retaining schema
+validation data alongside the outputs it describes.
+
+The accepted contract names, required keys, and version `1.1` remain the
+contract for init, status, doctor, and uninstall. There are no other
+`trace.cli/*` JSON output contracts today. Unknown output fields remain
+permitted. Future commands should add their schema definition in the same
+mapping and add behavioral validation to the CLI contract tests.
