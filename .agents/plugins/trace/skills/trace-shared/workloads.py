@@ -59,13 +59,19 @@ def _under(cwd: str, root: str) -> bool:
     return child == base or child.startswith(base + os.sep)
 
 
+_START_SKEW = __import__("datetime").timedelta(seconds=2)
+
+
 def _started_on_or_after(started_at: str, session_started_at: str) -> bool:
     if not session_started_at:
         return True
     left = parse_stamp(started_at)
     right = parse_stamp(session_started_at)
     if left is not None and right is not None:
-        return left.replace(microsecond=0) >= right.replace(microsecond=0)
+        # `ps` start times are derived from boot time plus ticks and can read up
+        # to about a second early on Linux; allow that skew. Pre-existing
+        # processes are still excluded by the session-start baseline keys.
+        return left.replace(microsecond=0) >= right.replace(microsecond=0) - _START_SKEW
     return str(started_at) >= str(session_started_at)
 
 
