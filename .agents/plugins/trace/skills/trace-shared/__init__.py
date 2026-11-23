@@ -4,7 +4,7 @@ from .project_root import default_index_path, skills_may_act, trace_project_root
 from .memory import append_events, default_memory_dir, default_memory_log, validate_event, write_events_markdown
 from .hook_queue import default_queue_path, drain_hooks, upsert_items, write_queue
 from .core import redact_text
-from .storage import (
+from .resource_kinds import (
     ensure_seed,
     kind_location,
     load_categories,

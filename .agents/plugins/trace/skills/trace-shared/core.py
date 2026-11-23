@@ -648,4 +648,3 @@ NOISE = {
 def metric_off(key: str, before: int, after: int) -> bool:
     absolute, relative = NOISE.get(key, (0, 0))
     return after - before > max(absolute, abs(before) * relative)
-

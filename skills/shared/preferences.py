@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .core import atomic_write_text
-from .storage import is_kind_location, kind_id_from_location
+from .resource_kinds import is_kind_location, kind_id_from_location
 
 
 # Project Trace preferences: one file under `.trace/preferences.json`.

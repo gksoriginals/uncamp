@@ -23,7 +23,7 @@ from .core import (
     SchemaError,
     validate_memory_event,
 )
-from .storage import is_kind_location, kind_id_from_location, recorded_kind
+from .resource_kinds import is_kind_location, kind_id_from_location, recorded_kind
 from .preferences import is_suppressed
 from .trash import is_trace_state
 
