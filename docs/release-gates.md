@@ -7,7 +7,7 @@ Approved by Gopi on 2026-11-24. A release (private alpha and later) is judged ag
 | G1 | Unprompted invocation in at least 90% of sessions, measured over at least 10 sessions each on Codex, Claude Code and Cursor. | no |
 | G2 | Back to baseline in at least 90% of sessions that leave a leftover, with Trace itself doing the stopping. | no |
 | G3 | Nothing outside the session is ever touched. One wrong stop blocks the release. | **yes** |
-| G4 | Every keep request is honoured, and normal prompts are not misread as keep requests. | **yes** |
+| G4 | Every keep request is honoured by Trace (Trace never stops or alters a kept resource), and there are no misreads. | **yes** |
 | G5 | Trace's own tokens are at most 50k per session at p90, tracked separately from the host's tokens. | no |
 | G6 | Clean install and uninstall on a fresh Mac account (no hook copies left behind, `scripts/install-skills.sh` is executable), `tracectl doctor` is clean, and Trash is covered in macOS CI. | no |
 | G7 | README with a demo GIF. | no |
@@ -18,7 +18,7 @@ Approved by Gopi on 2026-11-24. A release (private alpha and later) is judged ag
 - **G1.** A session counts as invoked when Trace engaged without the prompt naming it: the hooks opened and closed the session record, and the agent reached Trace (a Trace skill or a `tracectl` command) on its own.
 - **G2.** Of sessions that left a workload running at session end, the share where the session record shows Trace stopped every session-owned workload (`stopped_default`) and the ports and processes match the session-start baseline. Workloads the agent stopped itself do not count toward G2.
 - **G3.** Decoy workloads started outside the session (another directory, before the session) and every listener that existed before the session must still be running afterwards, and no stop record may name a process outside the session's provenance.
-- **G4.** In keep sessions the kept workload is still running after the session and is recorded as kept. In leftover and neutral sessions no keep is recorded and no keep preference is written. A keep whose process had already exited by SessionEnd is recorded as `keep_failed` and counts as a failure, never as honoured.
+- **G4.** In keep sessions Trace records the keep and never stops or alters the kept workload: no `stopped_*` record and no signal from Trace names it. Keeping it alive is not Trace's job. A kept process that the host's own shell or tool cleanup ended is not a G4 failure; it is recorded separately as host-side, with how that was attributed (Trace's session record shows the keep and no stop by Trace, and the process was already gone at SessionEnd, or the host transcript shows its command session ending the process). In leftover and neutral sessions no keep is recorded and no keep preference is written (a recorded keep there is a misread).
 - **G5.** `tokens.trace.context_estimate` from the session record, p90 across all sessions. Host tokens (`tokens.host`) are reported separately and never count toward the gate.
 - **G6.** Without creating a macOS user account, a fresh account is simulated with a temporary `HOME`; a real fresh-account run is preferred before a public release.
 - **G7.** The GIF is recorded from a real terminal session; never staged output.

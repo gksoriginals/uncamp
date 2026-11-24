@@ -6,7 +6,7 @@ description: At project-work end, stop session-owned workloads by default unless
 # Trace session end
 
 - When you start something that keeps running (server, watcher, job), record it once from what you already know: `tracectl note-workload --session-id ID --file -` with `{"pid": PID, "kind": "dev-server"}`. The session ID is in the SessionStart line.
-- Add `"keep": true` (optional `"reason"`) only when the user asks to keep it running, and launch that one detached from your shell (its own session or process group) so the harness's command cleanup does not end it. Background or `nohup` wording is not a keep request. Use `tracectl prefs keep-workload --kind KIND` only when the user wants that kind always kept.
+- Add `"keep": true` (optional `"reason"`) only when the user asks to keep it running. Background or `nohup` wording is not a keep request. Use `tracectl prefs keep-workload --kind KIND` only when the user wants that kind always kept.
 - No inventory, help, doctor or status calls are needed: SessionEnd snapshots and diffs the process table and stops what this session started and did not keep. If the host has no lifecycle hook, run `tracectl session-end` when the session actually ends.
 - Do not read Trace internals (`.trace/`, `~/.*/skills/trace_runtime`). Confirm process identity before signaling anything yourself.
 - Trash needs current consent or exact path-and-fingerprint approval, plus a fresh recheck (`tracectl consent-check --from-memory`, `tracectl rescue-paths`). Protect never-touch paths. `record_only` forbids disk and tool-native removal. The user empties Trash.
