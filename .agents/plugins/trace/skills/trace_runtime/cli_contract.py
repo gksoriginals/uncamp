@@ -20,7 +20,7 @@ from .contracts import (
     _ContractArgumentParser, _contract_error,
 )
 
-RULE_START = "<!-- trace-rule:start v=1.0 -->"
+RULE_START = "<!-- trace-rule:start v=2.0 -->"
 RULE_END = "<!-- trace-rule:end -->"
 
 
@@ -35,7 +35,7 @@ def _prompt_text(name: str) -> str:
 
 
 RULE_TEXT = _prompt_text("cli-project-rule.md")
-RULE_BLOCK = f"{RULE_START}\n## Trace\n\n{RULE_TEXT}\n{RULE_END}"
+RULE_BLOCK = f"{RULE_START}\n{RULE_TEXT}\n{RULE_END}"
 
 # Host detection and capability differences are package data, not resource policy.
 HOSTS = load_host_profiles()

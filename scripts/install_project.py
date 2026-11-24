@@ -20,11 +20,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "cli"))
 
-START = "<!-- trace-rule:start v=1.0 -->"
+START = "<!-- trace-rule:start v=2.0 -->"
 END = "<!-- trace-rule:end -->"
 RULE = (ROOT / "agent-rules" / "project-rule.md").read_text(encoding="utf-8").strip()
 
-BLOCK = f"{START}\n## Trace\n\n{RULE}\n{END}\n"
+BLOCK = f"{START}\n{RULE}\n{END}\n"
 ENQUEUE = ".trace/hooks/enqueue.py"
 HOOK_MARK = ".trace/hooks/enqueue.py"
 CODEX_TRUST_NOTE = (

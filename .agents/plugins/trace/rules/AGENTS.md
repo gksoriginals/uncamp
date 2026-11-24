@@ -1,6 +1,3 @@
-<!-- trace-rule:start v=1.0 -->
-# Trace Rule
-
-Use Trace's hygienic setup, session-end cleanup and memory writer during project-work storage changes. Read the item's full plain-language instruction and relevant history; use harness judgment rather than a fixed action recipe. Follow explicit user instructions within their scope and conditions, including approved recurring actions; clarify material uncertainty without repeating valid consent. Save revised instructions and actual outcomes before ending; persist unanswered choices in Decide-later for the app decision bell. Use the trace skill (/trace) to show the same Item / Actions table or discuss an item. Preserve history, evidence, protected paths, fresh fingerprint checks and Trash-only cleanup. Hooks only enqueue hints; do not wait for them to investigate or write memory.
-SessionEnd stops processes this session started. If the user asks to keep one running, note that exact workload with `tracectl note-workload --session-id ID --file -` and `"keep": true`; use `prefs keep-workload` only when the user wants that kind always kept. Background or `nohup` wording alone is not a keep request.
-<!-- trace-rule:end --> Do not read or explore Trace internals: `.trace/skills`, `.trace/hooks`, `.trace/bin`, `~/.*/skills/trace_runtime`, `.trace/sessions`, or `.trace/state`; for Trace context use only `tracectl brief`, `tracectl formats`, and `tracectl session-status`.
+<!-- trace-rule:start v=2.0 -->
+Trace: SessionEnd stops processes this session started unless you record them with `tracectl note-workload --session-id ID --file -` and `{"pid": PID, "keep": true}` when the user wants one kept; keep preferences live in Trace, not here.
+<!-- trace-rule:end -->
