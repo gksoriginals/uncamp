@@ -22,8 +22,7 @@ class WakeTests(unittest.TestCase):
         self.assertEqual(len(cue.splitlines()), 1)
         self.assertLessEqual(len(cue.encode()), WAKE_CONTEXT_BYTES)
         self.assertIn("note-workload --session-id s-1 --file -", cue)
-        self.assertIn("keep --session-id s-1 -- <command>", cue)
-        self.assertNotIn("detached", cue)
+        self.assertIn('"keep": true', cue)
         for word in ("inventory", "--help", "doctor", "status", "formats", "brief", "full-pass"):
             self.assertNotIn(word, cue)
         payload = format_wake_hook_output(cue)
