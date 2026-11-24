@@ -10,7 +10,10 @@ from pathlib import Path
 from .core import atomic_write_text
 
 NAME = "INSTALL-MANIFEST.json"
-SKILLS = ("hygienic-setup", "session-end-cleanup", "memory-writer", "trace")
+SKILLS = ("trace-hygienic-setup", "trace-session-end", "trace-memory-writer", "trace")
+# Folder names before skill folders matched their `name:` fields; old installs are moved to Trash.
+LEGACY_SKILLS = {"hygienic-setup": "trace-hygienic-setup", "session-end-cleanup": "trace-session-end",
+                 "memory-writer": "trace-memory-writer"}
 
 
 def bundle_files(root: Path, names, *, shared: str = "cli/trace_runtime",

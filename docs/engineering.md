@@ -6,7 +6,7 @@ This guide describes the implementation in this repository: the macOS app, the `
 
 Trace has three cooperating layers:
 
-1. **Agent-facing layer:** the `trace`, `hygienic-setup`, `session-end-cleanup`, and `memory-writer` skills provide instructions to the coding-agent harness. Host adapters receive lifecycle events and enqueue small cues.
+1. **Agent-facing layer:** the `trace`, `trace-hygienic-setup`, `trace-session-end`, and `trace-memory-writer` skills provide instructions to the coding-agent harness. Host adapters receive lifecycle events and enqueue small cues.
 2. **Local runtime:** `cli/trace_runtime/` contains the CLI contract and the Python code for project state, session lifecycle, measurements, resource identities, approval checks, Trash, recovery, and memory records. The project-local `.trace/bin/tracectl` shim resolves the project's installed runtime.
 3. **macOS app:** `app/Trace/` is a SwiftUI window app. Its `TraceCLIClient` calls `tracectl` with JSON, and `TraceStore` projects the response into UI models. The app owns its own settings and presentation database; it is not the writer for project memory or session records.
 

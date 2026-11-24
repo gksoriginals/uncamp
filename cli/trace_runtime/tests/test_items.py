@@ -88,7 +88,7 @@ class ItemTests(unittest.TestCase):
         source = Path(__file__).resolve().parents[3]
         installed = self.root / 'host'
         from trace_runtime.install_manifest import bundle_files
-        for relative, package_file in bundle_files(source, ("hygienic-setup", "session-end-cleanup", "memory-writer", "trace")):
+        for relative, package_file in bundle_files(source, ("trace-hygienic-setup", "trace-session-end", "trace-memory-writer", "trace")):
             destination = installed / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(package_file, destination)

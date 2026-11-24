@@ -6,9 +6,9 @@ Four portable Agent Skills share schemas, memory rules, and safety helpers. They
 
 | Skill | Purpose |
 | --- | --- |
-| `hygienic-setup/` | Inspect actual project setup and resource efficiency; research and improve with authorization, or record the evidence and proposed change. |
-| `session-end-cleanup/` | Drain cues, stop workloads this session started unless a keep preference says otherwise, and Trash only with approval. |
-| `memory-writer/` | Append and revise Item / Actions instructions, evidence, decision reasoning, and verified stop/removal outcomes. |
+| `trace-hygienic-setup/` | Inspect actual project setup and resource efficiency; research and improve with authorization, or record the evidence and proposed change. |
+| `trace-session-end/` | Drain cues, stop workloads this session started unless a keep preference says otherwise, and Trash only with approval. |
+| `trace-memory-writer/` | Append and revise Item / Actions instructions, evidence, decision reasoning, and verified stop/removal outcomes. |
 | `trace/` | Show the local Item / Actions table and discuss an item in the coding session. |
 
 The skill packages live in `../skills/`. The canonical Python runtime is in `../cli/trace_runtime/`, project hook adapters are in `../plugins/trace/hooks/`, always-on project rules are in `../agent-rules/`, and installer/build scripts are in `../scripts/`. `../plugins/` contains generated host bundles; it is not a separate memory or cleanup engine.

@@ -62,7 +62,7 @@ class InstallShTests(unittest.TestCase):
             )
             self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
             skills = home / ".cursor" / "skills"
-            self.assertTrue((skills / "session-end-cleanup" / "SKILL.md").is_file())
+            self.assertTrue((skills / "trace-session-end" / "SKILL.md").is_file())
             self.assertTrue((skills / "trace_runtime" / "scripts" / "full_pass.py").is_file())
             plugin = home / ".cursor" / "plugins" / "local" / "trace"
             self.assertTrue((plugin / ".cursor-plugin" / "plugin.json").is_file())
@@ -90,7 +90,7 @@ class InstallShTests(unittest.TestCase):
                 env=env,
             )
             self.assertEqual(r3.returncode, 0, r3.stderr + r3.stdout)
-            self.assertFalse((skills / "session-end-cleanup").exists())
+            self.assertFalse((skills / "trace-session-end").exists())
             self.assertFalse((skills / "trace_runtime").exists())
             self.assertFalse(plugin.exists())
             self.assertFalse((home / ".trace" / "skills_source.txt").exists())

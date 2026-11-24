@@ -434,7 +434,7 @@ class TraceCliTests(unittest.TestCase):
             # Private CLI package for the installed helper imports.
             skills_root = home / ".claude" / "skills"
             from trace_runtime.install_manifest import bundle_files
-            for relative, source in bundle_files(REPO, ("hygienic-setup", "session-end-cleanup", "memory-writer", "trace")):
+            for relative, source in bundle_files(REPO, ("trace-hygienic-setup", "trace-session-end", "trace-memory-writer", "trace")):
                 target = skills_root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)

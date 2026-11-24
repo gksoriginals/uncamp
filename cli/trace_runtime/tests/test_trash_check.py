@@ -85,7 +85,7 @@ class TrashCheckTests(unittest.TestCase):
             import shutil
 
             from trace_runtime.install_manifest import bundle_files
-            for relative, source in bundle_files(ROOT.parent, ("hygienic-setup", "session-end-cleanup", "memory-writer", "trace")):
+            for relative, source in bundle_files(ROOT.parent, ("trace-hygienic-setup", "trace-session-end", "trace-memory-writer", "trace")):
                 destination = skills / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)

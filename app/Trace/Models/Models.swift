@@ -247,9 +247,9 @@ struct AgentSkillsOptIn: Codable, Equatable {
     /// Skill directory names under `skills/` (product skills only).
     var skillDirectoryNames: [String] {
         var names: [String] = []
-        if hygienicSetup { names.append("hygienic-setup") }
-        if sessionEnd { names.append("session-end-cleanup") }
-        if memoryWriter { names.append("memory-writer") }
+        if hygienicSetup { names.append("trace-hygienic-setup") }
+        if sessionEnd { names.append("trace-session-end") }
+        if memoryWriter { names.append("trace-memory-writer") }
         return names
     }
 

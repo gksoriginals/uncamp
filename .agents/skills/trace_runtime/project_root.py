@@ -303,7 +303,7 @@ def is_locally_configured(project_root: Path | str) -> bool:
 
 
 def skills_may_act(project_root: Path | str, *, index_path: Path | str | None = None) -> bool:
-    """Gate for hygienic-setup / session-end / memory-writer / trace skills."""
+    """Gate for trace-hygienic-setup / session-end / trace-memory-writer / trace skills."""
     root = trace_project_root(project_root)
     if is_opted_out(root):
         return False

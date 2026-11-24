@@ -15,7 +15,7 @@ Evals and dogfood copy had drifted: “four skills” / “five skills” while 
 
 1. Build Trace through M2 in one cut: three portable skills + shared core, native Setup/Home/memory-only Ask, Cursor ACP and Codex app-server sessions, Run Reviewing → Actions → Execute (Trash + journal), and agent-tier Ask behind memory-first + explicit scope accept.
 2. Replace the dogfood `app/Trace` shell; do not preserve its incidental structure.
-3. Product install installs only `hygienic-setup`, `session-end-cleanup`, and `memory-writer`, plus one project instruction line. Decide-later stays a shared queue API (eval helper scripts may remain for `--skill decide_later`). Ask Trace and attribution stay eval suites / app or Reviewing capabilities, not marketed Agent Skills.
+3. Product install installs only `trace-hygienic-setup`, `trace-session-end`, and `trace-memory-writer`, plus one project instruction line. Decide-later stays a shared queue API (eval helper scripts may remain for `--skill decide_later`). Ask Trace and attribution stay eval suites / app or Reviewing capabilities, not marketed Agent Skills.
 4. After the cut builds, run `evals/run.py --agent skill` (and live cells when CLIs exist), then refactor from measured failures without weakening graders.
 
 ## Consequences

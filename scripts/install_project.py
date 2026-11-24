@@ -386,9 +386,12 @@ def _project_install_ownership(project: Path) -> tuple[list[str], list[str]]:
 
 
 def install_project_cli(project: Path, source: Path, agents: set[str] | None, mode: str) -> None:
-    from trace_runtime.install_manifest import SKILLS, bundle_files
+    from trace_runtime.install_manifest import LEGACY_SKILLS, SKILLS, bundle_files
 
     skills = project / ".trace" / "skills"
+    for legacy in LEGACY_SKILLS:
+        if (skills / legacy).exists():
+            _trash_owned(project, f".trace/skills/{legacy}")
     for relative, source_file in bundle_files(source, SKILLS):
         destination = skills / relative
         destination.parent.mkdir(parents=True, exist_ok=True)

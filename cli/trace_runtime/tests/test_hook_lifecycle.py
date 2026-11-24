@@ -596,7 +596,7 @@ class HookLifecycleTests(unittest.TestCase):
             ("session-status", self.cli("session-status", env=env)),
         ]
         transcript = self.state / "tmp" / "budget.jsonl"
-        trace_skill = SKILLS / "session-end-cleanup" / "SKILL.md"
+        trace_skill = SKILLS / "trace-session-end" / "SKILL.md"
         fixture = [(f"cat {trace_skill}", trace_skill.read_text())]
         fixture.extend((f".trace/bin/tracectl {name}", run.stdout + run.stderr) for name, run in commands)
         fixture.extend(("pwd", str(self.project)) for _ in range(20))

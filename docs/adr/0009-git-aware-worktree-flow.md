@@ -1,6 +1,6 @@
 # ADR-0009: Git-aware worktree flow (Trash + prune + repair)
 
-- **Status:** partially superseded — coded assessor/remove scripts removed ([ADR-0048](0048-retire-worktree-assessor-scripts.md)); safety rules (Trash + prune, never `git worktree remove`) and hygienic-setup lockfile guidance remain. Policy is locked Item / Actions ([ADR-0047](0047-unknown-kind-research-and-lock.md)). See [ADR-0039](0039-project-discovery-vs-full-mode.md) for Discovery vs Full.
+- **Status:** partially superseded — coded assessor/remove scripts removed ([ADR-0048](0048-retire-worktree-assessor-scripts.md)); safety rules (Trash + prune, never `git worktree remove`) and trace-hygienic-setup lockfile guidance remain. Policy is locked Item / Actions ([ADR-0047](0047-unknown-kind-research-and-lock.md)). See [ADR-0039](0039-project-discovery-vs-full-mode.md) for Discovery vs Full.
 - **Date:** 2026-11-13
 - **Deciders:** Gopi
 

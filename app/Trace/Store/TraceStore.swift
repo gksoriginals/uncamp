@@ -206,9 +206,9 @@ final class TraceStore: ObservableObject {
         var nextSkillsOptIn = skillsOptIn
         if let skills = values["skills_by_agent"] as? [String: [String]] {
             nextSkillsOptIn = SkillsOptIn(agents: skills.mapValues { names in
-                AgentSkillsOptIn(hygienicSetup: names.contains("hygienic-setup"),
-                                 sessionEnd: names.contains("session-end-cleanup"),
-                                 memoryWriter: names.contains("memory-writer"))
+                AgentSkillsOptIn(hygienicSetup: names.contains("trace-hygienic-setup") || names.contains("hygienic-setup"),
+                                 sessionEnd: names.contains("trace-session-end") || names.contains("session-end-cleanup"),
+                                 memoryWriter: names.contains("trace-memory-writer") || names.contains("memory-writer"))
             })
         }
         if settings != nextSettings { settings = nextSettings }

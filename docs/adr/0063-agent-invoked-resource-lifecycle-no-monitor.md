@@ -10,7 +10,7 @@ Trace's project-resource direction covers setup hygiene, active workloads and st
 
 ## Decision
 
-1. The hygienic-setup, session-end-cleanup and memory-writer skills prompt the coding-agent harness to inspect, research, decide, act and record when project work, a task boundary or an explicit request makes the work relevant. They are guidance for harness judgment, not a resource manager.
+1. The trace-hygienic-setup, trace-session-end and trace-memory-writer skills prompt the coding-agent harness to inspect, research, decide, act and record when project work, a task boundary or an explicit request makes the work relevant. They are guidance for harness judgment, not a resource manager.
 2. Do not add continuous CPU, GPU, memory, temperature, battery or process sampling; do not add a daemon, timer, LaunchAgent, polling loop or new background monitor. One-time signals may be gathered by the harness when relevant, labeled with scope and uncertainty. Hooks remain enqueue-only.
 3. The harness chooses its available tools and whether an evidenced improvement is a one-time action or a user-chosen repeatable task, hook or script. Trace does not prescribe a universal resource taxonomy or lifecycle mechanism. Project setup/code changes require current authorization and the repository's appropriate verification.
 4. At session end, the harness reviews only relevant workloads with evidence of session ownership or current project context. It checks consumers and exact identity, then asks a batched keep/stop/defer question when a choice is needed. Session end, age, idle time and a high resource reading never grant stop permission. Inherited or shared workloads need a current consumer check.

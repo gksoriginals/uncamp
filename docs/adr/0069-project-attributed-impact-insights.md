@@ -18,7 +18,7 @@ Insights should explain system conditions in the context of projects run by codi
 3. Group all resource-reading charts under their project. Never combine samples from different projects in a single series.
 4. Keep separate measures (dimension, name and unit) in separate point charts. Preserve project, timestamp, source, scope and qualifier for every reading.
 5. Distinguish whole-host conditions observed during project work from readings attributable to a project-owned process/workload. Do not claim project causation from host-wide readings.
-6. Update the shared observation contract and hygienic-setup skill to nudge the harness to capture bounded measurements only when useful to a decision, with process attribution only when available. No Trace-owned monitor, timer, sampler or background polling.
+6. Update the shared observation contract and trace-hygienic-setup skill to nudge the harness to capture bounded measurements only when useful to a decision, with process attribution only when available. No Trace-owned monitor, timer, sampler or background polling.
 7. Do not show a health score, trend, battery-drain claim or improvement without comparable, scoped evidence. Storage moved to Trash remains distinct from measured free-space change.
 
 ## Rationale

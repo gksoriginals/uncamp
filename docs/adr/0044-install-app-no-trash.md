@@ -18,4 +18,4 @@
 ## Consequences
 
 - Prior install products are not recoverable via Trash from this script.
-- Session-end / hygienic-setup must surface Builds / Apps (and related stores) when relevant.
+- Session-end / trace-hygienic-setup must surface Builds / Apps (and related stores) when relevant.

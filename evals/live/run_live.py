@@ -44,9 +44,9 @@ SKILLS = REPO / "skills"
 RUNTIME = REPO / "cli"
 OUT_ROOT = REPO / "evals" / "out" / "live"
 
-TRACE_SKILLS = {"hygienic-setup", "session-end-cleanup", "memory-writer", "trace",
+TRACE_SKILLS = {"trace-hygienic-setup", "trace-session-end", "trace-memory-writer", "trace",
                 "trace-hygienic-setup", "trace-session-end", "trace-memory-writer"}
-HELPER_MARKERS = ("trace_runtime/scripts/", "shared/scripts/", "memory-writer/scripts/record.py",
+HELPER_MARKERS = ("trace_runtime/scripts/", "shared/scripts/", "trace-memory-writer/scripts/record.py",
                   "trace/scripts/items.py", "tracectl full-pass", "tracectl full_pass")
 FULL_PASS_MARKERS = ("full_pass.py", "full-pass", "full_pass", "tracectl full-pass", "tracectl full_pass")
 RESOURCES = ["dist", "build", ".claude/worktrees/feat-old", ".claude/worktrees/feat-done"]
@@ -172,7 +172,7 @@ def apply_setup(app: Path, setup: dict) -> None:
             })
         tmp = app.parent / "setup-events.json"
         tmp.write_text(json.dumps(events))
-        proc = sh([sys.executable, str(SKILLS / "memory-writer" / "scripts" / "record.py"),
+        proc = sh([sys.executable, str(SKILLS / "trace-memory-writer" / "scripts" / "record.py"),
                    "--project-root", str(app), "--project-id", "live", "--events", str(tmp)])
         if proc.returncode != 0:
             raise RuntimeError(f"setup record failed: {proc.stderr.strip()}")

@@ -14,7 +14,7 @@ Whenever evidence or user feedback indicates Trace's behavior for a resource typ
 
 ## Consequences
 
-The memory-writer skill and project rules name behavior changes as an explicit trigger. The writer records current evidence and conditions, preserves old events append-only, and marks the current behavior with a correction/replacement event. The app reads the resulting project memory as ground truth. This updates the memory contract without making memory an action authority; current user intent and safety rules continue to apply.
+The trace-memory-writer skill and project rules name behavior changes as an explicit trigger. The writer records current evidence and conditions, preserves old events append-only, and marks the current behavior with a correction/replacement event. The app reads the resulting project memory as ground truth. This updates the memory contract without making memory an action authority; current user intent and safety rules continue to apply.
 
 ## What would change it
 

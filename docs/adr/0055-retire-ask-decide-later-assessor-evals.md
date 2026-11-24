@@ -14,7 +14,7 @@ The headline eval splits still counted Ask Trace (removed from the product), a s
 1. Move Ask Trace cases, tasks, and reference runners to `evals/reference/retired-suites/ask_trace/`. Remove Ask answer graders from the active harness.
 2. Move the standalone Decide-later eval suite to `evals/reference/retired-suites/decide_later/`. Keep thin `.trace/decide-later.*` queue helpers and `decide_later_*` graders for session-end / hygienic / calibration deferred-note checks.
 3. Move assessor-era `se-dev-05`…`11` and matching calibration plants to `evals/reference/retired-suites/session_end_assessor/`. Live agents still research→lock worktrees; stub/reference gold no longer pretends the assessor exists.
-4. Move obsolete skill folders under `skills/_retired/`. Product install remains hygienic-setup, session-end-cleanup, memory-writer, and trace. Install continues to Trash stale Prepare Home installs; also remove stale Ask Trace / Decide-later skill folders when present.
+4. Move obsolete skill folders under `skills/_retired/`. Product install remains trace-hygienic-setup, trace-session-end, trace-memory-writer, and trace. Install continues to Trash stale Prepare Home installs; also remove stale Ask Trace / Decide-later skill folders when present.
 5. Active matrix skills: hygienic_setup, session_end, memory_writer, attribution, integration.
 
 ## Consequences
