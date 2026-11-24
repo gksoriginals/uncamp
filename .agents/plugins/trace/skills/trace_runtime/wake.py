@@ -158,7 +158,7 @@ def build_wake_message(
         "Why: " + ("; ".join(reasons) if reasons else "pending Trace work."),
         "Always find, decide, and record Item / Actions — that is the work "
         f"(mode={mode}).",
-        "Do not read or explore Trace internals (.trace/skills, .trace/hooks, .trace/bin, ~/.*/skills/trace_runtime, .trace/sessions, .trace/state); use tracectl brief, formats, and session-status for Trace context.",
+        "Do not read or explore Trace internals (.trace/skills, .trace/hooks, .trace/bin, ~/.*/skills/trace_runtime, .trace/sessions, .trace/state); use tracectl brief, formats, and session-status for Trace context (tracectl status is the large app feed, not for agents).",
     ]
     if needs_inventory:
         lines.append(

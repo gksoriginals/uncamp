@@ -134,13 +134,18 @@ def _scripts_dir() -> Path | None:
     return None
 
 
+_APP_COMMANDS = {"init", "status", "prefs", "uninstall", "projects", "run", "memory"}
+
+
 def _usage() -> str:
     names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k in {"brief", "formats", "record", "items"}}))
     return (
         f"usage: {TRACE_CLI_NAME} <command> [args…]\n"
         f"       {TRACE_CLI_NAME} doctor [--json]\n"
         f"       {TRACE_CLI_NAME} --version\n"
-        f"commands: {names}, init, status, prefs, doctor, uninstall\n"
+        f"commands: {names}, doctor, prefs (keep-workload)\n"
+        f"app and installer only (large JSON for the Trace app; agents use brief/session-status): "
+        f"init, status, uninstall, projects, run, memory\n"
         f"Running a helper is not finished Trace work — walk Item / Actions and record.\n"
         f"Allow-rule: permit `{TRACE_CLI_NAME}` "
         f"(or python3 …/trace_runtime/scripts/full_pass.py)."
@@ -163,7 +168,7 @@ def _dispatch(args: list[str], shim: Path | None) -> int:
                 close_abandoned(project)
         except (OSError, ValueError):
             pass
-    if args[0] in {"init", "status", "prefs", "uninstall", "projects", "run", "memory"}:
+    if args[0] in _APP_COMMANDS:
         from trace_runtime.cli_contract import main as contract_main
         return contract_main(args, project_shim=shim)
     if args[0] == "doctor":
@@ -262,7 +267,7 @@ def _meter(args, stdout_bytes: int, stderr_bytes: int) -> None:
             requested = value if separator else next(iter(args[index + 1:index + 2]), None)
             break
     command = args[0].replace("_", "-") if args else "help"
-    if command not in COMMANDS and command not in {"doctor", "help"}:
+    if command not in COMMANDS and command not in {"doctor", "help", *_APP_COMMANDS}:
         command = "version" if command in {"-V", "--version", "version"} else "help"
     identifier = requested if requested and session_file(root, requested).is_file() else env_id()
     if identifier and not session_file(root, identifier).is_file():
