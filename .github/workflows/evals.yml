@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Generate plugin and repository mirrors
+        run: python3 scripts/sync_plugins.py
       - name: Check generated plugins and repository mirrors
         run: python3 scripts/sync_plugins.py --check
       - name: Stub evals
@@ -28,6 +30,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Generate plugin and repository mirrors
+        run: python3 scripts/sync_plugins.py
+      - name: Check generated plugins and repository mirrors
+        run: python3 scripts/sync_plugins.py --check
       - name: Trash-related unit tests
         run: |
           export HOME="$(mktemp -d)"
