@@ -27,15 +27,15 @@ def bundle_files(root: Path, names, *, shared: str = "runtime/shared",
                     or path.name == NAME or path.suffix == ".pyc" or not path.is_file()):
                 continue
             yield f"{name}/{relative.as_posix()}", path
-    prompt_root = root / "prompts"
-    if not prompt_root.is_dir():
-        prompt_root = root / shared / "prompts"
-    for path in sorted(prompt_root.rglob("*")) if prompt_root.is_dir() else ():
-        relative = path.relative_to(prompt_root)
+    rule_root = root / "agent-rules"
+    if not rule_root.is_dir():
+        rule_root = root / shared / "agent-rules"
+    for path in sorted(rule_root.rglob("*")) if rule_root.is_dir() else ():
+        relative = path.relative_to(rule_root)
         if (any(part in {"__pycache__"} or part.startswith(".") for part in relative.parts)
                 or path.suffix == ".pyc" or not path.is_file()):
             continue
-        yield f"trace-shared/prompts/{relative.as_posix()}", path
+        yield f"trace-shared/agent-rules/{relative.as_posix()}", path
 
 
 def inventory(root: Path, names, *, shared: str = "runtime/shared",

@@ -16,10 +16,10 @@ The runtime is deliberately not a resource classifier. The coding-agent harness 
 
 ### Source layout and generated bundles
 
-- `skills/` contains the four portable Agent Skill packages: each skill's `SKILL.md` and its skill-specific scripts or references.
+- `skills/` contains the four portable Agent Skill packages: each skill's `SKILL.md` and its skill-specific scripts or references. A host loads these task workflows when relevant; they hold the detailed steps, safety procedure, and any supporting tools for a Trace task.
 - `runtime/shared/` is the canonical Python runtime, CLI, schemas, and runtime reference contracts. The project installer packages it as the sibling `trace-shared` directory expected by host skills.
 - `integrations/hooks/` contains the canonical host lifecycle adapters. `scripts/sync_plugins.py` copies them into the checked-in host bundles.
-- `prompts/` contains reusable project-rule text. The runtime bundle generator packages these files beside the shared runtime; installers read the project rule from the same source.
+- `agent-rules/` contains short, always-on project rules for coding-agent hosts. These rules route project work to the right skills and state the safety boundaries; they are not a second skill package. `project-rule.md` is used by the project installer, while `cli-project-rule.md` is used by the CLI's host-specific rule installer. Keep these rules concise; put the full workflow in `skills/`.
 - `scripts/` contains the host and project installers, bundle generator, and app packaging tools. `runtime/shared/tests/` exercises runtime and installer contracts.
 - `plugins/` and Trace-owned `.agents/` files are generated or packaged host-facing outputs. Edit their canonical sources above and regenerate them with `python3 scripts/sync_plugins.py`.
 
@@ -51,7 +51,7 @@ The helper command surface includes:
 
 ### Skills, installation and host adapters
 
-`runtime/shared/install_manifest.py` enumerates the canonical runtime, standalone prompts, and selected skills; it hashes their packaged files, writes a manifest, and lets `doctor` report stale or missing installs. `scripts/install-skills.sh` is the host installer entry point, and `scripts/install_project.py` installs project rule surfaces and copies lifecycle hook adapters under `.trace/hooks/`.
+`runtime/shared/install_manifest.py` enumerates the canonical runtime, agent rules, and selected skills; it hashes their packaged files, writes a manifest, and lets `doctor` report stale or missing installs. `scripts/install-skills.sh` is the host installer entry point, and `scripts/install_project.py` installs project rule surfaces and copies lifecycle hook adapters under `.trace/hooks/`.
 
 `runtime/shared/cli_contract.py` holds host detection and host-specific rule and hook configuration. Standard mode uses the tracked rule surfaces supported by each host; local mode writes local rule files. Project opt-out prevents project wiring. Host opt-out state is stored separately from the install manifest.
 
@@ -150,7 +150,7 @@ Projects can be configured as `default` or `record_only`. Record-only mode allow
 
 ## Evaluation and verification code
 
-`runtime/shared/tests/` contains unit and contract tests for the runtime, session contracts, memory, approvals, hook lifecycle and CLI behavior. `evals/` contains reference behaviors, fixture cases, harness/grader code and optional live scenarios. These exercise implementation components; they do not by themselves establish a successful live end-to-end session with every host.
+`runtime/shared/tests/` contains unit and contract tests for the runtime, session contracts, memory, approvals, hook lifecycle and CLI behavior. On macOS, `python3 scripts/check-app.py` compiles and runs the app's current CLI-backed projection and Activity acceptance checks with a fixture CLI. `evals/` contains reference behaviors, fixture cases, harness/grader code and optional live scenarios. Fixture checks do not by themselves establish a successful live end-to-end session with every host.
 
 ## Key source files
 

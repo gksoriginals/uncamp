@@ -28,7 +28,7 @@ final class ItemMemoryUpdate: ObservableObject, Identifiable {
                         "--item", item.id, "--base-event-id", item.event.event_id, "--json"]
             if let action { args += ["--action", action] }
             if let memory { args += ["--memory", memory] }
-            _ = try TraceCLIClient().runJSON(args)
+            _ = try store.cliClient.runJSON(args)
             store.refresh(reloadSettings: false)
             saved = true
             status = "Memory updated"

@@ -11,7 +11,7 @@ Four portable Agent Skills share schemas, memory rules, and safety helpers. They
 | `memory-writer/` | Append and revise Item / Actions instructions, evidence, decision reasoning, and verified stop/removal outcomes. |
 | `trace/` | Show the local Item / Actions table and discuss an item in the coding session. |
 
-The skill packages live in `../skills/`. The canonical Python runtime is in `../runtime/shared/`, project hook adapters are in `../integrations/hooks/`, project-rule text is in `../prompts/`, and installer/build scripts are in `../scripts/`. `../plugins/` contains generated host bundles; it is not a separate memory or cleanup engine.
+The skill packages live in `../skills/`. The canonical Python runtime is in `../runtime/shared/`, project hook adapters are in `../integrations/hooks/`, always-on project rules are in `../agent-rules/`, and installer/build scripts are in `../scripts/`. `../plugins/` contains generated host bundles; it is not a separate memory or cleanup engine.
 
 ## Install
 

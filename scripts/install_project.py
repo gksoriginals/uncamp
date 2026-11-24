@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "runtime"))
 
 START = "<!-- trace-rule:start v=1.0 -->"
 END = "<!-- trace-rule:end -->"
-RULE = (ROOT / "prompts" / "project-rule.md").read_text(encoding="utf-8").strip()
+RULE = (ROOT / "agent-rules" / "project-rule.md").read_text(encoding="utf-8").strip()
 
 BLOCK = f"{START}\n## Trace\n\n{RULE}\n{END}\n"
 ENQUEUE = ".trace/hooks/enqueue.py"
@@ -373,7 +373,7 @@ def install_project_cli(project: Path, source: Path, agents: set[str] | None, mo
     for name in SKILLS:
         shutil.copytree(source / "skills" / name, skills / name, dirs_exist_ok=True, ignore=ignore)
     shutil.copytree(source / "runtime" / "shared", skills / "trace-shared", dirs_exist_ok=True, ignore=ignore)
-    shutil.copytree(source / "prompts", skills / "trace-shared" / "prompts", dirs_exist_ok=True, ignore=ignore)
+    shutil.copytree(source / "agent-rules", skills / "trace-shared" / "agent-rules", dirs_exist_ok=True, ignore=ignore)
     retire_project_modules(source / "runtime" / "shared", skills / "trace-shared")
     shim = project / ".trace" / "bin" / "tracectl"
     shim.parent.mkdir(parents=True, exist_ok=True)

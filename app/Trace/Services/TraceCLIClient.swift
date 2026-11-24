@@ -1,7 +1,13 @@
 import Foundation
 
 /// The app's only process boundary to Trace's versioned CLI contract.
-struct TraceCLIClient {
+struct TraceCLIClient: Sendable {
+    private let pathOverride: String?
+
+    init(pathOverride: String? = nil) {
+        self.pathOverride = pathOverride
+    }
+
     struct Response {
         let data: Data
         let object: [String: Any]
@@ -41,7 +47,7 @@ struct TraceCLIClient {
     }
 
     func runJSON(_ arguments: [String], timeout: TimeInterval = TraceCLIClient.timeout) throws -> Response {
-        guard let executable = Self.executablePath() else { throw ClientError.unavailable }
+        guard let executable = pathOverride ?? Self.executablePath() else { throw ClientError.unavailable }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments

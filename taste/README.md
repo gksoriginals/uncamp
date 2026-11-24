@@ -1,3 +1,0 @@
-# Trace Taste Pack
-
-Home and app chrome guidance is in progress. It records settled owner corrections: fixed chrome during permission banners, Actions-first with cleanup proposals, Decide-later as a bell, and Run-session tool auto-allow. The current project Home and expandable status totals pill are source reviewed; rendered behavior has not been checked at the standard or minimum window size. Insights presentation guidance is superseded, while resource-observation interpretation rules remain relevant. Pack validation did not recognize the current evidence as meeting its source-reviewed bar; rendered review remains pending. No broader setup was performed.

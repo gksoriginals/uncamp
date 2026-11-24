@@ -150,7 +150,7 @@ final class AppModel: ObservableObject {
                 .map { DiscoveredProject(id: $0.id, path: $0.path, displayName: $0.name, stack: "Repository", detectedAgents: []) }
             let projects = try JSONDecoder().decode([ProjectIndexRow].self,
                                                     from: JSONSerialization.data(withJSONObject: response.object["projects"] ?? []))
-            store.projects = projects.filter { !$0.isThrowawayClone && $0.opt_out != true }
+            store.projects = store.uniqueProjects(projects)
             withAnimation(.easeInOut) { discoveredProjects = candidates }
         } catch {
             store.loadError = "Could not scan projects: \(error.localizedDescription)"

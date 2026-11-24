@@ -145,8 +145,8 @@ RULE_END = "<!-- trace-rule:end -->"
 
 
 def _prompt_text(name: str) -> str:
-    for path in (Path(__file__).resolve().parent / "prompts" / name,
-                 Path(__file__).resolve().parents[2] / "prompts" / name):
+    for path in (Path(__file__).resolve().parent / "agent-rules" / name,
+                 Path(__file__).resolve().parents[2] / "agent-rules" / name):
         if path.is_file():
             return path.read_text(encoding="utf-8").strip()
     raise FileNotFoundError(f"Trace prompt is missing: {name}")
@@ -365,7 +365,7 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
                 actions.append(f"{'would install' if dry_run else 'installed'} {host} skill {skill} -> {target / skill}")
             if not dry_run:
                 shutil.copytree(_shared_root(source), target / "trace-shared", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
-                shutil.copytree(source / "prompts", target / "trace-shared" / "prompts", dirs_exist_ok=True)
+                shutil.copytree(source / "agent-rules", target / "trace-shared" / "agent-rules", dirs_exist_ok=True)
         for relative_rule in HOSTS[host]["rules"]:
             path = home / relative_rule
             if not dry_run: upsert_rule(path)

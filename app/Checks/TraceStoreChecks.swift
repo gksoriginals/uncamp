@@ -1,0 +1,118 @@
+import Foundation
+
+/// Current app-boundary acceptance checks. A fixture tracectl drives the same JSON
+/// contract and app service methods used by Home, without touching user state.
+@main
+struct TraceStoreChecks {
+    @MainActor
+    static func main() async throws {
+        try ActivityChecks.run()
+
+        let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let projectRoot = root.appendingPathComponent("TraceFixture", isDirectory: true)
+        let traceRoot = projectRoot.appendingPathComponent(".trace", isDirectory: true)
+        try FileManager.default.createDirectory(at: traceRoot, withIntermediateDirectories: true)
+        let categories = ["categories": [["id": "custom", "title": "Custom resource", "symbol": "folder"]]]
+        let categoryData = try JSONSerialization.data(withJSONObject: categories, options: [.sortedKeys])
+        try categoryData.write(to: traceRoot.appendingPathComponent("categories.json"))
+
+        let statusURL = root.appendingPathComponent("status.json")
+        let logURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TRACE_TEST_LOG"]!)
+        try writeStatus(to: statusURL, projectRoot: projectRoot.path, action: "Keep", pendingDecision: true)
+
+        let cliPath = ProcessInfo.processInfo.environment["TRACECTL_PATH"]!
+        let store = TraceStore(
+            database: AppDatabase(root: root.appendingPathComponent("app-database")),
+            cliClient: TraceCLIClient(pathOverride: cliPath)
+        )
+        await store.refreshAutomatically()
+        precondition(!store.isRefreshing && store.loadError == nil, "Initial async status refresh completes cleanly")
+        precondition(store.projects.count == 1, "Duplicate project roots must collapse to one card")
+
+        let project = try require(store.projects.first)
+        precondition(project.projectMode == .recordOnly, "Project mode comes through the CLI project row")
+        precondition(store.decideLater.map(\.id) == ["pending-chat-consent"],
+                     "The app imports an open decision from the CLI status contract")
+        let initialCalls = try logURL.readToString().split(separator: "\n").map(String.init)
+        let statusCallCount = initialCalls.filter { $0 == "status --json" }.count
+        let rows = store.items(for: project)
+        precondition(rows.count == 1, "Duplicate CLI Item / Actions rows must collapse by root, id, and path")
+        precondition(rows.first?.id == "build-cache" && rows.first?.categoryId == "custom")
+        precondition(store.category(id: "custom", for: project).title == "Custom resource",
+                     "Project categories are loaded into the in-memory projection")
+        precondition(store.events(for: project.id).count == 1, "Events map to the normalized project root")
+        let afterReadCalls = try logURL.readToString().split(separator: "\n").map(String.init)
+        precondition(afterReadCalls.filter { $0 == "status --json" }.count == statusCallCount,
+                     "Reading the expanded card projection must not launch another CLI command")
+
+        // The app's edit path sends the revision to tracectl, then reloads the projection.
+        try writeStatus(to: statusURL, projectRoot: projectRoot.path, action: "Review")
+        let update = ItemMemoryUpdate(item: rows[0], project: project, store: store, agent: .codex)
+        await update.run(action: "Review", memory: "Keep while tests still need it.")
+        precondition(update.saved && !update.busy && update.error == nil,
+                     "A successful memory command completes the app edit state")
+        precondition(store.items(for: project).first?.action == "Review",
+                     "After editing, the app refreshes the latest CLI projection")
+        precondition(store.decideLater.isEmpty, "Resolved decisions disappear from the refreshed CLI projection")
+        let callsAfterEdit = try logURL.readToString().split(separator: "\n").map(String.init)
+        precondition(callsAfterEdit.contains {
+            $0.contains("memory set --project \(projectRoot.path) --item build-cache")
+                && $0.contains("--base-event-id event-build-cache --json --action Review --memory Keep while tests still need it.")
+        }, "Item edits use the versioned CLI memory command and current event id")
+
+        // A broken contract is surfaced to Home as an error and clears stale cards.
+        try Data("not-json".utf8).write(to: statusURL)
+        await store.refreshAutomatically()
+        precondition(store.loadError != nil && store.projects.isEmpty && !store.isRefreshing,
+                     "Invalid CLI output produces a visible refresh error instead of stale data")
+        print("TraceStore and Activity acceptance checks passed")
+    }
+
+    private static func writeStatus(to url: URL, projectRoot: String, action: String,
+                                    pendingDecision: Bool = false) throws {
+        let project = [
+            "id": "trace-01234567", "display_name": "Trace", "roots": [projectRoot],
+            "memory_log": "\(projectRoot)/.trace/memory", "memory_dir": "\(projectRoot)/.trace/memory",
+            "opt_out": false, "mode": "record_only",
+        ] as [String: Any]
+        var duplicate = project
+        duplicate["id"] = "trace-duplicate"
+
+        let event: [String: Any] = [
+            "event_id": "event-build-cache", "event_type": "item_instruction", "action": action,
+            "what": ["id": "build-cache", "name": "Build cache", "kind": "custom", "location": "/fixture/build-cache"],
+        ]
+        let row: [String: Any] = [
+            "id": "build-cache", "name": "Build cache", "action": action,
+            "path": "/fixture/build-cache", "legacy": false, "kind": "custom",
+            "event": event, "project": projectRoot, "member_paths": [], "anchor": "build-cache",
+        ]
+        let status: [String: Any] = [
+            "contract": "trace.cli/status", "contract_version": "1.3",
+            "projects": [project, duplicate], "items": [row, row],
+            "decide_later": pendingDecision ? [["id": "pending-chat-consent", "status": "open"]] : [],
+            "activity": [["at": "2026-11-24T00:00:00Z", "project": projectRoot]],
+            "events": [[
+                "event_id": "event-build-cache", "event_type": "item_instruction", "action": action,
+                "what": ["id": "build-cache", "name": "Build cache", "kind": "custom", "location": "/fixture/build-cache"],
+                "trace_project_root": projectRoot,
+            ]],
+            "totals": ["back_to_baseline": 0, "sessions": 0, "processes_stopped": 0,
+                       "disk_reclaimed": 0, "avg_trace_tokens": 0.0],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: status, options: [.sortedKeys])
+        try data.write(to: url, options: .atomic)
+    }
+}
+
+private extension URL {
+    func readToString() throws -> String {
+        try String(contentsOf: self, encoding: .utf8)
+    }
+}
+
+private func require<T>(_ value: T?, file: StaticString = #filePath, line: UInt = #line) throws -> T {
+    guard let value else { throw NSError(domain: "TraceStoreChecks", code: 1,
+                                         userInfo: [NSLocalizedDescriptionKey: "Expected a value at \(file):\(line)"]) }
+    return value
+}

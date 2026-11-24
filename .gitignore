@@ -11,4 +11,3 @@ build/
 
 .trace/
 .cursor/settings.json
-.agents/plugins/taste/

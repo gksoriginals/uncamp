@@ -1,9 +1,8 @@
 import Foundation
 
-// Standalone acceptance checks: compile with Models.swift + Activity.swift, no app or user data.
-@main
-struct ActivityChecks {
-    static func main() throws {
+// Acceptance checks run alongside TraceStoreChecks against the current app model.
+enum ActivityChecks {
+    static func run() throws {
         let oldJSON = """
         {"id":"old","selectionId":"s","path":"/fixture/build","fingerprintAtConfirm":"f","outcome":"moved","at":"2026-11-14T12:00:00Z"}
         """

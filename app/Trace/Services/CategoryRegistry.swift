@@ -53,9 +53,8 @@ enum CategoryRegistry {
         return byId.values.sorted { $0.id < $1.id }
     }
 
-    static func category(id: String, projectRoot: String, fileManager: FileManager = .default) -> ItemCategory {
-        load(projectRoot: projectRoot, fileManager: fileManager).first { $0.id == id }
-            ?? seed.first { $0.id == id }
+    static func defaultCategory(id: String) -> ItemCategory {
+        seed.first { $0.id == id }
             ?? ItemCategory(id: id, title: id.capitalized, symbol: "folder")
     }
 

@@ -1,11 +1,24 @@
 import Foundation
 import Combine
 
+private struct AutomaticRefreshPayload: Sendable {
+    let statusData: Data?
+    let preferencesData: Data?
+    let error: String?
+}
+
+private struct TraceStoreRefreshError: LocalizedError {
+    let message: String
+    init(message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
 /// Decodes the CLI status contract and keeps app-owned presentation state.
 @MainActor
 final class TraceStore: ObservableObject {
     @Published var projects: [ProjectIndexRow] = []
     @Published var itemsByProject: [String: [ItemInstruction]] = [:]
+    private var itemsByProjectRoot: [String: [ItemInstruction]] = [:]
     @Published var decideLater: [DecideLaterItem] = []
     @Published var activity = ActivitySummary.make(events: [], journal: [])
     @Published var loadError: String?
@@ -16,14 +29,16 @@ final class TraceStore: ObservableObject {
     @Published var runHistory: [RunHistoryEntry] = []
     @Published private(set) var eventsByProject: [String: [MemoryEvent]] = [:]
     @Published private(set) var latestTraceChangeAtByProject: [String: Date] = [:]
-    @Published private(set) var sessionsByProject: [String: [SessionRecord]] = [:]
     @Published private(set) var statusTotals: TraceStatusTotals?
+    private var categoriesByProject: [String: [String: ItemCategory]] = [:]
     @Published private(set) var isRefreshing = false
 
     let database: AppDatabase
+    let cliClient: TraceCLIClient
 
-    init(database: AppDatabase = .shared) {
+    init(database: AppDatabase = .shared, cliClient: TraceCLIClient = TraceCLIClient()) {
         self.database = database
+        self.cliClient = cliClient
         hasCompletedSetup = UserDefaults.standard.bool(forKey: "trace.hasCompletedSetup")
         skillsOptIn = SkillsOptIn.load()
         settings = database.loadSettings()
@@ -33,78 +48,126 @@ final class TraceStore: ObservableObject {
     }
 
     func refresh(reloadSettings: Bool = true) {
-        loadError = nil
-        journal = database.loadJournal()
-        runHistory = database.loadRunHistory()
-        if reloadSettings { settings = database.loadSettings(); loadAppPreferences() }
+        prepareRefresh(reloadSettings: reloadSettings)
+        if reloadSettings { loadAppPreferences() }
         do {
-            let response = try TraceCLIClient().status()
-            let decoder = JSONDecoder()
-            let status = try decoder.decode(TraceStatusResponse.self, from: response.data)
-            projects = status.projects.filter { !$0.isThrowawayClone && $0.opt_out != true }
-            statusTotals = status.totals
-
-            let projectByRoot = Dictionary(uniqueKeysWithValues: projects.map { (projectRoot(for: $0), $0) })
-            var projectedEvents: [String: [MemoryEvent]] = [:]
-            for document in status.events {
-                guard let root = document.trace_project_root,
-                      let project = projectByRoot[root] else { continue }
-                projectedEvents[project.id, default: []].append(document.event)
-            }
-            eventsByProject = projectedEvents
-
-            var projectedItems: [String: [ItemInstruction]] = [:]
-            for row in status.items {
-                guard let project = projectByRoot[row.project] else { continue }
-                let path = row.path
-                projectedItems[project.id, default: []].append(ItemInstruction(
-                    id: row.id,
-                    name: row.name,
-                    action: row.action,
-                    path: path,
-                    event: row.event,
-                    isLegacy: row.legacy,
-                    categoryId: row.kind,
-                    isKindScoped: path.hasPrefix("category:"),
-                    memberPaths: row.member_paths ?? [],
-                    anchor: row.anchor
-                ))
-            }
-            itemsByProject = projectedItems
-            decideLater = status.decide_later
-            var sessionRows: [SessionRecord] = []
-            for project in projects {
-                let root = projectRoot(for: project)
-                if let scoped = try? TraceCLIClient().status(project: root),
-                   let payload = try? decoder.decode(TraceStatusResponse.self, from: scoped.data) {
-                    sessionRows.append(contentsOf: payload.sessions.map(\.session))
-                } else {
-                    sessionRows.append(contentsOf: status.sessions.filter { $0.project == root }.map(\.session))
-                }
-            }
-            let groupedSessions = Dictionary(grouping: sessionRows, by: { $0.project_root ?? "" })
-            sessionsByProject = Dictionary(uniqueKeysWithValues: projects.compactMap { project in
-                guard let sessions = groupedSessions[projectRoot(for: project)] else { return nil }
-                return (project.id, sessions.sorted { ($0.started_at ?? "") > ($1.started_at ?? "") })
-            })
-            latestTraceChangeAtByProject = Dictionary(uniqueKeysWithValues: projects.compactMap { project in
-                guard let latest = status.activity
-                    .filter({ $0.project == projectRoot(for: project) })
-                    .compactMap({ ActivitySummary.date($0.at) }).max() else { return nil }
-                return (project.id, latest)
-            })
-            activity = ActivitySummary.make(events: status.events.map(\.event), journal: journal)
+            let response = try cliClient.status()
+            try applyStatus(data: response.data)
         } catch {
-            loadError = error.localizedDescription
-            projects = []; eventsByProject = [:]; itemsByProject = [:]; decideLater = []
-            activity = ActivitySummary.make(events: [], journal: journal)
-            latestTraceChangeAtByProject = [:]; sessionsByProject = [:]; statusTotals = nil
+            applyRefreshError(error)
         }
     }
 
+    private func prepareRefresh(reloadSettings: Bool) {
+        loadError = nil
+        journal = database.loadJournal()
+        runHistory = database.loadRunHistory()
+        if reloadSettings { settings = database.loadSettings() }
+    }
+
+    private func applyStatus(data: Data) throws {
+        let decoder = JSONDecoder()
+        let status = try decoder.decode(TraceStatusResponse.self, from: data)
+        projects = uniqueProjects(status.projects)
+        statusTotals = status.totals
+
+        let projectByRoot = Dictionary(uniqueKeysWithValues: projects.map {
+            (normalizedProjectRoot(projectRoot(for: $0)), $0)
+        })
+        categoriesByProject = Dictionary(uniqueKeysWithValues: projects.map { project in
+            let categories = CategoryRegistry.load(projectRoot: projectRoot(for: project))
+            return (project.id, Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) }))
+        })
+
+        var projectedEvents: [String: [MemoryEvent]] = [:]
+        for document in status.events {
+            guard let root = document.trace_project_root,
+                  let project = projectByRoot[normalizedProjectRoot(root)] else { continue }
+            projectedEvents[project.id, default: []].append(document.event)
+        }
+        eventsByProject = projectedEvents
+
+        var projectedItemsByRoot: [String: [ItemInstruction]] = [:]
+        var seenItemRows = Set<String>()
+        for row in status.items {
+            let root = normalizedProjectRoot(row.project)
+            guard projectByRoot[root] != nil else { continue }
+            let identity = "\(root)\u{0}\(row.id)\u{0}\(row.path)"
+            guard seenItemRows.insert(identity).inserted else { continue }
+            let path = row.path
+            projectedItemsByRoot[root, default: []].append(ItemInstruction(
+                id: row.id,
+                name: row.name,
+                action: row.action,
+                path: path,
+                event: row.event,
+                isLegacy: row.legacy,
+                categoryId: row.kind,
+                isKindScoped: path.hasPrefix("category:"),
+                memberPaths: row.member_paths ?? [],
+                anchor: row.anchor
+            ))
+        }
+        itemsByProjectRoot = projectedItemsByRoot
+        itemsByProject = Dictionary(uniqueKeysWithValues: projects.map { project in
+            let root = normalizedProjectRoot(projectRoot(for: project))
+            return (project.id, projectedItemsByRoot[root] ?? [])
+        })
+        decideLater = status.decide_later
+        latestTraceChangeAtByProject = Dictionary(uniqueKeysWithValues: projects.compactMap { project in
+            guard let latest = status.activity
+                .filter({ $0.project.map(normalizedProjectRoot) == normalizedProjectRoot(projectRoot(for: project)) })
+                .compactMap({ ActivitySummary.date($0.at) }).max() else { return nil }
+            return (project.id, latest)
+        })
+        activity = ActivitySummary.make(events: status.events.map(\.event), journal: journal)
+    }
+
+    private func applyRefreshError(_ error: Error) {
+        loadError = error.localizedDescription
+        projects = []
+        categoriesByProject = [:]
+        eventsByProject = [:]
+        itemsByProject = [:]
+        itemsByProjectRoot = [:]
+        decideLater = []
+        activity = ActivitySummary.make(events: [], journal: journal)
+        latestTraceChangeAtByProject = [:]
+        statusTotals = nil
+    }
+
+    func uniqueProjects(_ candidates: [ProjectIndexRow]) -> [ProjectIndexRow] {
+        var seenProjectIDs = Set<String>()
+        var seenProjectRoots = Set<String>()
+        return candidates.filter { project in
+            guard !project.isThrowawayClone, project.opt_out != true else { return false }
+            let root = projectRoot(for: project)
+            let normalizedRoot = normalizedProjectRoot(root)
+            return seenProjectIDs.insert(project.id).inserted
+                && seenProjectRoots.insert(normalizedRoot).inserted
+        }
+    }
+
+    func category(id: String, for project: ProjectIndexRow) -> ItemCategory {
+        categoriesByProject[project.id]?[id] ?? CategoryRegistry.defaultCategory(id: id)
+    }
+
+    func items(for project: ProjectIndexRow) -> [ItemInstruction] {
+        itemsByProject[project.id] ?? itemsByProjectRoot[normalizedProjectRoot(projectRoot(for: project))] ?? []
+    }
+
+    private func normalizedProjectRoot(_ root: String) -> String {
+        URL(fileURLWithPath: root).standardizedFileURL.path
+    }
+
     private func loadAppPreferences() {
-        guard let response = try? TraceCLIClient().runJSON(["prefs", "app-get", "--json"]),
-              let values = response.object["preferences"] as? [String: Any] else { return }
+        guard let response = try? cliClient.runJSON(["prefs", "app-get", "--json"]) else { return }
+        applyAppPreferences(data: response.data)
+    }
+
+    private func applyAppPreferences(data: Data) {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let values = object["preferences"] as? [String: Any] else { return }
         settings.selectedRoots = values["project_roots"] as? [String] ?? settings.selectedRoots
         settings.optedOutProjects = values["opted_out_projects"] as? [String] ?? settings.optedOutProjects
         settings.preferredAgent = values["preferred_agent"] as? String ?? settings.preferredAgent
@@ -120,14 +183,42 @@ final class TraceStore: ObservableObject {
         }
     }
 
-    func latestSession(for projectId: String) -> SessionRecord? { sessionsByProject[projectId]?.first }
-
     func refreshAutomatically() async {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        refresh()
-        await Task.yield()
+        prepareRefresh(reloadSettings: true)
+        let client = cliClient
+        let payload = await Task.detached(priority: .utility) { () -> AutomaticRefreshPayload in
+            do {
+                let status = try client.status()
+                let preferences = try? client.runJSON(["prefs", "app-get", "--json"])
+                return AutomaticRefreshPayload(
+                    statusData: status.data,
+                    preferencesData: preferences?.data,
+                    error: nil
+                )
+            } catch {
+                return AutomaticRefreshPayload(statusData: nil, preferencesData: nil,
+                                               error: error.localizedDescription)
+            }
+        }.value
+        if let preferencesData = payload.preferencesData {
+            applyAppPreferences(data: preferencesData)
+        }
+        if let error = payload.error {
+            applyRefreshError(TraceStoreRefreshError(message: error))
+            return
+        }
+        guard let statusData = payload.statusData else {
+            applyRefreshError(TraceStoreRefreshError(message: "tracectl returned no status data."))
+            return
+        }
+        do {
+            try applyStatus(data: statusData)
+        } catch {
+            applyRefreshError(error)
+        }
     }
 
     func markSetupComplete() {
@@ -153,7 +244,6 @@ private struct TraceStatusResponse: Decodable {
     let decide_later: [DecideLaterItem]
     let activity: [StatusActivity]
     let events: [StatusEvent]
-    let sessions: [StatusSession]
     let totals: TraceStatusTotals
 }
 
@@ -173,46 +263,6 @@ private struct StatusItem: Decodable {
 private struct StatusActivity: Decodable {
     let at: String?
     let project: String?
-}
-
-private struct StatusSession: Decodable {
-    let project: String
-    let session: SessionRecord
-
-    private enum CodingKeys: String, CodingKey {
-        case project, session_id, host, started_at, health, back_to_baseline
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        if var detailed = try? SessionRecord(from: decoder) {
-            project = try container.decodeIfPresent(String.self, forKey: .project) ?? detailed.project_root ?? ""
-            detailed.project_root = project
-            if detailed.agent == nil { detailed.agent = try container.decodeIfPresent(String.self, forKey: .host) }
-            session = detailed
-            return
-        }
-        project = try container.decode(String.self, forKey: .project)
-        let passed = try container.decodeIfPresent(Bool.self, forKey: .back_to_baseline) ?? false
-        let label = try container.decodeIfPresent(String.self, forKey: .health) ?? "No score yet"
-        session = SessionRecord(
-            schema_version: nil,
-            session_id: try container.decode(String.self, forKey: .session_id),
-            project_id: nil,
-            project_root: project,
-            agent: try container.decodeIfPresent(String.self, forKey: .host),
-            started_at: try container.decodeIfPresent(String.self, forKey: .started_at),
-            ended_at: nil,
-            health: SessionHealth(score: nil, reliability: nil, reason: nil, passed: passed,
-                                  off_count: 0, label: label),
-            late_open: nil,
-            tokens: nil,
-            outside_project: nil,
-            dimensions: nil,
-            stopped: nil,
-            kept: nil
-        )
-    }
 }
 
 private struct StatusEvent: Decodable {

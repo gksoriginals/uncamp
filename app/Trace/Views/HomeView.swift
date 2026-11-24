@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     @ObservedObject var model: AppModel
+    @State private var expandedProjectIDs = Set<String>()
     private var store: TraceStore { model.store }
     private var supervisor: SessionSupervisor { model.supervisor }
 
@@ -56,17 +57,29 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 180)
         } else {
-            ForEach(Array(trackedProjectsByRecentTraceChange.enumerated()), id: \.element.id) { entry in
-                let (index, project) = entry
+            ForEach(trackedProjectsByRecentTraceChange) { project in
                 ProjectItemsCard(
                     project: project,
-                    items: store.itemsByProject[project.id] ?? [],
-                    agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor,
-                    model: model,
-                    startsExpanded: index == 0
+                    items: store.items(for: project),
+                    isExpanded: expansionBinding(for: project),
+                    model: model
                 )
             }
         }
+    }
+
+    private func expansionBinding(for project: ProjectIndexRow) -> Binding<Bool> {
+        let projectID = project.id
+        return Binding(
+            get: { expandedProjectIDs.contains(projectID) },
+            set: { expanded in
+                if expanded {
+                    expandedProjectIDs.insert(projectID)
+                } else {
+                    expandedProjectIDs.remove(projectID)
+                }
+            }
+        )
     }
 
     @ViewBuilder
@@ -109,25 +122,22 @@ private struct ProjectItemsCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let project: ProjectIndexRow
     let items: [ItemInstruction]
-    let agent: AgentKind
     @ObservedObject var model: AppModel
+    @Binding private var isExpanded: Bool
     @State private var showUnconfigureDialog = false
     @State private var showIgnoredItems = false
     @State private var confirmCleanupMode = false
-    @State private var isExpanded: Bool
 
     init(
         project: ProjectIndexRow,
         items: [ItemInstruction],
-        agent: AgentKind,
-        model: AppModel,
-        startsExpanded: Bool = false
+        isExpanded: Binding<Bool>,
+        model: AppModel
     ) {
         self.project = project
         self.items = items
-        self.agent = agent
+        _isExpanded = isExpanded
         self.model = model
-        _isExpanded = State(initialValue: startsExpanded)
     }
 
     private var selectedMode: ProjectMode {
@@ -140,9 +150,8 @@ private struct ProjectItemsCard: View {
 
     private var compactItems: [ItemInstruction] {
         var seenSymbols = Set<String>()
-        let projectRoot = model.store.projectRoot(for: project)
         return items.filter { item in
-            let symbol = CategoryRegistry.category(id: item.categoryId, projectRoot: projectRoot).symbol
+            let symbol = model.store.category(id: item.categoryId, for: project).symbol
             return seenSymbols.insert(symbol).inserted
         }
     }
@@ -160,14 +169,15 @@ private struct ProjectItemsCard: View {
                             Text(project.displayName)
                                 .font(TraceType.section)
                                 .lineLimit(1)
-                            if !isExpanded && !items.isEmpty {
+                                .truncationMode(.tail)
+                            if !isExpanded && !compactItems.isEmpty {
                                 ViewThatFits(in: .horizontal) {
                                     ForEach((1...compactItems.count).reversed(), id: \.self) { visibleCount in
                                         HStack(spacing: 5) {
                                             ForEach(Array(compactItems.prefix(visibleCount))) { item in
                                                 ItemGlyph(
                                                     item: item,
-                                                    projectRoot: model.store.projectRoot(for: project),
+                                                    category: model.store.category(id: item.categoryId, for: project),
                                                     namespace: itemIconNamespace,
                                                     size: 18
                                                 )
@@ -182,16 +192,13 @@ private struct ProjectItemsCard: View {
                                         }
                                     }
                                 }
+                                .fixedSize(horizontal: true, vertical: false)
                                 .transition(.opacity)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Spacer(minLength: 8)
                         AgentLogosRow(agents: project.detectedAgents, size: 16)
                             .accessibilityHidden(true)
-                        SessionScoreBadge(
-                            session: model.store.latestSession(for: project.id),
-                        )
                         Image(systemName: "chevron.down")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(TraceColor.textSecondary.opacity(0.8))
@@ -242,12 +249,6 @@ private struct ProjectItemsCard: View {
 
             if isExpanded {
                 Group {
-                    SessionLead(
-                        project: project,
-                        session: model.store.latestSession(for: project.id),
-                        outsideReclaimed: model.store.activity.reclaimedByProject[ActivitySummary.outsideProjectId],
-                        model: model
-                    )
                     if items.isEmpty {
                         Text("No items recorded yet.")
                             .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
@@ -409,7 +410,7 @@ private struct ItemActionRow: View {
             HStack(alignment: .top, spacing: 12) {
                 ItemGlyph(
                     item: item,
-                    projectRoot: model.store.projectRoot(for: project),
+                    category: model.store.category(id: item.categoryId, for: project),
                     namespace: iconNamespace,
                     size: 18
                 )
@@ -498,13 +499,9 @@ private struct ItemActionRow: View {
 
 private struct ItemGlyph: View {
     let item: ItemInstruction
-    let projectRoot: String
+    let category: ItemCategory
     let namespace: Namespace.ID
     let size: CGFloat
-
-    private var category: ItemCategory {
-        CategoryRegistry.category(id: item.categoryId, projectRoot: projectRoot)
-    }
 
     var body: some View {
         Image(systemName: category.symbol)
@@ -514,165 +511,5 @@ private struct ItemGlyph: View {
             .matchedGeometryEffect(id: item.id, in: namespace)
             .help(item.name)
             .accessibilityLabel(item.name)
-    }
-}
-
-private struct SessionScoreBadge: View {
-    let session: SessionRecord?
-
-    var body: some View {
-        if let session {
-            let passed = session.health?.passed == true
-            let score = session.health?.score
-            HStack(spacing: 6) {
-                ZStack {
-                    Circle()
-                        .stroke(TraceColor.line.opacity(0.45), lineWidth: 2.5)
-                    Circle()
-                        .trim(from: 0, to: CGFloat(score ?? 0) / 100)
-                        .stroke(passed ? TraceColor.safe : TraceColor.review, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    Text(score.map(String.init) ?? "–")
-                        .font(.system(size: 8, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(TraceColor.textPrimary)
-                }
-                .frame(width: 26, height: 26)
-                Text(session.baselineLabel)
-                    .help(session.health?.reason ?? session.baselineLabel)
-                    .font(TraceType.meta)
-                    .foregroundStyle(passed ? TraceColor.safe : TraceColor.textSecondary)
-                    .lineLimit(1)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(session.baselineLabel)
-        }
-    }
-}
-
-private struct SessionLead: View {
-    let project: ProjectIndexRow
-    let session: SessionRecord?
-    let outsideReclaimed: ActivitySummary.ReclaimedTotal?
-    @ObservedObject var model: AppModel
-    @State private var openChip: String?
-    @State private var copied = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let session {
-                HStack(spacing: 8) {
-                    AgentLogosRow(agents: [AgentKind(rawValue: session.agent ?? "") ?? .cursor], size: 18)
-                    Text(session.baselineLabel)
-                        .font(TraceType.bodyMedium)
-                        .foregroundStyle(session.health?.passed == true ? TraceColor.safe : TraceColor.textPrimary)
-                    if let tokens = session.tokens {
-                        Text(tokens.label)
-                            .font(TraceType.meta.monospacedDigit())
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .lineLimit(1)
-                    }
-                }
-                chipRow(session)
-                if let openChip, let chip = session.dimensions?.ordered.first(where: { $0.0 == openChip })?.1, chip.off {
-                    Text(chip.detail?.isEmpty == false ? chip.detail! : "Still off the baseline.")
-                        .font(TraceType.caption)
-                        .foregroundStyle(TraceColor.review)
-                }
-                outsideChip(session)
-                stoppedRows(session)
-            }
-        }
-    }
-
-    private func chipRow(_ session: SessionRecord) -> some View {
-        HStack(spacing: 6) {
-            ForEach(session.dimensions?.ordered ?? [], id: \.0) { name, chip in
-                Button {
-                    openChip = chip.off && openChip != name ? name : nil
-                } label: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(name)
-                            .font(TraceType.meta)
-                        Text("\(chip.beforeText) → \(chip.afterText)")
-                            .font(TraceType.meta.monospacedDigit())
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill((chip.off ? TraceColor.review : TraceColor.safe).opacity(0.16))
-                    )
-                    .foregroundStyle(chip.off ? TraceColor.review : TraceColor.safe)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(name), \(chip.beforeText) to \(chip.afterText)\(chip.off ? ", off baseline" : "")")
-            }
-        }
-    }
-
-    private func outsideChip(_ session: SessionRecord) -> some View {
-        let outside = session.outside_project
-        let reclaimed = outsideReclaimed
-        let text: String = {
-            if let outside, outside.bytes != nil || outside.lower_bound == true {
-                return outside.label
-            }
-            if let reclaimed {
-                let bytes = ByteCountFormatter.string(fromByteCount: reclaimed.bytes, countStyle: .file)
-                return reclaimed.unknownCount > 0 ? "≥ \(bytes)" : bytes
-            }
-            return "0 bytes"
-        }()
-        return HStack(spacing: 6) {
-            Image(systemName: "externaldrive")
-                .font(.system(size: 11, weight: .semibold))
-            Text("Outside project")
-                .font(TraceType.meta)
-            Text(text)
-                .font(TraceType.meta.monospacedDigit())
-        }
-        .foregroundStyle(TraceColor.textSecondary)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Outside project storage \(text)")
-    }
-
-    @ViewBuilder
-    private func stoppedRows(_ session: SessionRecord) -> some View {
-        let rows = session.stopped ?? []
-        if !rows.isEmpty {
-            ForEach(rows) { stop in
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "stop.circle.fill")
-                        .foregroundStyle(TraceColor.review)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Stopped by Trace")
-                            .font(TraceType.bodyMedium)
-                        Text(stop.identityLabel)
-                            .font(TraceType.caption)
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .lineLimit(2)
-                    }
-                    Spacer(minLength: 8)
-                    Button(copied ? "Copied" : "Restart") {
-                        let command = stop.restartCommand
-                        guard !command.isEmpty else { return }
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(command, forType: .string)
-                        copied = true
-                    }
-                    .buttonStyle(.plain)
-                    .font(TraceType.meta)
-                    .foregroundStyle(TraceColor.brand)
-                    Button("Always keep") {
-                        let kind = stop.identity?.kind ?? "process"
-                        model.keepWorkloadKind(kind, project: project)
-                    }
-                    .buttonStyle(.plain)
-                    .font(TraceType.meta)
-                    .foregroundStyle(TraceColor.brand)
-                }
-            }
-        }
     }
 }

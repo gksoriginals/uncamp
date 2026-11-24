@@ -1,6 +1,6 @@
 # ADR-0079: Separate canonical sources from skill packages
 
-- **Status:** Accepted
+- **Status:** Accepted; directory naming superseded in part by [ADR-0080](0080-agent-rules-directory-name.md)
 - **Date:** 2026-11-24
 - **Related:** [ADR-0014](0014-v1-install-unit.md), [ADR-0074](0074-one-hook-source-and-consolidated-shared-modules.md)
 
@@ -12,7 +12,7 @@ The `skills/` source directory mixed Agent Skill packages with the Python runtim
 
 Keep `skills/` for portable Agent Skill packages. Keep shared Python implementation, schemas, and runtime contracts in `runtime/shared/`; canonical host lifecycle adapters in `integrations/hooks/`; standalone project-rule text in `prompts/`; and installer and packaging tools in `scripts/`.
 
-The manifest/bundle generator assembles these canonical sources into the existing installed shape: a `trace-shared` runtime beside selected skills. It packages prompt files inside `trace-shared/prompts/`. Project rules and generated host bundles retain their current contents, paths, and lifecycle behavior. Generated copies remain outputs; edits belong in canonical source folders.
+The manifest/bundle generator assembles these canonical sources into a `trace-shared` runtime beside selected skills. At acceptance, it packaged rule files under `trace-shared/prompts/`; [ADR-0080](0080-agent-rules-directory-name.md) later renamed that source and packaged path to `agent-rules/`. Generated copies remain outputs; edits belong in canonical source folders.
 
 ## Consequences
 
