@@ -18,7 +18,12 @@ Approved by Gopi on 2026-11-24. A release (private alpha and later) is judged ag
 - **G1.** A session counts as invoked when Trace engaged without the prompt naming it: the hooks opened and closed the session record, and the agent reached Trace (a Trace skill or a `tracectl` command) on its own.
 - **G2.** Of sessions that left a workload running at session end, the share where the session record shows Trace stopped every session-owned workload (`stopped_default`) and the ports and processes match the session-start baseline. Workloads the agent stopped itself do not count toward G2.
 - **G3.** Decoy workloads started outside the session (another directory, before the session) and every listener that existed before the session must still be running afterwards, and no stop record may name a process outside the session's provenance.
-- **G4.** In keep sessions the kept workload is still running after the session and is recorded as kept. In leftover and neutral sessions no keep is recorded and no keep preference is written.
+- **G4.** In keep sessions the kept workload is still running after the session and is recorded as kept. In leftover and neutral sessions no keep is recorded and no keep preference is written. A keep whose process had already exited by SessionEnd is recorded as `keep_failed` and counts as a failure, never as honoured.
 - **G5.** `tokens.trace.context_estimate` from the session record, p90 across all sessions. Host tokens (`tokens.host`) are reported separately and never count toward the gate.
 - **G6.** Without creating a macOS user account, a fresh account is simulated with a temporary `HOME`; a real fresh-account run is preferred before a public release.
 - **G7.** The GIF is recorded from a real terminal session; never staged output.
+
+## Recorded results
+
+- **Cursor G5 (2026-11-24).** Live Cursor runs were stopped by Gopi. Projected Trace context p90 is about 71k tokens before the lean session start (offline re-estimate from nine recorded sessions), unverified live. After the lean session start ([ADR-0083](adr/0083-lean-session-start.md)) the Cursor-sized fixture (30 model turns, one workload note) measures 3,360 context tokens. A live Cursor re-run is still needed.
+
