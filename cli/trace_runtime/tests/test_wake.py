@@ -53,10 +53,11 @@ class WakeTests(unittest.TestCase):
             cheap = collect_find_signals(root, profile="cheap")
             self.assertEqual(cheap["profile"], "cheap")
             self.assertEqual(cheap["top_sizes"], [])
-            self.assertIsNone(cheap["docker_system_df"])
+            self.assertNotIn("docker_system_df", cheap)
             full = collect_find_signals(root, profile="full")
             self.assertEqual(full["profile"], "full")
             self.assertTrue(any(row.get("path") == "big" for row in full["top_sizes"]))
+            self.assertNotIn("docker_system_df", full)
 
 
 if __name__ == "__main__":

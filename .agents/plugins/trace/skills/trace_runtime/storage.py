@@ -202,22 +202,6 @@ def top_folder_sizes(
     return rows[:limit]
 
 
-def docker_system_df() -> dict[str, Any] | None:
-    if not shutil.which("docker"):
-        return {"available": False, "reason": "docker-not-on-path"}
-    proc = _run(Path.cwd(), ["docker", "system", "df", "--format", "{{json .}}"], timeout=45)
-    if proc.returncode != 0:
-        return {"available": False, "reason": (proc.stderr or proc.stdout or "docker-df-failed")[:500]}
-    lines = [line for line in (proc.stdout or "").splitlines() if line.strip()]
-    parsed: list[Any] = []
-    for line in lines:
-        try:
-            parsed.append(json.loads(line))
-        except json.JSONDecodeError:
-            parsed.append({"raw": line})
-    return {"available": True, "rows": parsed}
-
-
 def collect_find_signals(
     project_root: Path | str,
     *,
@@ -226,7 +210,7 @@ def collect_find_signals(
     """Gather find-signal facts.
 
     Profiles, selected explicitly by the harness:
-      full  — worktrees, lockfiles, folder sizes, docker df
+      full  — worktrees, lockfiles, folder sizes
       cheap — worktrees + lockfiles only
     """
     root = Path(project_root).expanduser().resolve()
@@ -243,11 +227,9 @@ def collect_find_signals(
     }
     if mode == "full":
         payload["top_sizes"] = top_folder_sizes(root)
-        payload["docker_system_df"] = docker_system_df()
     else:
-        # Keep keys stable for diffs; empty sizes mean this profile does not run tree sizing.
+        # Empty sizes mean this profile does not run tree sizing.
         payload["top_sizes"] = []
-        payload["docker_system_df"] = None
     return payload
 
 
@@ -421,7 +403,7 @@ def find_signals_main(argv: list[str] | None = None) -> int:
         "--profile",
         choices=("full", "cheap"),
         default="full",
-        help="full includes sizes/docker; cheap is worktrees+lockfiles (SessionStart)",
+        help="full includes folder sizes; cheap is worktrees+lockfiles (SessionStart)",
     )
     args = parser.parse_args(argv)
     root = trace_project_root(args.project_root)

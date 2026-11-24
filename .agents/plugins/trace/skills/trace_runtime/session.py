@@ -27,8 +27,6 @@ SCHEMA_VERSION = 1
 RESOURCE_METRICS = (
     ("processes", "workloads", "count"),
     ("ports", "workloads", "count"),
-    ("containers", "workloads", "count"),
-    ("simulators", "workloads", "count"),
     ("memory_bytes", "health", "bytes"),
     ("cpu_percent", "health", "percent"),
     ("disk_bytes", "storage", "bytes"),
@@ -152,7 +150,7 @@ def score_session(
     total = len(RESOURCE_METRICS)
     score = int(round(100 * (total - off_count) / total)) if total else 100
     passed = off_count == 0
-    workload_keys = ("processes", "ports", "containers", "simulators")
+    workload_keys = ("processes", "ports")
     workload_before = sum(before[key] for key in workload_keys)
     workload_after = sum(later[key] for key in workload_keys)
     workload_off = any(metric_off(key, before[key], later[key]) for key in workload_keys)

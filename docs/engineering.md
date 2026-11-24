@@ -113,8 +113,6 @@ The session code defines these measured metrics:
 | --- | --- | --- |
 | Processes | Workloads | Count of session-owned PIDs supplied to the point capture; session-start also stores a separate process identity baseline |
 | Ports | Workloads | No port probe is implemented; this field currently reads as zero |
-| Containers | Workloads | Count returned by `docker ps -q` when Docker is available |
-| Simulators | Workloads | Count returned by `xcrun simctl list devices booted` on macOS |
 | Memory bytes | Health | RSS summed for the supplied session-owned PIDs |
 | CPU percent | Health | CPU readings summed for the supplied session-owned PIDs |
 | Disk bytes | Storage | Captured project storage reading, adjusted by measured extra growth where available |

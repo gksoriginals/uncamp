@@ -67,27 +67,14 @@ from .usage_tracking import (
 
 
 # Cheap session baseline and end-of-session health report. No sampler daemon.
-#
-# Container and simulator counts are measurement probes for those session
-# dimensions: ``docker ps -q`` and ``xcrun simctl list devices booted`` count
-# whatever those tools report. They are not a list of names that count. Ports
-# have no probe, so that reading stays 0 instead of a guessed port list.
-
-def _count_lines(command: list[str], timeout: float = 1.5) -> int:
-    try:
-        out = subprocess.check_output(command, text=True, stderr=subprocess.DEVNULL, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
-        return 0
-    return sum(1 for line in out.splitlines() if line.strip())
 
 
 def capture_point(
     *,
     owned_pids: list[int] | None = None,
     disk_bytes: int = 0,
-    include_host_counts: bool = True,
 ) -> dict[str, int]:
-    """One reading. Host container and simulator counts are best-effort."""
+    """One reading of session workloads and process health."""
     pids = list(owned_pids or [])
     memory = 0
     cpu = 0
@@ -110,17 +97,9 @@ def capture_point(
                 cpu += int(float(parts[2]))
             except ValueError:
                 continue
-    containers = 0
-    simulators = 0
-    if include_host_counts:
-        containers = _count_lines(["docker", "ps", "-q"])
-        if sys.platform == "darwin":
-            simulators = _count_lines(["xcrun", "simctl", "list", "devices", "booted"])
     return {
         "processes": len(pids),
         "ports": 0,
-        "containers": containers,
-        "simulators": simulators,
         "memory_bytes": memory,
         "cpu_percent": cpu,
         "disk_bytes": disk_bytes,
@@ -258,7 +237,7 @@ def _open_session(
         return previous
     captured_at = captured_at or datetime.now(timezone.utc).isoformat()
     process_rows = list_processes() if process_rows is None else process_rows
-    point = metrics if metrics is not None else capture_point(include_host_counts=measure_footprint)
+    point = metrics if metrics is not None else capture_point()
     extra = cache_paths_from_json({"cache_paths": list(cache_paths or [])})
     platform = measurement_cache_roots() if platform_cache_roots is None else list(platform_cache_roots)
     scratch_roots = list(tmp_dirs) if tmp_dirs is not None else default_tmp_dirs()
@@ -431,8 +410,7 @@ def _close_session(
     if metrics is None:
         remaining = {row["pid"] for row in [*kept, *result.get("unresolved", [])]} if stop else set()
         disk_baseline = document["baseline"]["metrics"].get("disk_bytes", 0)
-        point = capture_point(owned_pids=sorted(remaining), disk_bytes=disk_baseline + (disk_extra or 0),
-                              include_host_counts=measure_footprint)
+        point = capture_point(owned_pids=sorted(remaining), disk_bytes=disk_baseline + (disk_extra or 0))
     else:
         point = dict(metrics)
         point["disk_bytes"] = int(point.get("disk_bytes") or 0) + int(disk_extra)

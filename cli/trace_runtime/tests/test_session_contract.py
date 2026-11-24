@@ -50,7 +50,7 @@ def _fact(pid, ppid, pgid, command, cwd, started="t0", kind="process"):
 
 class HealthScoreTests(unittest.TestCase):
     def test_back_to_baseline_and_off_count(self):
-        baseline = {"processes": 0, "ports": 0, "containers": 0, "simulators": 0,
+        baseline = {"processes": 0, "ports": 0,
                     "memory_bytes": 0, "cpu_percent": 0, "disk_bytes": 10}
         same = score_session(baseline, baseline, tokens={"trace": 12, "session": 40})
         self.assertTrue(same["health"]["passed"])
