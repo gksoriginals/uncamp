@@ -32,13 +32,13 @@ The source folders are intentionally separate from install output. A project ins
 - `AgentPath.swift` builds the agent process PATH from the current user's login shell and standard macOS executable locations. Login-shell discovery drains output safely and stops waiting after two seconds so shell startup configuration cannot indefinitely block app CLI calls.
 - `TraceStore.swift` reads global CLI status and app preferences, then loads project-scoped status for session history. It builds the project's current Item / Actions view from status events and items.
 - `AppDatabase.swift` writes app-only settings, action journal, session checkpoints and run history under `~/Library/Application Support/Trace/`.
-- `AgentProbe.swift`, `SessionSupervisor.swift`, and `BackgroundReview.swift` probe and run supported agents. The app's headless review commands currently support Cursor (`cursor-agent -p`) and Codex (`codex exec`). The app polls the CLI run state and can cancel the stored process group after checking its identity.
+- `AgentProbe.swift` and `SessionSupervisor.swift` probe supported agents.
 
-The app can configure a discovered project, set its mode, suppress or restore items, set workload keep preferences, set protected paths, and start an agent review. The app is not a cleanup executor: disk actions are proposed and enacted by the coding agent using the CLI's guarded operations.
+The app can configure a discovered project, set its mode, suppress or restore items, set workload keep preferences, and set protected paths. The app is not a cleanup executor: disk actions are proposed and enacted by the coding agent using the CLI's guarded operations.
 
 ### Shared runtime and CLI
 
-`cli/trace_runtime/contracts.py` defines the versioned JSON schemas (`trace.cli/*`, currently contract version 1.3); `cli/trace_runtime/cli_contract.py` implements app-facing commands: `init`, `status`, `projects`, `doctor`, `uninstall`, `prefs`, `memory`, and `run`. Contract errors use a command envelope with an error code and message. The thin `cli/trace_runtime/scripts/tracectl` dispatches other commands to their helper scripts.
+`cli/trace_runtime/contracts.py` defines the versioned JSON schemas (`trace.cli/*`, currently contract version 1.3); `cli/trace_runtime/cli_contract.py` implements app-facing commands: `init`, `status`, `projects`, `doctor`, `uninstall`, `prefs`, and `memory`. Contract errors use a command envelope with an error code and message. The thin `cli/trace_runtime/scripts/tracectl` dispatches other commands to their helper scripts.
 
 The helper command surface includes:
 
@@ -135,11 +135,9 @@ Disk operations pass through shared safety code in `trash.py` and the CLI helper
 
 Linked-worktree review includes checks for active processes, unpushed commits and ignored files unique to the worktree. Recovery helpers can preserve or restore eligible content from Trace rescue storage. Space accounting reports allocated bytes and free-space effects. These checks provide evidence and guardrails; they do not choose a cleanup candidate on the user's behalf.
 
-## App flow and deep review
+## App flow
 
 On launch, `TraceStore` loads app settings and app-owned journals, reads global `tracectl status`, and projects projects, events, current items, decide-later records, totals and activity. It reads status for each project to populate detailed session history. Project setup and preference mutations call CLI commands and refresh the projection.
-
-When a user starts a review, `SessionSupervisor` asks `tracectl run start` to launch the selected Cursor or Codex command in the project directory. The CLI stores the run ID, process identity, command and output log under `~/.trace/app-runs/`. The app polls status and requests cancellation by run ID. Optional hourly review uses the same run mechanism while the app is open and enabled. It is a harness run with the configured agent, not an in-process inventory engine.
 
 ## Project setup, opt-out and uninstall
 

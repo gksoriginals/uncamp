@@ -38,7 +38,6 @@ Argument errors also use this error envelope if a recognized contract command an
 | `prefs ... --json` | `project`, `preferences`; saved changes may include `actions` | Read or update app/project preferences |
 | `projects ... --json` | `projects`, `discoveries` | Scan or manage project discoveries |
 | `memory set --json` | `item`, `event_id` | Append a revision to a current Item / Actions instruction |
-| `run ... --json` | `run_id` | Start, inspect or cancel an agent run |
 
 Additional successful `status` values include `ready`; `init` reports `installed` or `dry-run`; `uninstall` reports `uninstalled` or `dry-run`; preference and project operations report their saved or ready state. The exact payload can include additional fields as the app read model evolves. Consumers should tolerate unknown fields.
 
@@ -83,17 +82,14 @@ tracectl prefs app-set --key KEY --value JSON [--json]
 
 `tracectl note-workload --session-id ID --file FILE|- [--json]` accepts one workload, a list, or `{"workloads":[...]}`. Each workload needs only a live `pid`; Trace fills `pgid` and `ps` `started_at` from the process table, and a sandboxed shell that cannot read `ps` is recorded as unverified for SessionEnd to check. Optional `cwd`, `command`, and harness-chosen `kind` describe the note. A user-requested keep for this session only uses `"keep": true` and optional `"reason": "..."`; SessionEnd verifies that the pid is a workload this session owns before keeping its tree. This is recorded as `kept_requested` at SessionEnd and does not alter project preferences. Standing `keep_workload_kinds` preferences apply only when the user wants that kind always kept. SessionStart's only Trace context is one line pointing at this command ([ADR-0083](adr/0083-lean-session-start.md)). The input schema is `NOTE_WORKLOAD_SCHEMA` in `cli/trace_runtime/contracts.py`.
 
-### `memory` and `run`
+### `memory`
 
 ```text
 tracectl memory set --project PATH --item ID [--base-event-id ID]
                     [--action TEXT] [--memory TEXT] [--json]
-tracectl run start --project PATH --agent cursor|codex [--prompt TEXT] [--background] [--json]
-tracectl run status --run-id ID [--json]
-tracectl run cancel --run-id ID [--json]
 ```
 
-`memory set` changes the current action and/or memory text by appending an event. If `--base-event-id` is supplied and the item has changed since it was read, the command rejects the stale edit. `run start` currently has headless launchers for Cursor and Codex. Run status contains process state and a bounded output tail in addition to the common response fields.
+`memory set` changes the current action and/or memory text by appending an event. If `--base-event-id` is supplied and the item has changed since it was read, the command rejects the stale edit.
 
 ## Helper commands
 

@@ -95,13 +95,6 @@ CLI_CONTRACT_SCHEMAS = {
         },
         "additionalProperties": True,
     },
-    "run": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace run",
-        "type": "object", "required": ["contract", "contract_version", "status", "run_id"],
-        "properties": {"contract": {"const": "trace.cli/run"}, "contract_version": {"const": "1.3"},
-                       "status": {"type": "string"}, "run_id": {"type": "string"}},
-        "additionalProperties": True,
-    },
     "projects": {
         "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace projects",
         "type": "object", "required": ["contract", "contract_version", "status", "projects", "discoveries"],

@@ -28,9 +28,6 @@ struct RootView: View {
         .sheet(item: $model.itemMemoryPresentation) { presentation in
             ItemMemoryView(model: model, item: presentation.item, project: presentation.project)
         }
-        .onChange(of: model.store.settings.backgroundReviewEnabled) { _, _ in
-            model.background.restart()
-        }
     }
 
     @ViewBuilder

@@ -202,7 +202,6 @@ final class TraceStore: ObservableObject {
         nextSettings.preferredAgent = values["preferred_agent"] as? String ?? nextSettings.preferredAgent
         nextSettings.enabledAgents = values["enabled_agents"] as? [String] ?? nextSettings.enabledAgents
         nextSettings.neverTouch = values["never_touch"] as? [String] ?? nextSettings.neverTouch
-        nextSettings.backgroundReviewEnabled = values["background_review_enabled"] as? Bool ?? nextSettings.backgroundReviewEnabled
         var nextSkillsOptIn = skillsOptIn
         if let skills = values["skills_by_agent"] as? [String: [String]] {
             nextSkillsOptIn = SkillsOptIn(agents: skills.mapValues { names in

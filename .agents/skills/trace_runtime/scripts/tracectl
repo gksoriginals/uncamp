@@ -134,7 +134,7 @@ def _scripts_dir() -> Path | None:
     return None
 
 
-_APP_COMMANDS = {"init", "status", "prefs", "uninstall", "projects", "run", "memory"}
+_APP_COMMANDS = {"init", "status", "prefs", "uninstall", "projects", "memory"}
 
 
 def _usage() -> str:
@@ -145,7 +145,7 @@ def _usage() -> str:
         f"       {TRACE_CLI_NAME} --version\n"
         f"commands: {names}, prefs (keep-workload)\n"
         f"app and installer only (large JSON for the Trace app; agents use brief/session-status): "
-        f"init, status, doctor, uninstall, projects, run, memory\n"
+        f"init, status, doctor, uninstall, projects, memory\n"
         f"Running a helper is not finished Trace work — walk Item / Actions and record.\n"
         f"Allow-rule: permit `{TRACE_CLI_NAME}` "
         f"(or python3 …/trace_runtime/scripts/full_pass.py)."

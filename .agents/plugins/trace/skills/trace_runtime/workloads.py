@@ -68,6 +68,9 @@ _TRACE_ENTRYPOINTS = ("/.trace/hooks/", "/.trace/bin/", "/trace_runtime/scripts/
 
 def _trace_process(row: ProcessFact) -> bool:
     """Recognize Trace's own adapters, workers and CLI by their install paths (ps argv may hold spaces)."""
+    first = row.command.split(None, 1)[0] if row.command else ""
+    if os.path.basename(first) in {"agy", "antigravity", "cursor-agent", "codex", "claude", "windsurf", "gh"}:
+        return False
     return any(marker in row.command for marker in _TRACE_ENTRYPOINTS)
 
 

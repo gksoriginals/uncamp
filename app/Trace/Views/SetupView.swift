@@ -272,7 +272,7 @@ struct SetupView: View {
                 Text("Guardrails")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(TraceColor.textPrimary)
-                Text("Configure protected paths and optional background review.")
+                Text("Configure protected paths.")
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textSecondary)
             }
@@ -294,10 +294,8 @@ struct SetupView: View {
             }
             .traceCard()
 
-            Toggle("Hourly review while Trace is open", isOn: draft.backgroundReview)
-
             DisclosureGroup("Advanced") {
-                Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace's app does not enact cleanup; coding agents move approved files to Trash. Quit ends optional background review.")
+                Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace's app does not enact cleanup; coding agents move approved files to Trash.")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)
                     .padding(.top, 8)

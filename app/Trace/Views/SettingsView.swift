@@ -70,7 +70,7 @@ struct SettingsView: View {
                             .tag(agent)
                         }
                     }
-                    Text("Used for Trace-initiated agent sessions and optional background review. Project wiring follows each project's selected agents.")
+                    Text("Used for Trace-initiated agent sessions. Project wiring follows each project's selected agents.")
                         .font(.caption)
                         .foregroundStyle(TraceColor.textSecondary)
                 }
@@ -170,13 +170,6 @@ struct SettingsView: View {
                 .font(.system(.body, design: .monospaced))
                 .frame(minHeight: 80)
                 .scrollIndicators(.never)
-            }
-
-            Section("Background review") {
-                Toggle("Hourly review while Trace is open", isOn: Binding(
-                    get: { store.settings.backgroundReviewEnabled },
-                    set: { store.settings.backgroundReviewEnabled = $0; staged = true }
-                ))
             }
 
             Section("Privacy") {
@@ -354,7 +347,6 @@ struct SettingsView: View {
             _ = try cli.appPreference("preferred_agent", value: store.settings.preferredAgent)
             _ = try cli.appPreference("enabled_agents", value: store.settings.enabledAgents)
             _ = try cli.appPreference("never_touch", value: store.settings.neverTouch)
-            _ = try cli.appPreference("background_review_enabled", value: store.settings.backgroundReviewEnabled)
             _ = try cli.appPreference("skills_by_agent", value: store.skillsOptIn.agents)
             for agent in enabledAgents {
                 let skills = store.skillsOptIn[agent].skillDirectoryNames
@@ -363,7 +355,6 @@ struct SettingsView: View {
         } catch {
             probeMessage = error.localizedDescription
         }
-        model.background.restart()
         staged = false
         store.refresh()
         Task { await model.scanForProjects() }

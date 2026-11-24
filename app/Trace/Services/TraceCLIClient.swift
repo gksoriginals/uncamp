@@ -124,20 +124,6 @@ struct TraceCLIClient: Sendable {
         let encoded = String(data: data, encoding: .utf8) ?? "null"
         return try runJSON(["prefs", "app-set", "--key", key, "--value", encoded, "--json"])
     }
-
-    func startRun(project: String, agent: String, background: Bool = false) throws -> Response {
-        var args = ["run", "start", "--project", project, "--agent", agent, "--json"]
-        if background { args.append("--background") }
-        return try runJSON(args)
-    }
-
-    func runStatus(id: String) throws -> Response {
-        try runJSON(["run", "status", "--run-id", id, "--json"])
-    }
-
-    func cancelRun(id: String) throws -> Response {
-        try runJSON(["run", "cancel", "--run-id", id, "--json"])
-    }
 }
 
 private final class DataBox: @unchecked Sendable {

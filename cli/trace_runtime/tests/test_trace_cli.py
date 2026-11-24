@@ -52,8 +52,6 @@ class TraceCliTests(unittest.TestCase):
         app = SHARED.parents[1] / "app" / "Trace"
         app_model = (app / "AppModel.swift").read_text(encoding="utf-8")
         client = (app / "Services" / "TraceCLIClient.swift").read_text(encoding="utf-8")
-        supervisor = (app / "Agents" / "SessionSupervisor.swift").read_text(encoding="utf-8")
-        background = (app / "Services" / "BackgroundReview.swift").read_text(encoding="utf-8")
         item_update = (app / "Services" / "ItemMemoryUpdate.swift").read_text(encoding="utf-8")
         self.assertIn('"init"', app_model)
         self.assertIn('"uninstall"', app_model)
@@ -64,11 +62,6 @@ class TraceCliTests(unittest.TestCase):
         self.assertIn('["projects", action, "--path", path, "--json"]', client)
         self.assertIn('"prefs", "suppress-item"', app_model)
         self.assertIn('"memory", "set"', item_update)
-        self.assertIn('startRun(project:', supervisor)
-        self.assertIn('runStatus(id:', supervisor)
-        self.assertIn('cancelRun(id:', supervisor)
-        self.assertIn('background: true', background)
-        self.assertIn('"run", "start"', client)
 
     def _assert_schema(self, name: str, payload: dict) -> None:
         schema = CLI_CONTRACT_SCHEMAS[name]
@@ -147,7 +140,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(payload["contract"], "trace.cli/status")
             self._assert_schema("status", payload)
             self.assertIn("totals", payload)
-            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs", "run", "projects", "memory"})
+            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs", "projects", "memory"})
             self.assertEqual(CONTRACT_VERSION, "1.3")
             for name, schema in CLI_CONTRACT_SCHEMAS.items():
                 self.assertIn("contract", schema["required"])
@@ -396,26 +389,6 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(uninstall.returncode, 0, uninstall.stderr + uninstall.stdout)
             self.assertFalse(json.loads(self._contract_command("status", home, "--json").stdout)["projects"])
             self.assertFalse((home / ".local" / "bin" / "tracectl").exists())
-
-    def test_run_start_status_cancel_use_temp_home_and_report_contract(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp); home = base / "home"; home.mkdir(); project = base / "repo"; project.mkdir()
-            bin_dir = base / "bin"; bin_dir.mkdir()
-            fake_agent = bin_dir / "cursor-agent"
-            fake_agent.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(3)\n")
-            fake_agent.chmod(0o755)
-            started = self._contract_command("run", home, "start", "--project", str(project), "--agent", "cursor", "--json",
-                                              path=f"{bin_dir}:{os.environ.get('PATH','')}")
-            self.assertEqual(started.returncode, 0, started.stderr)
-            state = json.loads(started.stdout)
-            self.assertEqual(state["contract_version"], CONTRACT_VERSION)
-            run_id = state["run_id"]
-            status = self._contract_command("run", home, "status", "--run-id", run_id, "--json")
-            self.assertEqual(status.returncode, 0, status.stderr)
-            cancelled = self._contract_command("run", home, "cancel", "--run-id", run_id, "--json",
-                                               path=f"{bin_dir}:{os.environ.get('PATH','')}")
-            self.assertEqual(cancelled.returncode, 0, cancelled.stderr)
-            self.assertIn(json.loads(cancelled.stdout)["status"], {"cancelled", "completed"})
 
     def test_installed_cli_resolves_helpers_from_host_skills(self) -> None:
         """Simulate ~/.local/bin/tracectl without sibling full_pass.py (the live bug)."""

@@ -644,71 +644,6 @@ def _set_item_memory(project: Path, item_id: str, action: str | None, memory: st
     return {"item": item_id, "event_id": revised["event_id"], "previous_event_id": previous["event_id"]}
 
 
-def _run_command(args, home: Path) -> dict:
-    run_dir = home / ".trace" / "app-runs"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    run_id = getattr(args, "run_id", None) or ("run-" + os.urandom(12).hex())
-    state_path = run_dir / f"{run_id}.json"
-    if args.run_action == "start":
-        if not args.agent or not args.project:
-            raise ValueError("run start requires --agent and --project")
-        project = args.project.expanduser().resolve()
-        prompt = args.prompt or (
-            "Review the project using the installed Trace skills. Read preferences and current Item / Actions, "
-            "research unfamiliar resources, inspect relevant evidence, and record clear updates with the memory writer. "
-            "Ask the user in the coding harness when ownership or disk consent is unclear. Do not enact Trash from this run."
-        )
-        agents = {"cursor": ["cursor-agent", "-p", prompt], "codex": ["codex", "exec", prompt]}
-        command = agents.get(args.agent)
-        if command is None:
-            raise ValueError(f"headless review is not supported for agent: {args.agent}")
-        executable = shutil.which(command[0])
-        if not executable:
-            raise ValueError(f"agent executable unavailable: {command[0]}")
-        log_path = run_dir / f"{run_id}.log"
-        with log_path.open("ab") as log:
-            proc = subprocess.Popen([executable, *command[1:]], cwd=project, stdin=subprocess.DEVNULL,
-                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        state = {"run_id": run_id, "status": "running", "agent": args.agent,
-                 "project": str(project), "pid": proc.pid, "process_group": proc.pid,
-                 "command": [executable, *command[1:]], "log": str(log_path),
-                 "started_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
-        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-        if args.background:
-            prefs = _read_app_preferences(home)
-            prefs["background_review"] = {"enabled": True, "run_id": run_id, "project": str(project),
-                                          "agent": args.agent, "started_at": state["started_at"]}
-            _write_app_preferences(home, prefs)
-        return state
-    if not state_path.is_file():
-        raise ValueError(f"run not found: {run_id}")
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    pid = int(state.get("pid") or 0)
-    alive = False
-    if pid > 0:
-        try:
-            os.kill(pid, 0)
-            alive = True
-        except OSError:
-            alive = False
-    if args.run_action == "cancel" and alive:
-        try:
-            expected_group = int(state.get("process_group") or pid)
-            if pid == expected_group and os.getpgid(pid) == expected_group:
-                os.killpg(int(state.get("process_group") or pid), 15)
-                state["status"] = "cancelled"
-            else:
-                raise ValueError("run process identity changed; not cancelling")
-        except ProcessLookupError:
-            alive = False
-    elif not alive and state.get("status") == "running":
-        state["status"] = "completed"
-        state["finished_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
-    state["output"] = Path(state["log"]).read_text(encoding="utf-8", errors="replace")[-32000:] if state.get("log") else ""
-    state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    return state
-
-
 def _move_to_trash(path: Path, home: Path, dry: bool, *, installed_metadata: bool = False, purge_records: bool = False) -> str:
     if not path.exists() and not path.is_symlink(): return f"missing: {path}"
     if dry: return f"would move to Trash: {path}"
@@ -962,10 +897,6 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
     app_set = pref_subs.add_parser("app-set"); app_set.add_argument("--key", required=True); app_set.add_argument("--value", required=True); app_set.add_argument("--json", action="store_true")
     memory = subs.add_parser("memory"); memory_subs = memory.add_subparsers(dest="memory_action", required=True)
     memory_set = memory_subs.add_parser("set"); memory_set.add_argument("--project", type=Path, required=True); memory_set.add_argument("--item", required=True); memory_set.add_argument("--base-event-id"); memory_set.add_argument("--action"); memory_set.add_argument("--memory"); memory_set.add_argument("--json", action="store_true")
-    run = subs.add_parser("run"); run_subs = run.add_subparsers(dest="run_action", required=True)
-    run_start = run_subs.add_parser("start"); run_start.add_argument("--project", type=Path, required=True); run_start.add_argument("--agent", required=True); run_start.add_argument("--prompt"); run_start.add_argument("--background", action="store_true"); run_start.add_argument("--json", action="store_true")
-    for action in ("status", "cancel"):
-        p = run_subs.add_parser(action); p.add_argument("--run-id", required=True); p.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     home = Path.home()
     if args.command == "prefs":
@@ -1029,13 +960,6 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
             _contract_error("memory", code, message, as_json=args.json)
             return 2
         _emit("memory", {"status": "saved", **result}, args.json); return 0
-    if args.command == "run":
-        try:
-            result = _run_command(args, home)
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            _contract_error("run", "invalid_request", str(exc), as_json=args.json)
-            return 2
-        _emit("run", result, args.json); return 0
     detected = detect_hosts(home)
     if args.command == "init":
         if args.disable_host or args.enable_host:

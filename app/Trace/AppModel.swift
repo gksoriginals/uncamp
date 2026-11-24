@@ -59,7 +59,6 @@ final class AppModel: ObservableObject {
 
     let store: TraceStore
     let supervisor: SessionSupervisor
-    let background: BackgroundReview
 
     private var cancellables = Set<AnyCancellable>()
 
@@ -68,10 +67,8 @@ final class AppModel: ObservableObject {
         let supervisor = SessionSupervisor()
         self.store = store
         self.supervisor = supervisor
-        self.background = BackgroundReview()
         self.destination = store.hasCompletedSetup ? .home : .setup
         self.setupDraft = SetupDraft.from(store: store)
-        background.configure(store: store, supervisor: supervisor)
 
         store.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
@@ -106,20 +103,17 @@ final class AppModel: ObservableObject {
 
     func updateItem(_ item: ItemInstruction, project: ProjectIndexRow, action: String?, memory: String?) {
         guard !supervisor.isBusy, itemUpdate?.busy != true else { return }
-        background.isPaused = true
         let update = ItemMemoryUpdate(item: item, project: project, store: store,
                                      agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor)
         itemUpdate = update
         itemUpdateSubscription = update.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         Task {
             await update.run(action: action, memory: memory)
-            background.isPaused = false
         }
     }
 
     func cancelItemUpdate() async {
         await itemUpdate?.cancel()
-        background.isPaused = false
     }
 
     func openMain(to dest: Destination) {
@@ -415,7 +409,6 @@ final class AppModel: ObservableObject {
         store.settings.preferredAgent = setupDraft.preferredAgent.rawValue
         store.settings.selectedRoots = setupDraft.projectPaths
         store.settings.neverTouch = setupDraft.neverTouch
-        store.settings.backgroundReviewEnabled = setupDraft.backgroundReview
         store.settings.optedOutProjects = setupDraft.optedOutProjects
         store.settings.enabledAgents = setupDraft.enabledAgents.map(\.rawValue).sorted()
         _ = try TraceCLIClient().appPreference("project_roots", value: setupDraft.projectPaths)
@@ -424,8 +417,6 @@ final class AppModel: ObservableObject {
         _ = try TraceCLIClient().appPreference("enabled_agents", value: setupDraft.enabledAgents.map(\.cliHost).sorted())
         _ = try TraceCLIClient().appPreference("skills_by_agent", value: setupDraft.skillsByAgent.mapValues(\.skillDirectoryNames))
         _ = try TraceCLIClient().appPreference("never_touch", value: setupDraft.neverTouch)
-        _ = try TraceCLIClient().appPreference("background_review_enabled", value: setupDraft.backgroundReview)
-        background.restart()
     }
 }
 
@@ -470,7 +461,6 @@ struct SetupDraft {
     var projectPaths: [String] = []
     var suggestedPaths: [String] = []
     var neverTouch: [String] = []
-    var backgroundReview = false
     var optedOutProjects: [String] = []
     var lastMessage = ""
 
@@ -522,7 +512,6 @@ struct SetupDraft {
         d.preferredAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
         d.projectPaths = store.settings.selectedRoots
         d.neverTouch = store.settings.neverTouch
-        d.backgroundReview = store.settings.backgroundReviewEnabled
         d.optedOutProjects = store.settings.optedOutProjects
         return d
     }
