@@ -247,6 +247,10 @@ def _default_transcript(host: str, identifier: str) -> str | None:
     elif host == "claude":
         projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser() / "projects"
         matches = list(projects.glob(f"*/{identifier}.jsonl"))
+    elif host == "cursor":
+        projects = Path.home() / ".cursor" / "projects"
+        matches = [*projects.glob(f"*/agent-transcripts/{identifier}/{identifier}.jsonl"),
+                   *projects.glob(f"*/agent-transcripts/{identifier}.jsonl")]
     else:
         return None
     return str(max(matches, key=lambda path: path.name)) if matches else None
@@ -324,6 +328,14 @@ def _inspect_transcript(rows, identifier: str, *, stream: bool = False) -> tuple
             elif call in pending and item.get("type") in {"function_call_output", "custom_tool_call_output"}:
                 turn += 1
                 _sample(pending.pop(call), item.get("output", ""), turn, samples)
+        elif kind is None and row.get("role") == "assistant":
+            # Cursor agent transcripts: one row per model turn; tool results are not stored,
+            # so the metered CLI receipts supply sizes and this supplies positions.
+            turn += 1
+            content = (row.get("message") or {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    _sample(block.get("input") or {}, "", turn, samples)
         elif kind in {"assistant", "user"}:
             content = (row.get("message") or {}).get("content")
             if isinstance(content, list):
@@ -342,7 +354,7 @@ def _inspect_transcript(rows, identifier: str, *, stream: bool = False) -> tuple
     combined = {}
     for delta in (complete_turns or responses).values():
         for key, value in delta.items():
-            combined[key] = combined.get(key, 0) + value
+            combined[key] = (combined.get(key) or value) if isinstance(value, bool) else combined.get(key, 0) + value
     return combined, samples
 
 

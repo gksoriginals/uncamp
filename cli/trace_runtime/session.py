@@ -433,7 +433,10 @@ FIELDS = {
     "output": ("output", "output_tokens", "completion_tokens"),
     "total": ("total", "total_tokens"),
     "cached": ("cached", "cached_input_tokens", "cached_tokens", "cache_read_tokens", "cache_read_input_tokens"),
+    "cache_write": ("cache_write", "cache_creation_input_tokens", "cache_write_tokens", "cache_creation_tokens"),
 }
+# Providers that report cache reads/writes beside (not inside) input tokens (Claude, Cursor).
+_ADDITIVE_CACHE_KEYS = {"cachereadinputtokens", "cachecreationinputtokens", "cachereadtokens", "cachewritetokens"}
 
 
 def counts(data: dict | None) -> dict:
@@ -446,7 +449,11 @@ def counts(data: dict | None) -> dict:
                 result[target] = value
                 break
     if "input" in result and "output" in result:
-        result.setdefault("total", result["input"] + result["output"])
+        additive = bool(_ADDITIVE_CACHE_KEYS & set(source)) or source.get("cacheadditive") is True
+        if additive:
+            result["cache_additive"] = True
+        result.setdefault("total", result["input"] + result["output"] + (
+            result.get("cached", 0) + result.get("cache_write", 0) if additive else 0))
     return result
 
 
