@@ -356,6 +356,46 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertFalse(_defer_to_project_adapter(self.project, global_adapter, "codex"))
         self.assertFalse(_defer_to_project_adapter(self.project, local / "enqueue.py", "claude"))
 
+    def test_kept_child_keeps_its_launcher_and_live_birth_may_be_unknown(self):
+        from trace_runtime.workloads import plan_stops
+        stamp = "Thu Jan  1 00:00:05 2026"
+        launcher = ProcessFact(300, 1, 300, stamp, str(self.project), "npm run dev")
+        server = ProcessFact(301, 300, 300, stamp, str(self.project), "node server.js")
+        note = ProcessFact(301, 300, 300, stamp, str(self.project), "node server.js", kind="preview",
+                           birth=123, keep_requested=True)
+        to_stop, kept, _ = plan_stops([note], [launcher, server], project_root=str(self.project),
+                                      session_started_at="2025-12-31T00:00:00Z", baseline=[],
+                                      attributable=set(), host_descendants=set(), protected=set())
+        self.assertEqual(sorted(row.pid for row in kept), [300, 301])
+        self.assertEqual(to_stop, [])
+
+    def test_session_end_cli_defers_to_live_hook_owned_session(self):
+        from trace_runtime.hook_lifecycle import hook_owned_and_live
+        ident = "hook-owned"
+        started = "2026-01-01T00:00:00Z"
+        anchor = {"pid": 400, "pgid": 400, "started_at": started, "birth": None,
+                  "parent": {"pid": 401, "pgid": 401, "started_at": started, "birth": None}}
+        open_session(self.project, session_id=ident, project_id="p", host_anchor=anchor,
+                     captured_at=started, measure_footprint=False, process_rows=[])
+        host = ProcessFact(401, 1, 401, started, "/", "host")
+        self.assertTrue(hook_owned_and_live(self.project, ident, [host]))
+        self.assertFalse(hook_owned_and_live(self.project, ident, []))
+
+    def test_host_helpers_are_not_stopped_but_their_children_can_be(self):
+        stamp = "2026-01-01T00:00:00Z"
+        helper = ProcessFact(130, 1, 130, stamp, str(self.project),
+                             f"{Path.home()}/.codex/computer-use/Helper.app/Contents/MacOS/Helper turn-ended {{}}")
+        ide = ProcessFact(131, 1, 131, stamp, str(self.project), "/Applications/Cursor.app/Contents/MacOS/Cursor Helper")
+        shell = ProcessFact(132, 131, 132, stamp, str(self.project), "node server.js")
+        signals = []
+        result = stop_session_workloads([], project_root=str(self.project), session_started_at=stamp,
+                                        baseline=[], live=[helper, ide, shell],
+                                        signal_one=lambda pid, sig: signals.append(pid),
+                                        signal_group=lambda pgid, sig: signals.append(pgid))
+        self.assertNotIn(130, signals)
+        self.assertNotIn(131, signals)
+        self.assertIn(132, [row["pid"] for row in result["stopped"]] + signals)
+
     def test_trace_adapter_and_cli_processes_are_not_stop_candidates(self):
         stamp = "2026-01-01T00:00:00Z"
         worker = ProcessFact(120, 1, 120, stamp, str(self.project),

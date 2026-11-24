@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+from pathlib import Path
 import time
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -69,6 +70,33 @@ def _trace_process(row: ProcessFact) -> bool:
     return any(marker in row.command for marker in _TRACE_ENTRYPOINTS)
 
 
+_HOST_ROOTS: tuple[str, ...] | None = None
+
+
+def _host_roots() -> tuple[str, ...]:
+    """Host config and app bundle roots, read from the install manifest's host profiles."""
+    global _HOST_ROOTS
+    if _HOST_ROOTS is None:
+        try:
+            from .host_profiles import load_host_profiles
+            profiles = load_host_profiles().values()
+        except (OSError, ValueError, KeyError):
+            profiles = []
+        home = str(Path.home())
+        roots = {f"{home}/{folder.strip('/')}/" for profile in profiles for folder in profile.get("dirs", ())}
+        roots |= {f"/{app.strip('/')}/" for profile in profiles for app in profile.get("apps", ())}
+        _HOST_ROOTS = tuple(sorted(roots))
+    return _HOST_ROOTS
+
+
+def _host_infrastructure(row: ProcessFact) -> bool:
+    """A coding host's own helpers (notifiers, plugin servers) run from the host's config or app bundle.
+
+    They belong to the host, not to the session's work, so they are never stop candidates."""
+    executable = row.command.split(" --", 1)[0]
+    return any(root in executable for root in _host_roots())
+
+
 _START_SKEW = __import__("datetime").timedelta(seconds=2)
 
 
@@ -100,7 +128,7 @@ def identity_matches(live: ProcessFact, expected: ProcessFact) -> bool:
     if expected.cwd and live.cwd:
         if os.path.realpath(expected.cwd) != os.path.realpath(live.cwd):
             return False
-    if expected.birth is not None and live.birth != expected.birth:
+    if expected.birth is not None and live.birth is not None and live.birth != expected.birth:
         return False
     return True
 
@@ -192,10 +220,15 @@ def plan_stops(
                 members.add(row.pid)
         owned_ids.update(members)
         kinds.update(dict.fromkeys(members, expected.kind))
-        if expected.keep_requested:
-            kept_ids.add(pid)
-        elif pid in keep_pids or expected.kind.strip().lower() in keep_kinds:
+        if expected.keep_requested or pid in keep_pids or expected.kind.strip().lower() in keep_kinds:
             kept_ids.update(members)
+    # Stopping a launcher (for example a package-runner parent) can take its kept child
+    # down with it, so a kept process also keeps its session-owned ancestors.
+    for pid in list(kept_ids):
+        parent = by_pid.get(by_pid[pid].ppid) if pid in by_pid else None
+        while parent and parent.pid in owned_ids and parent.pid not in kept_ids:
+            kept_ids.add(parent.pid)
+            parent = by_pid.get(parent.ppid)
     candidates: list[ProcessFact] = []
     if session_started_at:
         for row in live:
@@ -437,6 +470,8 @@ def stop_session_workloads(
     trace_entrypoints = {row.pid for row in table if _trace_process(row)}
     if trace_entrypoints:
         protected.update(descendants(table, trace_entrypoints))
+    # Only the host helper itself: an IDE's agent terminals descend from its app bundle.
+    protected.update(row.pid for row in table if _host_infrastructure(row))
     by_pid = {row.pid: row for row in table}
     # Our callers (and siblings in our helper process group) are never candidates or stops.
     parent = by_pid.get(self_pid)

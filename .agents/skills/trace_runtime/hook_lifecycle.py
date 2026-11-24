@@ -470,6 +470,20 @@ def resolve(project_root: Path, requested: str | None):
     return root, identifier, aliases, anchor, rows
 
 
+def hook_owned_and_live(root: Path, identifier: str, rows) -> bool:
+    """True while a hook-opened session's host (anchor or its parent) is still running."""
+    try:
+        document = read_session(root, identifier)
+    except (OSError, ValueError, KeyError, SchemaError):
+        return False
+    anchor = document.get("host_anchor")
+    if document.get("ended_at") or document.get("late_open") or not isinstance(anchor, dict):
+        return False
+    return any(isinstance(identity, dict) and any(
+        anchor_matches(row, identity, check_group=False) and not row.state.startswith("Z") for row in rows)
+        for identity in (anchor, anchor.get("parent")))
+
+
 def ensure_window(root, identifier, anchor, rows, *, project_id=None, agent="unknown", cache_paths=None):
     missing = not session_file(root, identifier).is_file()
     document = open_session(root, session_id=identifier, project_id=project_id or root.name,

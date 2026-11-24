@@ -18,6 +18,7 @@ from _runtime_path import ensure_trace_runtime  # noqa: E402
 ensure_trace_runtime()
 
 from trace_runtime.hook_lifecycle import (
+    hook_owned_and_live,
     LATE_WARNING, _safe_input_path, close_session, footprint_summary, resolve, session_summary,
 )  # noqa: E402
 from trace_runtime.coverage_ledger import record_pass
@@ -70,9 +71,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     shared: dict = {}
     try:
-        root, identifier, aliases, anchor, _ = resolve(args.project_root, args.session_id)
+        root, identifier, aliases, anchor, rows = resolve(args.project_root, args.session_id)
         if not session_file(root, identifier).is_file():
             print(LATE_WARNING, file=sys.stderr)
+        elif hook_owned_and_live(root, identifier, rows):
+            # ADR-0073: the host's SessionEnd hook closes this session; closing it early
+            # would end the stop window before the session's workloads are done.
+            print("This session is closed by the host's SessionEnd hook; nothing to do now.")
+            return 0
         document = close_session(
             root,
             session_id=identifier,
