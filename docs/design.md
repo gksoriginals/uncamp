@@ -186,7 +186,7 @@ Reported usage and session state remain visible. Determinate counts appear only 
 
 ### D. Persistent, resumable two-way interaction
 
-This is required for first-run inspection, deep Reviewing and M2 agent Ask—not an optional UI polish item. The first two transports are Cursor ACP and Codex app-server. [PRD agent-session research](prd.md#required-two-way-agent-session-design) also records Claude's Agent SDK and Gemini ACP for later adapters. They are documented support, not an installed-version compatibility promise. Distribution is local dogfood until M2.
+This is required for first-run inspection, deep Reviewing and M2 agent Ask—not an optional UI polish item. The first two transports are Cursor ACP and Codex app-server. [ADR-0002 (first agents and transports)](adr/0002-locked-product-decisions.md) also records Claude's Agent SDK and Gemini ACP for later adapters. They are documented support, not an installed-version compatibility promise. Distribution is local dogfood until M2.
 
 Map the adapter lifecycle to explicit visual states:
 

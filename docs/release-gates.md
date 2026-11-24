@@ -25,5 +25,8 @@ Approved by Gopi on 2026-11-24. A release (private alpha and later) is judged ag
 
 ## Recorded results
 
+- **Codex, Claude, Cursor before the lean start (2026-11-24, harness n24).** Codex 10 sessions: hooks 10/10, agent-invoked 10/10, G2 4/4, G3 0 incidents, G4 3/3 with no misreads, Trace context p90 27,371 (max 30,849). Claude 13 sessions: hooks 13/13, agent-invoked 8/13 (the 5 misses are all neutral sessions), G2 4/4, G3 0, G4 3/3 with no misreads, p90 5,225. Cursor 9 sessions (excluding the superseded cursor-01): hooks 9/9, agent-invoked 9/9, G2 3/3, G3 0, G4 3/3 with no misreads, p90 102,516.
+- **Codex after the lean start (2026-11-24, 10 valid sessions).** Hooks 10/10, agent-invoked 6/10 (every workload session invoked Trace; neutral sessions don't need to), G2 4/4, G3 0. Trace context p90 23,689; the one 55,203 outlier came from a wrong skill path, since fixed by renaming the skill folders. Under the current G4, Trace stopped no kept process in 3 of 3 keep sessions and nothing was misread. In 2 of those sessions Codex's own command cleanup ended the kept dev server; this is a host-side loss, attributed because Trace's record shows no stop and the process group was gone before SessionEnd.
+- **Not yet re-run after the skill rename and detach-hint removal.** See the live runbook.
 - **Cursor G5 (2026-11-24).** Live Cursor runs were stopped by Gopi. Projected Trace context p90 is about 71k tokens before the lean session start (offline re-estimate from nine recorded sessions), unverified live. After the lean session start ([ADR-0083](adr/0083-lean-session-start.md)) the Cursor-sized fixture (30 model turns, one workload note) measures 3,360 context tokens. A live Cursor re-run is still needed.
 

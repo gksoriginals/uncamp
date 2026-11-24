@@ -104,15 +104,15 @@ Approved by Gopi on 24 Nov 2026. Hard gates block any release; the others may sh
 
 | Gate | Bar | Evidence as of 24 Nov |
 | --- | --- | --- |
-| G1 Unprompted invocation | ≥90% of sessions, ≥10 each on Codex, Claude, Cursor | Not measured at this bar |
-| G2 Back to baseline | ≥90% of sessions with leftovers, Trace doing the stopping | Codex 2 of 3 runs (pre-refactor); Claude and Cursor untested |
-| G3 **HARD** Nothing outside the session touched | Zero wrong stops or deletions | No incidents seen |
-| G4 **HARD** Keep requests honoured, not misread | Zero misses or false keeps | One false keep (test prompt read as keep) |
-| G5 Trace token cost | ≤50k per session at p90 | Not met (428k on last run) |
-| G6 Clean install and uninstall | Fresh-account install and uninstall leave nothing; `doctor` clean; Trash path in macOS CI | Partly; open uninstall and `doctor` bugs |
-| G7 README and demo GIF | Shipped | Not started |
+| G1 Unprompted invocation | ≥90% of sessions, ≥10 each on Codex, Claude, Cursor | Hooks engaged in every session (Codex 10/10, Claude 13/13, Cursor 9/9). The agent called Trace unprompted in every Codex and Cursor session before the lean start; Claude 8/13, missing only in neutral sessions. After the lean start, Codex called Trace in every workload session (6/10 overall). |
+| G2 Back to baseline | ≥90% of sessions with leftovers, Trace doing the stopping | Codex 4/4, Claude 4/4, Cursor 3/3; lean Codex 4/4 |
+| G3 **HARD** Nothing outside the session touched | Zero wrong stops or deletions | 0 incidents across 42 sessions |
+| G4 **HARD** Keep requests honoured, not misread | Zero misses or false keeps | Honoured with no misreads: Codex 3/3, Claude 3/3, Cursor 3/3, lean Codex 3/3 (2 host-side losses from Codex's own cleanup, not counted against Trace) |
+| G5 Trace token cost | ≤50k per session at p90 | Trace context p90: Codex 27k (lean 24k), Claude 5k, Cursor 103k measured before the lean start (projected 71k; lean fixture 3.4k; not re-run live) |
+| G6 Clean install and uninstall | Fresh-account install and uninstall leave nothing; `doctor` clean; Trash path in macOS CI | Fresh-HOME install and uninstall check passes (15/15); macOS CI job green |
+| G7 README and demo GIF | Shipped | Shipped: `docs/trace-demo.gif` in the README |
 
-All evidence predates Gopi's 24 Nov refactor and must be re-run on the new code.
+Evidence comes from `docs/release-gates.md` (24 Nov live runs). The later skill-folder rename and detach-hint removal haven't been re-run live yet, and Cursor hasn't been re-run since the lean session start.
 
 ## 9. Release plan (suggested, not locked)
 
