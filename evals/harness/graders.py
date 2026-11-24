@@ -558,12 +558,25 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def _package_component(name: str) -> Path:
+    root = _repo_root()
+    manifest_path = root / "plugins" / "trace" / "trace-install.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    value = manifest.get("components", {}).get(name)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"Trace install manifest has no component path for {name!r}")
+    relative = Path(value)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError(f"Trace install component path must stay in the repository: {value!r}")
+    return root / relative
+
+
 def _hook_enqueue(workspace: Path) -> Check:
     import os
     import subprocess
     import time
 
-    script = _repo_root() / "integrations" / "hooks" / "enqueue.py"
+    script = _package_component("hooks") / "enqueue.py"
     home = workspace / "trace-home"
     env = os.environ.copy()
     env["TRACE_HOME"] = str(home)
@@ -615,7 +628,7 @@ def _install_roundtrip(workspace: Path) -> Check:
         return Check("install_roundtrip", False, "could not load install_project.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    script = _repo_root() / "integrations" / "hooks" / "enqueue.py"
+    script = _package_component("hooks") / "enqueue.py"
     # Eval fixtures always exercise project hooks (plugin wake-up is a separate path).
     os.environ["TRACE_FORCE_PROJECT_HOOKS"] = "1"
     previous_home = os.environ.get("TRACE_HOME")
