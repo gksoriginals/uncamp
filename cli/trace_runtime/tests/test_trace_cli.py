@@ -244,6 +244,9 @@ class TraceCliTests(unittest.TestCase):
                 row = payload["hosts"][host]
                 if any("lifecycle hooks missing" in item for item in row["missing"]):
                     self.assertEqual(row["hooks"], "missing")
+            text = self._contract_command("doctor", home)
+            self.assertEqual(text.stdout.splitlines()[0], f"tracectl doctor: {payload['status']}")
+            self.assertEqual(text.returncode, result.returncode)
 
     def test_project_uninstall_keeps_index_readable(self) -> None:
         from trace_runtime.cli_contract import _unregister_project

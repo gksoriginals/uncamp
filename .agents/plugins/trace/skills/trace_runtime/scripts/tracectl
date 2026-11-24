@@ -17,10 +17,8 @@ from __future__ import annotations
 
 import json
 from contextlib import redirect_stderr, redirect_stdout
-import shlex
 import os
 import runpy
-import shutil
 import sys
 from pathlib import Path
 
@@ -149,129 +147,6 @@ def _usage() -> str:
     )
 
 
-def _doctor(*, as_json: bool = False, project_shim: Path | None = None) -> int:
-    home = Path.home()
-    local_bin = home / ".local" / "bin"
-    cli_path = project_shim or local_bin / TRACE_CLI_NAME
-    which_cli = shutil.which(TRACE_CLI_NAME)
-    which_python3 = shutil.which("python3")
-    path_dirs = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
-    local_on_path = any(
-        p.exists() and p.resolve() == local_bin.resolve() for p in path_dirs
-    )
-    scripts = _scripts_dir()
-    hosts: dict[str, dict] = {}
-    for label, scripts_dir in (
-        ("claude", home / ".claude" / "skills" / "trace_runtime" / "scripts"),
-        ("cursor", home / ".cursor" / "skills" / "trace_runtime" / "scripts"),
-        ("codex/agents", home / ".agents" / "skills" / "trace_runtime" / "scripts"),
-        ("antigravity", home / ".gemini" / "antigravity" / "skills" / "trace_runtime" / "scripts"),
-    ):
-        full_pass = scripts_dir / "full_pass.py"
-        hosts[label] = {
-            "scripts": str(scripts_dir),
-            "present": scripts_dir.is_dir(),
-            "full_pass": str(full_pass) if full_pass.is_file() else None,
-        }
-
-    ok_python = which_python3 is not None
-    ok_cli = cli_path.is_file() and TRACE_CLI_MARKER in cli_path.read_text(
-        encoding="utf-8", errors="ignore"
-    )
-    ok_helpers = scripts is not None and (scripts / "full_pass.py").is_file()
-    ok_host = any(h["full_pass"] for h in hosts.values())
-
-    installs = {}
-    checker = None
-    if scripts and (scripts.parent / "install_manifest.py").is_file():
-        sys.path.insert(0, str(scripts))
-        from _runtime_path import ensure_trace_runtime
-        ensure_trace_runtime()
-        from trace_runtime.install_manifest import check_manifest
-        checker = check_manifest
-    selected = {name: Path(row["scripts"]).parent for name, row in hosts.items() if row["present"]}
-    if project_shim:
-        selected = {"project": project_shim.parent.parent / "skills" / "trace_runtime"}
-    for name, bundle in selected.items():
-        installed_cli = bundle / "scripts" / TRACE_CLI_NAME if project_shim else cli_path
-        installs[name] = checker(bundle, installed_cli, launcher=project_shim) if checker else {
-            "status": "stale", "reasons": ["install manifest support missing"]}
-    source_dir = Path(__file__).resolve().parents[3]
-    marker = home / ".trace" / "skills_source.txt"
-    if not (source_dir / "scripts" / "install-skills.sh").is_file() and marker.is_file():
-        source_dir = Path(marker.read_text().strip())
-    for name, row in installs.items():
-        if row["status"] != "stale" or row.get("reinstall"):
-            continue
-        if name == "project":
-            row["reinstall"] = shlex.join(["python3", str(source_dir / "scripts" / "install_project.py"),
-                                           "--project", str(project_shim.parents[2]), "--mode", "local"])
-        else:
-            row["reinstall"] = shlex.join(["bash", str(source_dir / "scripts" / "install-skills.sh")
-                                           if (source_dir / "scripts" / "install-skills.sh").is_file()
-                                           else "./scripts/install-skills.sh", "--host", name.split("/")[0]])
-    stale = any(row["status"] == "stale" for row in installs.values())
-    advice: list[str] = [f"Reinstall {name}: {row['reinstall']}"
-                         for name, row in installs.items() if row["status"] == "stale"]
-    if not ok_python:
-        advice.append("Install python3 on PATH (hooks call `python3 …`).")
-    if not ok_cli:
-        advice.append(f"Run ./scripts/install-skills.sh so ~/.local/bin/{TRACE_CLI_NAME} is installed.")
-    elif not which_cli:
-        advice.append(f"Add $HOME/.local/bin to PATH so `{TRACE_CLI_NAME}` resolves.")
-    if not ok_helpers:
-        advice.append(
-            "Helpers missing: install skills "
-            f"(./scripts/install-skills.sh --host claude|cursor|all) so "
-            f"~/.<host>/skills/trace_runtime/scripts/full_pass.py exists."
-        )
-    advice.append(
-        f"Harness allow-rule: permit `{TRACE_CLI_NAME}` once (preferred), or "
-        "`python3` + …/trace_runtime/scripts/full_pass.py. "
-        "Do not use macOS /usr/bin/trace or a Homebrew python3.x path."
-    )
-    advice.append(
-        "Helpers are not finished work: after full-pass, find/record Item / Actions."
-    )
-
-    payload = {
-        "ok": ok_python and ok_cli and ok_helpers and not stale,
-        "status": "stale" if stale else ("current" if ok_python and ok_cli and ok_helpers else "incomplete"),
-        "installs": installs,
-        "version": TRACE_CLI_VERSION,
-        "marker": TRACE_CLI_MARKER,
-        "cli_name": TRACE_CLI_NAME,
-        "python3": which_python3,
-        "tracectl_which": which_cli,
-        "tracectl_installed": str(cli_path) if ok_cli else None,
-        "helpers_scripts_dir": str(scripts) if scripts else None,
-        "local_bin_on_path": local_on_path,
-        "hosts": hosts,
-        "allow_rule": TRACE_CLI_NAME,
-        "advice": advice,
-        "ok_host_skills": ok_host,
-    }
-    if as_json:
-        print(json.dumps(payload, indent=2, ensure_ascii=False))
-    else:
-        status = payload["status"]
-        print(f"{TRACE_CLI_NAME} doctor ({TRACE_CLI_VERSION}): {status}")
-        print(f"  python3: {which_python3 or 'MISSING'}")
-        print(f"  {TRACE_CLI_NAME} on PATH: {which_cli or 'no'}")
-        print(f"  installed CLI: {payload['tracectl_installed'] or 'MISSING'}")
-        print(f"  helpers dir: {payload['helpers_scripts_dir'] or 'MISSING'}")
-        print(f"  ~/.local/bin on PATH: {local_on_path}")
-        for name, row in hosts.items():
-            mark = "yes" if row["full_pass"] else ("dir only" if row["present"] else "no")
-            print(f"  skills[{name}]: {mark}")
-        for name, row in installs.items():
-            print(f"  {name}: {row['status']}")
-        print("advice:")
-        for line in advice:
-            print(f"  - {line}")
-    return 0 if payload["ok"] else 1
-
-
 def _dispatch(args: list[str], shim: Path | None) -> int:
     if not args or args[0] in {"-h", "--help", "help"}:
         print(_usage())
@@ -292,10 +167,8 @@ def _dispatch(args: list[str], shim: Path | None) -> int:
         from trace_runtime.cli_contract import main as contract_main
         return contract_main(args, project_shim=shim)
     if args[0] == "doctor":
-        if "--json" in args[1:]:
-            from trace_runtime.cli_contract import main as contract_main
-            return contract_main(args, project_shim=shim)
-        return _doctor(as_json="--json" in args[1:], project_shim=shim)
+        from trace_runtime.cli_contract import main as contract_main
+        return contract_main(args, project_shim=shim)
     cmd = args[0]
     script_name = COMMANDS.get(cmd)
     if cmd not in COMMANDS:

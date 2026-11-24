@@ -862,7 +862,12 @@ def _remove_global_hooks(host: str, home: Path) -> None:
 
 def _emit(name: str, data: dict, as_json: bool) -> None:
     result = {"contract": f"trace.cli/{name}", "contract_version": CONTRACT_VERSION, **data}
-    print(json.dumps(result, indent=2, ensure_ascii=False) if as_json else f"tracectl {name}: {result.get('status', 'ready')}")
+    if as_json:
+        print(json.dumps(result, indent=2, ensure_ascii=False)); return
+    print(f"tracectl {name}: {result.get('status', 'ready')}")
+    for label in ("missing", "fixes"):
+        for line in result.get(label) or []:
+            print(f"  {label[:-1] if label == 'fixes' else label}: {line}")
 
 
 def _doctor_state(home: Path, detected: dict) -> dict:
