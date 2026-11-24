@@ -4,7 +4,7 @@
   <img src="app/Trace/Assets.xcassets/TraceMark.imageset/trace-mark.png" alt="Trace radar mark" width="112">
 </p>
 
-**Trace helps keep a developer's Mac clean by managing resources created or used during coding work.** It helps coding agents find and understand project resources, keep useful ones, and clean up leftovers safely.
+**Trace's goal is the Mac's idle baseline: when a coding session ends, the Mac is back to how it was before the agent started.** Trace helps keep a developer's Mac clean by managing resources created or used during coding work. It helps coding agents find and understand project resources, keep useful ones, and clean up leftovers safely.
 
 Coding agents can leave behind running processes, temporary files, build data, caches, containers, simulator state, and setup changes. Trace connects these resources to the projects and sessions that use them, so the agent can make informed decisions and the user can see what happened.
 
@@ -61,7 +61,7 @@ The agent chooses what to inspect and decides whether a resource is unwanted. Tr
 
 ## Trace for macOS
 
-The native Mac app is the place to manage configured projects and review their resource history. It shows project instructions and activity, session records and impact; supports project discovery and setup; and lets the user set project preferences, ignored items, and protected paths. It can also launch an agent-led review.
+`tracectl` is the source of truth; the native Mac app is a UI over it. The app is the place to manage configured projects and review their resource history. It shows project instructions and activity, session records and impact; supports project discovery and setup; and lets the user set project preferences, ignored items, and protected paths. It can also launch an agent-led review.
 
 The app launches deep reviews through Cursor or Codex. Trace skills and lifecycle adapters also support other coding-agent hosts, with lifecycle capabilities varying by host. The coding agent performs resource investigation and proposes actions; the app itself does not move project files to Trash.
 
@@ -101,3 +101,7 @@ Start a coding-agent session in that project. Where supported, lifecycle hooks e
 - [Engineering guide](docs/engineering.md) — how the app, agent skills, CLI, session lifecycle, and local records fit together.
 - [CLI contract](docs/cli-contract.md) — command and JSON interfaces.
 - [Release gates](docs/release-gates.md) — the live-session bar a release must meet (G1–G7).
+
+## Licence
+
+No licence has been chosen yet and the repository is private. The licence and the date the repository goes public are open question 3 in the [PRD](docs/prd.md).

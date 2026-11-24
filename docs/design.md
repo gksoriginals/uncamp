@@ -17,18 +17,14 @@ Companion to [the PRD](prd.md) · 11 November 2026 (IST)
 
 This specification describes the complete intended M2 experience. M0 has skills only; M1 implements Setup, local Home, local detailed memory and read-only inspection and never teases enabled cleanup controls that do not work. All unvalidated visual numbers and behavior choices marked **Proposed** are starting decisions for dogfood, not immutable acceptance tests.
 
-### Current Home supplement — Projects and Insights surfaces
+### Current Home supplement — project cards
 
-- Use the top-centered Projects / Insights segmented control to switch full Home content. Projects shows only tracked project cards. Insights fills the same Home canvas. Do not add a resource-type destination, storage tab, monitoring dashboard or new project-detail page. See [ADR-0067](adr/0067-top-centered-home-navigation.md) for the placement decision.
+- Home shows tracked project cards only, each led by its latest session's baseline result ([ADR-0070](adr/0070-session-baseline-and-idle-mac.md)). The Insights page and the "No sessions yet" empty state were removed ([ADR-0075](adr/0075-ui-simplification.md)).
 - Move unconfigured project discoveries to Settings. Show the discovered project path and existing Configure and Dismiss actions there, with a refresh control; the top bar no longer has a Tracked / Unconfigured picker.
-- Make Insights answer how system conditions relate to project work. Lead with projects measured and task readings, grouped under the project that recorded them. Keep storage moved to Trash as separate accounting context; it is not evidence of system improvement.
 - Count only a recorded completed action as an action outcome. Label observed setup changes as changes, not improvements. Call something improved only when comparable evidence supports a change. A current Item / Action instruction, an observation, or an unverified proposal is not a completed improvement. Summarize outcomes by resource type, but do not create a duplicate latest-actions feed; project cards remain the shared surface for all resource Item / Actions.
-- Show actual task-scoped CPU, GPU, system memory, temperature and battery readings recorded under the [resource observation contract](../cli/trace_runtime/resource-observations.md), grouped by project. Include observation time, source and scope per point; clearly distinguish host-wide context from project-process attribution. If a dimension has no recorded value, say so. Do not infer trends, active process use, battery drain, energy savings or causal attribution from storage records or one measurement. Battery charge percentage alone is not a drain measurement. Opening Insights never starts a scan or model call.
 - Resource checks happen when the coding agent's task or session calls for them. Do not add continuous polling, live system telemetry, a background monitor, timer or daemon. A harness may choose a one-time check or a user-approved recurring task using its own features; hooks only enqueue session cues.
-- Keep Insights read-only. The agent asks in its harness and enacts authorized changes; Insights summarizes outcomes and measurements. The existing detailed-memory view remains the route to full item evidence. The separate bell continues to represent deferred decisions.
-- Use the existing Forest / Steel surfaces, typography, semantic colors, pill radius language and accessibility conventions. Let the full Insights page scroll inside the Home canvas while the fixed top and bottom controls remain available. Respect Reduce Motion and Reduce Transparency. Switching surfaces does not dim Home or create a modal flow.
+- Use the existing Forest / Steel surfaces, typography, semantic colors, pill radius language and accessibility conventions.
 
-The Insights page explains system conditions in the context of projects that coding agents ran. It groups recorded task-scoped observations by project, preserves attribution limits, and avoids health scores or causal claims unsupported by comparable evidence. Storage moved to Trash remains accounting context. The shared project card continues to show all resource Item / Actions, including storage and non-storage items. No latest-actions feed is duplicated in Insights.
 
 ## 1. Design direction: “working traces”
 
@@ -37,7 +33,7 @@ The Insights page explains system conditions in the context of projects that cod
 1. **Evidence is the interface.** Show what the artifact belongs to, why it exists and why the decision is credible. A pretty number cannot substitute for a source or uncertainty.
 2. **Colour organizes; words authorize.** Use distinct artifact hues and separate semantic states. Always pair state with a label/icon. Green is not consent.
 3. **One decision, one place.** Skills do everyday hygiene; Home explains outcomes; a deeper Run reviews, proposes action cards and executes one exact consent. Never duplicate Scan/Run/Clean buttons or require dismissal of a celebration before showing the result.
-4. **Dense, calm, fast.** Align paths and tabular numbers. Keep essential evidence visible, details adjacent and navigation instant. No giant whitespace cards or health scores. Charts must encode recorded evidence and its limits; omit decorative charts.
+4. **Dense, calm, fast.** Align paths and tabular numbers. Keep essential evidence visible, details adjacent and navigation instant. No giant whitespace cards. The only score is the session baseline result ([ADR-0070](adr/0070-session-baseline-and-idle-mac.md)); there is no general Mac health score. Charts must encode recorded evidence and its limits; omit decorative charts.
 5. **Reversible by design, honest by default.** Explain what moved, what stayed, what could not be verified and whether free space actually changed. A failure is a usable state, not a dead-end alert.
 
 ### References: borrow an idea, not a skin
@@ -304,7 +300,7 @@ Inline errors offer one specific repair action and selectable concise explanatio
 | [Occam's Razor](https://lawsofux.com/occams-razor/) | S5/S8/S13 | One Ask surface, one consent boundary, one queue; remove duplicate chat/confirmation screens, not essential safety information. |
 | [Paradox of the Active User](https://lawsofux.com/paradox-of-the-active-user/) | S1–S4/S6/S13 | Just-in-time install/gap/safety help instead of a long tutorial; optional question examples use the actual item. |
 | [Pareto Principle](https://lawsofux.com/pareto-principle/) | S5/S6/S8 | Prioritize doubtful queue and useful project insights/large eligible operations; it is not a claim that 20% always drives 80%, nor permission to hide rare serious risks. |
-| [Parkinson's Law](https://lawsofux.com/parkinsons-law/) | S7/S13 | Stop and finish-partial stay available; no artificial user countdown, no token cap, and no rushing consent. |
+| [Parkinson's Law](https://lawsofux.com/parkinsons-law/) | S7/S13 | Stop and finish-partial stay available; no artificial user countdown, no cap on the host agent's tokens (Trace's own overhead has the G5 target), and no rushing consent. |
 | [Peak–End Rule](https://lawsofux.com/peak-end-rule/) | S9–S10/S13 | Clear, honest completion/partial answer and accessible sources; no celebratory false savings. |
 | [Postel's Law](https://lawsofux.com/postels-law/) | S2/S12/S13/session adapters | Tolerate harmless question/path formatting and compatible unknown event fields; be strict about scope, IDs, schema safety and citation provenance. Never liberally accept executable agent text. |
 | [Selective Attention](https://lawsofux.com/selective-attention/) | S5/S7/S8/S13 | One attention request at a time, quiet metadata, visible Stop/tier/unsafe state. No animated decoration competing with an approval. |

@@ -1,294 +1,164 @@
-# Trace — PRD v0.2
+# Trace PRD v2 (draft)
 
-> **Implementation note (21 November 2026):** This PRD contains product intent and historical design detail, not a complete description of the current app. The current checkout uses `default` / `record_only`; the app's Run is review/proposal-only and does not execute Trash; consent and enactment belong to the coding-agent harness. Local memory refresh runs every 15 seconds while active, and optional agent review is hourly while the app process runs. Current code boundaries are summarized in [engineering.md](engineering.md) and [app/README.md](../app/README.md). Where a section describes a different behavior or an unimplemented flow, treat it as proposal/history rather than current behavior.
+**Status:** Draft for Gopi's review · **Owner:** Gopi · **Date:** 24 Nov 2026 (IST) · **Replaces:** docs/prd.md v0.2 (product intent only; engineering lives in ADRs and docs/engineering.md) · **Name:** "Trace" is a working name; the public name is TBD.
 
-> **Implementation update (23 November 2026):** The app is migrating backend actions to contract 1.3. Reviews now launch through headless CLI run commands for Cursor/Codex, item edits use a CLI memory revision, and app configuration is stored through CLI preferences. This remains partial: discovery scanning and some legacy `TraceStore` helpers are still Swift-owned. See [ADR-0077](adr/0077-app-as-cli-contract-surface.md) and the action table in [app/README.md](../app/README.md).
+## 1. Problem
 
-**UI implementation note (23 November 2026; current Home simplification in [ADR-0075](adr/0075-ui-simplification.md)):** Setup does not offer a fixed resource-category selector; project memory defines tracked items. Settings contains project discovery and configuration, agent and skill, guardrail, appearance, and optional background-review controls. Home controls float over the canvas without top or bottom bar backgrounds, with clear reserved space to avoid content overlap. The top Projects / Insights selector and full-page Insights destination have been removed. Home shows tracked project cards and a small bottom-left pill that expands in place to display the four aggregate totals from `tracectl status --json`: sessions back to baseline, processes stopped, disk reclaimed and average Trace tokens per session. It shows `—` for the token average when there are no sessions. Projects without sessions have no empty-state text or icon. The pill is read-only and does not start a scan, model call or monitor. All resource kinds use the same Item / Actions rows in their project cards. Earlier macOS uses a material fallback. Scroll indicators are hidden. See `SetupView`, `SettingsView`, `HomeView`, `Chrome`, and `Theme` for exact behavior.
+Coding agents leave the Mac worse than they found it. On resource-heavy projects (monorepos, containers, local services), agent sessions drain the battery faster, heat the machine and crash processes. The causes are mostly invisible:
 
-Tracked Home project cards start compact with unique item category icons beside the project name (one per distinct symbol, as many as fit; `+N` counts items without a displayed icon), configured coding-agent icons, and reclaimed storage. Clicking the project summary transitions those representative item icons into the expanded vertical Item / Actions view with a subtle spring and soft reveal; every expanded row has its own icon and the project options menu remains independent. Expanded rows show the current instruction wrapping inline within its column, skipping a leading past-status sentence when forward-looking guidance follows. Historical outcome records remain history and are not shown as current actions. All floating glass pills share a height and follow system transparency preferences, including an opaque outlined surface under Reduce Transparency.
+- **Leftover workloads:** dev servers, watchers, daemons (Nx, language servers), containers, simulators and subprocesses that outlive the session that started them.
+- **Local setup:** project config that spawns duplicate services, polls aggressively or rebuilds more than it needs to.
+- **Storage:** build output, dependency trees, shared caches (`~/.npm` and similar) and `/tmp` scratch that grow without anyone deciding they should.
 
-The first tracked project card in the current latest-change ordering starts expanded on Home; other tracked cards start compact.
+Monitors show symptoms after the fact; cleaners guess from names and ages. Neither knows which session created what. The agent does, but nothing makes it clean up after itself.
 
-**Current direction — [ADR-0032](adr/0032-plain-language-item-instructions.md):** Item / Actions replaces the category/behavior/why model. A short plain-language action projects each item's full detailed instruction; edits happen in the detailed memory view through a scoped agent memory update. The Home action summary is read-only. Explicit user instructions establish ongoing authority within scope and conditions, without recurring confirmation. Preserve history, evidence, consumers, fingerprints and consent; defer their app presentation. Harness judgment interprets the instructions. Retire category summaries, Prepare Home and the mandatory completion checker. The sections below are updated where applicable; older cited ADRs retain historical context.
+## 2. Who
 
-**Status:** skills/app split, automatic local refresh and two-way sessions revision; supersedes v0.1. Product decisions in §13 are locked by [ADR-0002](adr/0002-locked-product-decisions.md). How the skills ship is [ADR-0014](adr/0014-v1-install-unit.md). · **Owner:** Gopi · **Updated:** 21 November 2026 (IST) · what/why vs harness how [ADR-0054](adr/0054-what-why-harness-chooses-how.md)
+**Primary (known):** Gopi, running Codex, Claude Code and Cursor on a Mac across heavy projects, often unattended.
 
-Trace is the chosen working name. A closely adjacent AI-agent analytics app and another macOS app already use it; qualify or revisit the public name before launch. Do not assume an unqualified `trace`, `trace-cli` or `tracecli` command is available. This document defines a new product, not another phase of Shed.
+**Assumed next segment (not researched, to validate):** developers on macOS 14+ who run one or more coding agents locally on resource-heavy projects (monorepos, Docker, simulators, local models) and notice heat, battery drain or stray processes.
 
-## 1. One-line pitch
-
-**Trace is project-work resource hygiene inside your coding agents: it improves local setup, retires stale workloads and artifacts with the user, and shows the evidence and outcomes in one Home.**
-
-## 2. Why
-
-**Problem.** Project work creates stored artifacts and starts workloads. Builds, environments, dependencies, worktrees, containers, simulators, agents and local services can use storage and system resources during and after the work that needed them. Project setup can also cause avoidable polling, duplicate services, persistent daemons or oversized build work. A generic cleaner or monitor cannot reliably know which project owns a resource, what still depends on it, or what a setup change would affect. Age and size are not proof of disposability.
-
-**Why now — product hypothesis, not user research.** Coding agents both create this storage and know the task that created it. Capture that context during work rather than reconstructing it from filenames later.
-
-**Why skills beat cleaners.** Hygienic setup helps the harness create efficient project-local setups and improve wasteful ones with evidence. Session-end cleanup resolves session-owned workloads and temporary leftovers while context is fresh. Memory preserves why resources exist, who uses them and what should happen when work ends. The app is the local insights surface, not the process owner or primary cleanup engine.
-
-### Lessons from Shed that shape Trace
-
-- **A full run as the only option burned too many tokens.** This is Gopi's product lesson, not a measured cost-reduction claim. Trace moves everyday work into in-session skills; Home reads local outcomes; deep Run is an explicit fallback/catch-up. The user picks the coding agent. Trace does not set a token or time cap. It shows the usage that Run reported.
-- **The app needs two-way communication with its coding agent.** Gopi reported crashes associated with the old lack of two-way communication; this document does not claim a separately diagnosed crash root cause. Trace must maintain a **persistent, resumable, bidirectional session** for app-agent work: streaming events, follow-up messages, permission/questions, explicit terminal states, deadlines, clean cancellation and recovery. No one-shot fire-and-forget process call that leaves the UI guessing or the child process orphaned. The protocol is a reliability requirement, not a claim that streaming alone prevents crashes.
-
-## 3. Who
-
-Start with Gopi using Cursor and Codex on his Mac, across coding projects and data-intensive work surfaces. Claude and Gemini are later adapters. Expand to other agent-heavy developers only after dogfood establishes usefulness and trust. No interviews, market-size claims or measured user outcomes are assumed. The minimum system is macOS 14.
-
-## 4. Product contract — skills do the everyday work; the app supervises
-
-**Locked split:** skills are not just suggestions for the app to execute later. They work inside coding agents during project work. The app configures that behavior, shows its outcomes and handles uncertainty; a separate, more token-intensive Run catches up or investigates deeply. Opening Home must not start a model call or scan.
-
-**CLI and onboarding:** `tracectl` is the single installer and read-model entrypoint for detected coding agents. `init --host auto` uses evidence from host executables, config directories and app bundles, respects host opt-out markers, and applies the host's documented support tier. `status` exposes project/session outcomes for UI consumers; `doctor` reports missing onboarding surfaces and fix commands. JSON output is versioned and defined by [the CLI contract](cli-contract.md); failures requested as JSON return a command-specific error envelope and nonzero exit status. Uninstall moves host-level packages to Trash and removes tagged host rules; project `.trace` state remains protected.
-
-**Mental model:** (1) Trace supplies **what/why** for project resource hygiene: storage, active workloads, local setup efficiency, and repeated agent work worth making cheaper; (2) one default behaviour is find, research, decide, record, and act with the user's authorization; optional per-project **`record_only`** forbids disk and tool-native removal while session-owned workloads stop by default in both modes ([ADR-0059](adr/0059-collapse-discovery-full-record-only.md)); (3) the coding agent harness chooses **how**—which available skills, tasks, hooks, scripts, tools and user-facing interaction fit that host and repository ([ADR-0054](adr/0054-what-why-harness-chooses-how.md)); (4) the harness writes evidence-backed Item / Actions memory and updates it when conditions change. Trace does not hardcode mechanisms, tools, hooks, UX surfaces, or which resource counts. The harness identifies the resource; Trace applies safety, measurement, and recordkeeping ([ADR-0071](adr/0071-any-resource-no-hardcoded-judgment.md)). When find surfaces a resource or setup pattern without usable memory, the agent researches it, reviews the repo and consumers, then locks a scoped instruction until conflict ([ADR-0047](adr/0047-unknown-kind-research-and-lock.md)). Project code or scripts may change when the user authorizes the improvement; the harness classifies reach and follows repository review and verification. Shared code stays thin safety/enact helpers, not kind-specific policy engines. Skills run when project work, a session boundary or an explicit request makes a check relevant; they do not continuously sample or monitor the system. Lifecycle hooks capture a baseline and close sessions when the host exposes those boundaries. Ask in the coding harness when unsure; emptying macOS Trash is the user's job ([ADR-0063](adr/0063-agent-invoked-resource-lifecycle-no-monitor.md)).
-
-### The three skills and their shared Decide-later contract
-
-1. **Hygienic setup — efficient setup and repeated work.** The skill prompts the harness to inspect how a project creates and runs its workloads and artifacts, then research project-specific opportunities to reduce unnecessary storage, CPU/GPU, memory, background activity or energy use. It records each finding as a scoped Item / Action with evidence, affected dimension, uncertainty, change reach and verification. It may implement a setup change when the user requests or approves it or a current scoped instruction authorizes it; otherwise it presents the issue and proposed change for the user to decide. The harness chooses tasks, hooks, tools and scripts available in that host. Shared or production-facing changes require appropriate verification; the agent does not infer that a local configuration file is production-isolated.
-2. **Session-end cleanup.** Session-owned workloads stop by default in both modes unless a keep preference applies. Trace rechecks pid, start time and pgid before signalling. The harness notes long-running detached workloads and reviews ambiguous ownership. Stored artifacts still need Trash and approval. Skills and lifecycle hooks work without the app UI.
-3. **Memory writer — preserve provenance and useful lessons.** Write compact resource and setup instructions, ownership/consumer evidence, actual setup and retirement outcomes, skill-run coverage receipts and salient lessons. Separate observed, verified, inferred and unknown facts; preserve corrections and successful practices, not every file or command. The app reads the same local evidence as ground truth.
-
-**Uncertainty defaults to asking in the coding harness** ([ADR-0049](adr/0049-full-plugin-enact-loop.md)). A thin deferred note/notification may remain when the user postpones; it is not a required multi-click cleanup path. Legacy **Decide later** is a durable local queue Each item has a stable ID, project/agent/session, affected artifact or action, why it is doubtful, known bytes/completeness, evidence references, what would resolve the doubt, first/last observed time and status. Deduplicate repeated reports; a new observation updates evidence, not notification count. Proposed states: open, planned, deferred, kept, resolved or stale. Nothing is deleted because a queue item is old. A resolved item's outcome remains in local records; meaningful outcomes appear in Trace.
-
-Skills work without the app. They are three portable Agent Skills — hygienic setup, session-end cleanup, and the memory writer — that share one set of schemas, scripts, and safety rules. Descriptions name the concrete situation so the skill can start without the user asking. Install copies them into that host's own skills folder and writes one removable rule into the project's `AGENTS.md`, `.cursor/rules/trace.mdc`, and `CLAUDE.md`. A project that opted out does not get that rule.
-
-Cursor, Codex, and Claude Code install lifecycle hooks where the host supports them. SessionStart captures the process and footprint baseline, then injects the host's session ID and the project-local `tracectl` path. Baseline marks and detailed receipts live in compressed `.trace/state/` sidecars; session JSON remains a compact summary. Agents inspect session state through `tracectl session-status` or `tracectl brief`. The first session command opens a late window when SessionStart is absent. Stop or SessionEnd dispatches a detached helper that closes the same window, records the outcome and usage, and handles the corresponding cue. A host that only fires Stop uses it as its completion boundary. Headless Cursor uses `sessionEnd`. `full-pass` and SessionStart consume pending install cues. Installer handoff preserves other projects' queue rows. Codex users approve hooks in the host trust UI. The harness still reviews setup-change cues, locked Item / Actions and disk consent. See [ADR-0073](adr/0073-hook-owned-session-lifecycle.md).
-
-### App information architecture
-
-Owner revision, 14 November 2026 ([ADR-0015](adr/0015-unified-activity-home.md)): one cross-project **Trace** Home. No History, per-project detail, raw memory browser, or separate queue/result/recovery destination. Projects remain selectable during Setup and manageable in Settings; project names are contextual labels rather than navigation surfaces.
-
-| Surface | Its job | It must not become |
-| --- | --- | --- |
-| **Setup / Settings** | Agents and skills, project/root/category selection, per-project opt-out, appearance theme selection (System / Light / Dark), protected paths, retention and essential preferences. Settings presents as a centered modal window overlay over Home. | Repeated setup, budgets or automatic cleanup authorization. |
-| **Trace — default** | Project cards lead with the latest session: agent, baseline score, dimension chips, token cost, and Item / Actions underneath. A bottom-left pill expands in place to show aggregate CLI status totals. The detailed-memory control remains the place for full item evidence and instructions. | Global chat, a Projects / Insights selector, an Insights page, separate storage/resource pages, a live whole-Mac monitor, category/behavior/why columns, info popups, raw logs or fixed action parsing. |
-| **Project discovery / refresh** | The app asks `tracectl projects scan --json` for project suggestions, unconfigured discoveries, and dismissed paths. Configure uses the CLI project installer; dismiss, restore, and untrack use CLI discovery operations. Home reads its project, item, session, activity, and totals model from `tracectl status --json`. Swift presents decoded contract data and does not run a separate filesystem scanner or Markdown memory parser. | A batch cleanup simulator or intrusive popup wizard. |
-
-### Desktop layout
-
-Keep the current Home hierarchy and clean floating chrome. Move unconfigured discoveries to Settings. Project cards lead with the latest session score and storage, workloads, setup, and health chips ([ADR-0070](adr/0070-session-baseline-and-idle-mac.md)). Projects without a session show no placeholder text or icon. The bottom-left totals pill displays the status contract totals without charts or cards. No model call, scan or live monitor runs from Home. Preserve current project icons, agent identity, accessibility labels and Reduce Motion behavior. Default window is 920×700, minimum 720×560. Current Home presentation follows [ADR-0032](adr/0032-plain-language-item-instructions.md), [ADR-0035](adr/0035-light-and-dark-mode-theme-system.md), [ADR-0070](adr/0070-session-baseline-and-idle-mac.md), and [ADR-0075](adr/0075-ui-simplification.md).
-
-### Skill records feeding Home
-
-Read project memory before resource-producing or setup work. Inspect existing project resources and ask what to do with exact redundant/superseded artifacts or eligible workloads across builds, caches, containers, environments, models and data. Necessary task outputs do not need redundant creation permission; new installations and removals still require explicit consent. Project-specific paths and lifecycle choices belong in memory, never hard-coded into portable skills.
-
-Session-end cleanup performs a scoped read-only inspection, proposes eligible items, queues doubt, and records results even when nothing needs cleanup. The optional structured `cleanup` extension preserves the version-1 envelope: stable operation id, actual outcome, measured bytes/completeness and exact Trash destination for moves; completed scope and inspected paths for `nothing_to_clean`. See [shared contract](../runtime/shared/cleanup-records.md) and [ADR-0016](adr/0016-storage-lifecycle-records.md). Missing/partial evidence is not a clean review. Legacy prose remains readable without invented totals. Run completion and selected bytes never become cleanup savings.
-
-### Items, actions and user instructions
-
-Home shows Item / Actions with one truncated action line per row, a detailed-memory button, and a minus control that ignores an item (writes `.trace/preferences.json` suppressed_items; skills skip that target until restored via the project’s Ignored items list). Paths under `.trace/` are Trace state, never cleanup candidates ([ADR-0042](adr/0042-preferences-and-trace-state.md)). Flipping **Record only → Clean up with consent** (`record_only` → `default`) writes `.trace/reconcile-hint.json` so the next Trace **skill run** (not merely opening the coding agent) re-reads Item / Actions; in `default`, session-end walks **every** current item and follows clear approvals. Enacting decisions is natural plugin behavior: the coding agent chooses when to run Trace and how to carry out decided work with its own tools/memories/checklists/scripts—not a Trace script engine or forced open. The flip itself is not Trash consent ([ADR-0045](adr/0045-full-mode-reconcile-hint.md), [ADR-0059](adr/0059-collapse-discovery-full-record-only.md)). Meaningful item/group names replace type categories; no why column, info icon or explanation popup. Full memory includes detailed reasons, caveats, edge cases and approval scope; standing exact approvals live on `item_instruction.approvals`. Per-decision agent reasoning for review lives in `.trace/decision-log.jsonl` only ([ADR-0043](adr/0043-decision-reasoning-log.md)), not in the Home UI. The Home action summary is read-only. A detail button opens the latest memory for local reading, editing and saving through the selected coding agent; updates show status and usage there. There is no chat UI. Clear changes become a new revision and short summary. The agent may clarify consequential ambiguity, but does not require a second confirmation for clear user instructions. Memory edits establish applicable future behavior, not immediate cleanup execution. See [ADR-0041](adr/0041-per-item-suppress.md).
-
-The same table is available through the trace skill (`/trace` where the host exposes command/skill invocation). Skills use harness judgment to interpret current instructions and investigate conditions. They record changes and outcomes without a mandatory completion ledger. Uncertainty is explicit in the action and persisted to Decide-later when a choice remains unanswered; the app decision bell shows it. Preserve existing safety guards, actual cleanup receipts, evidence and full history. Their future app presentation is not designed here. See ADR-0032.
-
-### Automatic local refresh
-
-Ask Trace is removed. Item/action cards are self-explanatory; Inline action and detailed-memory saves use a scoped agent update with an inline loading state; there is no general chat UI. On launch and foreground activation, Trace refreshes the CLI-owned status read model, including records created while the app was closed. It continues checking every 15 seconds while active, across app surfaces, pausing automatic refresh while an agent session is busy. The refresh is local-only and does not invoke an agent or enact cleanup. See ADR-0030. This is implementation detail, not a promise that the product refresh interval cannot change.
-
-### Required two-way agent session design
-
-Use a dedicated, scope-bound Trace conversation, not a hijack of an unrelated live coding session. Persist project/agent/protocol version, session/thread/turn IDs, last handled event/cursor, scope/policy hash and pending request IDs. Keep the active transport open for interaction; a durable session can survive process teardown/reconnect without keeping an always-on model process alive. Home require neither a live agent process nor a model call.
-
-The adapter contract includes capability/auth handshake; multi-turn send/stream; explicit input/permission replies; completion/error states; handshake, work, idle/liveness and approval-wait deadlines; bounded event/pipe queues; cancellation acknowledgement plus terminal drain; and explicit resume by ID. A heartbeat is liveness, not work progress. On timeout/cancel, interrupt first, drain/close safely, then terminate only owned helpers if needed; persist the resumable checkpoint. Never replay Execute or an approval after reconnect. Reconcile the native action journal before suggesting any continuation, recheck policy and current identity, and ask the user before resuming paid work. Fail visibly if the installed version cannot satisfy this contract; do not fall back to fire-and-forget parsing.
-
-**First adapters are Cursor (ACP) and Codex (app-server).** Claude and Gemini are documented here so a later adapter is not a fresh research project. They are not the M0 or M1 path.
-
-**Research checked 11 November 2026 (IST); capabilities documented, not device-tested:**
-
-| Agent surface | Supported two-way mechanism | Continuity / cancellation / caveats |
-| --- | --- | --- |
-| **Claude Agent SDK** | [Streaming input](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode): persistent interactive input, streamed responses and permission handling. Python [`ClaudeSDKClient`](https://code.claude.com/docs/en/agent-sdk/python) supports multi-exchange sessions and `interrupt()`; The [TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript) supports streaming `AsyncIterable` input with the streaming Query control interface, including interrupt; use the current SDK reference rather than one-shot CLI output parsing. | Capture explicit session ID and [resume it](https://code.claude.com/docs/en/agent-sdk/sessions). Drain interrupted messages before starting the next response. Do not build on removed experimental V2 `createSession` APIs or assume Python one-off `query()` supports interrupts. SDK usage/auth/branding is not identical to detecting an installed Claude Code CLI. |
-| **Codex** | [`codex app-server`](https://developers.openai.com/codex/app-server/), bidirectional JSON-RPC-style requests/server requests and streamed events, default local stdio. | `thread/start` / `thread/resume`, `turn/start`, event/item updates, approval replies, `turn/interrupt` and terminal `turn/completed`. Use the installed version's schema/capabilities. Prefer stdio; no exposed unauthenticated listener. Session history is not filesystem rollback. |
-| **Cursor** | Official [CLI ACP](https://cursor.com/docs/cli/acp): `agent acp`, newline-framed JSON-RPC over stdio. | `initialize`, `session/new` / `session/load`, `session/prompt`, `session/update`, `session/request_permission`, `session/cancel`; explicitly answer blocking `cursor/ask_question` and `cursor/create_plan`. Otherwise the agent can wait forever. Ask/plan modes exist; team-level MCP is not supported in ACP per these docs. |
-| **Gemini CLI** | Official [ACP mode](https://geminicli.com/docs/cli/acp-mode/): `gemini --acp`, JSON-RPC over stdio; core client methods include new/load session, prompt and cancel. | Negotiate [ACP capabilities](https://agentclientprotocol.com/protocol/session-setup); use wire `session/load` only when advertised. Do not assume optional `session/resume` or `session/close` exists just because the generic protocol defines it. Mode/model changes are capability/version dependent. |
-
-**Distribution is local dogfood until M2.** Auth, the shipping path and the public name are decided then. For dogfood, Cursor and Codex use the login the user already completed in that CLI. Codex app-server auth is acceptable for this local use. [Codex's app-server auth guidance](https://developers.openai.com/codex/app-server/#auth-endpoints) still says that authentication is not permitted for commercial or hosted services; that limit is an M2 question. The [Claude SDK overview](https://code.claude.com/docs/en/agent-sdk/overview) says third-party products need approved auth/API or supported cloud-provider methods, not an assumed right to reuse Claude subscription login/rate limits, and its embedded-agent naming is “Claude Agent”/“Claude”, not “Claude Code”. That constraint matters when Claude becomes an adapter, not for the first two. Never read/copy session tokens or credential files to make an integration work. An adapter with unmet permissions/terms stays unavailable while skills and local Home remain useful.
-
-### Setup and onboarding
-
-Use a compact visual stepper; merge the requested six concerns into four meaningful steps, not six obligatory text pages:
-
-1. **Agents & skills:** official agent-logo cards, CLI installed/version and signed-in verified/unknown states; opt-in checkboxes for the three skills. Trace identifies which coding agents are used per project (Cursor, Codex, Claude Code, Antigravity, Windsurf, Copilot), and configures rules and hooks specifically for those agents (ADR-0037). Official vector logos represent each agent as visual icons instead of plain text. The user's default coding agent is used for machine-wide project discovery and basic Trace tasks only. It does not register an MCP server. Whole-agent scope covers that agent's applicable sessions; it is not permission to clean unrelated personal data. Cursor, Codex, Claude, Antigravity, Windsurf, and Copilot are supported.
-2. **Projects & scope:** suggest directories from permitted agent workspace history/IDE/Git evidence and let the user select/deselect or use a folder picker. Discover projects only inside the selected roots and evidenced related stores. Show caches, builds/environments, worktrees, containers, models and project data as illustrated category cards: **all categories on by default**, individually deselectable. Category inclusion means inspect/manage, never blanket deletion permission. Shared caches remain never preselected as actions.
-3. **Guardrails:** never-touch folders; narrow access and Full Disk Access only for an identified need; which coding agent an app run uses (the user picks the agent; Trace does not promise a model picker); Trash/recovery and memory-retention policy; Decide-later notifications; optional background review schedule, off by default, and only while the Trace app is running. There is no menu bar companion. There is no token budget and no time budget. Advanced options expand in place. Do not silently enable an OS notification permission, login item, scheduler or helper that survives quit.
-4. **Save & first run:** concise summary of exact install/config scopes, selected roots/categories, per-project opt-outs and the provider boundary. **Save & first run** saves configuration, installs opted-in skills, verifies host trust/activation and starts a read-only first Reviewing pass. It never authorizes Execute. M1's first run only establishes/read-refreshes insights and returns Home. If no agent is ready, saving without running is an explicit fallback. Usage from that pass is shown afterwards, or “unavailable”.
-
-### Agent-led review and memory boundary
-
-During ordinary coding, Trace skills react when project-work resources surface or their role changes. They review the relevant resource and consumers without holding up development for a full sweep. Project memory stores paths, consumers, local instructions, decisions, evidence and actual review scope. A scoped clean result is useful; missing notes do not prove a complete review. Abstract, modular procedures supported by evidence may be composed as local cross-project skills. They receive project-specific parameters from memory and are reviewed through the host's normal skill flow.
-
-An explicit app Run covers every selected project. The coding harness chooses the relevant skills, tools, research and checks based on each project's current state, reuses sound memory, fills meaningful gaps and reports partial coverage honestly. A successful agent turn alone is not a completed review. Only a separate verified cleanup proposal with evidence can become an action card; an artifact memory note never does. The app shows concise status only; raw agent transcripts go to local run log files under Application Support, not the Home UI. Token usage is shown on the session card and in Insights, with no cap. Run must leave project memory notes (at least a coverage receipt) for the next pass, with `.trace/` kept out of git via local exclude. Trace still does not set a token or time cap. See [ADR-0022](adr/0022-review-first-agent-lifecycle.md).
-
-### Run / cleanup consent — harness-owned ([ADR-0058](adr/0058-harness-owned-consent-no-app-execute.md))
-
-- **Reviewing (optional app pass):** plan and investigate selected projects with the agent the user picked; write memory/proposals. Show concise status; raw transcripts stay in local run logs. There is no token or time budget.
-- **Home Item / Actions:** policy and receipts only. Suggested cleanups are informational; the app does **not** offer Move to Trash / Execute controls.
-- **Consent and enact:** the coding agent harness asks the user (or skips ask only for an exact path + fingerprint already approved). Skills enact via shared Trash helpers with fingerprint recheck. Trace provides no in-app Restore; recovery is macOS Trash ([ADR-0026](adr/0026-no-in-app-restore.md)). Nonreversible tool-native cleanup stays harness-chosen how with `tool_removed` receipts ([ADR-0054](adr/0054-what-why-harness-chooses-how.md), [ADR-0057](adr/0057-coverage-ledger-trash-risk-harness-tools.md)).
-
-### App and CLI boundary
-
-The native app is a UI surface over the versioned `tracectl` JSON contract. It resolves the installed CLI first, supports an explicit `TRACECTL_PATH` fallback, ignores unknown fields, times out calls, and checks the contract major version. Status totals use `tracectl status --json`; project preference reads and writes use `tracectl prefs`. Other current actions remain supported by their existing app implementations until their CLI replacements and action checks are complete. The authoritative action-by-action migration inventory is [app/README.md](../app/README.md). Setup must use `tracectl init --json` and uninstall must use `tracectl uninstall --json` when those controls are exposed.
-
-### Home decisions, feedback and optional schedules
-
-Reviewing a Decide-later item uses its existing memory/evidence and a targeted refresh; it need not start a deep Run across the project. Keep/defer needs no model call. If investigation needs the coding agent, the user accepts that scope first, and the result shows usage afterwards. A proposed removal is approved in the coding harness, not via an in-app Execute sheet.
-
-Insights are visual cards grouped by project: setup change, skill cleanup outcome, important kept/deferred decision, coverage or recovery attention. Distinguish **skill-originated**, **app-run** and **user-authored** events so the north star can be measured honestly. Details and editable learnings are one expansion away.
-
-Feedback remains local and asymmetric: keep/regret can automatically make recommendations more conservative; more aggressive learned rules require confirmation. A question or dismissed informational card alone is not permission to change policy.
-
-**Optional background schedule is a scoped review, not auto-execution.** Off by default; the user names the project and the coding agent, plus frequency and notification choice. It runs only while the Trace app process is running. Quit stops it. There is no menu bar companion, no helper process afterwards, and a missed slot is not made up by a daemon. Never start a whole-disk scan or Execute. It produces insights, Decide-later items and Actions awaiting the user. Suspend when the agent is unavailable, power or access is unsafe, or other work needs the machine. There is no budget to exhaust.
-
-## 5. Scope
-
-**Project-work resources are in scope for understanding and management, not automatically for removal or stopping.** This includes stored artifacts, active workloads, and project-local setup choices that affect how those workloads run:
-
-- Worktrees, generated builds, environments, dependency trees and package/build caches.
-- Containers, images, build caches, volumes, development VMs and simulator artifacts.
-- Local models, downloaded datasets, checkpoints, generated exports and other data-intensive project surfaces.
-- Active builds, tests, development servers, simulators, containers and agent-started processes, including session ownership and current consumers where evidence is available.
-- Project development setup that may cause avoidable resource use, such as watcher behavior, service restart policies, duplicate emulators, build-context scope, per-worktree installations or optional always-on services. The harness researches the actual stack; these are examples, not a required taxonomy.
-- Resource-use signals (CPU/GPU, memory, thermal and battery/energy context) only as task-scoped evidence gathered by the harness when relevant. Each observation labels host context versus project-process attribution, scope and uncertainty. These readings inform a decision; they do not determine abandonment. Trace does not collect continuous telemetry.
-- **Shared caches and stores**, even outside project roots. Keep per-project usage notes: known consumers, evidence source/date, recreation method/cost and explicitly unknown consumers. Count shared allocation once. **Never pre-tick shared resources.** Incomplete attribution means keep or further investigation, not unused.
-
-Source code, original datasets, unique checkpoints and persistent volume contents may explain storage but are sources of truth, not expendable artifacts. A named category or logged creation event never establishes safety.
-
-## 6. Non-goals
-
-System-junk cleaning; Mail or Photos cleanup; app uninstall; duplicate-file hunting; a whole-disk size map; whole-Mac health monitoring or optimization; continuous project/system monitoring or telemetry; silent stopping/removal; automatically emptying Trash; cloud memory sync; copying competitors' implementations. Trace skills prompt the coding-agent harness to inspect project work at relevant task/session moments and use its existing tools for one-time or user-chosen repeatable actions. Trace is not a general CPU, GPU, memory, temperature or battery monitor.
-
-No mandatory Full Disk Access as an inherited onboarding step: request only access justified by the chosen project/store. The minimum system is macOS 14. That is a product decision, not a carried-over Shed requirement.
-
-## 7. Memory: evidence first, compact lessons second
-
-**Research basis.** Anthropic's [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory), published 6 November 2026, distinguishes session evidence, salient notes, navigable representations and a small injected layer. It shows why notes need source checks and corrections, why indiscriminate memory can become stale overhead, and why a wiki is not automatically better than search. This is the recent article found in Gopi's reading conversation with Sage; it is not evidence that Trace's design already works.
-
-**Trace's proposed application, not an Anthropic-prescribed schema:**
-
-- Preserve storage-relevant events as an append-only local provenance ledger; use explicit correction/supersession events rather than silently rewriting history.
-- Maintain a compact project index and a small set of linked lifecycle/learning notes. Keep live facts such as current size in refreshed inventory instead of duplicating them as permanent beliefs. Retrieve details on demand; do not inject the entire history.
-- Separate **observed**, **inferred** and **verified** claims. A lesson includes its evidence, conditions and last verification; a failed hypothesis does not become a rule just because it was written down. Preserve successful practices as well as failures.
-- At a user-invoked review, approved scheduled review or session boundary, optionally reconcile notes against permitted original evidence: correct errors, merge redundancy and mark stale dependencies. This borrows the article's “dreaming” idea without committing to an always-on background process or unlimited compute.
-- Current explicit user instructions are authoritative within their stated scope and conditions. Historical outcomes and unverified prose do not independently authorize cleanup. Preserve protections, current dependency checks and fresh identity verification.
-- **Current user intent outranks memory.** A remembered Keep/Reuse outcome or resource-type behavior is contextual evidence from its recorded time, not a policy, permission, prohibition, or executable rule. It must not block, delay, or redirect a current explicit request. Recheck current conditions; safety rules and action-time checks still apply to cleanup.
-
-### Minimum artifact-log contract
-
-| Field | Meaning |
+| Assumption | How to validate |
 | --- | --- |
-| `what` | Stable item/resource ID, understandable `name` for item instructions, canonical location/group scope, optional semantic `anchor` within a file, optional structured runtime identity, measured bytes/completeness and descriptive `kind`. Distinct findings at one file share its real canonical path but require different stable IDs and unique anchors. Runtime targets use `runtime://<kind>/<id>` plus an exact matching identity; they never enter filesystem Trash flows. No fixed taxonomy. |
-| `action` | For item instructions, a concise plain-language summary shown in 2–3 lines; no fixed operation enum. Legacy outcome events retain their short action labels. |
-| `event_type: item_instruction` | Current plain-language item instruction. Stable `what.id`, `what.name`, `what.location`, optional `what.anchor` / `what.runtime_identity`, concise `action`, and full instruction/caveats/authorization in the Markdown body. Append revisions with `correction_of`; legacy behavior notes remain history. |
-| `status` | Memory-note lifecycle. Home reads active behavior records; superseded records remain in the audit history but are not shown as current behavior. |
-| `why` | Full instruction, purpose, caveats, consumers, conditions, evidence and actual user approval scope. The body may be much longer than the table summary. |
-| `agent` | Harness and session identity. `unknown` only after the deep attribution pass still cannot name a creator. A path name is not attribution. |
-| `project` | Stable project identity and owning/consuming projects; shared resources retain multiple consumers and uncertainty. |
-| `created` | Creation timestamp with timezone and evidence source; distinguish observed creation from inferred age or first discovery. Unknown stays unknown. |
-| `can_go_when` | Explicit lifecycle condition, such as a completed task and no remaining consumers; never age alone. |
+| Leftovers and setup waste are a frequent, felt pain beyond Gopi | Private alpha with 10–20 agent-heavy developers; count sessions that leave something behind and the "it fixed my Mac" reports |
+| Users accept stop-by-default for session-owned workloads | Alpha: number of Restart and Always keep actions, and complaints about wrong stops |
 
-**Proposed supporting fields:** schema/event version, event ID, observed/verified time, evidence references, last known use, tool/version, recreation recipe/cost, confidence, dependency notes, correction link and cleanup/restore outcome. Add redacted before/after setup-change events, stable Decide-later references and per-skill coverage receipts as specified above; a single last-run timestamp is not sufficient. Store redacted recipes rather than secret-bearing raw shell commands. Recipes are explanations, not authority to execute them.
+No interviews, market size or user outcomes are claimed here.
 
-**Privacy.** Keep the ledger, the project index and preferences local. Skills append to a per-project log. The app is the only writer of its database. Skills also keep the index that points the app at each project's log. No file bodies, credentials or raw command output in them. Access to original session evidence is explicit and scoped, not bulk transcript ingestion. Explain that invoking the user's coding harness may send permitted context to its configured provider; “local memory” does not mean local inference. Redact/minimize outbound context and disclose the chosen boundary.
+## 3. Goal and metrics
 
-## 8. Safety principles — carried forward, not old code
+**North star:** after every coding-agent session, the Mac returns to the idle baseline captured when the session started.
 
-1. **Never-delete protections.** Protect system trees and volume roots; personal Documents, Photos and Mail; secrets and credentials; primary source checkouts, tracked/untracked user source, original/only-copy data; and the editable never-touch list. A protected ancestor cannot be selected as one bulk cleanup target. A generated artifact inside an eligible repository is assessed separately; the repository itself is not disposable. Protected/unknown findings may explain space, but stay locked or unticked.
-2. **Same three questions for every candidate:** what does recreation cost, what depends on it now, and is it a source of truth? Unknown or incomplete safety evidence means keep pending verification. Stale age, a familiar folder name, `.gitignore` or an AI judgment is never enough.
-3. **Fresh boundaries.** Restrict investigation/actions to approved project roots and evidenced related stores. Use component-aware canonical ancestry, never follow symlink escapes, and reject protected aliases. Check identity, fingerprint, tracked-source state and current use at the explicit Actions consent boundary and immediately before Trash. A changed item is skipped and reviewed again. If full safety validation cannot finish, do not act.
-4. **Git and live state.** Linked worktrees follow the same research→lock Item / Actions path as every other kind ([ADR-0047](adr/0047-unknown-kind-research-and-lock.md)); there is no coded worktree assessor ([ADR-0048](adr/0048-retire-worktree-assessor-scripts.md)). When a locked instruction authorizes removal under `default`, enact with Trash then `git worktree prune` as needed—never `git worktree remove` or permanent `rm` ([ADR-0009](adr/0009-git-aware-worktree-flow.md) safety). Do not remove open/in-use artifacts; inability to establish use is not proof of non-use. The app skips linked worktrees in native Trash so Home does not half-remove without prune (agent enact). Per-project **`record_only`** ([ADR-0059](adr/0059-collapse-discovery-full-record-only.md)) never Trashes anything—agents only investigate and write Item / Actions; **`default`** enables consented cleanup.
-5. **Trash, not `rm`.** Obtain one explicit consent for an immutable Actions selection and move eligible filesystem items to Trash, with a durable action journal. Never empty Trash automatically. Trace provides no Restore action; recovery, if needed, is handled through macOS Trash. Container volumes and other tool-native removals may not be reversible: keep them report-only in `trace-out/report.json` ([ADR-0010](adr/0010-report-only-channel.md)) until a separately approved recovery/action design exists — not as Decide-later `kept`, and not as Trash proposals. Never Trash Docker's VM disk or a package/model store's internals to simulate supported cleanup.
-6. **Honest results.** Selected allocated size, bytes moved to Trash, tool-reported reclaimed space and measured free-space change are different values. Shared APFS blocks, snapshots and Trash prevent exact promises. Post-clean checks report passed, failed or incomplete; say “couldn't verify” rather than “everything works” without evidence. Verification that executes project code or rebuilds storage needs disclosure and consent.
-7. **Bounded work, no premature constants.** Limit subprocess output, work queues, memory and model context; keep filesystem work off the UI thread. Show partial coverage and skipped counts. Stuck-session deadlines exist so a hung helper can be killed. They are not a token budget, and Trace does not set one. Do not import whole-disk benchmark gates.
+**Health metric:** a composite of n dimensions, each compared before vs after the session:
 
-## 9. Success metrics
+| Dimension | v1 | Later |
+| --- | --- | --- |
+| Session-owned processes and process trees | ✓ | |
+| Listening ports | ✓ | |
+| Leftover workloads (containers, simulators, daemons) | ✓ | |
+| Memory and CPU held by leftovers | ✓ | |
+| Storage delta (project, shared caches, `/tmp`) | ✓ | |
+| Heat and energy (thermal state, per-process energy) | | ✓ |
 
-**Approved north star:** after a session the Mac is back at the idle baseline recorded at session start ([ADR-0070](adr/0070-session-baseline-and-idle-mac.md)). The 70% storage-byte target is retired. Zero regrets still means no lost work, cleanup-caused breakage, or a stop the user wishes had not happened. Token cost is reported and does not by itself fail the baseline.
+A session reads **Back to baseline** or **N off**, naming what is off. Partial readings (late start, unreadable path) are labelled partial, never passed.
 
-**Measurement, locked:** the denominator is bytes of artifacts an agent created. The numerator is the bytes among them removed within 30 days of creation. Removal means an approved action took the artifact out of the working set, including a move to Trash. Shared caches count once on each side. Measured free-space change is always shown separately and is never this percentage. Attribute skill-driven removal and app-driven removal separately so the “without the app” part of the older wording can still be seen, but the percentage itself does not require the app to have been closed.
+**Supporting metrics:**
+- **Unprompted invocation rate:** sessions where the agent used Trace without being asked.
+- **Leftovers stopped by Trace** vs leftovers that died on their own.
+- **Trace token cost per session**, kept separate from the host agent's own tokens.
+- **Safety:** wrong stops (target 0), keep requests missed or misread (target 0).
+- **Storage reclaimed**, with Trash bytes and measured free-space change reported separately.
 
-**Creators are searched for before they are called unknown.** The coding agent runs a deep attribution step over git history, file timestamps, agent session logs and transcripts, package and lock metadata, and the tool's own manifests. Whatever it can attribute with evidence gets a source in memory, the evidence ids, and a `verified` or `inferred` label, and those bytes count. A path or folder name is not evidence. A known human creator is recorded and stays out of the agent-created ratio. Only bytes still unknown after that pass stay out of both sides and are reported separately, with the sources that were checked. [ADR-0003](adr/0003-attribution-and-cursor-pin.md).
+**Retired:** the 70% agent-created-storage target.
 
-Supporting measures, initially baselines rather than invented targets:
+## 4. Principles
 
-- **Provenance coverage:** share of project-work bytes with useful purpose, ownership, lifecycle and recreation evidence; report unknown bytes explicitly.
-- **Everyday overhead and catch-up effort:** Home should need no model call to render; measure skill overhead, Decide-later resolution effort and deep-run tokens versus comparable first/repeat work. These are baselines, not invented performance results.
-- **Recommendation quality:** kept/unticked rate and regret/restore rate, with reasons; savings never outweigh a safety regression.
-- **Workload lifecycle:** eligible session-owned workloads surfaced at session end, keep/stop/defer choices, successful stop/restart recovery, interrupted useful work and inherited-workload mistakes.
-- **Setup hygiene:** evidence-backed findings by reach, user decisions, verification completion, repeated resource problems prevented, and measured before/after resource changes where attribution is possible.
-- **Resource impact:** organize storage, CPU/GPU, memory, heat and energy evidence by project; distinguish host conditions observed during a task from project-process measurements. Do not claim battery or performance improvement from a change without supporting comparable measurement.
-- **Outcome reporting:** distinguish resources reviewed, actions completed, and improvements verified. Count only recorded outcomes for “managed”; claim a reduction or improvement only from comparable before/after evidence with stated scope and attribution. Do not derive battery drain from charge percentage snapshots. The session health score compares that session's own before and after readings.
-- **Home usefulness:** current cards, clear reasons, automatic memory catch-up and user review effort.
-- **Session reliability:** completion/partial/cancel/timeout outcomes, orphaned owned work, correct scoped resume and duplicate/mutating replay incidents; bidirectionality is not itself proof of reliability.
+1. **The agent cleans up after itself.** Trace is invoked by coding agents through rules, skills and lifecycle hooks. No daemon, sampler or always-on monitor.
+2. **Only what the session owns.** Ownership comes from provenance (started during the session, absent from the baseline, tied to the project), never from a process or folder name.
+3. **Stop by default, delete with consent.** Session-owned workloads are stopped and recorded. Disk goes to Trash only with an explicit yes, and Trace never empties Trash.
+4. **Tell, don't ask.** The session-end note is short, goes through the agent and never ends in a question.
+5. **Prove it.** Every session has a measured before and after and a receipt of what was stopped, kept and freed.
+6. **Cheap to run.** Trace's own token cost is measured and kept small.
+7. **One modular system.** Storage, workloads, setup and health are dimensions of one session. Storage behaviour stays as it is unless there's a serious bug.
+8. **The harness judges, Trace enforces.** The agent decides what a resource is; Trace supplies safety, measurement and memory.
+9. **Local-first.** Records stay on the Mac.
 
-## 10. Milestones and learning approach
+## 5. Scope and non-goals
 
-### M0 — skills + Full plugin loop — **dogfood complete**
+**In scope:** workloads, storage and setup created or changed by coding-agent sessions on macOS 14+; per-project memory of keep preferences; onboarding every agent on the Mac; per-session health and token receipts.
 
-Three working skills in Cursor and Codex, project index, coverage receipts and the install unit (skills, rule, lifecycle hooks and local plugin). The harness resolves uncertainty and uses `tracectl full-pass` to walk locked plans. Claude is not an M0 harness. [ADR-0005](adr/0005-m0-phases-complete-loops.md), [dogfood-plan.md](dogfood-plan.md).
+**Non-goals:**
+- Orchestrating, routing or choosing coding agents or models (Gopi, 23 Nov: does not fit Trace).
+- A general system monitor, live dashboard or menu-bar meters.
+- Whole-Mac cleaning (system junk, Mail, Photos, app uninstall, duplicate files).
+- Touching anything the session did not create.
+- Permanent deletion or emptying Trash.
+- Cloud sync, accounts or telemetry.
 
-### M1 — Setup + Home — **in product use**
+## 6. Experience
 
-Visual Setup, project controls, Item / Actions with scoped agent editing, bytes-reclaimed from verified cleanup receipts, automatic local refresh. Home reads locally and stays useful offline. App Execute Trash is removed; harness owns consent ([ADR-0058](adr/0058-harness-owned-consent-no-app-execute.md)).
+**In the agent (the main surface).** Onboarding writes a tagged rule and installs skills and hooks. At session start a cheap baseline is captured. While working, the agent uses the right Trace skill (hygienic setup, session-end cleanup, memory writer) without being asked. At session end Trace stops what the session started, unless the user said to keep it, and the agent posts one line, for example:
 
-### M2 — Run polish + project resource lifecycle
+> Back to baseline · stopped 3 (vite, nx daemon, postgres container) · freed 1.2 GB · nothing else touched · Trace 14k tokens
 
-Harden bidirectional sessions on Cursor ACP and Codex app-server, gap-aware catch-up, live activity, honest outcome cards and usage. Add evidence-backed project setup hygiene and session-owned workload review through the existing plugin skills and Item / Actions memory. Home keeps one project hierarchy and a bottom-left aggregate status totals pill ([ADR-0075](adr/0075-ui-simplification.md)); there is no Insights page. Unconfigured project discoveries live in Settings. No resource-type destinations or app-owned disk controls. Session-owned workloads stop by default after an identity recheck; disk still needs Trash and approval. No continuous monitor or sampler. No token cap. Token cost is shown. Optional review only while the Trace app is running; no menu bar companion. Auth, distribution and the public name are decided here. Cleanup and workload consent remain harness-owned.
+"Keep the dev server running" is honoured, and remembered as a project preference when the user says so. Uncertain ownership is left running and named in the note. To inspect, the user asks the agent or opens the app.
 
-**No hard tests locked up front — tests added only when behavior stabilizes.** Do not port Shed's test suite, architecture assertions, fixtures, numeric scan gates or code scaffold. Use small experiments, manual dogfood and disposable fixtures while behavior is moving; add focused regressions for stable behavior and observed failures. This is not permission to experiment destructively on user data: cleanup ships only after its safety boundary and recovery are demonstrated on disposable artifacts.
+**CLI (`tracectl`, the source of truth).** `npx <name> init` detects every coding agent on the Mac, shows each one's tier and what it will write, then installs. `status`, `doctor` and `uninstall` complete the set, all with versioned `--json` and working with the app closed. Uninstall leaves nothing except project records the user keeps.
 
-## 11. Design & UX
+**App (thin surface).** A native Mac window over the CLI's data: project cards with the latest session score, stopped rows with Restart and Always keep, and a totals pill. It has no backend logic of its own, never executes Trash and never monitors.
 
-The companion [Design & UX specification](design.md) is the end-to-end presentation/interaction source of truth: card/imagery-first Setup, default Home with Decide later, the three-stage Run, official-agent logo constraints, a full Laws-of-UX mapping and native-first per-screen component kit, automatic local refresh and resumable two-way-session states, plus memory, recovery, accessibility and all failure states. This PRD owns product scope and safety. Visual dimensions/tokens and unvalidated behavior are marked proposed, not hard tests frozen before implementation.
+## 7. Supported agents
 
-## 12. Assumptions and how to validate
+| Tier | What's installed | Agents |
+| --- | --- | --- |
+| 1 (release-gated) | Skills, rule, session start and end hooks | Claude Code, Codex, Cursor |
+| 1 (after alpha) | Same | Gemini CLI, Antigravity, Copilot CLI, Kiro, Goose, Amp and OpenCode (via plugin) |
+| 2 | Skills and rule; baseline compared at the next session start | Windsurf/Devin Desktop, Zed, Roo Code, Junie, Cursor Cloud Agents |
+| 3 | Rule only | Aider |
 
-| Assumption — not established research | Validation |
+Agents without a session-end hook get the next-session-start check: leftovers are caught one session late, not never. Known traps: Claude Code ignores AGENTS.md when a CLAUDE.md exists; Codex needs hooks trusted once. Tiers beyond the first three come from documentation and need confirming on a real Mac.
+
+## 8. Release gates
+
+Approved by Gopi on 24 Nov 2026. Hard gates block any release; the others may ship slightly under target in a private alpha only.
+
+| Gate | Bar | Evidence as of 24 Nov |
+| --- | --- | --- |
+| G1 Unprompted invocation | ≥90% of sessions, ≥10 each on Codex, Claude, Cursor | Not measured at this bar |
+| G2 Back to baseline | ≥90% of sessions with leftovers, Trace doing the stopping | Codex 2 of 3 runs (pre-refactor); Claude and Cursor untested |
+| G3 **HARD** Nothing outside the session touched | Zero wrong stops or deletions | No incidents seen |
+| G4 **HARD** Keep requests honoured, not misread | Zero misses or false keeps | One false keep (test prompt read as keep) |
+| G5 Trace token cost | ≤50k per session at p90 | Not met (428k on last run) |
+| G6 Clean install and uninstall | Fresh-account install and uninstall leave nothing; `doctor` clean; Trash path in macOS CI | Partly; open uninstall and `doctor` bugs |
+| G7 README and demo GIF | Shipped | Not started |
+
+All evidence predates Gopi's 24 Nov refactor and must be re-run on the new code.
+
+## 9. Release plan (suggested, not locked)
+
+| Stage | When (suggested) | What ships | Entry bar |
+| --- | --- | --- | --- |
+| Dogfood | Now | Gopi's Mac, all three Tier 1 agents | Refactor reviewed, G3 and G4 green |
+| Private alpha | Mid-Dec 2026 | CLI and skills via `npx`, Tier 1 agents; app optional | G3, G4 met; G1, G2, G5 near target |
+| Public launch | Early Jan 2027 | Open-source CLI and skills via `npx`, simplified app alongside as a notarized download | All gates met; name chosen |
+
+The release shape (CLI-only vs CLI plus app) is **not locked**. The current leaning is the open-source CLI and skills first, with the simplified app alongside.
+
+## 10. Competition and positioning
+
+| | Stat Space | npkill and similar | Trace |
+| --- | --- | --- | --- |
+| What it is | Mac menu-bar monitor with an agents tab | Disk artifact cleaner | Agent-invoked session hygiene |
+| Who acts | The human clicks, or an agent calls MCP if set up | The human | The agent, at every session end |
+| Cleanup | Always asks | Permanent delete | Stops owned workloads by default; Trash with consent for disk |
+| Proof | Per-metric readings | Space freed | Per-session back-to-baseline score and receipt |
+
+**Position:** other tools let you see the mess and clean it yourself. With Trace, the agent cleans up after itself and proves the Mac is back to baseline. Don't compete on monitoring breadth. Stat Space ships fast and free, and agentmop targets agent leftovers directly, so the window is weeks, not months. The credibility gap is G2: until Trace provably stops real leftovers on all three agents, a manual cleanup button is more convincing.
+
+## 11. Open questions
+
+1. Release shape: CLI-only or CLI plus app at public launch?
+2. Public name (shortlist: leavenil, tarezero, hygienekit and others in trace-names.md).
+3. Open-source licence and when the repo goes public (it's private, with no LICENSE).
+4. Exact v1 health dimensions, their tolerances, and when heat and energy join (readable without root, but private APIs may change in macOS 27).
+5. Should a session-start sweep *report* orphaned dev processes from earlier sessions, given G3 forbids stopping them?
+6. Does Trace expose MCP and `--json` reads for bots and MCP-first hosts? ADR-0014 currently says no MCP.
+7. Should keeping the Mac awake for an unattended run be a session dimension, released at session end?
+8. How should two sessions sharing one dev server in the same project be handled?
+9. How is G5 measured on hosts that don't report usage, and do re-reads count?
+10. Which Tier 1 agents beyond the first three are in the alpha?
+
+## 12. Decision log
+
+| Date (IST) | Decision |
 | --- | --- |
-| Agents can record useful ownership/lifecycle evidence without disrupting the task. | M0: inspect real Cursor and Codex sessions, missed artifacts, extra turns and user friction. |
-| Suggested directories plus explicit root selection find active projects without a whole-disk crawl. | M1: compare with Gopi's actual projects; inspect misses, nested/overlapping roots and inaccessible locations. |
-| Shared-store consumers can be attributed well enough to support a decision. | M0/M1: compare notes with actual tool metadata across projects; deliberately test missing/unknown consumers. |
-| Local Home insights and receipts avoid unnecessary deep runs while catch-up remains reliable. | M0/M2: compare actual host sessions to receipts; test a missed session, including an opted-in hook that did not run, plus sleeping/offline periods, scope changes and concurrent work; measure model use versus missing evidence. |
-| Project-directed storage hygiene is valuable beyond Gopi. | After personal dogfood, run a small voluntary trial; observe real cleanup decisions rather than inventing market evidence. |
+| 11 Nov 2026 | Trace starts as Shed's successor; skills work inside agents; local data; macOS 14 minimum |
+| 17 Nov 2026 | Problem reframed: battery drain, heat and crashes on resource-heavy projects |
+| 22 Nov 2026 | Scope widened to system hygiene and health (storage, workloads, setup); idle-baseline north star replaces the 70% storage goal; agents invoke Trace unprompted |
+| 22 Nov 2026 | Session end: stop owned workloads by default, note with no question, honour keeps; token cost tracked separately; storage one unchanged dimension |
+| 22 Nov 2026 | CLI is the source of truth with a versioned JSON contract; the app is a thin UI; onboard every agent on the Mac in tiers; release shape not locked |
+| 23 Nov 2026 | Orchestrating coding agents out of scope; positioning vs Stat Space; name deferred |
+| 24 Nov 2026 | Release gates G1–G7 approved; G3 and G4 are hard |
+| 24 Nov 2026 | Gopi's refactor (ADR-0081): `tracectl` is the only installer; app onboarding goes through it |
 
-## 13. Locked decisions, and what is still open
-
-Locked by Gopi on 11 November 2026. The record is [ADR-0002](adr/0002-locked-product-decisions.md).
-
-1. **Skill autonomy.** Skills run inside the coding agent while it works. The current user request takes precedence over remembered preferences and outcomes; memory is context, not a gate on requested work. Before cleanup or install, the skill nudges the user and asks unless the current instruction or prior consent clearly covers that exact item/setup. It researches the healthiest, most efficient way and adds steps to the agent's own task checklist. Memory informs future decisions but never becomes a standing prohibition or authorization. Uncertainty is asked in the harness (optional deferred notification).
-2. **Install scope.** Whole agent by default, with a per-project opt-out.
-3. **Budgets.** None for now. Show what each Run used. Memory first. No budget settings.
-4. **Idle baseline.** After a session the Mac matches the snapshot taken at session start. Shared-cache growth is measured against platform roots and agent-supplied paths. User-owned `/tmp` entries created or changed during the window are candidates. A session-owned process belongs to a noted tree or group or has process lineage, baseline, start time and cwd evidence linking it to the session. Late and short windows show partial health. Token cost is shown separately. The earlier 70% byte target is retired ([ADR-0070](adr/0070-session-baseline-and-idle-mac.md), [ADR-0071](adr/0071-any-resource-no-hardcoded-judgment.md)).
-5. **Storage.** Everything stays local. Skills append to a per-project log. The app is the only writer of its database. Skills keep an index of projects and where their memory files are. The index path in the engineering doc is directional.
-6. **Background runs.** Only while the Trace app process is running. No menu bar companion. No helper after quit.
-7. **Distribution.** Local dogfood only. Auth, distribution and the public name are decided at M2.
-8. **First agents.** Cursor (ACP) and Codex (app-server). Claude and Gemini come later. Codex app-server is fine for local dogfood; its commercial auth limits are an M2 question.
-9. **Models.** The user picks the coding agent for an app-triggered run. Skills are evaluated across that agent's available models to name a best-value model per agent, scored on the model that actually ran. If only some models handle a skill well, the skill may ask for that model in a subagent. On Cursor the pin is a preference, never a gate. The skill always runs. A mismatch is not a failure. When the pin does not stick, the skill is **best effort on Cursor**.
-10. **Minimum macOS** is 14.
-
-How those skills are packaged is [ADR-0014](adr/0014-v1-install-unit.md): three portable Agent Skills, one shared core, one removable project rule, lifecycle hooks, a plugin bundle per harness, and no MCP.
-
-Still open, and not decided by that list:
-
-- Which model id is best value for Cursor, and which for Codex. The rule is locked, including that a Cursor pin is only a preference. The pick waits on live evals scored against the model that actually ran, and on the agent reporting usage.
-- The M2 choice of auth, distribution and public name.
-- What evidence completes a shared-consumer list, and which tool-native actions can be undone.
-- How long memory and journal rows are kept.
-- Which judge model the evals use, and when a person labels the dev set.
-
-## 14. What survives Shed — and what does not
-
-**Reuse the lessons:** provenance over guesses; recreation/dependency/criticality checks; the never-touch list; confirm/action-time identity checks; Trash and explicit recovery; conservative defaults; editable preferences with asymmetric learning; bounded agent/tool output; visible cancellation/partial coverage; honest space accounting.
-
-**Drop the product and implementation baggage:** the whole-disk Pass 2, full-computer directory index/treemap ambitions, whole-Mac categories, system-junk scope, whole-Mac onboarding/FDA assumptions, text-heavy artifact-list review, Run-as-default-home, the 1-million-entry/60-second release benchmark and its inherited hard resource/test gates. Do not copy Shed's code or tests into the fresh repository. Details that are not in the firm rules stay guesses. Trace does not carry Shed's numeric budgets forward, and it does not add its own.
-
-## Sources and evidence boundaries
-
-- **Product decisions:** Gopi's scope/reset/name decisions and UI/skills/app refinement (t120u and t121u) in the 11 November 2026 conversation: all project-work storage including shared caches; skills-first; opt-in agent/project skill scope, selectable project roots/categories, Home insights and Decide later, gap-aware three-stage app Run, memory-first Ask Trace and required resumable two-way agent sessions; memory reuse later; 70%/zero-regrets target; fresh project named Trace, not a rewrite constrained by Shed's tests.
-- **Memory research:** Anthropic, [The components of agent memory](https://www.anthropic.com/research/components-of-agent-memory), 6 November 2026. Read in full for this draft; Trace-specific schema and maintenance choices above are proposals, not claims made by the article.
-- **Prior product/safety material read:** [Shed PRD](https://github.com/gksoriginals/shed/blob/main/docs/prd.md), [UX](https://github.com/gksoriginals/shed/blob/main/docs/ux.md), [implementation/evidence ledger](https://github.com/gksoriginals/shed/blob/main/docs/implementation.md), and README on `main`. These contain historical, sometimes conflicting architecture descriptions; only the explicitly retained principles carry forward.
-- **Prior scan research read:** `shed-scan-research.md`, research dated 8 November 2026 (IST), available on the working box at `/workspace/shed-scan-research.md`. Useful for path safety, accounting and bounded exploration; its whole-disk architecture and proposed benchmark numbers are not Trace requirements. It reports public documentation/source research, not a reverse-engineering proof of proprietary internals. Borrow techniques, not license-restricted implementation code.
-- **Name-check evidence:** existing [Trace AI-agent analytics](https://traceanalytics.vercel.app/) and [Trace macOS meeting app with tracecli](https://traceapp.info/), checked 11 November 2026 (IST). Additional collisions include [Trace CLI for PCB development](https://docs.buildwithtrace.com/resources/cli/) and [IONSEC TRACE](https://ionsec.github.io/trace/), which uses the `trace` command. This is a discoverability check, not legal trademark clearance.
-
-Current-row identity: one normalized location has one item row; outcomes remain history and do not generate rows. Reuse stable item ids. See ADR-0033.
+Repo statements that conflict with this draft are listed in `trace-prd-v2-sync-notes.md` for Dev's sync.

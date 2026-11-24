@@ -4,19 +4,19 @@ Notes for coding agents working on Trace. Codex and Cursor read this file. The t
 
 ## Product
 
-Trace manages local resources used or created by project work and coding agents: stored artifacts, active workloads, and project setup that affects resource use. Nothing on the Mac outside project-work scope is in scope; Trace is not a general system monitor or cleaner. The source of truth is `docs/prd.md`.
+Trace manages local resources used or created by project work and coding agents: stored artifacts, active workloads, and project setup that affects resource use. The goal is the Mac's idle baseline: when a coding session ends, the Mac is back to how it was before the session. Health is in scope; Trace is still not a system monitor or a whole-Mac cleaner. `tracectl` is the single source of truth and the app is a UI over it. The product source of truth is `docs/prd.md`.
 
 ## Priorities
 
 1. The skills come first: hygienic setup, session-end cleanup, and the memory writer. They are portable Agent Skills that share one set of schemas, scripts, and safety rules. They install into each host's own skills folder, with a removable project rule and default session lifecycle hooks. Session-owned workloads stop at session end unless a keep preference says otherwise. Disk deletion still asks, and may skip the question only for an exact item the user already approved. See `docs/adr/0014-v1-install-unit.md` and `docs/adr/0070-session-baseline-and-idle-mac.md`.
-2. The app comes second. Skills install for the whole agent by default, with a per-project opt-out. The app reads the project index and the per-project logs. It is the only writer of its database. A deeper run is on demand, with the agent the user picks, and it shows usage. There is no token cap.
+2. The app comes second. Skills install for the whole agent by default, with a per-project opt-out. The app reads the project index and the per-project logs. It is the only writer of its database. A deeper run is on demand, with the agent the user picks, and it shows usage. Trace's own token overhead has a target (G5: at most 50k per session at p90, tracked apart from the host's tokens); it is not a cap on the host agent's work.
 
 ## Safety rules (non-negotiable)
 
 - Move items to the Trash. Never delete permanently.
 - Respect the never-delete list.
 - Check the fingerprint again when the user confirms, before acting.
-- Never remove anything without the user's explicit yes.
+- Never remove anything without the user's explicit yes. One exception: processes a session started are stopped at session end by default unless the user asked to keep them ([ADR-0073](docs/adr/0073-hook-owned-session-lifecycle.md)); disk removal always needs a yes.
 - Keep defaults conservative.
 
 ## Firm rules
