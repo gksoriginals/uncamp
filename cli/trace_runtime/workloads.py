@@ -540,7 +540,20 @@ def stop_session_workloads(
     stopped_ids = {row["pid"] for row in stopped}
     remaining = {row.pid: row for row in recheck()} if recheck is not None and to_stop else {}
     noted_ids = {row.pid for row in owned if row.pid in by_pid and identity_matches(by_pid[row.pid], row)}
+    kept_ids = {row.pid for row in kept}
+    current = {row.pid: row for row in table}
+
+    def exited(row):
+        live = current.get(row.pid)
+        return (live is None or live.state.startswith("Z")
+                or bool(row.started_at) and not identity_matches(live, row))
+    # A keep that names a process which had already exited (for example `nohup … &` ended
+    # with the agent's command) is a failed keep, never an honoured one.
+    keep_failed = [{"outcome": "keep_failed", "pid": row.pid, "command": row.command,
+                    "reason": "The process had exited before SessionEnd; nothing was kept."}
+                   for row in owned if row.keep_requested and row.pid not in kept_ids and exited(row)]
     return {
+        "keep_failed": keep_failed,
         "unresolved": [dict(candidate_record(row, project_root=project_root, baseline_known=baseline is not None),
                             evidence="Linked to this session. Trace could not confirm a stop.")
                        for row in to_stop if row.pid not in stopped_ids and row.pid in remaining

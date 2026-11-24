@@ -20,6 +20,7 @@
     "dimensions": {"anyOf": [{"$ref": "#/$defs/dimensions"}, {"type": "null"}]},
     "stopped": {"type": "array"},
     "kept": {"type": "array"},
+    "keep_failed": {"type": "array"},
     "candidates": {"type": "array"},
     "cache_paths": {"type": "array", "items": {"type": "string"}},
     "tmp_dirs": {"type": "array", "items": {"type": "string"}},
