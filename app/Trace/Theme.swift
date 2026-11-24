@@ -520,7 +520,7 @@ struct AgentBadge: View {
     var compact = false
     var body: some View {
         HStack(spacing: 7) {
-            CodingAgentLogoView(agent: kind, size: compact ? 14 : 20, showTooltip: false)
+            CodingAgentLogoView(agent: kind, size: compact ? 14 : 20)
             if !compact {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(kind.title)

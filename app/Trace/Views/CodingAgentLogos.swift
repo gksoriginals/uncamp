@@ -5,14 +5,11 @@ import SwiftUI
 struct CodingAgentLogoView: View {
     let agent: AgentKind
     var size: CGFloat = 16
-    var showTooltip: Bool = true
-
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         logoBody
             .frame(width: size, height: size)
-            .help(showTooltip ? agent.title : "")
             .accessibilityLabel(agent.title)
     }
 
@@ -44,7 +41,6 @@ struct AgentLogosRow: View {
         HStack(spacing: 5) {
             ForEach(agents) { agent in
                 CodingAgentLogoView(agent: agent, size: size)
-                    .help(agent.title)
             }
         }
     }

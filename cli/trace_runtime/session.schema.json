@@ -35,7 +35,6 @@
       "type": "object",
       "properties": {
         "processes": {"type": "number"},
-        "ports": {"type": "number"},
         "memory_bytes": {"type": "number"},
         "cpu_percent": {"type": "number"},
         "disk_bytes": {"type": "number"},

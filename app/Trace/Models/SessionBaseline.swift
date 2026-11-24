@@ -31,6 +31,17 @@ struct SessionHealth: Codable, Hashable {
     var passed: Bool
     var off_count: Int
     var label: String
+    var metrics: [SessionMetric]?
+}
+
+struct SessionMetric: Codable, Hashable, Identifiable, Sendable {
+    let id: String
+    let dimension: String
+    let before: Double
+    let after: Double
+    let unit: String?
+    let off: Bool
+    let detail: String?
 }
 
 struct SessionChip: Codable, Hashable {
@@ -249,6 +260,16 @@ struct SessionInsightDimension: Identifiable, Equatable, Sendable {
     let reason: String?
 }
 
+struct SessionInsightMetric: Identifiable, Equatable, Sendable {
+    let id: String
+    let dimension: String
+    let before: Double
+    let after: Double
+    let unit: String?
+    let off: Bool
+    let reliability: String?
+}
+
 /// Sendable, display-ready fields copied from the durable session receipt.
 struct SessionInsight: Identifiable, Equatable, Sendable {
     let id: String
@@ -260,6 +281,7 @@ struct SessionInsight: Identifiable, Equatable, Sendable {
     let healthPassed: Bool?
     let offCount: Int?
     let healthReason: String?
+    let metrics: [SessionInsightMetric]
     let dimensions: [SessionInsightDimension]
     let outsideProjectBytes: Int?
     let outsideProjectLowerBound: Bool
@@ -280,6 +302,18 @@ struct SessionInsight: Identifiable, Equatable, Sendable {
             : nil
         offCount = record.health?.off_count
         healthReason = record.health?.reason
+        metrics = record.health?.metrics?.map { metric in
+            let reliability: String?
+            switch metric.dimension {
+            case "storage": reliability = record.dimensions?.storage?.reliability ?? record.health?.reliability
+            case "workloads": reliability = record.dimensions?.workloads?.reliability ?? record.health?.reliability
+            case "health": reliability = record.dimensions?.health?.reliability ?? record.health?.reliability
+            default: reliability = record.health?.reliability
+            }
+            return SessionInsightMetric(id: metric.id, dimension: metric.dimension,
+                                        before: metric.before, after: metric.after,
+                                        unit: metric.unit, off: metric.off, reliability: reliability)
+        } ?? []
         dimensions = record.dimensions?.ordered.map { name, chip in
             SessionInsightDimension(
                 id: name,

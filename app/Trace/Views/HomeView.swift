@@ -19,7 +19,8 @@ struct InsightsView: View {
                     projectID: project.id, date: date,
                     agent: session.agent ?? "unknown", passed: session.healthPassed,
                     reliability: session.healthReliability, ended: session.endedAt != nil,
-                    dimensions: session.dimensions, stopped: session.stoppedWork.count,
+                    metrics: session.metrics, dimensions: session.dimensions,
+                    stopped: session.stoppedWork.count,
                     kept: session.keptWorkCount, traceDirectTokens: session.traceDirectTokens,
                     traceContextTokens: session.traceContextTokens,
                     outsideProjectBytes: session.outsideProjectBytes,
@@ -41,6 +42,36 @@ struct InsightsView: View {
 
     private var agents: [String] {
         Array(Set(allSessions.map(\.agent).filter { !$0.isEmpty && $0 != "unknown" })).sorted()
+    }
+
+    private var baselineMetricIDs: [String] {
+        ["processes", "memory_bytes", "cpu_percent", "disk_bytes"]
+    }
+
+    private var compositeMetricPoints: [BaselineMetricPoint] {
+        visibleSessions.flatMap { session in
+            let readings = Dictionary(session.metrics.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return baselineMetricIDs.map { metricID in
+                let status: BaselineMetricStatus
+                if let reading = readings[metricID] {
+                    switch reading.reliability ?? session.reliability {
+                    case "reliable": status = reading.off ? .offTolerance : .withinTolerance
+                    case "partial": status = .partial
+                    default: status = .unscored
+                    }
+                } else if session.reliability == "reliable" {
+                    status = .missing
+                } else if session.reliability == "partial" {
+                    status = .partial
+                } else {
+                    status = .unscored
+                }
+                return BaselineMetricPoint(
+                    id: "\(session.id):\(metricID)", date: session.date,
+                    metricID: metricID, status: status
+                )
+            }
+        }
     }
 
     private var dailyOutcomes: [DailyOutcome] {
@@ -95,27 +126,59 @@ struct InsightsView: View {
                         primaryTitle: "Try again", primaryAction: { Task { await store.refreshAutomatically() } })
                 }
                 filters
-                InsightChartCard(title: "Baseline outcome") {
-                    Chart(dailyOutcomes) { day in
-                        BarMark(x: .value("Session date", day.date, unit: .day), y: .value("Sessions back to baseline", day.returned))
-                            .foregroundStyle(by: .value("Outcome", "Back to baseline"))
-                            .position(by: .value("Outcome", "Back to baseline"))
-                        BarMark(x: .value("Session date", day.date, unit: .day), y: .value("Sessions off baseline", day.off))
-                            .foregroundStyle(by: .value("Outcome", "Off baseline"))
-                            .position(by: .value("Outcome", "Off baseline"))
+                InsightChartCard(title: "Baseline · \(baselineMetricIDs.count) metric types") {
+                    Chart(compositeMetricPoints) { point in
+                        PointMark(
+                            x: .value("Session date", point.date),
+                            y: .value("Baseline metric", metricTitle(point.metricID))
+                        )
+                        .symbolSize(100)
+                        .foregroundStyle(by: .value("Metric outcome", point.status.title))
                     }
-                    .chartForegroundStyleScale(domain: ["Back to baseline", "Off baseline"], range: [TraceColor.safe, TraceColor.review])
+                    .chartForegroundStyleScale(
+                        domain: BaselineMetricStatus.allCases.map(\.title),
+                        range: BaselineMetricStatus.allCases.map(\.color)
+                    )
+                    .chartYScale(domain: baselineMetricIDs.map { metricTitle($0) })
                     .chartLegend(position: .bottom, alignment: .leading, spacing: 14)
-                    .chartYAxis { AxisMarks(position: .leading) }
-                    .frame(height: 210)
-                    .accessibilityLabel("Reliable completed session outcomes by day")
+                    .frame(height: max(220, CGFloat(baselineMetricIDs.count) * 40))
+                    .accessibilityLabel("Combined per-session status for every scored baseline metric")
                 }
 
+                Text("Individual baseline metrics")
+                    .font(TraceType.section)
+                    .foregroundStyle(TraceColor.textPrimary)
+                    .padding(.top, TraceSpace.xs)
                 LazyVGrid(columns: chartColumns, alignment: .leading, spacing: TraceSpace.md) {
-                    ForEach(["Storage", "Workloads", "Setup", "Health"], id: \.self) { name in
-                        InsightChartCard(title: name) {
-                            readingChart(name)
+                    ForEach(baselineMetricIDs, id: \.self) { metricID in
+                        InsightChartCard(title: metricTitle(metricID)) {
+                            readingChart(metricID)
                         }
+                    }
+                }
+
+                Text("Other Trace outcomes")
+                    .font(TraceType.section)
+                    .foregroundStyle(TraceColor.textPrimary)
+                    .padding(.top, TraceSpace.xs)
+                LazyVGrid(columns: chartColumns, alignment: .leading, spacing: TraceSpace.md) {
+                    InsightChartCard(title: "Overall session outcome") {
+                        Chart(dailyOutcomes) { day in
+                            BarMark(x: .value("Session date", day.date, unit: .day), y: .value("Sessions back to baseline", day.returned))
+                                .foregroundStyle(by: .value("Outcome", "Back to baseline"))
+                                .position(by: .value("Outcome", "Back to baseline"))
+                            BarMark(x: .value("Session date", day.date, unit: .day), y: .value("Sessions off baseline", day.off))
+                                .foregroundStyle(by: .value("Outcome", "Off baseline"))
+                                .position(by: .value("Outcome", "Off baseline"))
+                        }
+                        .chartForegroundStyleScale(domain: ["Back to baseline", "Off baseline"], range: [TraceColor.safe, TraceColor.review])
+                        .chartLegend(position: .bottom, alignment: .leading, spacing: 14)
+                        .chartYAxis { AxisMarks(position: .leading) }
+                        .frame(height: 185)
+                        .accessibilityLabel("Reliable completed session outcomes by day")
+                    }
+                    InsightChartCard(title: "Setup cues") {
+                        setupReadingChart()
                     }
                     InsightChartCard(title: "Session workloads") {
                         Chart(visibleSessions) { session in
@@ -254,10 +317,10 @@ struct InsightsView: View {
     }
 
     @ViewBuilder
-    private func readingChart(_ name: String) -> some View {
+    private func readingChart(_ metricID: String) -> some View {
         let rows = visibleSessions.compactMap { session -> ReadingPoint? in
-            guard let reading = session.dimensions.first(where: { $0.id == name }) else { return nil }
-            return ReadingPoint(id: session.id, date: session.date, before: reading.beforeValue, after: reading.afterValue,
+            guard let reading = session.metrics.first(where: { $0.id == metricID }) else { return nil }
+            return ReadingPoint(id: session.id, date: session.date, before: reading.before, after: reading.after,
                                 unit: reading.unit)
         }
         Chart(rows) { point in
@@ -272,7 +335,39 @@ struct InsightsView: View {
         .chartLegend(position: .bottom, alignment: .leading, spacing: 14)
         .chartYAxisLabel(rows.first?.unit == "bytes" ? "Bytes" : rows.first?.unit == "percent" ? "%" : "Reading")
         .frame(height: 185)
-        .accessibilityLabel("\(name) baseline readings before and after each session")
+        .accessibilityLabel("\(metricTitle(metricID)) readings at session start and end")
+    }
+
+    @ViewBuilder
+    private func setupReadingChart() -> some View {
+        let rows = visibleSessions.compactMap { session -> ReadingPoint? in
+            guard let reading = session.dimensions.first(where: { $0.id == "Setup" }) else { return nil }
+            return ReadingPoint(id: session.id, date: session.date, before: reading.beforeValue,
+                                after: reading.afterValue, unit: reading.unit)
+        }
+        Chart(rows) { point in
+            BarMark(x: .value("Session date", point.date), y: .value("Setup cues at start", point.before))
+                .foregroundStyle(by: .value("Reading", "Before"))
+                .position(by: .value("Reading", "Before"))
+            BarMark(x: .value("Session date", point.date), y: .value("Setup cues at end", point.after))
+                .foregroundStyle(by: .value("Reading", "After"))
+                .position(by: .value("Reading", "After"))
+        }
+        .chartForegroundStyleScale(domain: ["Before", "After"], range: [TraceColor.textSecondary, TraceColor.brand])
+        .chartLegend(position: .bottom, alignment: .leading, spacing: 14)
+        .chartYAxisLabel("Cues")
+        .frame(height: 185)
+        .accessibilityLabel("Setup cue counts at session start and end; separate from the scored baseline")
+    }
+
+    private func metricTitle(_ id: String) -> String {
+        switch id {
+        case "processes": "Processes"
+        case "memory_bytes": "Memory"
+        case "cpu_percent": "CPU"
+        case "disk_bytes": "Disk"
+        default: id.replacingOccurrences(of: "_", with: " ").capitalized
+        }
     }
 
     private func agentTitle(_ agent: String) -> String {
@@ -305,6 +400,7 @@ private struct InsightSession: Identifiable {
     let passed: Bool?
     let reliability: String?
     let ended: Bool
+    let metrics: [SessionInsightMetric]
     let dimensions: [SessionInsightDimension]
     let stopped: Int
     let kept: Int
@@ -312,6 +408,32 @@ private struct InsightSession: Identifiable {
     let traceContextTokens: Int?
     let outsideProjectBytes: Int?
     let outsideProjectLowerBound: Bool
+}
+
+private struct BaselineMetricPoint: Identifiable {
+    let id: String
+    let date: Date
+    let metricID: String
+    let status: BaselineMetricStatus
+}
+
+private enum BaselineMetricStatus: String, CaseIterable, Identifiable {
+    case withinTolerance = "Within tolerance"
+    case offTolerance = "Off tolerance"
+    case partial = "Partial"
+    case missing = "Missing"
+    case unscored = "Unscored"
+
+    var id: String { rawValue }
+    var title: String { rawValue }
+    var color: Color {
+        switch self {
+        case .withinTolerance: TraceColor.safe
+        case .offTolerance: TraceColor.critical
+        case .partial: TraceColor.caches
+        case .missing, .unscored: TraceColor.textSecondary
+        }
+    }
 }
 
 private struct DailyOutcome: Identifiable {
@@ -608,7 +730,6 @@ private struct ProjectItemsCard: View {
                                 selectMode(enabled ? .standard : .recordOnly)
                             }
                         ))
-                        .help("When checked, coding agents may move approved disk items to Trash. Session-owned workloads stop when the session ends.")
                     }
                     Divider()
                     Button {
@@ -633,7 +754,6 @@ private struct ProjectItemsCard: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
-                .help("Project options")
             }
 
             if isExpanded {
@@ -822,7 +942,6 @@ private struct ItemActionRow: View {
                             .font(TraceType.caption)
                             .foregroundStyle(TraceColor.textSecondary)
                             .lineLimit(1)
-                            .help(anchor)
                     }
                     if item.memberPaths.count > 1 {
                         Text("\(item.memberPaths.count) locations")
@@ -870,7 +989,6 @@ private struct ItemActionRow: View {
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel("Ignore \(item.name)")
-                        .help("Ignore this item — Trace skills will stop acting on it")
                         .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
                     }
                 }
@@ -909,7 +1027,6 @@ private struct ItemGlyph: View {
             .foregroundStyle(category.accent)
             .frame(width: size, height: size)
             .matchedGeometryEffect(id: item.id, in: namespace)
-            .help(item.name)
             .accessibilityLabel(item.name)
     }
 }

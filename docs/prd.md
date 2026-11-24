@@ -29,14 +29,13 @@ No interviews, market size or user outcomes are claimed here.
 
 **North star:** after every coding-agent session, the Mac returns to the idle baseline captured when the session started.
 
-**Health metric:** a composite of n dimensions, each compared before vs after the session:
+**Health metric:** a composite of the session's n scored readings, each comparing its own start value with its end value using that metric's tolerance. V1 has four scored metrics: `processes`, `memory_bytes`, `cpu_percent`, and `disk_bytes`. Processes means session-owned processes still present after cleanup; memory and CPU are measured for those remaining processes; disk measures tracked growth. Listening ports are not scored because the hooks do not measure them. Containers and simulators are not counted host-wide. A session returns to baseline only when every reliably measured metric is within tolerance. Partial or missing readings are never passes. Setup cues are a separate supporting metric and do not change the baseline score.
 
 | Dimension | v1 | Later |
 | --- | --- | --- |
-| Session-owned processes and process trees | ✓ | |
-| Listening ports | ✓ | |
-| Leftover workloads (containers, simulators, daemons) | ✓ | |
-| Memory and CPU held by leftovers | ✓ | |
+| Session-owned processes and process trees remaining after cleanup | ✓ | |
+| Listening ports and host-wide container/simulator counts | | |
+| Memory and CPU held by remaining session-owned processes | ✓ | |
 | Storage delta (project, shared caches, `/tmp`) | ✓ | |
 | Heat and energy (thermal state, per-process energy) | | ✓ |
 
@@ -85,7 +84,7 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 
 **CLI (`tracectl`, the source of truth).** `npx <name> init` detects every coding agent on the Mac, shows each one's tier and what it will write, then installs. `status`, `doctor` and `uninstall` complete the set, all with versioned `--json` and working with the app closed. Uninstall leaves nothing except project records the user keeps.
 
-**App (thin surface).** A native Mac window over the CLI's data with two views: Insights opens first and uses project, period, agent, and outcome filters to chart reliable baseline outcomes, before-and-after resource readings, workloads stopped or kept, approved Trash moves, outside-project footprint, and Trace direct/context token estimates. Partial and unscored sessions remain distinct; only completed, reliable sessions count toward baseline outcomes. Projects contains the existing project cards and actions. The app has no backend logic of its own, never executes Trash and never monitors.
+**App (thin surface).** A native Mac window over the CLI's data with two views: Insights opens first and uses project, period, agent, and outcome filters. Its first chart combines the four current baseline metrics across sessions; one before-and-after chart per metric follows immediately. Legacy metric IDs outside the current baseline contract are not shown as current baseline outcomes. Setup and other Trace impact charts follow separately. Partial, missing, and unscored readings remain distinct, and only completed, reliable readings count as baseline successes. Projects contains the existing project cards and actions. The app has no backend logic of its own, never executes Trash and never monitors.
 
 ## 7. Supported agents
 
