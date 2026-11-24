@@ -34,7 +34,7 @@ def _prompt_text(name: str) -> str:
     raise FileNotFoundError(f"Trace prompt is missing: {name}")
 
 
-RULE_TEXT = _prompt_text("cli-project-rule.md")
+RULE_TEXT = _prompt_text("project-rule.md")
 RULE_BLOCK = f"{RULE_START}\n{RULE_TEXT}\n{RULE_END}"
 
 # Host detection and capability differences are package data, not resource policy.

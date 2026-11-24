@@ -17,10 +17,19 @@ SHARED = Path(__file__).resolve().parents[1]
 CLI_SRC = SHARED / "scripts" / "tracectl"
 sys.path.insert(0, str(SHARED.parent))
 from trace_runtime.cli_contract import (CLI_CONTRACT_SCHEMAS, CLI_ERROR_SCHEMA, CONTRACT_VERSION, HOSTS, _configure_project_rules,
-                                 _doctor_state, detect_hosts, init_hosts)  # noqa: E402
+                                 _doctor_state, detect_hosts, init_hosts, RULE_TEXT)  # noqa: E402
+from trace_runtime.install_manifest import SKILLS, bundle_files  # noqa: E402
 
 
 class TraceCliTests(unittest.TestCase):
+    def test_both_installers_share_one_packaged_project_rule(self) -> None:
+        rule = (REPO / "agent-rules" / "project-rule.md").read_text(encoding="utf-8").strip()
+        self.assertEqual(RULE_TEXT, rule)
+        self.assertFalse((REPO / "agent-rules" / "cli-project-rule.md").exists())
+        packaged = [name for name, _ in bundle_files(REPO, SKILLS)
+                    if name.startswith("trace_runtime/agent-rules/")]
+        self.assertEqual(packaged, ["trace_runtime/agent-rules/project-rule.md"])
+
     def _fixture_trash_path(self, home: Path) -> str:
         tools = home / "test-tools"; tools.mkdir(exist_ok=True)
         swift = tools / "swift"

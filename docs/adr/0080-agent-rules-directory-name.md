@@ -15,6 +15,7 @@ Keep task workflows in `skills/` and rename the canonical rule-text directory fr
 ## Consequences
 
 - Contributors can distinguish always-on host rules from task-specific skills by their directory names.
-- Both installer paths and the install manifest use the same canonical `agent-rules/` source.
+- Both installer paths and the install manifest use the same canonical `agent-rules/project-rule.md` source.
 - Generated repository skill mirrors move the packaged rule files to `trace-shared/agent-rules/`.
+- The project and CLI installers share one rule file; do not keep parallel copies for each installer.
 - `prompts/` remains a generic term in eval and product documentation when referring to text sent to a model; it is no longer a source directory.
