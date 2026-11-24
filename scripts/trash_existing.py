@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Installer boundary for an explicitly authorized exact package replacement/removal."""
+import os
 import sys
 from pathlib import Path
 import time
@@ -28,7 +29,11 @@ if path.exists():
         "allow_installed_metadata": installed_metadata,
         "allow_trace_records": purge_records,
     }
-    if sys.platform == "darwin":
+    fixture_trash = os.environ.get("TRACE_INSTALL_TRASH_ROOT")
+    if fixture_trash:
+        kwargs["mode"] = "eval"
+        kwargs["trash_root"] = Path(fixture_trash) / str(time.time_ns())
+    elif sys.platform == "darwin":
         kwargs["mode"] = "macos"
     else:
         kwargs["mode"] = "eval"

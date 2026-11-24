@@ -634,7 +634,11 @@ class HookLifecycleTests(unittest.TestCase):
             with self.subTest(topic=topic):
                 args = ["formats"] + ([topic] if topic else [])
                 self.assertLessEqual(len(self.cli(*args).stdout.encode()), FORMATS_TOPIC_STDOUT_BYTES)
-        self.start(session_id="compact")
+        # The host that opened this window has exited, so session-end does the closing itself.
+        open_session(self.project, session_id="compact", project_id=self.project.name,
+                     captured_at=datetime.now(timezone.utc).isoformat(),
+                     host_anchor={"pid": 2_000_000_003, "pgid": 2_000_000_003,
+                                  "started_at": "2026-01-01T00:00:00Z", "birth": 13})
         end = self.cli("session-end", "--session-id", "compact")
         self.assertLessEqual(len(end.stdout.encode()), COMPACT_STDOUT_BYTES)
         self.assertIn("changed with unknown start", end.stdout)
