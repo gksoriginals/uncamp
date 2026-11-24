@@ -481,7 +481,8 @@ class HookLifecycleTests(unittest.TestCase):
         )))
         status = self.cli("session-usage", "--session", ident, "--from-stream", stream,
                           env=dict(self.env, TRACE_SESSION_ID="runner")).stdout
-        self.assertIn("Host tokens 220", status)
+        # Cursor reports cache reads beside input, so the host total counts them too.
+        self.assertIn("Host tokens 1120", status)
         streamed = read_session(self.project, ident)
         self.assertEqual(streamed["tokens"]["host"]["cached"], 900)
         self.assertEqual(streamed["tokens"]["host"]["source"], "stream result")
@@ -536,7 +537,7 @@ class HookLifecycleTests(unittest.TestCase):
                                    data={"session_id": identifier}, env=env)
         start_payload = json.loads(started.stdout)
         start_context = json.dumps(start_payload)
-        self.assertIn("Do not read or explore Trace internals", start_context)
+        self.assertIn("do not read Trace internals", start_context)
         self.assertFalse(start_context.rstrip().endswith("?"))
         proc, note = self.child()
         commands = [
@@ -591,6 +592,42 @@ class HookLifecycleTests(unittest.TestCase):
         print(f"Trace budget fixture: {size} stdout bytes, {measured['direct_estimate']} direct tokens, "
               f"{measured['context_estimate']} context tokens over {measured['calls']} attributed outputs; "
               f"session {expanded_session_size}->{session_size} B, sidecar {expanded_baseline_size}->{sidecar_size} B")
+
+    def test_cursor_sized_inventory_session_stays_within_budget(self):
+        """A long Cursor session (30 model turns) after a first-run inventory, from Cursor's own transcript shape."""
+        from trace_runtime.core import WAKE_CONTEXT_BYTES
+        identifier = "cursor-budget"
+        env = dict(self.env, TRACE_SESSION_ID=identifier)
+        started = self.run_command(REPO / "plugins" / "trace" / "hooks" / "cue_context.py", "--host", "cursor",
+                                   data={"conversation_id": identifier, "workspace_roots": [str(self.project)]}, env=env)
+        context = json.loads(started.stdout)["additional_context"]
+        self.assertLessEqual(len(context.encode()), WAKE_CONTEXT_BYTES)
+        for banned in ("--help", "doctor", "status"):
+            self.assertIn(banned, context)  # named only to steer agents away from them
+        proc, note = self.child()
+        inventory = [("brief",), ("full-pass",), ("formats", "memory"), ("formats", "items"),
+                     ("formats", "workload"), ("session-status",), ("items", "--project-root", str(self.project)),
+                     ("session-status",)]
+        outputs = [self.cli(*args, env=env) for args in inventory]
+        outputs.append(self.cli("note-workload", "--file", "-", data=note, env=env))
+        # Cursor-sized: every Trace call happens in the first turns, then 24 more turns of coding.
+        turns = [[f".trace/bin/tracectl {' '.join(args)}"] for args in inventory[:3]]
+        turns += [[f".trace/bin/tracectl {' '.join(args)}" for args in inventory[3:]] + [".trace/bin/tracectl note-workload --file -"]]
+        turns += [["npm test"] for _ in range(26)]
+        transcript = Path(self.home) / ".cursor" / "projects" / "p" / "agent-transcripts" / identifier / f"{identifier}.jsonl"
+        transcript.parent.mkdir(parents=True)
+        transcript.write_text("".join(json.dumps({"role": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "Shell", "input": {"command": command}} for command in commands]}}) + "\n"
+            for commands in turns))
+        self.end("cursor", env=env, conversation_id=identifier, hook_event_name="sessionEnd")
+        proc.wait(timeout=5)
+        measured = read_session(self.project, identifier)["tokens"]["trace"]
+        self.assertEqual(measured["method"], "transcript+cli_bytes/4")
+        direct_bytes = sum(len((run.stdout + run.stderr).encode()) for run in outputs) + len(context.encode())
+        self.assertLessEqual(direct_bytes, 7 * 1024)
+        self.assertLessEqual(measured["context_estimate"], TRACE_SESSION_TOKEN_BUDGET)
+        print(f"Cursor-sized fixture: wake {len(context.encode())} B, {direct_bytes} direct bytes, "
+              f"{measured['context_estimate']} context tokens over {len(turns)} turns")
 
     def test_formats_and_skills_have_bounded_entry_points(self):
         for topic in (None, "session", "workload", "memory", "cleanup", "items"):

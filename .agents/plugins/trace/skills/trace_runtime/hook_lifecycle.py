@@ -594,9 +594,9 @@ def start(payload: dict, configured_host: str, adapter: Path | None = None) -> d
     assessment["message"] = (
         f"Trace session {identifier}. Run `{scoped}`."
         f"{warning}\n{assessment.get('message') or ''}"
-        f"\nWhen this session ends, Trace stops processes it started. If the user asks to keep one, note it with `"
-        f"{executable} note-workload --session-id {shlex.quote(identifier)} --file -` and `\"keep\": true`; use `"
-        f"{executable} prefs keep-workload --project {shlex.quote(str(root))} --kind KIND` only when they want that kind always kept."
+        f"\nSessionEnd stops processes this session started. Keep request (same CLI): "
+        f"`note-workload --session-id {shlex.quote(identifier)} --file -` with `\"keep\": true` (the pid is enough); "
+        f"`prefs keep-workload --project {shlex.quote(str(root))} --kind KIND` only for always-keep."
     ).strip()
     assessment["wake"] = True
     rendered = format_wake_hook_output(assessment, host=host)

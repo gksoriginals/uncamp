@@ -43,9 +43,8 @@ def count_current_items(project_root: Path | str) -> int:
 def _first_inventory_reason() -> str:
     return (
         "Not about your current edit: this configured project has no Item / Actions yet. "
-        "One-time inventory of relevant project-work resources. Independent of the current "
-        "user request, use the tools available in this coding-agent harness and project; "
-        "Trace does not prescribe a discovery tool or folder names."
+        "Independent of the current user request, take a one-time inventory of its project-work "
+        "resources with this harness's tools; Trace does not prescribe a discovery tool or folder names."
     )
 
 
@@ -156,28 +155,19 @@ def build_wake_message(
     lines = [
         "Trace wake-up — do this now (about a second; not a full disk scan).",
         "Why: " + ("; ".join(reasons) if reasons else "pending Trace work."),
-        "Always find, decide, and record Item / Actions — that is the work "
-        f"(mode={mode}).",
-        "Do not read or explore Trace internals (.trace/skills, .trace/hooks, .trace/bin, ~/.*/skills/trace_runtime, .trace/sessions, .trace/state); use tracectl brief, formats, and session-status for Trace context (tracectl status is the large app feed, not for agents).",
+        f"Always find, decide, and record Item / Actions — that is the work (mode={mode}).",
+        "Trace context comes only from brief, formats <topic> and session-status; do not run --help, "
+        "doctor or status, and do not read Trace internals (.trace/skills|hooks|bin|sessions|state).",
     ]
     if needs_inventory:
-        lines.append(
-            "Outcome: one-time inventory of relevant project-work resources as Item / Actions. "
-            "Independent of the current user request — follow session-end / hygienic-setup skills; "
-            "do not skip because this edit did not create a resource. "
-            "The coding-agent harness chooses how to inspect this project and records relevant findings via the memory writer."
-        )
+        lines.append("Outcome: the harness chooses how to inspect; record the inventory in one `record` call "
+                     "(see brief); do not skip because this edit created nothing.")
     else:
-        lines.append(
-            "Outcome: drain pending cues, then walk locked Item / Actions and record "
-            "anything still missing (session-end skill; harness chooses how)."
-        )
+        lines.append("Outcome: drain pending cues, then walk locked Item / Actions and record what is missing (harness chooses how).")
     if mode == "record_only":
         lines.append("Removals (separate): record_only never Trashes.")
     else:
-        lines.append(
-            "Removals (separate): only after harness ask or exact path+fingerprint."
-        )
+        lines.append("Removals (separate): only after harness ask or exact path+fingerprint.")
     if helper_hint:
         lines.append(helper_hint)
     return "\n".join(lines)
@@ -225,10 +215,7 @@ def assess_project_wake(project_root: Path | str) -> dict[str, Any]:
 
     cmd = helper_command(root)
     if cmd:
-        helper_hint = (
-            f"Next: run `{cmd}` to drain cues / list items — that helper is not finished work. "
-            "Then the harness chooses how to inspect relevant project resources, decides, and records Item / Actions per Trace skills."
-        )
+        helper_hint = f"Next: `{cmd}` drains cues and lists items; it is not finished work."
     else:
         helper_hint = (
             "Next: run `tracectl full-pass` if on PATH, else "

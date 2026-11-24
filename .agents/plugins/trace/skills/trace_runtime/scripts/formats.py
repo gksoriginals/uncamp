@@ -60,9 +60,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("topic", nargs="?", choices=TOPICS)
     args = parser.parse_args()
+    if args.topic:  # Topic output stays lean; agents often read several topics in one session.
+        print("FILE|- means a file in .trace/tmp or JSON on stdin.")
+        print(TOPICS[args.topic].strip())
+        return
     print("CLI JSON shapes and versioning: docs/cli-contract.md (schemas: trace_runtime.cli_contract.CLI_CONTRACT_SCHEMAS).")
     print("Use the project CLI. FILE|- means a file in .trace/tmp or JSON on stdin.")
-    print(TOPICS[args.topic].strip() if args.topic else "tracectl formats <" + "|".join(TOPICS) + ">")
+    print("tracectl formats <" + "|".join(TOPICS) + ">")
 
 
 if __name__ == "__main__":
