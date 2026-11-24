@@ -50,6 +50,6 @@ The app maintains a separate database under `~/Library/Application Support/Trace
 
 ## Safety and project scope
 
-Resolve linked worktrees to the primary project root. Stop when the project is not configured for skills. Skip suppressed items and never treat `.trace/` or Trace Application Support as disposable. Session-owned workloads stop by default in both modes after an identity recheck, subject to keep preferences. `record_only` forbids disk and tool-native removal. In `default`, filesystem Trash requires this-turn approval or exact path-and-fingerprint approval. Never permanently delete or empty macOS Trash. Record actual outcomes; a workload stop is not reclaimed storage.
+Resolve linked worktrees to the primary project root. Stop when the project is not configured for skills. Skip suppressed items and never treat durable `.trace/` state or Trace Application Support as disposable. In `default`, an exact descendant of project `.trace/tmp/` may be moved to Trash with this-turn or exact path-and-fingerprint approval and all normal identity and never-touch checks; the `.trace/tmp/` directory itself stays protected. Session-owned workloads stop by default in both modes after an identity recheck, subject to keep preferences. `record_only` forbids disk and tool-native removal. Never permanently delete or empty macOS Trash. Record actual outcomes; a workload stop is not reclaimed storage.
 
 See [host packaging](../plugins/README.md), [engineering](engineering.md), and [repository change policy](agent-policy.md).

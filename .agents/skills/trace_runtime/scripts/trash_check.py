@@ -25,6 +25,7 @@ from trace_runtime.trash import (  # noqa: E402
     is_linked_worktree_path,
     is_never_delete,
     is_trace_state,
+    is_trace_tmp,
     path_inside_project,
 )
 
@@ -42,11 +43,11 @@ def evaluate(
     payload = {"project_root": str(root), "fingerprint": fp, "path": str(target)}
     if not path_inside_project(target, root):
         return {**payload, "ok": False, "reason": "outside-selected-project"}
-    if is_never_delete(target, never_touch=never_touch):
+    if is_never_delete(target, never_touch=never_touch, trace_tmp_project_root=root):
         return {**payload, "ok": False, "reason": "never-delete"}
     if not allows_cleanup(root):
         return {**payload, "ok": False, "reason": "record-only"}
-    if is_trace_state(target):
+    if is_trace_state(target) and not is_trace_tmp(target, root):
         return {**payload, "ok": False, "reason": "trace-state"}
     if not target.exists():
         return {**payload, "ok": False, "reason": "missing"}

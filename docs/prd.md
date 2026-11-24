@@ -55,7 +55,7 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 
 1. **The agent cleans up after itself.** Trace is invoked by coding agents through rules, skills and lifecycle hooks. No daemon, sampler or always-on monitor.
 2. **Only what the session owns.** Ownership comes from provenance (started during the session, absent from the baseline, tied to the project), never from a process or folder name.
-3. **Stop by default, delete with consent.** Session-owned workloads are stopped and recorded. Disk goes to Trash only with an explicit yes, and Trace never empties Trash.
+3. **Stop by default, delete with consent.** Session-owned workloads are stopped and recorded. Disk goes to Trash only with an explicit yes, and Trace never empties Trash. Durable Trace state stays protected; an exact item inside a project's `.trace/tmp/` may be trashed after consent and fingerprint recheck.
 4. **Tell, don't ask.** The session-end note is short, goes through the agent and never ends in a question.
 5. **Prove it.** Every session has a measured before and after and a receipt of what was stopped, kept and freed.
 6. **Cheap to run.** Trace's own token cost is measured and kept small.

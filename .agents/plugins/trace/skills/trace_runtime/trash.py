@@ -52,9 +52,10 @@ NEVER_DELETE_HOME_SUFFIXES = (
 def is_trace_state(path: Path | str) -> bool:
     """True for Trace project state (`.trace/`) and the app's Application Support store.
 
-    These hold durable preferences and memory — never cleanup candidates.
-    Does not treat the global index home `~/.trace` specially beyond path shape:
-    any `.../.trace/...` segment is state, including project-local `.trace/`.
+    This is a broad Trace-owned-state classification used by discovery too.
+    Trash has a narrow, separate exception for exact descendants of project
+    `.trace/tmp/`; durable records remain protected. Does not treat the global
+    index home `~/.trace` specially beyond path shape.
     """
     raw = str(Path(path).expanduser())
     resolved = str(Path(path).expanduser().resolve()) if Path(path).expanduser().exists() else raw
@@ -69,8 +70,32 @@ def is_trace_state(path: Path | str) -> bool:
     return False
 
 
-def is_never_delete(path: Path | str, never_touch: list[str] | None = None, *, allow_trace_record: bool = False) -> bool:
-    if is_trace_state(path) and not allow_trace_record:
+def is_trace_tmp(path: Path | str, project_root: Path | str) -> bool:
+    """True only for descendants of this project's real `.trace/tmp` directory.
+
+    Do not allow the tmp directory itself, a symlinked tmp directory outside
+    the project, or a symlink inside tmp that resolves to durable Trace state.
+    """
+    root = _resolved(project_root)
+    tmp_root = _resolved(Path(root) / ".trace" / "tmp")
+    target = _resolved(path)
+    expected_tmp_root = str(Path(root) / ".trace" / "tmp")
+    return (
+        tmp_root == expected_tmp_root
+        and tmp_root.startswith(root.rstrip("/") + "/")
+        and target.startswith(tmp_root.rstrip("/") + "/")
+    )
+
+
+def is_never_delete(
+    path: Path | str,
+    never_touch: list[str] | None = None,
+    *,
+    allow_trace_record: bool = False,
+    trace_tmp_project_root: Path | str | None = None,
+) -> bool:
+    trace_tmp = trace_tmp_project_root is not None and is_trace_tmp(path, trace_tmp_project_root)
+    if is_trace_state(path) and not (allow_trace_record or trace_tmp):
         return True
     raw = Path(path).expanduser()
     # Relative / non-absolute paths are refused (same as app TrashService).
@@ -312,12 +337,20 @@ def move_to_trash(
                           "insights.md", "events.jsonl", "trash-ledger.jsonl", "coverage.jsonl"}
     approved_trace_record = (allow_trace_records and source.parent.name == ".trace"
                              and source.name in trace_record_names)
+    approved_trace_tmp = is_trace_tmp(source, workspace)
     installed_metadata = (allow_installed_metadata and source.parent.name == ".trace"
                           and source.name in {"skills_source.txt", "install-manifest.json"})
     installed_artifact = relative_path in (allow_installed_artifacts or [])
-    if is_trace_state(source) and not (installed_metadata or installed_artifact or approved_trace_record):
+    if is_trace_state(source) and not (
+        installed_metadata or installed_artifact or approved_trace_record or approved_trace_tmp
+    ):
         raise TrashError(f"trace-state: {relative_path}")
-    if is_never_delete(source, never_touch=never_touch, allow_trace_record=approved_trace_record) and not (installed_metadata or installed_artifact):
+    if is_never_delete(
+        source,
+        never_touch=never_touch,
+        allow_trace_record=approved_trace_record,
+        trace_tmp_project_root=workspace,
+    ) and not (installed_metadata or installed_artifact):
         raise TrashError(f"never-delete: {relative_path}")
     if enforce_git_guards and is_linked_worktree_path(source, workspace):
         raise TrashError(f"linked-worktree-agent-enact: {relative_path}")

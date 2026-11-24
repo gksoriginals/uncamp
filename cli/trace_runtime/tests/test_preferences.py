@@ -1,4 +1,4 @@
-"""preferences.json migrate + Trace-state hard exclude."""
+"""preferences.json migrate + durable Trace-state protection."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 from trace_runtime.memory import current_items
 from trace_runtime.preferences import load_preferences, preferences_path, write_mode
 from trace_runtime.preferences import read_mode
-from trace_runtime.trash import is_trace_state
+from trace_runtime.trash import fingerprint, is_trace_state
 from trace_runtime.preferences import suppress
 from trace_runtime.trash import TrashError, move_to_trash
 
@@ -53,7 +53,12 @@ class PreferencesTests(unittest.TestCase):
             target = root / ".trace" / "preferences.json"
             self.assertTrue(is_trace_state(target))
             with self.assertRaises(TrashError) as ctx:
-                move_to_trash(root, ".trace/preferences.json", consent=[".trace/preferences.json"])
+                move_to_trash(
+                    root,
+                    ".trace/preferences.json",
+                    consent=[".trace/preferences.json"],
+                    expected_fingerprint=fingerprint(target),
+                )
             self.assertIn("trace-state", str(ctx.exception))
             events = [
                 {
@@ -87,6 +92,58 @@ class PreferencesTests(unittest.TestCase):
             rows = current_items(events, project_root=root)
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["name"], "build")
+
+    def test_trace_tmp_child_can_trash_with_exact_consent_and_fingerprint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_mode(root, "default")
+            target = root / ".trace" / "tmp" / "fixture.txt"
+            target.parent.mkdir(parents=True)
+            target.write_text("temporary fixture\n", encoding="utf-8")
+            fp = fingerprint(target)
+
+            destination = move_to_trash(
+                root,
+                ".trace/tmp/fixture.txt",
+                consent=[".trace/tmp/fixture.txt"],
+                expected_fingerprint=fp,
+            )
+
+            self.assertFalse(target.exists())
+            self.assertEqual(destination.read_text(encoding="utf-8"), "temporary fixture\n")
+
+            protected = root / ".trace" / "tmp" / "keep.txt"
+            protected.write_text("never touch\n", encoding="utf-8")
+            with self.assertRaises(TrashError) as ctx:
+                move_to_trash(
+                    root,
+                    ".trace/tmp/keep.txt",
+                    consent=[".trace/tmp/keep.txt"],
+                    expected_fingerprint=fingerprint(protected),
+                    never_touch=[str(protected)],
+                )
+            self.assertIn("never-delete", str(ctx.exception))
+            self.assertTrue(protected.exists())
+
+    def test_trace_tmp_root_and_symlink_to_durable_state_stay_protected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_mode(root, "default")
+            trace_tmp = root / ".trace" / "tmp"
+            trace_tmp.mkdir(parents=True)
+            durable = root / ".trace" / "preferences.json"
+            durable.write_text("{}\n", encoding="utf-8")
+            (trace_tmp / "prefs-link").symlink_to(durable)
+
+            for relative in (".trace/tmp", ".trace/tmp/prefs-link"):
+                target = root / relative
+                with self.subTest(relative=relative), self.assertRaises(TrashError):
+                    move_to_trash(
+                        root,
+                        relative,
+                        consent=[relative],
+                        expected_fingerprint=fingerprint(target),
+                    )
 
     def test_suppress_writes_preferences(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

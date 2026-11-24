@@ -20,6 +20,37 @@ from trace_runtime.trash import fingerprint  # noqa: E402
 
 
 class TrashCheckTests(unittest.TestCase):
+    def test_trace_tmp_child_passes_but_trace_preferences_remain_protected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "proj"
+            (proj / ".trace" / "tmp").mkdir(parents=True)
+            write_preferences(proj, mode="default", configured=True)
+            targets = [
+                (proj / ".trace" / "tmp" / "fixture.txt", True),
+                (proj / ".trace" / "preferences.json", False),
+            ]
+            for target, expected_ok in targets:
+                with self.subTest(path=target):
+                    if not target.exists():
+                        target.write_text("temporary\n", encoding="utf-8")
+                    completed = subprocess.run(
+                        [
+                            sys.executable,
+                            str(SCRIPT),
+                            "--path",
+                            str(target),
+                            "--project-root",
+                            str(proj),
+                            "--expected-fingerprint",
+                            fingerprint(target),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    payload = json.loads(completed.stdout)
+                    self.assertEqual(payload["ok"], expected_ok, payload)
+
     def test_record_only_refuses(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp) / "proj"

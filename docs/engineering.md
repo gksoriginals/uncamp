@@ -129,7 +129,7 @@ The Item / Actions table is a current-state projection. A revised instruction re
 
 ## Disk safety and recovery
 
-Disk operations pass through shared safety code in `trash.py` and the CLI helpers. The runtime checks project scope, Trace-state protection, never-touch paths, suppression, record-only mode, path identity/fingerprint, Git tracked/dirty state where relevant, and explicit or exact standing approval. A path is fingerprinted again at action time. The operation moves the item to macOS Trash and records a receipt; it does not permanently unlink the item.
+Disk operations pass through shared safety code in `trash.py` and the CLI helpers. The runtime checks project scope, durable Trace-state protection (with a narrow exception for exact descendants of project `.trace/tmp/`), never-touch paths, suppression, record-only mode, path identity/fingerprint, Git tracked/dirty state where relevant, and explicit or exact standing approval. A path is fingerprinted again at action time. The operation moves the item to macOS Trash and records a receipt; it does not permanently unlink the item.
 
 Linked-worktree review includes checks for active processes, unpushed commits and ignored files unique to the worktree. Recovery helpers can preserve or restore eligible content from Trace rescue storage. Space accounting reports allocated bytes and free-space effects. These checks provide evidence and guardrails; they do not choose a cleanup candidate on the user's behalf.
 
