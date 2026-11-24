@@ -430,24 +430,6 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertIn(pid, [row["pid"] for row in document["kept"]])
         self.assertTrue(any(path.name.startswith("keep-") for path in (self.state / "tmp").iterdir()))
 
-    def test_keep_of_an_already_exited_process_is_a_failed_keep(self):
-        ident = "dead-keep"
-        open_session(self.project, session_id=ident, project_id=self.project.name,
-                     captured_at=datetime.now(timezone.utc).isoformat(),
-                     host_anchor={"pid": 2_000_000_005, "pgid": 2_000_000_005,
-                                  "started_at": "2026-01-01T00:00:00Z", "birth": 15})
-        env = dict(self.env, TRACE_SESSION_ID=ident)
-        proc, note = self.child()
-        self.cli("note-workload", "--file", "-", data={"pid": note["pid"], "keep": True}, env=env)
-        proc.kill(); proc.wait(timeout=5)  # e.g. `nohup … &` ended with the agent's command
-        end = self.cli("session-end", "--session-id", ident, env=env)
-        document = read_session(self.project, ident)
-        self.assertEqual(document["kept"], [])
-        self.assertEqual([row["pid"] for row in document["keep_failed"]], [note["pid"]])
-        self.assertIn("1 keep failed", end.stdout)
-        status = self.cli("session-status", "--session-id", ident, env=env)
-        self.assertIn("Keep failed 1", status.stdout)
-
     def test_session_end_cli_defers_to_live_hook_owned_session(self):
         from trace_runtime.hook_lifecycle import hook_owned_and_live
         ident = "hook-owned"

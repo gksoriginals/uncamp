@@ -568,7 +568,7 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
             health = doc.get("health") or {}; tokens = doc.get("tokens") or {}
             sessions.append({"project": str(root), "session_id": doc.get("session_id"), "host": doc.get("agent"),
                 "started_at": doc.get("started_at"), "health": health.get("label"), "back_to_baseline": health.get("passed"),
-                "stopped": len(doc.get("stopped", [])), "kept": len(doc.get("kept", [])), "keep_failed": len(doc.get("keep_failed") or []),
+                "stopped": len(doc.get("stopped", [])), "kept": len(doc.get("kept", [])),
                 "disk_reclaimed": None,
                 "host_tokens": tokens.get("host"), "trace_tokens": tokens.get("trace"),
                 "open": not bool(doc.get("ended_at")), "late_close": bool(doc.get("late_close"))})

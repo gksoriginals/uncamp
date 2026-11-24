@@ -448,7 +448,6 @@ def _close_session(
         kept=kept,
         candidates=candidates,
     )
-    closed["keep_failed"] = list(result.get("keep_failed", [])) if stop else []
     if "process_baseline" in closed or "footprint_mark" in closed:
         write_baseline(root, session_id, sidecar)
         closed.pop("process_baseline", None)

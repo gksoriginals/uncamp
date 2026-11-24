@@ -129,9 +129,7 @@ def session_summary(document: dict, *, unattributed_count: int = 0) -> str:
     trace = usage["trace"]
     return (f'Session {document["session_id"]} · {state} · Host tokens {host_label} · '
             f'Trace ~{trace["direct_estimate"]} direct / ~{trace["context_estimate"]} with context · '
-            f'Unattributed CLI calls {unattributed_count}'
-            + (f' · Keep failed {len(document["keep_failed"])} (process exited before SessionEnd)'
-               if document.get("keep_failed") else ""))
+            f'Unattributed CLI calls {unattributed_count}')
 
 
 def unattributed_cli_count(root: Path) -> int:

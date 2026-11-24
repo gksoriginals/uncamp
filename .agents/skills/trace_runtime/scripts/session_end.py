@@ -100,7 +100,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(session_summary(document))
         print(f'{len(document["stopped"])} stopped · {len(document["kept"])} kept · '
-              f'{len(document.get("keep_failed") or [])} keep failed · '
               f'{len(document["candidates"])} candidates')
         print(footprint_summary(document))
     return 0
