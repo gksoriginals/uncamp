@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from .core import dump_frontmatter
-from .install_manifest import SKILLS, bundle_files
+from .install_manifest import LEGACY_SKILLS, SKILLS, bundle_files
 from .host_profiles import load_host_profiles
 
 from .contracts import (
@@ -242,9 +242,17 @@ def _trash_created(home: Path, relatives: list[str], *, force: bool = False) -> 
     return actions
 
 
+def _is_trace_skill(folder: Path) -> bool:
+    """An old-named skill folder is Trace's only when its SKILL.md names a trace- skill."""
+    try:
+        return "\nname: trace-" in (folder / "SKILL.md").read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
 def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str] | None = None) -> list[str]:
     source, actions, installed_hosts = _source_root(), [], []
-    selected_skills = list(SKILLS if skills is None else skills)
+    selected_skills = [LEGACY_SKILLS.get(name, name) for name in (SKILLS if skills is None else skills)]
     unknown_skills = set(selected_skills) - set(SKILLS)
     if unknown_skills:
         raise ValueError("unknown Trace skill(s): " + ", ".join(sorted(unknown_skills)))
@@ -269,6 +277,9 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
                     shutil.copy2(source_file, destination)
             for skill in selected_skills:
                 actions.append(f"{'would install' if dry_run else 'installed'} {host} skill {skill} -> {target / skill}")
+            for legacy in LEGACY_SKILLS:
+                if _is_trace_skill(target / legacy):
+                    actions.append(_move_to_trash(target / legacy, home, dry_run))
         for relative_rule in HOSTS[host]["rules"]:
             path = home / relative_rule
             if not dry_run: upsert_rule(path)
@@ -760,40 +771,8 @@ def _global_hook_shim(home: Path) -> Path:
     return home / ".trace" / "bin" / "trace-hook"
 
 
-def _install_global_hooks(host: str, home: Path) -> None:
-    source = _source_root()
-    hook_dir = home / ".trace" / "hooks"
-    hook_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("enqueue.py", "cue_context.py", "resolve_shared.py"):
-        shutil.copy2(source / "plugins" / "trace" / "hooks" / name, hook_dir / name)
-    shim = _global_hook_shim(home)
-    shim.parent.mkdir(parents=True, exist_ok=True)
-    shim.write_text(
-        "#!/usr/bin/env python3\nimport argparse, subprocess, sys\nfrom pathlib import Path\n"
-        "p=argparse.ArgumentParser(); p.add_argument('--host',required=True); p.add_argument('--event',required=True); a=p.parse_args()\n"
-        "base=Path(__file__).resolve().parent.parent/'hooks'\n"
-        "starts={'SessionStart','sessionStart','TaskStart','session.start','session.created','pre_user_prompt'}\n"
-        "script='cue_context.py' if a.event in starts else 'enqueue.py'\n"
-        "args=[sys.executable,str(base/script),'--host',a.host]\n"
-        "if script=='enqueue.py': args += ['--event',a.event]\n"
-        "raise SystemExit(subprocess.call(args))\n", encoding="utf-8")
-    shim.chmod(0o755)
-    command = f"python3 {shlex.quote(str(shim))}"
-    start_command = f"{command} --event SessionStart"
-    project_installer = _project_installer_module()
-    config = _global_hook_config(host, home)
-    data = project_installer._load_json(config)
-    if host == "cursor":
-        updated = project_installer._cursor_hooks(data, command, start_command)
-    else:
-        updated = project_installer._claude_or_codex_hooks(data, command, start_command, host=host)
-    project_installer._atomic_write(config, json.dumps(updated, indent=2) + "\n")
-
-
-def _install_host_hooks(host: str, home: Path) -> None:
-    if host in {"codex", "cursor", "claude"}:
-        _install_global_hooks(host, home)
-        return
+def _write_hook_shim(home: Path) -> str:
+    """Copy the shared hook adapters into ~/.trace/hooks and write the one trace-hook shim."""
     source = _source_root()
     hook_dir = home / ".trace" / "hooks"
     hook_dir.mkdir(parents=True, exist_ok=True)
@@ -810,16 +789,26 @@ def _install_host_hooks(host: str, home: Path) -> None:
                     "if script=='enqueue.py': args += ['--event',a.event]\n"
                     "raise SystemExit(subprocess.call(args))\n", encoding="utf-8")
     shim.chmod(0o755)
-    command = f"python3 {shlex.quote(str(shim))}"
+    return f"python3 {shlex.quote(str(shim))}"
+
+
+def _install_host_hooks(host: str, home: Path) -> None:
+    command = _write_hook_shim(home)
+    if host in {"codex", "cursor", "claude", "factory"}:
+        project_installer = _project_installer_module()
+        config = _global_hook_config(host, home) if host != "factory" else _host_hook_path(host, home)
+        config.parent.mkdir(parents=True, exist_ok=True)
+        data = project_installer._load_json(config)
+        start_command = f"{command} --event SessionStart"
+        if host == "cursor":
+            updated = project_installer._cursor_hooks(data, command, start_command)
+        else:
+            updated = project_installer._claude_or_codex_hooks(data, command, start_command, host=host)
+        project_installer._atomic_write(config, json.dumps(updated, indent=2) + "\n")
+        return
     config = _host_hook_path(host, home)
     config.parent.mkdir(parents=True, exist_ok=True)
     events = HOSTS[host]["hook_events"]
-    if host == "factory":
-        project_installer = _project_installer_module()
-        data = project_installer._load_json(config)
-        updated = project_installer._claude_or_codex_hooks(data, command, f"{command} --event SessionStart", host=host)
-        project_installer._atomic_write(config, json.dumps(updated, indent=2) + "\n")
-        return
     if host == "copilot":
         try: data = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
         except (OSError, ValueError): data = {}
@@ -835,7 +824,7 @@ def _install_host_hooks(host: str, home: Path) -> None:
                   "action": {"type": "command", "command": f"{command} --host {host} --event {event}"}}
                  for event in events]
         config.write_text(json.dumps({"version": "v1", "hooks": hooks}, indent=2) + "\n", encoding="utf-8")
-    elif host in {"gemini", "antigravity", "devin", "factory"}:
+    elif host in {"gemini", "antigravity", "devin"}:
         try: data = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
         except (OSError, ValueError): data = {}
         hooks = data.setdefault("hooks", {})
@@ -861,7 +850,7 @@ def _install_host_hooks(host: str, home: Path) -> None:
             path.chmod(0o755)
     elif host == "amp":
         config.write_text("import { spawnSync } from 'node:child_process';\n"
-                          "const call = (name, payload) => spawnSync('python3', [" + json.dumps(str(shim)) + ", '--host', 'amp', '--event', name], {input: JSON.stringify(payload), encoding: 'utf8'});\n"
+                          "const call = (name, payload) => spawnSync('python3', [" + json.dumps(str(_global_hook_shim(home))) + ", '--host', 'amp', '--event', name], {input: JSON.stringify(payload), encoding: 'utf8'});\n"
                           "export default function (amp) {\n"
                           "  amp.on('session.start', (event) => call('session.start', event));\n"
                           "  amp.on('agent.end', (event) => call('agent.end', event));\n"
@@ -869,7 +858,7 @@ def _install_host_hooks(host: str, home: Path) -> None:
     elif host == "opencode":
         config.write_text("import { Plugin } from '@opencode/plugin';\n"
                           "import { spawnSync } from 'node:child_process';\n"
-                          "const call = (event) => spawnSync('python3', [" + json.dumps(str(shim)) + ", '--host', 'opencode', '--event', event.type], {input: JSON.stringify(event), encoding: 'utf8'});\n"
+                          "const call = (event) => spawnSync('python3', [" + json.dumps(str(_global_hook_shim(home))) + ", '--host', 'opencode', '--event', event.type], {input: JSON.stringify(event), encoding: 'utf8'});\n"
                           "export default Plugin.define({ id: 'trace.lifecycle', async setup(ctx) {\n"
                           "  const controller = new AbortController();\n"
                           "  void (async () => { for await (const event of ctx.event.subscribe({types:['session.created','session.execution.succeeded','session.execution.failed','session.execution.interrupted'], signal:controller.signal})) call(event); })();\n"
@@ -1133,7 +1122,9 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         for root in _skills_roots(host):
             if any(root in _skills_roots(other) for other in remaining_hosts):
                 continue
-            for skill in (*SKILLS, "trace_runtime"): actions.append(_move_to_trash(home / root / skill, home, args.dry_run))
+            for skill in (*SKILLS, *LEGACY_SKILLS, "trace_runtime"):
+                if skill in LEGACY_SKILLS and not _is_trace_skill(home / root / skill): continue
+                actions.append(_move_to_trash(home / root / skill, home, args.dry_run))
         if HOSTS[host].get("hook"):
             if args.dry_run: actions.append(f"would remove Trace {host} hook registrations from {_host_hook_path(host, home)}")
             else: _remove_global_hooks(host, home)
