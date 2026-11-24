@@ -39,12 +39,15 @@ struct SessionChip: Codable, Hashable {
     var unit: String?
     var off: Bool
     var detail: String?
+    var reliability: String? = nil
+    var reason: String? = nil
 
     var beforeText: String { SessionChip.format(before, unit: unit) }
     var afterText: String { SessionChip.format(after, unit: unit) }
 
     static func format(_ value: Double, unit: String?) -> String {
         if unit == "bytes" {
+            if value == 0 { return "0 B" }
             return ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .file)
         }
         if unit == "percent" {
@@ -68,6 +71,10 @@ struct SessionDimensions: Codable, Hashable {
 
 struct SessionTokens: Codable, Hashable {
     var trace: Int?
+    var traceDirectEstimate: Int?
+    var traceContextEstimate: Int?
+    var traceEstimateMethod: String?
+    var traceEstimateCalls: Int?
     var session: Int?
     var input: Int?
     var output: Int?
@@ -87,8 +94,11 @@ struct SessionTokens: Codable, Hashable {
         let reason: String?
     }
 
-    private struct TraceEstimate: Decodable {
+    private struct TraceEstimate: Codable {
+        let direct_estimate: Int
         let context_estimate: Int
+        let method: String
+        let calls: Int
     }
 
     init(from decoder: Decoder) throws {
@@ -96,8 +106,16 @@ struct SessionTokens: Codable, Hashable {
         let host = try values.decodeIfPresent(HostUsage.self, forKey: .host)
         if let estimate = try? values.decode(TraceEstimate.self, forKey: .trace) {
             trace = estimate.context_estimate
+            traceDirectEstimate = estimate.direct_estimate
+            traceContextEstimate = estimate.context_estimate
+            traceEstimateMethod = estimate.method
+            traceEstimateCalls = estimate.calls
         } else {
             trace = try values.decodeIfPresent(Int.self, forKey: .trace)
+            traceDirectEstimate = trace
+            traceContextEstimate = nil
+            traceEstimateMethod = nil
+            traceEstimateCalls = nil
         }
         session = try values.decodeIfPresent(Int.self, forKey: .session)
         input = try host?.input ?? values.decodeIfPresent(Int.self, forKey: .input)
@@ -109,7 +127,13 @@ struct SessionTokens: Codable, Hashable {
 
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encodeIfPresent(trace, forKey: .trace)
+        if let direct = traceDirectEstimate, let context = traceContextEstimate,
+           let method = traceEstimateMethod, let calls = traceEstimateCalls {
+            try values.encode(TraceEstimate(direct_estimate: direct, context_estimate: context,
+                                            method: method, calls: calls), forKey: .trace)
+        } else {
+            try values.encodeIfPresent(trace, forKey: .trace)
+        }
         try values.encodeIfPresent(session, forKey: .session)
         try values.encodeIfPresent(input, forKey: .input)
         try values.encodeIfPresent(output, forKey: .output)
@@ -192,6 +216,89 @@ enum SessionStore {
             guard url.pathExtension == "json", !url.lastPathComponent.contains("workloads") else { return nil }
             guard let data = try? Data(contentsOf: url) else { return nil }
             return try? decoder.decode(SessionRecord.self, from: data)
-        }.sorted { ($0.started_at ?? "") > ($1.started_at ?? "") }
+        }.sorted {
+            (date($0.ended_at ?? $0.started_at) ?? .distantPast)
+                > (date($1.ended_at ?? $1.started_at) ?? .distantPast)
+        }
+    }
+
+    private static func date(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = parser.date(from: value) { return date }
+        parser.formatOptions = [.withInternetDateTime]
+        return parser.date(from: value)
+    }
+
+    static func loadInsights(projectRoot: String, fileManager: FileManager = .default) -> [SessionInsight] {
+        load(projectRoot: projectRoot, fileManager: fileManager).map(SessionInsight.init)
+    }
+}
+
+struct SessionInsightDimension: Identifiable, Equatable, Sendable {
+    let id: String
+    let beforeValue: Double
+    let afterValue: Double
+    let unit: String?
+    let before: String
+    let after: String
+    let off: Bool
+    let detail: String?
+    let reliability: String?
+    let reason: String?
+}
+
+/// Sendable, display-ready fields copied from the durable session receipt.
+struct SessionInsight: Identifiable, Equatable, Sendable {
+    let id: String
+    let startedAt: String?
+    let endedAt: String?
+    let agent: String?
+    let healthLabel: String?
+    let healthReliability: String?
+    let healthPassed: Bool?
+    let offCount: Int?
+    let healthReason: String?
+    let dimensions: [SessionInsightDimension]
+    let outsideProjectBytes: Int?
+    let outsideProjectLowerBound: Bool
+    let stoppedWork: [String]
+    let keptWorkCount: Int
+    let traceDirectTokens: Int?
+    let traceContextTokens: Int?
+
+    init(record: SessionRecord) {
+        id = record.id
+        startedAt = record.started_at
+        endedAt = record.ended_at
+        agent = record.agent
+        healthLabel = record.health?.label
+        healthReliability = record.health?.reliability
+        healthPassed = record.health?.reliability == "reliable" && record.health?.score != nil
+            ? record.health?.passed
+            : nil
+        offCount = record.health?.off_count
+        healthReason = record.health?.reason
+        dimensions = record.dimensions?.ordered.map { name, chip in
+            SessionInsightDimension(
+                id: name,
+                beforeValue: chip.before,
+                afterValue: chip.after,
+                unit: chip.unit,
+                before: SessionChip.format(chip.before, unit: chip.unit),
+                after: SessionChip.format(chip.after, unit: chip.unit),
+                off: chip.off,
+                detail: chip.detail,
+                reliability: chip.reliability ?? record.health?.reliability,
+                reason: chip.reason ?? record.health?.reason
+            )
+        } ?? []
+        outsideProjectBytes = record.outside_project?.bytes
+        outsideProjectLowerBound = record.outside_project?.lower_bound == true
+        stoppedWork = (record.stopped ?? []).map(\.identityLabel)
+        keptWorkCount = record.kept?.count ?? 0
+        traceDirectTokens = record.tokens?.traceDirectEstimate
+        traceContextTokens = record.tokens?.traceContextEstimate
     }
 }

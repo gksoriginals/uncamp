@@ -36,7 +36,14 @@ struct RootView: View {
         case .setup:
             SetupView(model: model)
         case .home, .settings:
-            HomeView(model: model)
+            Group {
+                switch model.mainSection {
+                case .insights:
+                    InsightsView(model: model)
+                case .projects:
+                    HomeView(model: model)
+                }
+            }
                 .onAppear {
                     if model.destination == .settings {
                         model.destination = .home

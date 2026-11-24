@@ -590,12 +590,13 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
             health = doc.get("health") or {}; tokens = doc.get("tokens") or {}
             sessions.append({"project": str(root), "session_id": doc.get("session_id"), "host": doc.get("agent"),
                 "started_at": doc.get("started_at"), "health": health.get("label"), "back_to_baseline": health.get("passed"),
+                "baseline_reliable": health.get("reliability") == "reliable" and health.get("score") is not None,
                 "stopped": len(doc.get("stopped", [])), "kept": len(doc.get("kept", [])),
                 "disk_reclaimed": None,
                 "host_tokens": tokens.get("host"), "trace_tokens": tokens.get("trace"),
                 "open": not bool(doc.get("ended_at")), "late_close": bool(doc.get("late_close"))})
     sessions.sort(key=lambda row: row.get("started_at") or "", reverse=True)
-    finished = [s for s in sessions if not s["open"] and s["back_to_baseline"] is not None]
+    finished = [s for s in sessions if not s["open"] and s["baseline_reliable"]]
     decisions = 0
     for root in roots:
         file = root / ".trace" / "decide-later.md"

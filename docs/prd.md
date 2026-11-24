@@ -85,7 +85,7 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 
 **CLI (`tracectl`, the source of truth).** `npx <name> init` detects every coding agent on the Mac, shows each one's tier and what it will write, then installs. `status`, `doctor` and `uninstall` complete the set, all with versioned `--json` and working with the app closed. Uninstall leaves nothing except project records the user keeps.
 
-**App (thin surface).** A native Mac window over the CLI's data: project cards with the latest session score, stopped rows with Restart and Always keep, and a totals pill. It has no backend logic of its own, never executes Trash and never monitors.
+**App (thin surface).** A native Mac window over the CLI's data with two views: Insights opens first and uses project, period, agent, and outcome filters to chart reliable baseline outcomes, before-and-after resource readings, workloads stopped or kept, approved Trash moves, outside-project footprint, and Trace direct/context token estimates. Partial and unscored sessions remain distinct; only completed, reliable sessions count toward baseline outcomes. Projects contains the existing project cards and actions. The app has no backend logic of its own, never executes Trash and never monitors.
 
 ## 7. Supported agents
 

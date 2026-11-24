@@ -25,6 +25,7 @@ final class TraceStore: ObservableObject {
     @Published var settings: AppDatabase.Settings
     @Published var journal: [JournalEntry] = []
     @Published var runHistory: [RunHistoryEntry] = []
+    @Published private(set) var sessionsByProject: [String: [SessionInsight]] = [:]
     @Published private(set) var eventsByProject: [String: [MemoryEvent]] = [:]
     @Published private(set) var latestTraceChangeAtByProject: [String: Date] = [:]
     @Published private(set) var statusTotals: TraceStatusTotals?
@@ -51,6 +52,7 @@ final class TraceStore: ObservableObject {
         do {
             let response = try await cliClient.status()
             try applyStatus(data: response.data)
+            await loadSessionInsights()
         } catch {
             applyRefreshError(error)
         }
@@ -138,6 +140,17 @@ final class TraceStore: ObservableObject {
         if activity != nextActivity { activity = nextActivity }
     }
 
+    private func loadSessionInsights() async {
+        let roots = projects.map { ($0.id, projectRoot(for: $0)) }
+        let loaded = await Task.detached(priority: .utility) {
+            roots.map { projectID, root in
+                (projectID, SessionStore.loadInsights(projectRoot: root))
+            }
+        }.value
+        let next = Dictionary(uniqueKeysWithValues: loaded)
+        if sessionsByProject != next { sessionsByProject = next }
+    }
+
     private func applyRefreshError(_ error: Error) {
         loadError = error.localizedDescription
         projects = []
@@ -147,6 +160,7 @@ final class TraceStore: ObservableObject {
         itemsByProjectRoot = [:]
         decideLater = []
         activity = ActivitySummary.make(events: [], journal: journal)
+        sessionsByProject = [:]
         latestTraceChangeAtByProject = [:]
         statusTotals = nil
     }
@@ -214,6 +228,7 @@ final class TraceStore: ObservableObject {
         do {
             let response = try await cliClient.status()
             try applyStatus(data: response.data)
+            await loadSessionInsights()
         } catch {
             applyRefreshError(error)
         }
