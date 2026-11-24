@@ -83,6 +83,10 @@ tracectl prefs app-set --key KEY --value JSON [--json]
 
 `tracectl note-workload --session-id ID --file FILE|- [--json]` accepts one workload, a list, or `{"workloads":[...]}`. Each workload needs only a live `pid`; Trace fills `pgid` and `ps` `started_at` from the process table, and a sandboxed shell that cannot read `ps` is recorded as unverified for SessionEnd to check. Optional `cwd`, `command`, and harness-chosen `kind` describe the note. A user-requested keep for this session only uses `"keep": true` and optional `"reason": "..."`; SessionEnd verifies that the pid is a workload this session owns before keeping its tree. This is recorded as `kept_requested` at SessionEnd and does not alter project preferences. Standing `keep_workload_kinds` preferences apply only when the user wants that kind always kept. SessionStart's only Trace context is one line pointing at this command ([ADR-0083](adr/0083-lean-session-start.md)). The input schema is `NOTE_WORKLOAD_SCHEMA` in `cli/trace_runtime/contracts.py`.
 
+### `keep`
+
+`tracectl keep [--session-id ID] [--kind KIND] [--reason TEXT] [--json] -- CMD [ARGS...]` starts CMD from the current directory in a new session (detached from the agent's shell, so the harness's command cleanup cannot end it), sends its output to `.trace/tmp/keep-*.log`, and records it as this session's workload with `"keep": true` in one step. It prints `Kept pid N for session ID (log: PATH)`. The agent chooses the command; Trace owns only the detaching and the record. SessionEnd leaves the kept tree running.
+
 ### `memory` and `run`
 
 ```text
@@ -103,7 +107,7 @@ The thin dispatcher routes helper commands to `cli/trace_runtime/scripts/`. Thes
 full-pass, find-signals, drain-hooks, consent-check, trash-check,
 trash-path, trash-worktree, rescue-paths, space-account, coverage-report,
 project-root, setup-change-cue, session-start, session-end,
-session-status, session-usage, note-workload, brief, formats,
+session-status, session-usage, note-workload, keep, brief, formats,
 kind-upsert, record, items
 ```
 

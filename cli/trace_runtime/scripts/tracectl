@@ -47,6 +47,7 @@ COMMANDS: dict[str, str | None] = {
     "session-status": "session_status.py",
     "session-usage": "session_usage.py",
     "note-workload": "note_workload.py",
+    "keep": "note_workload.py",
     "brief": "brief.py",
     "formats": "formats.py",
     "kind-upsert": "kind_upsert.py",
@@ -138,7 +139,7 @@ _APP_COMMANDS = {"init", "status", "prefs", "uninstall", "projects", "run", "mem
 
 
 def _usage() -> str:
-    names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k in {"brief", "formats", "record", "items"}}))
+    names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k in {"brief", "formats", "record", "items", "keep"}}))
     return (
         f"usage: {TRACE_CLI_NAME} <command> [args…]\n"
         f"       {TRACE_CLI_NAME} doctor [--json]\n"
@@ -194,7 +195,7 @@ def _dispatch(args: list[str], shim: Path | None) -> int:
     if not script.is_file():
         print(f"missing helper script: {script}", file=sys.stderr)
         return 2
-    sys.argv = [str(script), *args[1:]]
+    sys.argv = [str(script), *(["--launch"] if cmd == "keep" else []), *args[1:]]
     try:
         runpy.run_path(str(script), run_name="__main__")
     except SystemExit as exc:

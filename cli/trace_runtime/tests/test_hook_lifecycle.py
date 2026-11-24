@@ -399,6 +399,37 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertEqual(sorted(row.pid for row in kept), [310, 311])
         self.assertEqual([row.pid for row in to_stop], [320])
 
+    def test_keep_command_survives_the_agent_shell_and_session_end(self):
+        ident = "keep-cmd"
+        open_session(self.project, session_id=ident, project_id=self.project.name,
+                     captured_at=datetime.now(timezone.utc).isoformat(),
+                     host_anchor={"pid": 2_000_000_004, "pgid": 2_000_000_004,
+                                  "started_at": "2026-01-01T00:00:00Z", "birth": 14})
+        env = dict(self.env, TRACE_SESSION_ID=ident)
+        tracectl = RUNTIME / "trace_runtime" / "scripts" / "tracectl"
+        # The agent's shell runs `tracectl keep` and is then torn down with its whole process group.
+        shell = subprocess.Popen(["/bin/sh", "-c", f'"{PYTHON}" "{tracectl}" keep --kind preview -- '
+                                  f'"{PYTHON}" -c "import time; time.sleep(60)"; sleep 30'],
+                                 cwd=self.project, env=env, stdout=subprocess.PIPE, text=True,
+                                 start_new_session=True)
+        line = shell.stdout.readline()
+        self.assertTrue(line.startswith("Kept pid "), line)
+        pid = int(line.split()[2])
+        self.addCleanup(lambda: subprocess.run(["kill", str(pid)], capture_output=True))
+        os.killpg(shell.pid, signal.SIGKILL)
+        shell.wait(timeout=5)
+        shell.stdout.close()
+        time.sleep(0.3)
+        os.kill(pid, 0)  # still running after the agent shell's group is gone
+        proc, note = self.child()
+        self.cli("note-workload", "--file", "-", data={"pid": note["pid"]}, env=env)
+        self.cli("session-end", "--session-id", ident, env=env)
+        self.assertIn(proc.wait(timeout=5), (-signal.SIGTERM, -signal.SIGKILL))
+        os.kill(pid, 0)  # SessionEnd leaves the kept workload running
+        document = read_session(self.project, ident)
+        self.assertIn(pid, [row["pid"] for row in document["kept"]])
+        self.assertTrue(any(path.name.startswith("keep-") for path in (self.state / "tmp").iterdir()))
+
     def test_session_end_cli_defers_to_live_hook_owned_session(self):
         from trace_runtime.hook_lifecycle import hook_owned_and_live
         ident = "hook-owned"
