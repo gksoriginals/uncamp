@@ -41,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"CLI {shlex.quote(str(cli_path(root)))} · session {identifier}")
     scope = f"--session-id {shlex.quote(identifier)}"
     print(f"full-pass {scope} · note-workload {scope} --file - · session-status {scope} · formats <topic>")
+    print("SessionEnd stops workloads this session started unless kept.")
     print("Trace installed internals, sessions, and state are not for exploration; use brief, formats, session-status.")
     return 0
 

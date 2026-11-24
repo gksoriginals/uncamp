@@ -18,7 +18,7 @@ def main() -> int:
         from trace_runtime.hook_lifecycle import diagnose, read_payload, start
 
         try:
-            result = start(read_payload(), args.host)
+            result = start(read_payload(), args.host, adapter=Path(__file__).resolve())
         except Exception as exc:
             diagnose(exc)
     print(json.dumps(result, ensure_ascii=False))

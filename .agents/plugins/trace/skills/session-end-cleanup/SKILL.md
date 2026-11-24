@@ -5,15 +5,13 @@ description: At project-work end, stop session-owned workloads by default unless
 
 # Trace session end
 
-Run the project-local `tracectl brief` and use its exact session ID. Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` or `tracectl brief`.
-Do not read or explore Trace internals: `.trace/skills`, `.trace/hooks`, `.trace/bin`, `~/.*/skills/trace_runtime`, `.trace/sessions`, or `.trace/state`. For Trace context use only `tracectl brief`, `tracectl formats`, and `tracectl session-status`.
+Run the project-local `tracectl brief` and use its exact session ID. Do not read or explore Trace internals (`.trace/skills`, `.trace/hooks`, `.trace/bin`, `~/.*/skills/trace_runtime`, `.trace/sessions`, `.trace/state`); use only `tracectl brief`, `tracectl formats` and `tracectl session-status`.
 
-- Run `tracectl full-pass` when there is setup, reconciliation or inventory work to do. Walk locked Item / Actions, honor suppressions, and record relevant findings.
-- SessionEnd stops noted and verified session-owned workloads unless the user chose keep. Stop records the turn cue and usage. If the host has no lifecycle hook, use `tracectl session-end` when the session actually ends.
-- Review full-pass details when it flags setup changes, reconciliation or disk safety. Consume any reconciliation hint after walking the items.
-- Keep a workload if requested. Note detached workloads when launched. Confirm process identity before signaling and leave ambiguous ownership to the harness.
-- Trash requires current consent or exact path-and-fingerprint approval, plus a fresh recheck. Use `tracectl consent-check --from-memory` and `tracectl rescue-paths` when needed. Protect never-touch paths. `record_only` forbids disk and tool-native removal. The user empties Trash.
-- If ownership or disk consent is unclear, ask in the harness and preserve the unresolved decision. Record actual outcomes and keep any completion note short, with no closing question.
+- Run `tracectl full-pass` when there is setup, reconciliation or inventory work. Walk locked Item / Actions, honor suppressions, record relevant findings, and consume any reconciliation hint after walking the items.
+- SessionEnd stops noted and verified processes this session started. If the host has no lifecycle hook, run `tracectl session-end` when the session actually ends.
+- If the user asks to keep one running, note that exact workload with `tracectl note-workload --session-id ID --file -` and `"keep": true` (optional `"reason"`). Use `tracectl prefs keep-workload` only when the user wants that kind always kept. Background or `nohup` wording is not a keep request.
+- Note detached workloads when launched. Confirm process identity before signaling and leave ambiguous ownership to the harness.
+- Trash needs current consent or exact path-and-fingerprint approval, plus a fresh recheck (`tracectl consent-check --from-memory`, `tracectl rescue-paths`). Protect never-touch paths. `record_only` forbids disk and tool-native removal. The user empties Trash.
+- If ownership or disk consent is unclear, ask in the harness and preserve the unresolved decision. Record actual outcomes.
 
-Use `tracectl formats <topic>` for input shapes. Leave unconfigured or opted-out projects alone.
-- Leave a short completion note that ends with a statement, never a question.
+Use `tracectl formats <topic>` for input shapes. Leave unconfigured or opted-out projects alone. End with a short completion note that is a statement, never a question.

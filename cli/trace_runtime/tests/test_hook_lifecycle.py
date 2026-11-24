@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from trace_runtime.storage import snapshot_scratch
-from trace_runtime.hook_lifecycle import close_abandoned, open_session, read_host_session
+from trace_runtime.hook_lifecycle import close_abandoned, close_session, open_session, read_host_session
 from trace_runtime.hook_queue import list_pending_for_project
 from trace_runtime.preferences import write_preferences
 from trace_runtime.core import (
@@ -220,6 +220,11 @@ class HookLifecycleTests(unittest.TestCase):
         self.install()
         hook = self.state / "hooks" / "enqueue.py"
         payload = {"session_id": "mixed", "hook_event_name": "Stop", "usage": {"totalTokens": 40}}
+        self.assertEqual(self.start("codex", session_id="mixed"), {})
+        local_start = json.loads(self.run_command(self.state / "hooks" / "cue_context.py", "--host", "codex",
+                                                  data={"session_id": "mixed"}).stdout)
+        self.assertIn("Trace session mixed", local_start["additional_context"])
+        self.assertTrue(read_session(self.project, "mixed"))
         self.end("claude", **payload)
         local = {**payload, "usage": {"totalTokens": 80}}
         self.run_command(hook, "--host", "codex", "--event", "Stop", data=local)
@@ -235,6 +240,12 @@ class HookLifecycleTests(unittest.TestCase):
         self.run_command(hook, "--host", "codex", "--event", "Stop", data=payload)
         for queue in (self.state / "hook-queue.jsonl", self.home / ".trace" / "hook-queue.jsonl"):
             self.assertEqual([json.loads(line)["host"] for line in queue.read_text().splitlines()], ["codex"])
+
+    def test_workload_note_schema_exposes_session_keep_fields(self):
+        from trace_runtime.contracts import NOTE_WORKLOAD_SCHEMA
+        fields = NOTE_WORKLOAD_SCHEMA["properties"]
+        self.assertEqual(fields["keep"]["type"], "boolean")
+        self.assertEqual(fields["reason"]["type"], "string")
 
     def test_full_pass_late_closes_only_when_original_anchor_is_gone(self):
         started = "2026-01-01T00:00:00Z"
@@ -256,6 +267,106 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertEqual(exited["close_reason"], exited["late_close_reason"])
         self.assertEqual(exited["health"]["reliability"], "partial")
         self.assertIsNone(read_session(self.project, "running")["ended_at"])
+
+    def test_caller_session_survives_abandoned_check_and_session_end_stops_note(self):
+        ident = "live-caller"
+        stamp = datetime.now(timezone.utc).isoformat()
+        parent = {"pid": 2_000_000_001, "pgid": 2_000_000_001,
+                  "started_at": "2026-01-01T00:00:00Z", "birth": 11}
+        open_session(self.project, session_id=ident, project_id="p", captured_at=stamp,
+                     host_anchor={"pid": 2_000_000_002, "pgid": 2_000_000_002,
+                                  "started_at": "2026-01-01T00:00:01Z", "birth": 12,
+                                  "parent": parent}, measure_footprint=False, process_rows=[])
+        proc, note = self.child()
+        env = dict(self.env, TRACE_SESSION_ID=ident)
+        self.cli("note-workload", "--file", "-", env=env, data=note)
+        with patch("trace_runtime.hook_lifecycle.list_processes", return_value=[]):
+            self.cli("full-pass", "--session-id", ident, env=env)
+        self.assertIsNone(read_session(self.project, ident)["ended_at"])
+        self.end(env=env, session_id=ident, hook_event_name="SessionEnd")
+        self.assertIn(proc.wait(timeout=5), (-signal.SIGTERM, -signal.SIGKILL))
+        closed = read_session(self.project, ident)
+        self.assertEqual([row["pid"] for row in closed["stopped"]], [proc.pid])
+
+    def test_host_parent_keeps_window_alive_then_late_close_fallback(self):
+        ident = "host-parent"
+        started = "2026-01-01T00:00:00Z"
+        parent = {"pid": 120, "pgid": 10, "started_at": started, "birth": 20}
+        anchor = {"pid": 121, "pgid": 121, "started_at": started, "birth": 21, "parent": parent}
+        open_session(self.project, session_id=ident, project_id="p", host_anchor=anchor,
+                     captured_at=started, measure_footprint=False, process_rows=[])
+        alive_parent = ProcessFact(120, 1, 10, started, str(self.project), "host", birth=20)
+        with patch("trace_runtime.hook_lifecycle.list_processes", return_value=[alive_parent]), \
+             patch("trace_runtime.hook_lifecycle.stop_session_workloads",
+                   return_value={"stopped": [], "kept": [], "candidates": [], "unresolved": []}) as stop:
+            close_abandoned(self.project, cutoff="2026-01-01T00:01:00Z")
+        stop.assert_not_called()
+        unrelated = ProcessFact(999, 1, 999, started, "/", "unrelated", birth=99)
+        with patch("trace_runtime.hook_lifecycle.list_processes", return_value=[unrelated]), \
+             patch("trace_runtime.hook_lifecycle.stop_session_workloads",
+                   return_value={"stopped": [], "kept": [], "candidates": [], "unresolved": []}):
+            close_abandoned(self.project, cutoff="2026-01-01T00:02:00Z")
+        self.assertTrue(read_session(self.project, ident)["late_close"])
+
+    def test_per_workload_keep_is_session_only_and_normal_note_stops(self):
+        ident = "one-session-keep"
+        self.start(session_id=ident)
+        normal, normal_note = self.child("preview")
+        kept, kept_note = self.child("preview")
+        kept_note.update(keep=True, reason="User asked to leave this server running")
+        before = json.loads((self.state / "preferences.json").read_text())
+        self.cli("note-workload", "--file", "-", env=dict(self.env, TRACE_SESSION_ID=ident),
+                 data=[normal_note, kept_note])
+        self.end(session_id=ident, hook_event_name="SessionEnd")
+        self.assertIn(normal.wait(timeout=5), (-signal.SIGTERM, -signal.SIGKILL))
+        self.assertIsNone(kept.poll())
+        closed = read_session(self.project, ident)
+        self.assertEqual([row["pid"] for row in closed["stopped"]], [normal.pid])
+        self.assertEqual([(row["pid"], row["outcome"], row.get("reason")) for row in closed["kept"]],
+                         [(kept.pid, "kept_requested", "User asked to leave this server running")])
+        self.assertEqual(json.loads((self.state / "preferences.json").read_text()), before)
+
+    def test_reopened_window_keeps_first_window_provenance(self):
+        ident = "reopened-session"
+        first = "2026-01-01T00:00:00Z"
+        open_session(self.project, session_id=ident, project_id="p", captured_at=first,
+                     host_anchor={"pid": 2_000_000_002, "pgid": 2_000_000_002,
+                                  "started_at": first, "birth": 12}, measure_footprint=False,
+                     process_rows=[])
+        close_session(self.project, session_id=ident, ended_at="2026-01-01T00:00:10Z",
+                      live=[], measure_footprint=False)
+        proc, note = self.child()
+        env = dict(self.env, TRACE_SESSION_ID=ident)
+        self.cli("note-workload", "--file", "-", env=env, data=note)
+        reopened = read_session(self.project, ident)
+        self.assertEqual(reopened["provenance_started_at"], first)
+        self.end(env=env, session_id=ident, hook_event_name="SessionEnd")
+        self.assertIn(proc.wait(timeout=5), (-signal.SIGTERM, -signal.SIGKILL))
+        self.assertEqual([row["pid"] for row in read_session(self.project, ident)["stopped"]], [proc.pid])
+
+    def test_global_adapter_defers_only_to_this_hosts_project_hooks(self):
+        from trace_runtime.hook_lifecycle import _defer_to_project_adapter
+        local = self.state / "hooks"
+        local.mkdir(parents=True, exist_ok=True)
+        (self.project / ".claude").mkdir(exist_ok=True)
+        (self.project / ".claude" / "settings.local.json").write_text(
+            json.dumps({"hooks": {"SessionEnd": [{"hooks": [{"command": f"python3 {local}/enqueue.py"}]}]}}))
+        global_adapter = self.home / ".trace" / "hooks" / "enqueue.py"
+        self.assertTrue(_defer_to_project_adapter(self.project, global_adapter, "claude"))
+        self.assertFalse(_defer_to_project_adapter(self.project, global_adapter, "codex"))
+        self.assertFalse(_defer_to_project_adapter(self.project, local / "enqueue.py", "claude"))
+
+    def test_trace_adapter_and_cli_processes_are_not_stop_candidates(self):
+        stamp = "2026-01-01T00:00:00Z"
+        worker = ProcessFact(120, 1, 120, stamp, str(self.project),
+                             f"/usr/bin/python3 {self.state}/hooks/enqueue.py --worker packet")
+        cli = ProcessFact(121, 1, 121, stamp, str(self.project),
+                          f"python3 {self.state}/bin/tracectl full-pass")
+        result = stop_session_workloads([], project_root=str(self.project), session_started_at=stamp,
+                                        baseline=[], live=[worker, cli],
+                                        signal_one=lambda *_: self.fail("Trace process was signaled"))
+        self.assertEqual(result["stopped"], [])
+        self.assertEqual(result["candidates"], [])
 
     def test_session_start_and_full_pass_recover_abandoned_windows(self):
         for entry in ("start", "full-pass"):

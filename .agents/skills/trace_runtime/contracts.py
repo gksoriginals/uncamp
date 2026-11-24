@@ -12,6 +12,23 @@ CLI_ERROR_SCHEMA = {
     "properties": {"code": {"type": "string"}, "message": {"type": "string"}},
     "additionalProperties": True,
 }
+NOTE_WORKLOAD_SCHEMA = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Trace workload note",
+    "type": "object",
+    "required": ["pid", "pgid", "started_at"],
+    "properties": {
+        "pid": {"type": "integer", "minimum": 2},
+        "pgid": {"type": "integer", "minimum": 2},
+        "started_at": {"type": "string", "minLength": 1},
+        "cwd": {"type": "string"},
+        "command": {"type": "string"},
+        "kind": {"type": "string"},
+        "keep": {"type": "boolean", "description": "Keep this verified workload for this session only."},
+        "reason": {"type": "string", "description": "Optional reason for a requested session keep."},
+    },
+    "additionalProperties": False,
+}
 CLI_CONTRACT_SCHEMAS = {
     "doctor": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -381,6 +381,10 @@ def process_context(rows) -> tuple[dict | None, str]:
     scope = anchor or (_identity(session) if session else None)
     evidence = (scope["pid"], scope["started_at"], scope["pgid"]) if scope else (os.getppid(), os.getpgrp())
     key = "local-" + hashlib.sha256(repr(evidence).encode()).hexdigest()[:24]
+    if anchor:
+        anchor_row = by_pid.get(anchor["pid"])
+        parent = by_pid.get(anchor_row.ppid) if anchor_row else None
+        anchor = {**anchor, "parent": _identity(parent) if parent and parent.pid > 1 else None}
     return anchor, key
 
 

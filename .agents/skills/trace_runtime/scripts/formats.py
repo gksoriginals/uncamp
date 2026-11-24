@@ -20,7 +20,8 @@ tracectl note-workload --session-id ID --file FILE|- [--json]
  "cwd":"/absolute/project","command":"/absolute/bin/serve","kind":"preview"}
 pid, pgid and exact ps lstart are required. One object, a list or {"workloads":[...]}.
 Launch with a dedicated process group and redirected stdio (e.g. start_new_session=True).
-Keep preferences use keep_workload_kinds in .trace/preferences.json.
+For a user-requested keep in this session, add "keep": true and optional "reason": "..." to that workload.
+Standing keep preferences use keep_workload_kinds only when the user wants that kind always kept.
 """,
     "memory": """\
 tracectl record --project-root PATH --project-id ID --events FILE|-

@@ -152,6 +152,8 @@ def _load_owned(project_root: Path, session_id: str) -> list[ProcessFact]:
                     command=str(row.get("command") or ""),
                     kind=str(row.get("kind") or "process"),
                     birth=row.get("birth"),
+                    keep_requested=bool(row.get("keep")),
+                    keep_reason=str(row.get("reason") or ""),
                 )
             )
         except (KeyError, TypeError, ValueError):
@@ -270,6 +272,8 @@ def _open_session(
         captured_at=captured_at,
         outside=outside,
     )
+    if previous and reopen:
+        document["provenance_started_at"] = previous.get("provenance_started_at") or previous.get("started_at")
     if measure_footprint:
         deadline = time.monotonic() + START_FOOTPRINT_BUDGET_SECONDS
         entries = footprint_mark(root, platform, deadline)
@@ -365,8 +369,7 @@ def _close_session(
     baseline = _baseline_facts(sidecar.get("process_baseline"))
     document["process_baseline_available"] = baseline is not None
     cutoff = document["started_at"]
-    if (missing_start or document.get("late_open")) and provenance_started_at:
-        cutoff = provenance_started_at
+    cutoff = document.get("provenance_started_at") or provenance_started_at or document["started_at"]
     if stop and not document.get("stop_phase"):
         result = stop_session_workloads(
             owned,
@@ -524,10 +527,34 @@ def cli_path(root: Path) -> Path:
     return local if local.is_file() else Path(__file__).parent / "scripts" / "tracectl"
 
 
-def start(payload: dict, configured_host: str) -> dict:
+def _defer_to_project_adapter(root: Path, adapter: Path, host: str) -> bool:
+    """A global adapter yields when this host's project hook config already runs the project-local adapter."""
+    local = root / ".trace" / "hooks"
+    if adapter.resolve().is_relative_to(local.resolve()) if local.exists() else False:
+        return False
+    try:
+        from .host_profiles import load_host_profiles
+        hook_path = load_host_profiles().get(host, {}).get("hook_path")
+    except (OSError, ValueError, KeyError):
+        return False
+    if not hook_path:
+        return False
+    config = root / hook_path
+    for path in (config, config.with_name(config.stem + ".local" + config.suffix)):
+        try:
+            if str(local) in path.read_text(encoding="utf-8") or str(local.resolve()) in path.read_text(encoding="utf-8"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def start(payload: dict, configured_host: str, adapter: Path | None = None) -> dict:
     captured_at = datetime.now(timezone.utc).isoformat()
     root, work = project_for(payload)
     if not skills_may_act(root):
+        return {}
+    if adapter is not None and _defer_to_project_adapter(root, adapter, effective_host(configured_host, payload)):
         return {}
     host = effective_host(configured_host, payload)
     rows = list_processes()
@@ -552,6 +579,9 @@ def start(payload: dict, configured_host: str) -> dict:
     assessment["message"] = (
         f"Trace session {identifier}. Run `{scoped}`."
         f"{warning}\n{assessment.get('message') or ''}"
+        f"\nWhen this session ends, Trace stops processes it started. If the user asks to keep one, note it with `"
+        f"{executable} note-workload --session-id {shlex.quote(identifier)} --file -` and `\"keep\": true`; use `"
+        f"{executable} prefs keep-workload --project {shlex.quote(str(root))} --kind KIND` only when they want that kind always kept."
     ).strip()
     assessment["wake"] = True
     rendered = format_wake_hook_output(assessment, host=host)
@@ -577,6 +607,8 @@ def start(payload: dict, configured_host: str) -> dict:
 def enqueue(payload: dict, configured_host: str, event: str, adapter: Path) -> None:
     root, work = project_for(payload)
     if not (root / ".trace").is_dir() or (root / ".trace" / "opt-out").is_file():
+        return
+    if _defer_to_project_adapter(root, adapter, effective_host(configured_host, payload)):
         return
     name = hook_event(payload, event)
     local_adapter = adapter.resolve().is_relative_to(root / ".trace" / "hooks")
@@ -708,11 +740,14 @@ def close_abandoned(root: Path, *, exclude: str | None = None, cutoff: str | Non
     """Recover sessions whose recorded host identity is gone."""
     cutoff = cutoff or datetime.now(timezone.utc).isoformat()
     end = parse_stamp(cutoff)
+    rows = list_processes()
+    caller, aliases, _ = cli_identity(root, None, rows)
+    protected_sessions = {value for value in (exclude, caller, *aliases, env_id()) if value}
     for path, candidate in _session_documents(root):
         identifier = candidate["session_id"]
         anchor = candidate.get("host_anchor")
         started = parse_stamp(candidate.get("started_at"))
-        if (candidate.get("ended_at") or identifier == exclude or not isinstance(anchor, dict)
+        if (candidate.get("ended_at") or identifier in protected_sessions or not isinstance(anchor, dict)
                 or not started or not end or started >= end):
             continue
         try:
@@ -721,8 +756,12 @@ def close_abandoned(root: Path, *, exclude: str | None = None, cutoff: str | Non
                 if current.get("ended_at") or current.get("host_anchor") != anchor:
                     continue
                 rows = list_processes()
-                if not rows or any(anchor_matches(row, anchor, check_group=False)
-                                   and not row.state.startswith("Z") for row in rows):
+                identities = [anchor, anchor.get("parent")]
+                alive = any(isinstance(identity, dict) and any(
+                    anchor_matches(row, identity, check_group=False) and not row.state.startswith("Z")
+                    for row in rows
+                ) for identity in identities)
+                if not rows or alive:
                     continue
                 tokens, samples = read_host_session({}, root, current.get("agent", "unknown"), identifier)
                 _close_session(root, session_id=identifier, ended_at=cutoff, tokens=tokens,

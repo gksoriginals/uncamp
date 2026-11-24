@@ -79,6 +79,10 @@ tracectl prefs app-set --key KEY --value JSON [--json]
 
 `record_only` is a project preference that allows recording while refusing cleanup operations. Suppression can be keyed to an item, location, member paths, or kind scope. Keep-workload records a harness-chosen kind without assigning meaning to it in the runtime.
 
+### `note-workload`
+
+`tracectl note-workload --session-id ID --file FILE|- [--json]` accepts one workload, a list, or `{"workloads":[...]}`. Each workload needs a live `pid`, `pgid`, and exact `ps` `started_at`; optional `cwd`, `command`, and harness-chosen `kind` describe the note. A user-requested keep for this session only uses `"keep": true` and optional `"reason": "..."`. This is recorded as `kept_requested` at SessionEnd and does not alter project preferences. Standing `keep_workload_kinds` preferences apply only when the user wants that kind always kept. The input schema is `NOTE_WORKLOAD_SCHEMA` in `cli/trace_runtime/contracts.py`.
+
 ### `memory` and `run`
 
 ```text

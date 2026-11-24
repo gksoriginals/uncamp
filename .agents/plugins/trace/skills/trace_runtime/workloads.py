@@ -30,6 +30,8 @@ class ProcessFact:
     kind: str = "process"
     state: str = ""
     birth: int | None = None
+    keep_requested: bool = False
+    keep_reason: str = ""
 
     def identity(self) -> dict:
         return {
@@ -57,6 +59,14 @@ def _under(cwd: str, root: str) -> bool:
     except OSError:
         return False
     return child == base or child.startswith(base + os.sep)
+
+
+_TRACE_ENTRYPOINTS = ("/.trace/hooks/", "/.trace/bin/", "/trace_runtime/scripts/", "/plugins/trace/hooks/")
+
+
+def _trace_process(row: ProcessFact) -> bool:
+    """Recognize Trace's own adapters, workers and CLI by their install paths (ps argv may hold spaces)."""
+    return any(marker in row.command for marker in _TRACE_ENTRYPOINTS)
 
 
 _START_SKEW = __import__("datetime").timedelta(seconds=2)
@@ -182,7 +192,9 @@ def plan_stops(
                 members.add(row.pid)
         owned_ids.update(members)
         kinds.update(dict.fromkeys(members, expected.kind))
-        if pid in keep_pids or expected.kind.strip().lower() in keep_kinds:
+        if expected.keep_requested:
+            kept_ids.add(pid)
+        elif pid in keep_pids or expected.kind.strip().lower() in keep_kinds:
             kept_ids.update(members)
     candidates: list[ProcessFact] = []
     if session_started_at:
@@ -200,7 +212,9 @@ def plan_stops(
         if row.pid not in owned_ids:
             continue
         note = matched.get(row.pid)
-        row = replace(row, kind=kinds.get(row.pid, row.kind), command=(note.command or row.command) if note else row.command)
+        row = replace(row, kind=kinds.get(row.pid, row.kind), command=(note.command or row.command) if note else row.command,
+                      keep_requested=bool(note and note.keep_requested),
+                      keep_reason=note.keep_reason if note else "")
         kind = (row.kind or "process").strip().lower()
         if row.pid in kept_ids or row.pid in keep_pids or kind in keep_kinds:
             kept.append(row)
@@ -420,6 +434,9 @@ def stop_session_workloads(
     table = list_processes() if live is None else list(live)
     self_pid = os.getpid()
     protected = descendants(table, {self_pid})
+    trace_entrypoints = {row.pid for row in table if _trace_process(row)}
+    if trace_entrypoints:
+        protected.update(descendants(table, trace_entrypoints))
     by_pid = {row.pid: row for row in table}
     # Our callers (and siblings in our helper process group) are never candidates or stops.
     parent = by_pid.get(self_pid)
@@ -488,12 +505,13 @@ def stop_session_workloads(
         "stopped": stopped,
         "kept": [
             {
-                "outcome": "kept_always",
+                "outcome": "kept_requested" if row.keep_requested else "kept_always",
                 "pid": row.pid,
                 "command": row.command,
                 "cwd": row.cwd,
                 "started_at": row.started_at,
                 "identity": row.identity(),
+                **({"reason": row.keep_reason} if row.keep_requested and row.keep_reason else {}),
             }
             for row in kept
         ],

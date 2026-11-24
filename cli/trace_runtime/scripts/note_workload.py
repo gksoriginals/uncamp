@@ -35,6 +35,10 @@ def _load(spec: str):
     for row in rows:
         if not isinstance(row, dict) or not all(row.get(key) for key in ("pid", "pgid", "started_at")):
             raise SchemaError("each workload needs a live pid, pgid and exact ps started_at")
+        if "keep" in row and type(row["keep"]) is not bool:
+            raise SchemaError("workload keep must be a boolean")
+        if "reason" in row and not isinstance(row["reason"], str):
+            raise SchemaError("workload reason must be text")
         cleaned.append({
             "pid": int(row["pid"]),
             "ppid": int(row.get("ppid") or 0),
@@ -43,6 +47,8 @@ def _load(spec: str):
             "cwd": str(row.get("cwd") or ""),
             "command": str(row.get("command") or ""),
             "kind": str(row.get("kind") or "process"),
+            **({"keep": True} if row.get("keep") is True else {}),
+            **({"reason": row["reason"].strip()} if row.get("keep") is True and row.get("reason", "").strip() else {}),
         })
     return cleaned
 
