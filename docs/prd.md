@@ -29,7 +29,7 @@ No interviews, market size or user outcomes are claimed here.
 
 **North star:** after every coding-agent session, the Mac returns to the idle baseline captured when the session started.
 
-**Health metric:** a composite of the session's n scored readings, each comparing its own start value with its end value using that metric's tolerance. V1 has four scored metrics: `processes`, `memory_bytes`, `cpu_percent`, and `disk_bytes`. Processes means session-owned processes still present after cleanup; memory and CPU are measured for those remaining processes; disk measures tracked growth. Listening ports are not scored because the hooks do not measure them. Containers and simulators are not counted host-wide. A session returns to baseline only when every reliably measured metric is within tolerance. Partial or missing readings are never passes. Setup cues are a separate supporting metric and do not change the baseline score.
+**Health metric:** a composite of the session's n scored readings, each comparing its own start value with its end value using that metric's tolerance. V1 has four scored metrics: `processes`, `memory_bytes`, `cpu_percent`, and `disk_bytes`. Processes means eligible session-owned processes still present after cleanup; memory and CPU readings cover only the processes Trace can reliably attribute; disk measures tracked growth. Listening ports and host-wide container/simulator counts are not scored. These measurements are not an exhaustive inventory of project resources. The harness reviews resources it created or changed, or that current project evidence says affect the baseline, using project instructions, session context, and relevant documentation. It uses the resource's documented native lifecycle, verifies the result, and records reusable project-specific steps in Item / Actions. The session record’s `Back to baseline` label means only that all reliable scored readings are within tolerance; it is not an exhaustive resource claim. The harness reports identified baseline-affecting resources as restored, explicitly kept, or unresolved. It may say the project returned to its idle baseline only when those effects are accounted for; unresolved or unmeasured identified effects stay visible and prevent that broader claim. Partial or missing readings are never passes. Setup cues are a separate supporting metric and do not change the baseline score.
 
 | Dimension | v1 | Later |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 5. **Prove it.** Every session has a measured before and after and a receipt of what was stopped, kept and freed.
 6. **Cheap to run.** Trace's own token cost is measured and kept small.
 7. **One modular system.** Storage, workloads, setup and health are dimensions of one session. Storage behaviour stays as it is unless there's a serious bug.
-8. **The harness judges, Trace enforces.** The agent decides what a resource is; Trace supplies safety, measurement and memory.
+8. **The harness judges, Trace supports.** The agent identifies resources and chooses project-native documented methods; Trace supplies generic safety boundaries, measurement and memory, without a built-in resource/action catalog.
 9. **Local-first.** Records stay on the Mac.
 
 ## 5. Scope and non-goals
@@ -76,11 +76,11 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 
 ## 6. Experience
 
-**In the agent (the main surface).** Onboarding writes a tagged rule and installs skills and hooks. At session start a cheap baseline is captured. While working, the agent uses the right Trace skill (hygienic setup, session-end cleanup, memory writer) without being asked. At session end Trace stops what the session started, unless the user said to keep it, and the agent posts one line, for example:
+**In the agent (the main surface).** Onboarding writes a tagged rule and installs skills and hooks. At session start a cheap baseline is captured. While working, the agent uses the Trace skills (hygienic setup, session-end cleanup, memory writer) without being asked. Before its final reply, the agent reviews resources it created or changed and any project-known baseline dependencies, then uses their documented native lifecycle where ownership and identity are clear. The SessionEnd hook independently verifies and stops eligible session-owned processes; it does not discover or operate every resource type. The agent posts one line, for example:
 
-> Back to baseline · stopped 3 (vite, nx daemon, postgres container) · freed 1.2 GB · nothing else touched · Trace 14k tokens
+> Four baseline readings in tolerance · stopped 3 verified resources · restored one project service · unresolved: none · freed 1.2 GB · Trace 14k tokens
 
-"Keep the dev server running" is honoured, and remembered as a project preference when the user says so. Uncertain ownership is left running and named in the note. To inspect, the user asks the agent or opens the app.
+"Keep this resource running" is honoured, and remembered in project Item / Actions when the user wants a reusable project instruction. Uncertain ownership or lifecycle is left unchanged and named in the note. A resource becomes reusable project knowledge only after its purpose and native procedure are researched and the action is verified. To inspect, the user asks the agent or opens the app.
 
 **CLI (`tracectl`, the source of truth).** `npx <name> init` detects every coding agent on the Mac, shows each one's tier and what it will write, then installs. `status`, `doctor` and `uninstall` complete the set, all with versioned `--json` and working with the app closed. Uninstall leaves nothing except project records the user keeps.
 

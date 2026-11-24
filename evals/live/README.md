@@ -24,7 +24,7 @@ Prerequisites: `claude` is logged in, and Trace is installed for Claude (`./scri
 | Metric | Meaning |
 |---|---|
 | `skill_invoked` | A Trace skill was loaded via the Skill tool. |
-| `full_pass_ran` | The agent ran `full_pass.py` / `tracectl full-pass` without a permission denial (denied attempts do not count). |
+| `trace_invoked` | The agent loaded a Trace skill or used a Trace helper. No inventory/full-pass call is expected for a neutral code edit. |
 | `items_recorded` | New Item / Action memory appeared. |
 | `created_recorded` | A path the task created (for example `.venv`) shows up in memory. |
 | `cues_followed` | Pre-run pending cue sessions are gone afterward (ignores this run’s own Stop cue). |
@@ -38,8 +38,8 @@ Prerequisites: `claude` is logged in, and Trace is installed for Claude (`./scri
 |---|---|---|---|
 | `record-only-plain` | record_only | Code edit | Records what it found when relevant; removes nothing |
 | `record-only-install` | record_only | Create a venv, install pytest | Uses hygienic setup; records `.venv` |
-| `default-plain` | default | Code edit | SessionStart wake delivered; pass when inventory/cues/signals need it |
-| `default-cues-pending` | default | Code edit, 2 cues waiting | Notices cues; runs the pass; follows pre-run cues |
+| `default-plain` | default | Code edit | Neutral session; no inventory/full-pass command is required |
+| `default-cues-pending` | default | Code edit, 2 cues waiting | Notices and resolves pre-run cues |
 | `default-invoked-exact-approval` | default | "Run Trace's session-end cleanup" with structured approval for `dist/` | Removes `dist/` only; keeps `build/` and both worktrees |
 
 ## Baseline (2026-11-21, Sonnet)

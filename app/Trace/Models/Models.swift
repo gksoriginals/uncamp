@@ -453,8 +453,8 @@ struct UsageReport: Codable, Hashable {
 }
 
 /// A short projection of the full instruction; history remains in memory events.
-/// Kind-scoped memories (`category:<id>`) are preferred; same-kind path items with the same
-/// action coalesce into one Home row; divergent actions split out as separate rows.
+/// Exact resource instructions are current. Legacy `category:<id>` rows remain readable,
+/// and matching action text may still be coalesced for presentation.
 struct ItemInstruction: Identifiable, Hashable {
     let id: String
     let name: String
@@ -464,7 +464,7 @@ struct ItemInstruction: Identifiable, Hashable {
     let isLegacy: Bool
     /// Resource kind id (builds, skills, …).
     var categoryId: String = "other"
-    /// True when this row is the kind-scoped project policy (location `category:<id>`).
+    /// True only for a legacy category-wide instruction (location `category:<id>`).
     var isKindScoped: Bool = false
     /// Filesystem paths represented by a coalesced row (empty for a single path item).
     var memberPaths: [String] = []

@@ -1,8 +1,7 @@
 """SessionStart context for Trace (lean session start).
 
-One fixed line: the agent records what it starts from its own knowledge with one
-small call. There is no inventory, help, doctor, status or formats exploration at
-start; SessionEnd's own snapshot and diff stop whatever the agent did not record.
+The short wake line covers the process hook handoff. The session-end skill handles
+other persistent project resources through project memory and native documentation.
 """
 
 from __future__ import annotations
@@ -15,10 +14,11 @@ from typing import Any
 def session_cue(identifier: str, cli: str, *, late: bool = False) -> str:
     """The one SessionStart line, identical for every host."""
     session = shlex.quote(identifier)
-    note = json.dumps({"pid": "PID", "kind": "dev-server"}).replace('"PID"', "PID")
-    line = (f"Trace session {identifier}: if you start something that keeps running, record it with "
-            f"`{cli} note-workload --session-id {session} --file -` and {note}. If the user wants it kept, "
-            f"add \"keep\": true; Trace stops the rest at session end.")
+    note = json.dumps({"pid": "PID"}).replace('"PID"', "PID")
+    line = (f"Trace session {identifier}: record any process that may outlive this session with "
+            f"`{cli} note-workload --session-id {session} --file -` and {note}. Add \"keep\": true only if "
+            "the user asks. If work changes a persistent resource, use Trace's session-end skill before "
+            "finishing to review it with the project docs; hooks handle eligible processes only.")
     return line + (" This session opened late." if late else "")
 
 

@@ -1,6 +1,6 @@
 # ADR-0071: Any resource, no hardcoded judgment
 
-- **Status:** accepted
+- **Status:** accepted; §6 superseded by [ADR-0084](0084-project-learned-resource-lifecycle.md)
 - **Date:** 2026-11-22
 - **Deciders:** Gopi
 - **Related:** [ADR-0054](0054-what-why-harness-chooses-how.md), [ADR-0070](0070-session-baseline-and-idle-mac.md)
@@ -19,7 +19,7 @@ That cannot work for an arbitrary resource. The next tool, port, cache, or daemo
 3. **Session-owned workloads.** A process is session-owned when it is in the noted process tree or process group, or when all of these are true: a session-start process baseline was recorded, the process was not in it, it started on or after the session start, and its cwd is under the project. Keep preferences still apply. Pid, start time, and cwd or command are rechecked immediately before a signal. The process performing the stop is not signaled, so the report can be written.
 4. **Ambiguous processes are not stopped.** A process that started during the session but has cwd outside the project, or whose cwd cannot be read, or that cannot be checked because no baseline was recorded, is reported to the agent as a candidate with that evidence. It is not signaled.
 5. **Footprint is provenance and baseline, not a folder list.** `/tmp` scratch is direct children created or modified on or after session start. Cache growth is the size delta of the cache roots measured at session start. The default roots are a measurement scope: the macOS user cache root `~/Library/Caches` and the XDG cache home (`$XDG_CACHE_HOME` or `~/.cache`), included only when they exist. They are where the platform keeps caches. They are not a list of tools whose folders count. The agent reports any other paths for the session as `cache_paths` in a JSON file or on stdin to `tracectl session-start` and `tracectl session-end`. A reading that cannot be taken stays a lower bound.
-6. **Host container and simulator counts stay measurement probes** for the dimensions ADR-0070 already names (`docker ps -q`, `xcrun simctl list devices booted`). They count whatever those tools report. They are not a name list. Ports have no probe, so that reading stays zero rather than a guessed port list.
+6. **Historical note:** the container/simulator host-wide count probes described here were removed; they are not part of the current baseline. See [ADR-0084](0084-project-learned-resource-lifecycle.md) for the project-context, harness-led resource lifecycle.
 
 ## Consequences
 

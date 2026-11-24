@@ -502,6 +502,29 @@ class IndexAndRecordTests(unittest.TestCase):
             },
         }
         validate_memory_event(event)
+        # Runtime identity is extensible: project-specific resources need no
+        # Trace built-in kind or action adapter. Their native lifecycle stays
+        # in the harness; Trace validates and records the evidence generically.
+        project_resource = {
+            "schema_version": 1, "event_id": "c2", "event_type": "cleanup_outcome",
+            "what": {
+                "id": "project-resource-7", "kind": "resource",
+                "location": "runtime://resource/opaque-7",
+                "runtime_identity": {"kind": "resource", "id": "opaque-7"},
+            },
+            "action": "Stopped",
+            "why": "The session created this exact resource and its documented stop was verified.",
+            "claim": "verified", "agent": {"harness": "codex", "session_id": "s"},
+            "project": {"id": "p"},
+            "created": {"at": "2026-11-22T00:00:00Z", "source": "observed"},
+            "can_go_when": "Recreate with the documented project start command.",
+            "evidence_ids": ["native-status"], "correction_of": None,
+            "cleanup": {
+                "outcome": "stopped_default", "operation_id": "op-2",
+                "runtime_identity": {"kind": "resource", "id": "opaque-7"},
+            },
+        }
+        validate_memory_event(project_resource)
         event["cleanup"]["outcome"] = "kept_always"
         event["cleanup"].pop("runtime_identity")
         event["what"].pop("runtime_identity")

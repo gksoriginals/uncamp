@@ -1,15 +1,14 @@
 ---
 name: trace-session-end
-description: At project-work end, stop session-owned workloads by default unless kept, record baseline and usage, and use Trash only with approval.
+description: Review session-owned resources, restore project state, record outcomes, and use Trash only with approval.
 ---
 
 # Trace session end
 
-- When you start something that keeps running (server, watcher, job), record it once from what you already know: `tracectl note-workload --session-id ID --file -` with `{"pid": PID, "kind": "dev-server"}`. The session ID is in the SessionStart line.
-- Add `"keep": true` (optional `"reason"`) only when the user asks to keep it running. Background or `nohup` wording is not a keep request. Use `tracectl prefs keep-workload --kind KIND` only when the user wants that kind always kept.
-- No inventory, help, doctor or status calls are needed: SessionEnd snapshots and diffs the process table and stops what this session started and did not keep. If the host has no lifecycle hook, run `tracectl session-end` when the session actually ends.
-- Do not read Trace internals (`.trace/`, `~/.*/skills/trace_runtime`). Confirm process identity before signaling anything yourself.
-- Trash needs current consent or exact path-and-fingerprint approval, plus a fresh recheck (`tracectl consent-check --from-memory`, `tracectl rescue-paths`). Protect never-touch paths. `record_only` forbids disk and tool-native removal. The user empties Trash.
-- If ownership or disk consent is unclear, ask in the harness. Leave unconfigured or opted-out projects alone.
-
-End with a short completion note that is a statement, never a question.
+- Before your final reply, review resources this session created or changed and project-known dependencies using your work, project instructions, Item / Actions, and relevant documentation. A process-table diff does not cover every project resource.
+- For an unfamiliar persistent resource, research its exact identity, scope, ownership, consumers, recreation cost, source of truth, and documented native lifecycle. Act only when ownership and identity are clear, the user has not asked to keep it, and the project mode permits removal. Recheck identity and current use, use the native method, then verify. If uncertain, leave it unchanged and report why.
+- SessionEnd runs after your turn and handles eligible processes only. Record a process that may outlive the session with `tracectl note-workload --session-id ID --file -` and `{"pid": PID}`. Add `"keep": true` only when the user asks. Background wording is not a keep request.
+- Before finishing, check `tracectl items --json` for the resources reviewed. If no exact entry exists, use the memory-writer skill to record its verified project-specific procedure and a separate `cleanup_outcome`, even when project docs already describe the method. See `trace_runtime/item-memory.md` and `trace_runtime/cleanup-records.md` for formats.
+- Do not read Trace internals (`.trace/sessions`, `.trace/state`, installed `trace_runtime`). Use project-local `tracectl brief`, `tracectl formats`, and `tracectl session-status` with the session ID.
+- Disk removal requires current consent or exact path-and-fingerprint approval, a fresh identity check, and macOS Trash. Protect never-touch paths. `record_only` forbids disk and tool-native removal. The user empties Trash.
+- If ownership or consent is unclear, ask in the harness. Leave unconfigured or opted-out projects alone.

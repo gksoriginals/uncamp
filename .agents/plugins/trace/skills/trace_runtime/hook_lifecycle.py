@@ -100,7 +100,6 @@ def capture_point(
                 continue
     return {
         "processes": len(pids),
-        "ports": 0,
         "memory_bytes": memory,
         "cpu_percent": cpu,
         "disk_bytes": disk_bytes,

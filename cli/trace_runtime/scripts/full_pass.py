@@ -31,8 +31,9 @@ from trace_runtime.trash import open_only_copy_risks  # noqa: E402
 # Recording instructions are identical across modes. Removal is a separate line.
 _RECORD_NEXT = (
     "This helper is not finished Trace work. Find, decide, and record Item / Actions "
-    "using the harness's available tools and `tracectl record` "
-    "(kind-scoped where shared; decision_reasoning on each)."
+    "using the harness's available tools and `tracectl record`. Research the project-native "
+    "lifecycle, identify the exact resource scope, and record verified reusable instructions "
+    "for that resource; do not create category-wide action rules. Include decision_reasoning."
 )
 _REMOVAL_NEXT = {
     "default": (

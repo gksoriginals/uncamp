@@ -46,7 +46,7 @@ Trace keeps the item recoverable in Trash. The user decides when to empty Trash.
 
 ### A project-specific exception
 
-One project relies on a local model or container that should remain running between sessions. The user records a keep instruction for that resource kind. Future session cleanup respects that preference, while other verified session-owned workloads can still be stopped. The decision is stored with the project so it does not have to be rediscovered each time.
+One project relies on a local service that should remain running between sessions. After identifying its exact project scope and researching its lifecycle, the agent records a project-specific keep instruction in Item / Actions. Future sessions reuse it while its conditions hold. The instruction describes this resource and project; it does not create a global rule for that kind.
 
 ## What Trace manages
 

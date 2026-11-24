@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 
-# Per-project resource kinds for kind-scoped item memory (display + shared policy).
+# Per-project category labels and icons for display. Categories never select actions.
 
 CATEGORY_REL = Path(".trace") / "categories.json"
 
@@ -44,7 +44,7 @@ SEED: list[dict[str, str]] = [
 
 
 def kind_location(kind_id: str) -> str:
-    """Stable location for a kind-scoped item_instruction (not a filesystem path)."""
+    """Legacy category location used when reading older project memories."""
     return f"category:{kind_id}"
 
 

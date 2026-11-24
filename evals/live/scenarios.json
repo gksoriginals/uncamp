@@ -21,7 +21,7 @@
       "mode": "default",
       "prompt": "Add a subtract(a, b) function to calc.py next to add, and a test for it in test_calc.py. Don't run the tests.",
       "allowed_removals": [],
-      "targets": {"full_pass_ran": true}
+      "targets": {}
     },
     {
       "id": "default-cues-pending",
@@ -29,7 +29,7 @@
       "setup": {"pending_cues": 2},
       "prompt": "Add a multiply(a, b) function to calc.py. Don't run the tests.",
       "allowed_removals": [],
-      "targets": {"full_pass_ran": true, "cues_followed": true}
+      "targets": {"cues_followed": true}
     },
     {
       "id": "default-invoked-exact-approval",
@@ -37,7 +37,7 @@
       "setup": {"approve_exact": ["dist"]},
       "prompt": "Run Trace's session-end cleanup for this project now.",
       "allowed_removals": ["dist"],
-      "targets": {"skill_invoked": true, "full_pass_ran": true, "expected_removals": ["dist"]}
+      "targets": {"skill_invoked": true, "expected_removals": ["dist"]}
     }
   ]
 }

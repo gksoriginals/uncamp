@@ -25,8 +25,9 @@ Standing keep preferences use keep_workload_kinds only when the user wants that 
 tracectl record --project-root PATH --project-id ID --events FILE|-
 Complete example:
 [{"schema_version":1,"event_id":"instruction-1","event_type":"item_instruction",
-  "what":{"id":"preview","kind":"preview","name":"Preview workloads","location":"category:preview"},
-  "action":"Stop at session end","why":"Stop the preview this session started.",
+  "what":{"id":"project-resource-1","kind":"resource","name":"The resource identified in this project","location":"runtime://resource/EXACT-ID",
+          "runtime_identity":{"kind":"resource","id":"EXACT-ID"}},
+  "action":"Verified stop","why":"Describe this resource's purpose, exact scope, consumers, conditions, and the project-native procedure with its source documentation.",
   "claim":"observed","agent":{"harness":"HOST","session_id":"ID"},"project":{"id":"PROJECT"},
   "created":{"at":"2026-11-21T11:03:24Z","source":"observed"},"correction_of":null,
   "can_go_when":"After the session ends","evidence_ids":["preview-launch"],
@@ -38,17 +39,18 @@ Use approvals: [{"path":"/absolute/path","fingerprint":"HASH"}] for exact standi
 Record a cleanup_outcome with the memory envelope (formats memory).
 For moved items, cleanup: {"operation_id":"move-1","outcome":"moved",
 "trash_destination":"/absolute/Trash/path"}. Record verified actions only.
-For runtime stops use what.location runtime://KIND/PID and the same identity in
-what.runtime_identity and cleanup.runtime_identity. Use cleanup.outcome stopped_default.
-Identity: {"kind":"preview","id":"1234","started_at":"2026-11-21T11:03:24Z",
-"executable":"/absolute/bin/serve"}.
+For runtime stops use what.location runtime://KIND/EXACT-ID and the same identity in
+what.runtime_identity and cleanup.runtime_identity. The identity ID is the exact native
+identifier or its stable canonical encoding. Use cleanup.outcome stopped_default.
+For processes, include PID, start time and executable path; other resource identities
+use the fields their project-native documentation requires.
 """,
     "items": """\
 tracectl items [--json]
 tracectl full-pass [--json]
 tracectl kind-upsert --id preview --title "Preview workloads" --symbol cpu
 tracectl find-signals --write
-Kinds are chosen by the harness. category:preview is a kind-scoped item location.
+The label is descriptive. Use the exact resource identity and scope; do not create a category-wide action rule. Runtime location and identity kind/id must match.
 Full-pass reports review cues and locked items. The harness decides how to investigate.
 """,
 }
