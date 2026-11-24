@@ -33,9 +33,8 @@ def _load(spec: str):
         raise SchemaError("workload JSON must be an object or a list")
     cleaned = []
     for row in rows:
-        required = ("pid",) if isinstance(row, dict) and row.get("keep") is True else ("pid", "pgid", "started_at")
-        if not isinstance(row, dict) or not all(row.get(key) for key in required):
-            raise SchemaError("each workload needs a live pid, pgid and exact ps started_at (a keep request needs only its pid)")
+        if not isinstance(row, dict) or not row.get("pid"):
+            raise SchemaError("each workload needs a live pid (pgid and ps started_at are optional)")
         if "keep" in row and type(row["keep"]) is not bool:
             raise SchemaError("workload keep must be a boolean")
         if "reason" in row and not isinstance(row["reason"], str):
@@ -67,12 +66,12 @@ def main(argv: list[str] | None = None) -> int:
         live = {row.pid: row for row in rows}
         for note in notes:
             current = live.get(note["pid"])
-            if note.get("keep") and not rows:
+            if not rows:
                 # The agent's shell cannot read the process table; SessionEnd verifies the pid.
                 note["unverified"] = True
                 continue
-            if current and note.get("keep") and not note["started_at"]:
-                note.update(started_at=current.started_at, pgid=current.pgid)
+            if current and not note["started_at"]:
+                note.update(started_at=current.started_at, pgid=note["pgid"] or current.pgid)
             if not current or (current.started_at, current.pgid) != (note["started_at"], note["pgid"]):
                 raise SchemaError(f"workload {note['pid']} does not match a live pid, start time and pgid")
             note["birth"] = current.birth

@@ -658,7 +658,7 @@ SKILL_MAX_LINES = 60
 SKILL_MAX_BYTES = 2048
 TRACE_SESSION_TOKEN_BUDGET = 50_000
 # SessionStart context stays in every later model turn, so it has its own cap.
-WAKE_CONTEXT_BYTES = 1600
+WAKE_CONTEXT_BYTES = 400
 SESSION_SMOKE_STDOUT_BYTES = 8 * 1024
 
 NOISE = {

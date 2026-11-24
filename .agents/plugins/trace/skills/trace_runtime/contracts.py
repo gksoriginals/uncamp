@@ -17,8 +17,6 @@ NOTE_WORKLOAD_SCHEMA = {
     "title": "Trace workload note",
     "type": "object",
     "required": ["pid"],
-    "if": {"not": {"properties": {"keep": {"const": True}}, "required": ["keep"]}},
-    "then": {"required": ["pid", "pgid", "started_at"]},
     "properties": {
         "pid": {"type": "integer", "minimum": 2},
         "pgid": {"type": "integer", "minimum": 2},
@@ -26,7 +24,7 @@ NOTE_WORKLOAD_SCHEMA = {
         "cwd": {"type": "string"},
         "command": {"type": "string"},
         "kind": {"type": "string"},
-        "keep": {"type": "boolean", "description": "Keep this workload for this session only; a keep request needs only pid."},
+        "keep": {"type": "boolean", "description": "Keep this workload for this session only."},
         "reason": {"type": "string", "description": "Optional reason for a requested session keep."},
     },
     "additionalProperties": False,

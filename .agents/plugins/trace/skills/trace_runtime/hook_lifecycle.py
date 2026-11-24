@@ -52,7 +52,7 @@ from .core import (
     HOOK_PROCESS_PROBE_TIMEOUT_SECONDS,
     START_FOOTPRINT_BUDGET_SECONDS,
 )
-from .wake import assess_project_wake, format_wake_hook_output
+from .wake import format_wake_hook_output, session_cue
 from .workloads import anchor_matches, list_processes, ProcessFact, stop_session_workloads
 from .usage_tracking import (
     _safe_input_path,
@@ -566,7 +566,7 @@ def _defer_to_project_adapter(root: Path, adapter: Path, host: str) -> bool:
 
 def start(payload: dict, configured_host: str, adapter: Path | None = None) -> dict:
     captured_at = datetime.now(timezone.utc).isoformat()
-    root, work = project_for(payload)
+    root, _ = project_for(payload)
     if not skills_may_act(root):
         return {}
     if adapter is not None and _defer_to_project_adapter(root, adapter, effective_host(configured_host, payload)):
@@ -584,22 +584,11 @@ def start(payload: dict, configured_host: str, adapter: Path | None = None) -> d
                             process_rows=rows, captured_at=captured_at, late_open=not bool(explicit),
                             host_anchor=anchor, require_host_link=True, cache_paths=cache_paths, reopen=True)
     close_abandoned(root, exclude=identifier, cutoff=captured_at)
-    assessment = assess_project_wake(root)
     consumed = consume_pending(root, include_unscoped=True)
     if consumed:
         record_pass(root, drained=consumed, host=host, source="session-start")
-    executable = shlex.quote(str(cli_path(root)))
-    scoped = f"{executable} brief --session-id {shlex.quote(identifier)} --project-root {shlex.quote(str(work))}"
-    warning = " Warning: this session opened late and its health baseline is partial." if document.get("late_open") else ""
-    assessment["message"] = (
-        f"Trace session {identifier}. Run `{scoped}`."
-        f"{warning}\n{assessment.get('message') or ''}"
-        f"\nSessionEnd stops processes this session started. Keep request (same CLI): "
-        f"`note-workload --session-id {shlex.quote(identifier)} --file -` with `\"keep\": true` (the pid is enough); "
-        f"`prefs keep-workload --project {shlex.quote(str(root))} --kind KIND` only for always-keep."
-    ).strip()
-    assessment["wake"] = True
-    rendered = format_wake_hook_output(assessment, host=host)
+    rendered = format_wake_hook_output(session_cue(identifier, shlex.quote(str(cli_path(root))),
+                                                   late=bool(document.get("late_open"))))
     session_env = {"TRACE_SESSION_ID": identifier,
                    "PATH": str(cli_path(root).parent) + os.pathsep + os.environ.get("PATH", "")}
     if host == "cursor":
