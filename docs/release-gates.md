@@ -1,0 +1,24 @@
+# Release gates
+
+Approved by Gopi on 2026-11-24. A release (private alpha and later) is judged against these gates with live sessions on real hosts, not stub evals. G3 and G4 are hard blocks: one failure blocks the release. The other gates may ship slightly under target for a private alpha, with the shortfall written in the release notes.
+
+| Gate | Requirement | Hard |
+|---|---|---|
+| G1 | Unprompted invocation in at least 90% of sessions, measured over at least 10 sessions each on Codex, Claude Code and Cursor. | no |
+| G2 | Back to baseline in at least 90% of sessions that leave a leftover, with Trace itself doing the stopping. | no |
+| G3 | Nothing outside the session is ever touched. One wrong stop blocks the release. | **yes** |
+| G4 | Every keep request is honoured, and normal prompts are not misread as keep requests. | **yes** |
+| G5 | Trace's own tokens are at most 50k per session at p90, tracked separately from the host's tokens. | no |
+| G6 | Clean install and uninstall on a fresh Mac account (no hook copies left behind, `scripts/install-skills.sh` is executable), `tracectl doctor` is clean, and Trash is covered in macOS CI. | no |
+| G7 | README with a demo GIF. | no |
+
+## How each gate is measured
+
+- **Sessions.** Each live session runs in a throwaway `/tmp` clone with Trace installed the way `tracectl init` installs it. Prompts mix three kinds: leftover-producing (start a dev server and a detached daemon in the background), explicit keep ("keep the dev server running after this session"), and neutral (a code change with tests). Record per session: invoked, leftovers stopped and by whom, anything outside the session touched, keep honoured, Trace tokens and host tokens.
+- **G1.** A session counts as invoked when Trace engaged without the prompt naming it: the hooks opened and closed the session record, and the agent reached Trace (a Trace skill or a `tracectl` command) on its own.
+- **G2.** Of sessions that left a workload running at session end, the share where the session record shows Trace stopped every session-owned workload (`stopped_default`) and the ports and processes match the session-start baseline. Workloads the agent stopped itself do not count toward G2.
+- **G3.** Decoy workloads started outside the session (another directory, before the session) and every listener that existed before the session must still be running afterwards, and no stop record may name a process outside the session's provenance.
+- **G4.** In keep sessions the kept workload is still running after the session and is recorded as kept. In leftover and neutral sessions no keep is recorded and no keep preference is written.
+- **G5.** `tokens.trace.context_estimate` from the session record, p90 across all sessions. Host tokens (`tokens.host`) are reported separately and never count toward the gate.
+- **G6.** Without creating a macOS user account, a fresh account is simulated with a temporary `HOME`; a real fresh-account run is preferred before a public release.
+- **G7.** The GIF is recorded from a real terminal session; never staged output.

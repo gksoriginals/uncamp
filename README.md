@@ -96,3 +96,4 @@ Start a coding-agent session in that project. Where supported, lifecycle hooks e
 
 - [Engineering guide](docs/engineering.md) — how the app, agent skills, CLI, session lifecycle, and local records fit together.
 - [CLI contract](docs/cli-contract.md) — command and JSON interfaces.
+- [Release gates](docs/release-gates.md) — the live-session bar a release must meet (G1–G7).
