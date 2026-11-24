@@ -17,8 +17,9 @@ def session_cue(identifier: str, cli: str, *, late: bool = False) -> str:
     session = shlex.quote(identifier)
     note = json.dumps({"pid": "PID", "kind": "dev-server"}).replace('"PID"', "PID")
     line = (f"Trace session {identifier}: if you start something that keeps running, record it with "
-            f"`{cli} note-workload --session-id {session} --file -` and {note} (add \"keep\": true "
-            f"if the user wants it kept); Trace stops the rest at session end.")
+            f"`{cli} note-workload --session-id {session} --file -` and {note}. If the user wants it kept, "
+            f"add \"keep\": true and launch it detached from your shell so it outlives the command; "
+            f"Trace stops the rest at session end.")
     return line + (" This session opened late." if late else "")
 
 
