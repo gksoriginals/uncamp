@@ -16,11 +16,9 @@ Full lifecycle reports support --json. Session-status is compact.
 """,
     "workload": """\
 tracectl note-workload --session-id ID --file FILE|- [--json]
-{"pid":1234,"pgid":1234,"started_at":"Sat Nov 21 11:03:24 2026",
- "cwd":"/absolute/project","command":"/absolute/bin/serve","kind":"preview"}
-pid, pgid and exact ps lstart are required. One object, a list or {"workloads":[...]}.
-Launch with a dedicated process group and redirected stdio (e.g. start_new_session=True).
-For a user-requested keep in this session, add "keep": true and optional "reason": "..." to that workload.
+{"pid":1234,"kind":"preview"}
+Only pid is required; Trace reads the group and start time. One object, a list or {"workloads":[...]}.
+Add "keep": true (optional "reason": "...") only if the user asks to keep that workload running.
 Standing keep preferences use keep_workload_kinds only when the user wants that kind always kept.
 """,
     "memory": """\

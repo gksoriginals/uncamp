@@ -661,7 +661,9 @@ class HookLifecycleTests(unittest.TestCase):
         formats = self.run_command(shim, "formats", "memory").stdout
         example = formats.split("Complete example:\n")[1].split("\nFor revisions")[0]
         self.assertEqual(validate_memory_event(json.loads(example)[0])["event_type"], "item_instruction")
-        self.assertIn("start_new_session=True", self.run_command(shim, "formats", "workload").stdout)
+        workload = self.run_command(shim, "formats", "workload").stdout
+        self.assertIn("Only pid is required", workload)
+        self.assertNotIn("start_new_session", workload)  # Trace does not teach shell detaching
         self.assertIn(".trace/tmp", formats)
         self.assertEqual(json.loads(self.run_command(shim, "category-upsert", "--id", "preview", "--title", "Preview").stdout)["id"], "preview")
         self.assertTrue((self.state / "categories.json").is_file())
