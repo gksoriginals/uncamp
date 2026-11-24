@@ -248,6 +248,31 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(text.stdout.splitlines()[0], f"tracectl doctor: {payload['status']}")
             self.assertEqual(text.returncode, result.returncode)
 
+    def test_global_uninstall_removes_only_files_init_created(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            (home / ".claude").mkdir(parents=True); (home / ".codex").mkdir()
+            user_settings = home / ".claude" / "settings.json"
+            user_settings.write_text(json.dumps({"theme": "dark"}) + "\n")
+            env = {"TRACE_INSTALL_TRASH_ROOT": str(Path(tmp) / "trash"), "TRACE_DISABLED_HOSTS": ""}
+            with mock.patch.dict(os.environ, env):
+                for host in ("claude", "codex"):
+                    result = self._contract_command("init", home, "--host", host, "--json")
+                    self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertTrue((home / ".codex" / "hooks.json").is_file())
+                result = self._contract_command("uninstall", home, "--host", "codex", "--json")
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertFalse((home / ".codex" / "hooks.json").exists())
+                self.assertTrue((home / ".trace" / "bin" / "trace-hook").is_file())
+                result = self._contract_command("uninstall", home, "--host", "claude", "--json")
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertEqual(json.loads(user_settings.read_text())["theme"], "dark")
+            leftovers = [str(path.relative_to(home)) for path in home.rglob("*")
+                         if path.is_file() and ("trace-hook" in path.read_text(errors="ignore")
+                                                or not path.read_text(errors="ignore").strip())]
+            self.assertEqual(leftovers, [])
+            self.assertFalse((home / ".trace" / "hooks" / "enqueue.py").exists())
+
     def test_project_uninstall_keeps_index_readable(self) -> None:
         from trace_runtime.cli_contract import _unregister_project
         from trace_runtime.project_root import load_index, upsert_project

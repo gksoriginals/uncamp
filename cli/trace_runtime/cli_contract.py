@@ -193,6 +193,55 @@ def _skills_roots(host: str) -> list[str]:
     }[host]
 
 
+_SHARED_HOOK_FILES = (".trace/hooks/enqueue.py", ".trace/hooks/cue_context.py",
+                      ".trace/hooks/resolve_shared.py", ".trace/bin/trace-hook")
+
+
+def _global_owned_files(host: str) -> list[str]:
+    """Home-relative files `init --host` writes for one host (from the host profile data)."""
+    owned = list(HOSTS[host]["rules"])
+    if HOSTS[host].get("hook") and HOSTS[host].get("hook_path"):
+        owned.append(HOSTS[host]["hook_path"])
+    if host == "aider":
+        owned.append(".aider.conf.yml")
+    return owned
+
+
+def _record_created(home: Path, hosts: list[str]) -> dict:
+    """Which owned files do not exist yet, so uninstall may remove only what init created."""
+    created = {host: [rel for rel in _global_owned_files(host) if not (home / rel).exists()] for host in hosts}
+    created["_shared"] = [rel for rel in _SHARED_HOOK_FILES if not (home / rel).exists()]
+    return created
+
+
+def _left_empty(path: Path) -> bool:
+    """True when a file holds nothing but Trace's removed entries (blank, or empty hook skeleton)."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    if not text.strip():
+        return True
+    def empty(value) -> bool:
+        if isinstance(value, dict):
+            return all(empty(item) for key, item in value.items() if key != "version")
+        return isinstance(value, list) and not value
+    try:
+        return path.suffix == ".json" and empty(json.loads(text))
+    except ValueError:
+        return False
+
+
+def _trash_created(home: Path, relatives: list[str], *, force: bool = False) -> list[str]:
+    installer, actions = _project_installer_module(), []
+    for relative in relatives:
+        path = home / relative
+        if path.is_file() and not path.is_symlink() and (force or _left_empty(path)):
+            installer._trash_owned(home, relative)
+            actions.append(f"moved Trace-created file to Trash: {path}")
+    return actions
+
+
 def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str] | None = None) -> list[str]:
     source, actions, installed_hosts = _source_root(), [], []
     selected_skills = list(SKILLS if skills is None else skills)
@@ -201,6 +250,7 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
         raise ValueError("unknown Trace skill(s): " + ", ".join(sorted(unknown_skills)))
     if not dry_run and (source / "scripts/sync_plugins.py").is_file():
         subprocess.run([sys.executable, str(source / "scripts/sync_plugins.py"), "--bundles-only"], check=True)
+    created_now = {} if dry_run else _record_created(home, hosts)
     for host in hosts:
         try:
             optouts = set(json.loads((home / ".trace" / "host-opt-outs.json").read_text(encoding="utf-8")).get("hosts", []))
@@ -271,8 +321,12 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
         if manifest.is_file():
             try: prior = json.loads(manifest.read_text(encoding="utf-8"))
             except (OSError, ValueError): prior = {}
+        created = prior.get("created") if isinstance(prior.get("created"), dict) else {}
+        for key, relatives in created_now.items():
+            if key == "_shared" or key in installed_hosts:
+                created[key] = sorted(set(created.get(key, [])) | set(relatives))
         prior.update({"version": "1.0", "hosts": sorted(set(prior.get("hosts", [])) | set(installed_hosts)),
-                      "source": str(source), "skill_names": selected_skills})
+                      "source": str(source), "skill_names": selected_skills, "created": created})
         manifest.write_text(json.dumps(prior, indent=2) + "\n", encoding="utf-8")
     return actions
 
@@ -1049,8 +1103,12 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
     hosts = [] if project_only else list(HOSTS) if args.host in (None, "all") else [args.host]
     if any(n not in HOSTS for n in hosts): parser.error("unknown host")
     manifest = home / ".trace" / "install-manifest.json"
-    try: installed_hosts = set(json.loads(manifest.read_text(encoding="utf-8")).get("hosts", []))
-    except (OSError, ValueError, AttributeError): installed_hosts = set() if project_only else set(hosts)
+    try:
+        prior_manifest = json.loads(manifest.read_text(encoding="utf-8"))
+        installed_hosts = set(prior_manifest.get("hosts", []))
+    except (OSError, ValueError, AttributeError):
+        prior_manifest, installed_hosts = {}, set() if project_only else set(hosts)
+    created = prior_manifest.get("created") if isinstance(prior_manifest.get("created"), dict) else {}
     remaining_hosts = installed_hosts if project_only else installed_hosts - set(hosts)
     actions = []
     if args.purge_records:
@@ -1082,6 +1140,11 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
     if "cursor" in hosts and "cursor" not in remaining_hosts: actions.append(_move_to_trash(home / ".cursor" / "plugins" / "local" / "trace", home, args.dry_run))
     if any(name in hosts for name in ("codex", "claude")) and not any(name in remaining_hosts for name in ("codex", "claude")):
         actions.append(_move_to_trash(home / ".trace-plugins" / "marketplace", home, args.dry_run))
+    if not args.dry_run and not project_only:
+        for host in hosts:
+            actions.extend(_trash_created(home, created.pop(host, [])))
+        if not remaining_hosts:
+            actions.extend(_trash_created(home, created.pop("_shared", []), force=True))
     if not args.dry_run and not project_only and not remaining_hosts:
         cli = home / ".local" / "bin" / "tracectl"
         if cli.is_file() and "trace-helpers" in cli.read_text(encoding="utf-8", errors="ignore"):
@@ -1090,7 +1153,8 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         marker = home / ".trace" / "skills_source.txt"
         if marker.is_file(): actions.append(_move_to_trash(marker, home, False, installed_metadata=True))
     elif not args.dry_run and not project_only and manifest.is_file():
-        manifest.write_text(json.dumps({"version": "1.0", "hosts": sorted(remaining_hosts)}, indent=2) + "\n", encoding="utf-8")
+        prior_manifest.update({"version": "1.0", "hosts": sorted(remaining_hosts), "created": created})
+        manifest.write_text(json.dumps(prior_manifest, indent=2) + "\n", encoding="utf-8")
     if args.project:
         if args.dry_run: actions.append(f"would remove project Trace wiring: {args.project}")
         else:
