@@ -4,12 +4,12 @@ This reference follows the command parser and response schemas implemented in `c
 
 ## Contract envelope
 
-The app-facing commands return a JSON object when passed `--json`. The current contract version is `1.3`.
+The app-facing commands return a JSON object when passed `--json`. The current contract version is `1.4`.
 
 ```json
 {
   "contract": "trace.cli/status",
-  "contract_version": "1.3",
+  "contract_version": "1.4",
   "status": "ready"
 }
 ```
@@ -19,7 +19,7 @@ The `contract` value is `trace.cli/COMMAND`. Successful responses include the co
 ```json
 {
   "contract": "trace.cli/status",
-  "contract_version": "1.3",
+  "contract_version": "1.4",
   "status": "error",
   "error": {"code": "invalid_request", "message": "..."}
 }
@@ -33,7 +33,7 @@ Argument errors also use this error envelope if a recognized contract command an
 | --- | --- | --- |
 | `doctor --json` | `hosts`, `missing`, `fixes` | Installation and host readiness |
 | `init --json` | `hosts`, `actions` | Install/configure skills, host hooks and project wiring |
-| `status --json` | `hosts`, `projects`, `sessions`, `open_sessions`, `decide_later_count`, `totals`; may include `items`, `decide_later`, `activity`, `events`, `discoveries`, `app_preferences` | App read model for configured or selected projects |
+| `status --json` | `hosts`, `projects`, `sessions`, `open_sessions`, `decide_later_count`, `totals`; may include `items`, `decide_later`, compact `activity`, `discoveries`, `app_preferences` | App read model for configured or selected projects |
 | `uninstall --json` | `actions` | Remove host/project wiring; optionally purge records under explicit guards |
 | `prefs ... --json` | `project`, `preferences`; saved changes may include `actions` | Read or update app/project preferences |
 | `projects ... --json` | `projects`, `discoveries` | Scan or manage project discoveries |
@@ -61,7 +61,7 @@ tracectl projects restore --path PATH [--json]
 tracectl projects untrack --path PATH [--json]
 ```
 
-Status aggregates host readiness, project records, sessions, current items, decisions, activity, events, discovery suggestions and totals. Supplying `--project` narrows the project rows and returns detailed session records for that path.
+Status aggregates host readiness, project records, sessions, current items, decisions, compact activity, discovery suggestions and totals. Activity is capped at 200 rows and carries only fields needed to render the app Activity screen. Supplying `--project` narrows the project rows and returns detailed session records for that path.
 
 ### `prefs`
 

@@ -525,10 +525,32 @@ def _project_surface(root: Path) -> tuple[list[dict], list[dict], list[dict], li
                          for item in payload.get("items", []) if item.get("status", "open") in {"open", "planned", "deferred"}]
         except (OSError, ValueError, AttributeError):
             decisions = []
-    activity = [{"event_id": e.get("event_id"), "event_type": e.get("event_type"),
-                 "title": (e.get("what") or {}).get("name") or e.get("event_type"),
-                 "detail": e.get("action") or e.get("why"), "at": (e.get("created") or {}).get("at"),
-                 "path": (e.get("what") or {}).get("location"), "project": str(root), "event": e} for e in events]
+    activity = []
+    for event in events:
+        what = event.get("what") or {}
+        created = event.get("created") or {}
+        agent = event.get("agent") or {}
+        project = event.get("project") or {}
+        cleanup = event.get("cleanup") if isinstance(event.get("cleanup"), dict) else {}
+        proposal = event.get("proposal") if isinstance(event.get("proposal"), dict) else {}
+        review = event.get("review") if isinstance(event.get("review"), dict) else {}
+        activity.append({
+            "event_id": event.get("event_id"), "event_type": event.get("event_type"),
+            "status": event.get("status"), "correction_of": event.get("correction_of"),
+            "claim": event.get("claim"), "action": event.get("action"), "why": event.get("why"),
+            "at": created.get("at"), "path": what.get("location"), "project": str(root),
+            "project_id": project.get("id"), "resource_id": what.get("id"),
+            "resource_kind": what.get("kind"), "bytes": what.get("bytes"),
+            "completeness": what.get("completeness"),
+            "runtime_identity": cleanup.get("runtime_identity") or what.get("runtime_identity"),
+            "cleanup": {key: cleanup[key] for key in (
+                "outcome", "operation_id", "trash_destination", "scope_complete", "reviewed_paths",
+                "only_copy_in_trash", "rescued_copy_kept", "runtime_identity") if key in cleanup} or None,
+            "proposal": {key: proposal[key] for key in ("action", "reason") if key in proposal} or None,
+            "review": {"status": review["status"]} if "status" in review else None,
+            "agent_harness": agent.get("harness"),
+            "agent_session_id": agent.get("session_id"),
+        })
     activity.sort(key=lambda row: row.get("at") or "", reverse=True)
     ledger = root / ".trace" / "trash-ledger.jsonl"
     reclaimed: dict[str, int] = {}
@@ -608,8 +630,6 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
     activity.sort(key=lambda row: row.get("at") or "", reverse=True)
     return {"status": "ready", "hosts": detect_hosts(home), "projects": projects, "sessions": (detailed_sessions if project else sessions)[:50],
         "items": items, "decide_later": decisions_rows, "activity": activity[:200],
-        "events": [{**row["event"], "trace_project_root": row.get("project")}
-                   for row in activity if isinstance(row.get("event"), dict)],
         "discoveries": _discover_projects(home), "app_preferences": app_preferences,
         "open_sessions": sum(s["open"] for s in sessions), "decide_later_count": decisions,
         "totals": {"back_to_baseline": sum(bool(s["back_to_baseline"]) for s in finished), "sessions": len(finished),

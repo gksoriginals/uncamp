@@ -30,7 +30,7 @@ The source folders are intentionally separate from install output. A project ins
 - `TraceApp.swift`, `RootView.swift`, `AppModel.swift`, and `Views/` implement setup, Home, project cards, settings, activity and session views.
 - `TraceCLIClient.swift` is the app's process boundary. It resolves an installed CLI, accepts only JSON objects with a `trace.cli/*` contract and compatible major version, and turns nonzero command exits into UI errors.
 - `AgentPath.swift` builds the agent process PATH from the current user's login shell and standard macOS executable locations. Login-shell discovery drains output safely and stops waiting after two seconds so shell startup configuration cannot indefinitely block app CLI calls.
-- `TraceStore.swift` reads global CLI status and app preferences, then loads project-scoped status for session history. It builds the project's current Item / Actions view from status events and items.
+- `TraceStore.swift` reads global CLI status and app preferences, then loads project-scoped status for session history. It builds the project's current Item / Actions view from compact activity and item rows.
 - `AppDatabase.swift` writes app-only settings, action journal, session checkpoints and run history under `~/Library/Application Support/Trace/`.
 - `AgentProbe.swift` and `SessionSupervisor.swift` probe supported agents.
 
@@ -135,7 +135,7 @@ Linked-worktree review includes checks for active processes, unpushed commits an
 
 ## App flow
 
-On launch, `TraceStore` loads app settings and app-owned journals, reads global `tracectl status`, and projects projects, events, current items, decide-later records, totals and activity. It reads status for each project to populate detailed session history. Project setup and preference mutations call CLI commands and refresh the projection.
+On launch, `TraceStore` loads app settings and app-owned journals, reads global `tracectl status`, and projects projects, compact activity, current items, decide-later records and totals. It reads status for each project to populate detailed session history. Project setup and preference mutations call CLI commands and refresh the projection.
 
 ## Project setup, opt-out and uninstall
 

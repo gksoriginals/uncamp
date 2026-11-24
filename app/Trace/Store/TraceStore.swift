@@ -97,10 +97,10 @@ final class TraceStore: ObservableObject {
         })
 
         var projectedEvents: [String: [MemoryEvent]] = [:]
-        for document in status.events {
-            guard let root = document.trace_project_root,
+        for entry in status.activity {
+            guard let root = entry.project,
                   let project = projectByRoot[normalizedProjectRoot(root)] else { continue }
-            projectedEvents[project.id, default: []].append(document.event)
+            projectedEvents[project.id, default: []].append(entry.memoryEvent)
         }
         if eventsByProject != projectedEvents { eventsByProject = projectedEvents }
 
@@ -147,7 +147,7 @@ final class TraceStore: ObservableObject {
         if latestTraceChangeAtByProject != latestByProject {
             latestTraceChangeAtByProject = latestByProject
         }
-        let nextActivity = ActivitySummary.make(events: status.events.map(\.event), journal: journal)
+        let nextActivity = ActivitySummary.make(events: status.activity.map(\.memoryEvent), journal: journal)
         if activity != nextActivity { activity = nextActivity }
     }
 
@@ -278,7 +278,6 @@ private struct TraceStatusResponse: Decodable {
     let items: [StatusItem]
     let decide_later: [DecideLaterItem]
     let activity: [StatusActivity]
-    let events: [StatusEvent]
     let totals: TraceStatusTotals
 }
 
@@ -296,20 +295,43 @@ private struct StatusItem: Decodable {
 }
 
 private struct StatusActivity: Decodable {
+    let event_id: String
+    let event_type: String?
+    let status: String?
+    let correction_of: String?
+    let claim: String?
+    let action: String?
+    let why: String?
     let at: String?
+    let path: String?
     let project: String?
-}
+    let project_id: String?
+    let resource_id: String?
+    let resource_kind: String?
+    let bytes: Int?
+    let completeness: String?
+    let runtime_identity: MemoryEvent.RuntimeIdentity?
+    let cleanup: MemoryEvent.CleanupRef?
+    let proposal: MemoryEvent.ProposalRef?
+    let review: MemoryEvent.ReviewRef?
+    let agent_harness: String?
+    let agent_session_id: String?
 
-private struct StatusEvent: Decodable {
-    let event: MemoryEvent
-    let trace_project_root: String?
-
-    private enum CodingKeys: String, CodingKey { case trace_project_root }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        event = try MemoryEvent(from: decoder)
-        trace_project_root = try container.decodeIfPresent(String.self, forKey: .trace_project_root)
+    var memoryEvent: MemoryEvent {
+        MemoryEvent(
+            schema_version: nil, event_id: event_id, event_type: event_type, action: action,
+            status: status,
+            what: MemoryEvent.What(id: resource_id, kind: resource_kind, location: path,
+                                   bytes: bytes, completeness: completeness,
+                                   runtime_identity: runtime_identity),
+            why: why, claim: claim,
+            agent: MemoryEvent.AgentRef(harness: agent_harness, session_id: agent_session_id),
+            project: MemoryEvent.ProjectRef(id: project_id, consumers: nil),
+            created: MemoryEvent.CreatedRef(at: at, source: nil),
+            can_go_when: nil, evidence_ids: nil, correction_of: correction_of,
+            attribution: nil, cleanup: cleanup, proposal: proposal, review: review,
+            resource_observation: nil
+        )
     }
 }
 

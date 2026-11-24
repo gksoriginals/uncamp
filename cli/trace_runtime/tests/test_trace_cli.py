@@ -141,7 +141,7 @@ class TraceCliTests(unittest.TestCase):
             self._assert_schema("status", payload)
             self.assertIn("totals", payload)
             self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs", "projects", "memory"})
-            self.assertEqual(CONTRACT_VERSION, "1.3")
+            self.assertEqual(CONTRACT_VERSION, "1.4")
             for name, schema in CLI_CONTRACT_SCHEMAS.items():
                 self.assertIn("contract", schema["required"])
                 self.assertEqual(schema["properties"]["contract"]["const"], f"trace.cli/{name}")
@@ -361,6 +361,9 @@ class TraceCliTests(unittest.TestCase):
             status = self._contract_command("status", home, "--project", str(root), "--json")
             payload = json.loads(status.stdout)
             self.assertEqual(payload["contract_version"], CONTRACT_VERSION)
+            self.assertNotIn("events", payload)
+            self.assertLessEqual(len(payload["activity"]), 200)
+            self.assertTrue(all("event" not in row for row in payload["activity"]))
             self.assertEqual(payload["items"][0]["id"], "stable-a")
             update = self._contract_command("memory", home, "set", "--project", str(root), "--item", "stable-a",
                                             "--base-event-id", "item-a", "--action", "Keep after review", "--json")
@@ -375,6 +378,45 @@ class TraceCliTests(unittest.TestCase):
                                                                          "message": "item not found: missing"}})
             self.assertEqual(set(error["error"]), set(CLI_ERROR_SCHEMA["required"]))
             self.assertEqual(CLI_CONTRACT_SCHEMAS["memory"]["$defs"]["error"], CLI_ERROR_SCHEMA)
+
+    def test_status_activity_is_compact_and_single_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp); home = base / "home"; home.mkdir()
+            root = base / "repo"; (root / ".trace" / "memory").mkdir(parents=True)
+            events = [{
+                "schema_version": 1, "event_id": f"event-{index}", "event_type": "cleanup_proposal",
+                "claim": "verified", "proposal": {"action": "move_to_trash", "reason": "Build complete"},
+                "what": {"id": f"build-{index}", "kind": "builds", "name": "Build output",
+                         "location": str(root / f"build-{index}"), "bytes": 1024,
+                         "completeness": "known"},
+                "why": "Generated output from a finished local build.",
+                "agent": {"harness": "codex", "session_id": "test"},
+                "project": {"id": "repo", "consumers": ["a", "b"]},
+                "created": {"at": f"2026-11-23T00:{index:02d}:00Z", "source": "observed"},
+                "evidence_ids": [f"evidence-{index}"], "can_go_when": "After review", "correction_of": None,
+            } for index in range(50)]
+            from trace_runtime.memory import write_events_markdown
+            from trace_runtime.cli_contract import status_payload
+            write_events_markdown(root / ".trace" / "memory", events)
+            payload = status_payload(home, root)
+            self.assertNotIn("events", payload)
+            self.assertEqual(len(payload["activity"]), 50)
+            self.assertTrue(all("event" not in row for row in payload["activity"]))
+            self.assertTrue(all("evidence_ids" not in row and "can_go_when" not in row
+                                for row in payload["activity"]))
+            old_activity = [{
+                "event_id": event.get("event_id"), "event_type": event.get("event_type"),
+                "title": (event.get("what") or {}).get("name") or event.get("event_type"),
+                "detail": event.get("action") or event.get("why"),
+                "at": (event.get("created") or {}).get("at"),
+                "path": (event.get("what") or {}).get("location"), "project": str(root), "event": event,
+            } for event in events]
+            old_bytes = len(json.dumps({"activity": old_activity, "events": [
+                {**event, "trace_project_root": str(root)} for event in events
+            ]}, ensure_ascii=False).encode())
+            new_bytes = len(json.dumps({"activity": payload["activity"]}, ensure_ascii=False).encode())
+            print(f"Status activity fixture (50 events): {old_bytes} -> {new_bytes} bytes")
+            self.assertLess(new_bytes, old_bytes)
 
     def test_project_only_init_and_uninstall_keep_global_cli_installation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -5,7 +5,7 @@ import argparse
 import json
 import sys
 
-CONTRACT_VERSION = "1.3"
+CONTRACT_VERSION = "1.4"
 CLI_ERROR_SCHEMA = {
     "type": "object",
     "required": ["code", "message"],
@@ -36,7 +36,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "hosts", "missing", "fixes"],
         "properties": {
-            "contract": {"const": "trace.cli/doctor"}, "contract_version": {"const": "1.3"},
+            "contract": {"const": "trace.cli/doctor"}, "contract_version": {"const": "1.4"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "missing": {"type": "array", "items": {"type": "string"}},
             "fixes": {"type": "array", "items": {"type": "string"}},
@@ -49,7 +49,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "hosts", "actions"],
         "properties": {
-            "contract": {"const": "trace.cli/init"}, "contract_version": {"const": "1.3"},
+            "contract": {"const": "trace.cli/init"}, "contract_version": {"const": "1.4"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "actions": {"type": "array", "items": {"type": "string"}},
         },
@@ -62,7 +62,7 @@ CLI_CONTRACT_SCHEMAS = {
         "required": ["contract", "contract_version", "status", "hosts", "projects", "sessions",
                      "open_sessions", "decide_later_count", "totals"],
         "properties": {
-            "contract": {"const": "trace.cli/status"}, "contract_version": {"const": "1.3"},
+            "contract": {"const": "trace.cli/status"}, "contract_version": {"const": "1.4"},
             "status": {"type": "string"}, "hosts": {"type": "object"},
             "projects": {"type": "array"}, "sessions": {"type": "array"},
             "open_sessions": {"type": "integer"}, "decide_later_count": {"type": "integer"},
@@ -77,7 +77,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "actions"],
         "properties": {
-            "contract": {"const": "trace.cli/uninstall"}, "contract_version": {"const": "1.3"},
+            "contract": {"const": "trace.cli/uninstall"}, "contract_version": {"const": "1.4"},
             "status": {"enum": ["uninstalled", "dry-run", "error"]},
             "actions": {"type": "array", "items": {"type": "string"}},
         },
@@ -89,7 +89,7 @@ CLI_CONTRACT_SCHEMAS = {
         "type": "object",
         "required": ["contract", "contract_version", "status", "project", "preferences"],
         "properties": {
-            "contract": {"const": "trace.cli/prefs"}, "contract_version": {"const": "1.3"},
+            "contract": {"const": "trace.cli/prefs"}, "contract_version": {"const": "1.4"},
             "status": {"type": "string"}, "project": {"type": "string"},
             "preferences": {"type": "object"}, "actions": {"type": "array", "items": {"type": "string"}},
         },
@@ -98,14 +98,14 @@ CLI_CONTRACT_SCHEMAS = {
     "projects": {
         "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace projects",
         "type": "object", "required": ["contract", "contract_version", "status", "projects", "discoveries"],
-        "properties": {"contract": {"const": "trace.cli/projects"}, "contract_version": {"const": "1.3"},
+        "properties": {"contract": {"const": "trace.cli/projects"}, "contract_version": {"const": "1.4"},
                        "status": {"type": "string"}, "projects": {"type": "array"}, "discoveries": {"type": "array"}},
         "additionalProperties": True,
     },
     "memory": {
         "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace memory update",
         "type": "object", "required": ["contract", "contract_version", "status", "item", "event_id"],
-        "properties": {"contract": {"const": "trace.cli/memory"}, "contract_version": {"const": "1.3"},
+        "properties": {"contract": {"const": "trace.cli/memory"}, "contract_version": {"const": "1.4"},
                        "status": {"type": "string"}, "item": {"type": "string"}, "event_id": {"type": "string"}},
         "additionalProperties": True,
     },

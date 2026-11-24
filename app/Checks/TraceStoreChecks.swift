@@ -105,14 +105,13 @@ struct TraceStoreChecks {
             "event": event, "project": projectRoot, "member_paths": [], "anchor": "build-cache",
         ]
         let status: [String: Any] = [
-            "contract": "trace.cli/status", "contract_version": "1.3",
+            "contract": "trace.cli/status", "contract_version": "1.4",
             "projects": [project, duplicate], "items": [row, row],
             "decide_later": pendingDecision ? [["id": "pending-chat-consent", "status": "open"]] : [],
-            "activity": [["at": "2026-11-24T00:00:00Z", "project": projectRoot]],
-            "events": [[
+            "activity": [[
                 "event_id": "event-build-cache", "event_type": "item_instruction", "action": action,
-                "what": ["id": "build-cache", "name": "Build cache", "kind": "custom", "location": "/fixture/build-cache"],
-                "trace_project_root": projectRoot,
+                "at": "2026-11-24T00:00:00Z", "path": "/fixture/build-cache", "project": projectRoot,
+                "resource_id": "build-cache", "resource_kind": "custom",
             ]],
             "totals": ["back_to_baseline": 0, "sessions": 0, "processes_stopped": 0,
                        "disk_reclaimed": 0, "avg_trace_tokens": 0.0],
