@@ -25,7 +25,7 @@ final class AppDatabase: @unchecked Sendable {
     var settingsURL: URL { root.appendingPathComponent("settings.json") }
     var runHistoryURL: URL { root.appendingPathComponent("run-history.json") }
 
-    struct Settings: Codable {
+    struct Settings: Codable, Equatable {
         var neverTouch: [String] = []
         var selectedRoots: [String] = []
         var categories: [String] = ["caches", "builds", "worktrees", "containers", "models", "data"]

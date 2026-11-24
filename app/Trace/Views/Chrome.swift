@@ -147,15 +147,25 @@ struct AppChrome<Content: View>: View {
                 TraceTotalsPill(store: store, isExpanded: $totalsExpanded)
             }
             Spacer(minLength: TraceSpace.lg)
-            if store.isRefreshing || model.isScanningForProjects {
-                ProgressView().controlSize(.small)
-                    .accessibilityLabel("Scanning projects and refreshing memory")
-            }
+            RefreshActivityIndicator(state: store.refreshIndicator,
+                                     isScanning: model.isScanningForProjects)
         }
         .padding(.horizontal, TraceSpace.lg)
     }
     private var bottomDockHeight: CGFloat {
         model.destination == .home && totalsExpanded ? 126 : 48
+    }
+}
+
+private struct RefreshActivityIndicator: View {
+    @ObservedObject var state: TraceRefreshIndicator
+    let isScanning: Bool
+
+    var body: some View {
+        if state.isRefreshing || isScanning {
+            ProgressView().controlSize(.small)
+                .accessibilityLabel("Scanning projects and refreshing memory")
+        }
     }
 }
 

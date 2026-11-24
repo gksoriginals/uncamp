@@ -57,8 +57,8 @@ struct TraceActivity: Identifiable, Equatable {
 
 }
 
-struct ActivitySummary {
-    struct ReclaimedTotal {
+struct ActivitySummary: Equatable {
+    struct ReclaimedTotal: Equatable {
         var bytes: Int64 = 0
         var unknownCount = 0
     }

@@ -144,13 +144,22 @@ final class AppModel: ObservableObject {
         isScanningForProjects = true
         defer { isScanningForProjects = false }
         do {
-            let response = try TraceCLIClient().scanProjects()
+            // `async` does not move synchronous Process work off this MainActor method.
+            // Keep project discovery from blocking card interaction while tracectl runs.
+            let client = TraceCLIClient()
+            let data = try await Task.detached(priority: .utility) {
+                try client.scanProjects().data
+            }.value
+            let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
             let candidates = try JSONDecoder().decode([DiscoveryRow].self,
-                                                       from: JSONSerialization.data(withJSONObject: response.object["discoveries"] ?? []))
+                                                       from: JSONSerialization.data(withJSONObject: object["discoveries"] ?? []))
                 .map { DiscoveredProject(id: $0.id, path: $0.path, displayName: $0.name, stack: "Repository", detectedAgents: []) }
             let projects = try JSONDecoder().decode([ProjectIndexRow].self,
-                                                    from: JSONSerialization.data(withJSONObject: response.object["projects"] ?? []))
-            store.projects = store.uniqueProjects(projects)
+                                                    from: JSONSerialization.data(withJSONObject: object["projects"] ?? []))
+            let uniqueProjects = store.uniqueProjects(projects)
+            if store.projects != uniqueProjects {
+                store.projects = uniqueProjects
+            }
             withAnimation(.easeInOut) { discoveredProjects = candidates }
         } catch {
             store.loadError = "Could not scan projects: \(error.localizedDescription)"

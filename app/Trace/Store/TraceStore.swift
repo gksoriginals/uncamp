@@ -13,6 +13,16 @@ private struct TraceStoreRefreshError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+@MainActor
+final class TraceRefreshIndicator: ObservableObject {
+    @Published private(set) var isRefreshing = false
+
+    fileprivate func setRefreshing(_ refreshing: Bool) {
+        guard isRefreshing != refreshing else { return }
+        isRefreshing = refreshing
+    }
+}
+
 /// Decodes the CLI status contract and keeps app-owned presentation state.
 @MainActor
 final class TraceStore: ObservableObject {
@@ -31,7 +41,8 @@ final class TraceStore: ObservableObject {
     @Published private(set) var latestTraceChangeAtByProject: [String: Date] = [:]
     @Published private(set) var statusTotals: TraceStatusTotals?
     private var categoriesByProject: [String: [String: ItemCategory]] = [:]
-    @Published private(set) var isRefreshing = false
+    private(set) var isRefreshing = false
+    let refreshIndicator = TraceRefreshIndicator()
 
     let database: AppDatabase
     let cliClient: TraceCLIClient
@@ -59,22 +70,28 @@ final class TraceStore: ObservableObject {
     }
 
     private func prepareRefresh(reloadSettings: Bool) {
-        loadError = nil
-        journal = database.loadJournal()
-        runHistory = database.loadRunHistory()
-        if reloadSettings { settings = database.loadSettings() }
+        if loadError != nil { loadError = nil }
+        let nextJournal = database.loadJournal()
+        if journal != nextJournal { journal = nextJournal }
+        let nextRunHistory = database.loadRunHistory()
+        if runHistory != nextRunHistory { runHistory = nextRunHistory }
+        if reloadSettings {
+            let nextSettings = database.loadSettings()
+            if settings != nextSettings { settings = nextSettings }
+        }
     }
 
     private func applyStatus(data: Data) throws {
         let decoder = JSONDecoder()
         let status = try decoder.decode(TraceStatusResponse.self, from: data)
-        projects = uniqueProjects(status.projects)
-        statusTotals = status.totals
+        let nextProjects = uniqueProjects(status.projects)
+        if projects != nextProjects { projects = nextProjects }
+        if statusTotals != status.totals { statusTotals = status.totals }
 
-        let projectByRoot = Dictionary(uniqueKeysWithValues: projects.map {
+        let projectByRoot = Dictionary(uniqueKeysWithValues: nextProjects.map {
             (normalizedProjectRoot(projectRoot(for: $0)), $0)
         })
-        categoriesByProject = Dictionary(uniqueKeysWithValues: projects.map { project in
+        categoriesByProject = Dictionary(uniqueKeysWithValues: nextProjects.map { project in
             let categories = CategoryRegistry.load(projectRoot: projectRoot(for: project))
             return (project.id, Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) }))
         })
@@ -85,7 +102,7 @@ final class TraceStore: ObservableObject {
                   let project = projectByRoot[normalizedProjectRoot(root)] else { continue }
             projectedEvents[project.id, default: []].append(document.event)
         }
-        eventsByProject = projectedEvents
+        if eventsByProject != projectedEvents { eventsByProject = projectedEvents }
 
         var projectedItemsByRoot: [String: [ItemInstruction]] = [:]
         var seenItemRows = Set<String>()
@@ -109,18 +126,29 @@ final class TraceStore: ObservableObject {
             ))
         }
         itemsByProjectRoot = projectedItemsByRoot
-        itemsByProject = Dictionary(uniqueKeysWithValues: projects.map { project in
+        let nextItemsByProject = Dictionary(uniqueKeysWithValues: nextProjects.map { project in
             let root = normalizedProjectRoot(projectRoot(for: project))
             return (project.id, projectedItemsByRoot[root] ?? [])
         })
-        decideLater = status.decide_later
-        latestTraceChangeAtByProject = Dictionary(uniqueKeysWithValues: projects.compactMap { project in
-            guard let latest = status.activity
-                .filter({ $0.project.map(normalizedProjectRoot) == normalizedProjectRoot(projectRoot(for: project)) })
-                .compactMap({ ActivitySummary.date($0.at) }).max() else { return nil }
-            return (project.id, latest)
+        if itemsByProject != nextItemsByProject { itemsByProject = nextItemsByProject }
+        if decideLater != status.decide_later { decideLater = status.decide_later }
+
+        let projectIDByRoot = Dictionary(uniqueKeysWithValues: nextProjects.map {
+            (normalizedProjectRoot(projectRoot(for: $0)), $0.id)
         })
-        activity = ActivitySummary.make(events: status.events.map(\.event), journal: journal)
+        var latestByProject: [String: Date] = [:]
+        for entry in status.activity {
+            guard let root = entry.project.map(normalizedProjectRoot),
+                  let projectID = projectIDByRoot[root],
+                  let date = ActivitySummary.date(entry.at),
+                  date > (latestByProject[projectID] ?? .distantPast) else { continue }
+            latestByProject[projectID] = date
+        }
+        if latestTraceChangeAtByProject != latestByProject {
+            latestTraceChangeAtByProject = latestByProject
+        }
+        let nextActivity = ActivitySummary.make(events: status.events.map(\.event), journal: journal)
+        if activity != nextActivity { activity = nextActivity }
     }
 
     private func applyRefreshError(_ error: Error) {
@@ -168,25 +196,33 @@ final class TraceStore: ObservableObject {
     private func applyAppPreferences(data: Data) {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let values = object["preferences"] as? [String: Any] else { return }
-        settings.selectedRoots = values["project_roots"] as? [String] ?? settings.selectedRoots
-        settings.optedOutProjects = values["opted_out_projects"] as? [String] ?? settings.optedOutProjects
-        settings.preferredAgent = values["preferred_agent"] as? String ?? settings.preferredAgent
-        settings.enabledAgents = values["enabled_agents"] as? [String] ?? settings.enabledAgents
-        settings.neverTouch = values["never_touch"] as? [String] ?? settings.neverTouch
-        settings.backgroundReviewEnabled = values["background_review_enabled"] as? Bool ?? settings.backgroundReviewEnabled
+        var nextSettings = settings
+        nextSettings.selectedRoots = values["project_roots"] as? [String] ?? nextSettings.selectedRoots
+        nextSettings.optedOutProjects = values["opted_out_projects"] as? [String] ?? nextSettings.optedOutProjects
+        nextSettings.preferredAgent = values["preferred_agent"] as? String ?? nextSettings.preferredAgent
+        nextSettings.enabledAgents = values["enabled_agents"] as? [String] ?? nextSettings.enabledAgents
+        nextSettings.neverTouch = values["never_touch"] as? [String] ?? nextSettings.neverTouch
+        nextSettings.backgroundReviewEnabled = values["background_review_enabled"] as? Bool ?? nextSettings.backgroundReviewEnabled
+        var nextSkillsOptIn = skillsOptIn
         if let skills = values["skills_by_agent"] as? [String: [String]] {
-            skillsOptIn = SkillsOptIn(agents: skills.mapValues { names in
+            nextSkillsOptIn = SkillsOptIn(agents: skills.mapValues { names in
                 AgentSkillsOptIn(hygienicSetup: names.contains("hygienic-setup"),
                                  sessionEnd: names.contains("session-end-cleanup"),
                                  memoryWriter: names.contains("memory-writer"))
             })
         }
+        if settings != nextSettings { settings = nextSettings }
+        if skillsOptIn != nextSkillsOptIn { skillsOptIn = nextSkillsOptIn }
     }
 
     func refreshAutomatically() async {
         guard !isRefreshing else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        refreshIndicator.setRefreshing(true)
+        defer {
+            isRefreshing = false
+            refreshIndicator.setRefreshing(false)
+        }
         prepareRefresh(reloadSettings: true)
         let client = cliClient
         let payload = await Task.detached(priority: .utility) { () -> AutomaticRefreshPayload in
@@ -278,7 +314,7 @@ private struct StatusEvent: Decodable {
     }
 }
 
-struct TraceStatusTotals: Decodable {
+struct TraceStatusTotals: Decodable, Equatable {
     let backToBaseline: Int
     let sessions: Int
     let processesStopped: Int
