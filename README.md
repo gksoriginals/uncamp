@@ -8,6 +8,10 @@
 
 Coding agents can leave behind running processes, temporary files, build data, caches, containers, simulator state, and setup changes. Trace connects these resources to the projects and sessions that use them, so the agent can make informed decisions and the user can see what happened.
 
+![Trace demo: a Claude Code session starts a dev server and a detached build daemon; when the session ends, Trace stops both and the ports are back to baseline](docs/trace-demo.gif)
+
+*Recorded from a real terminal with [vhs](https://github.com/charmbracelet/vhs): one Claude Code session in a Trace-configured project. The agent starts a dev server and a build daemon and is not asked to keep them; after the session ends nothing is listening on their ports.*
+
 ## The distinctive idea
 
 Trace does not guess that a file or process is unwanted because its name looks familiar. The coding agent brings the judgment: it investigates what a resource does, who depends on it, whether it can be recreated, and whether it should stay. When the answer is unclear, the agent can research the resource and ask the user.
