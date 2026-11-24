@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from trace_runtime.storage import snapshot_scratch
+from trace_runtime.storage import prune_trace_tmp, snapshot_scratch
 from trace_runtime.hook_lifecycle import close_abandoned, close_session, open_session, read_host_session
 from trace_runtime.hook_queue import list_pending_for_project
 from trace_runtime.preferences import write_preferences
@@ -29,7 +29,7 @@ from trace_runtime.core import (
     validate_memory_event,
 )
 from trace_runtime.session import close_record, new_session, read_session, score_session, workloads_file
-from trace_runtime.session import ENV_FIELDS, baseline_file, payload_ids, read_baseline
+from trace_runtime.session import ENV_FIELDS, baseline_file, payload_ids, read_baseline, write_baseline
 from trace_runtime.workloads import ProcessFact, list_processes, stop_session_workloads
 
 RUNTIME = Path(__file__).resolve().parents[2]
@@ -398,6 +398,41 @@ class HookLifecycleTests(unittest.TestCase):
                                       attributable=set(), host_descendants=set(), protected=set())
         self.assertEqual(sorted(row.pid for row in kept), [310, 311])
         self.assertEqual([row.pid for row in to_stop], [320])
+
+    def test_old_format_sidecar_still_closes_session(self):
+        ident = "old-sidecar"
+        started = "2026-01-01T00:00:00Z"
+        open_session(self.project, session_id=ident, project_id="p", agent="codex",
+                     captured_at=started, measure_footprint=False, process_rows=[])
+        write_baseline(self.project, ident, {
+            "process_baseline": [],
+            "footprint_mark": {"caches": {}, "entries": {"scopes": [], "entries": {}, "unavailable": []},
+                               "tmp_baseline": {"/tmp/old": 12}},
+        })
+        closed = close_session(self.project, session_id=ident, ended_at="2026-01-01T00:00:20Z",
+                               stop=False, measure_footprint=False,
+                               metrics={"processes": 0, "ports": 0, "memory_bytes": 0,
+                                        "cpu_percent": 0, "disk_bytes": 0})
+        self.assertEqual(closed["session_id"], ident)
+        self.assertTrue(closed["ended_at"])
+
+    def test_trace_tmp_pruning_leaves_non_trace_files_alone(self):
+        directory = self.project / ".trace" / "tmp"; directory.mkdir(parents=True)
+        old_full_pass = directory / "session.full-pass.json"
+        old_user_file = directory / "user-notes.txt"
+        log = directory / "hook-worker.log"
+        old_full_pass.write_text("trace")
+        old_user_file.write_text("user")
+        log.write_bytes(b"x" * (300 * 1024))
+        old_time = time.time() - 8 * 24 * 60 * 60
+        os.utime(old_full_pass, (old_time, old_time))
+        os.utime(old_user_file, (old_time, old_time))
+        result = prune_trace_tmp(self.project)
+        self.assertFalse(old_full_pass.exists())
+        self.assertTrue(old_user_file.exists())
+        self.assertTrue(log.exists())
+        self.assertEqual(log.stat().st_size, 256 * 1024)
+        self.assertEqual(result, {"removed": 1, "truncated": 1})
 
     def test_session_end_cli_defers_to_live_hook_owned_session(self):
         from trace_runtime.hook_lifecycle import hook_owned_and_live

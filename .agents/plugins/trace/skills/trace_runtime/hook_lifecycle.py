@@ -25,6 +25,7 @@ from .storage import (
     diff_footprint,
     measurement_cache_roots,
     merge_cache_paths,
+    prune_trace_tmp,
     read_caches,
     snapshot_scratch,
     snapshot_tmp_baseline,
@@ -219,6 +220,7 @@ def _open_session(
     reopen: bool = False,
 ) -> dict[str, Any]:
     root = Path(project_root)
+    prune_trace_tmp(root)
     previous = read_session(root, session_id) if session_file(root, session_id).exists() else None
     if previous and (not reopen or not previous.get("ended_at")):
         if cache_paths and not previous.get("ended_at"):
@@ -322,6 +324,7 @@ def _close_session(
     provenance_started_at: str | None = None,
 ) -> dict[str, Any]:
     root = Path(project_root)
+    prune_trace_tmp(root)
     missing_start = not session_file(root, session_id).exists()
     if missing_start:
         _open_session(root, session_id=session_id, project_id=root.name, agent=agent,
@@ -387,7 +390,11 @@ def _close_session(
         before_caches = mark.get("caches") or {}
         for path in document.get("late_cache_paths", []):
             before_caches[path] = {"reason": "Cache size was first recorded after SessionStart"}
-        before_scratch = {**(mark.get("scratch") or {}), **(mark.get("tmp_baseline") or {})}
+        tmp_baseline = mark.get("tmp_baseline") or {}
+        tmp_sizes = tmp_baseline.get("sizes") if isinstance(tmp_baseline, dict) else None
+        if not isinstance(tmp_sizes, dict):
+            tmp_sizes = tmp_baseline if isinstance(tmp_baseline, dict) and "children_count" not in tmp_baseline else {}
+        before_scratch = {**(mark.get("scratch") or {}), **tmp_sizes}
         # Keep a bounded aggregate reading for explicit/platform cache scopes.
         # Entry evidence gets its own deadline share so an unreadable root cannot starve it.
         after_caches = read_caches(roots, deadline=min(deadline, time.monotonic() + END_FOOTPRINT_BUDGET_SECONDS / 2))

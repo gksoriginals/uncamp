@@ -14,10 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from .core import (
-    FOOTPRINT_CHEAP_DIRECTORY_ENTRIES,
     FOOTPRINT_DEEP_DIRECTORY_ENTRIES,
     FOOTPRINT_ENTRY_TIMEOUT_SECONDS,
+    FOOTPRINT_STORED_DIRECTORY_CHILDREN,
     START_FOOTPRINT_BUDGET_SECONDS,
+    TRACE_TMP_LOG_MAX_BYTES,
+    TRACE_TMP_RETENTION_SECONDS,
     metric_off,
 )
 from .session import parse_stamp
@@ -655,13 +657,21 @@ def snapshot_scratch(
     return sizes
 
 
+def _compact_children(children: dict[str, int]) -> dict[str, Any]:
+    digest = hashlib.sha1("\n".join(f"{name}:{children[name]}" for name in sorted(children)).encode()).hexdigest()
+    compact = {"children_count": len(children), "children_digest": digest}
+    if len(children) <= FOOTPRINT_STORED_DIRECTORY_CHILDREN:
+        compact["children"] = children
+    return compact
+
+
 def snapshot_tmp_baseline(
     tmp_dirs: list[Path] | None = None,
     *,
     budget_s: float = START_FOOTPRINT_BUDGET_SECONDS,
     project: Path | None = None,
-) -> dict[str, int | None]:
-    """Size of each direct tmp child at session start.
+) -> dict[str, Any]:
+    """Compact marks and sizes for direct tmp children at session start.
 
     This is the baseline a later scratch reading diffs against. It does not
     choose which names count. Children still unread when the budget runs out
@@ -669,15 +679,52 @@ def snapshot_tmp_baseline(
     """
     deadline = time.monotonic() + budget_s
     sizes: dict[str, int | None] = {}
+    marks: dict[str, int] = {}
     for child in _tmp_children(tmp_dirs):
         if (project is not None and _overlaps(child, project)) or _entry_epoch(child) is None:
+            continue
+        try:
+            marks[str(child)] = child.lstat().st_mtime_ns
+        except OSError:
             continue
         if time.monotonic() >= deadline:
             sizes[str(child)] = None
             continue
         remaining = max(0.001, deadline - time.monotonic())
         sizes[str(child)] = _child_size(child, timeout=min(1.0, remaining))
-    return sizes
+    return {**_compact_children(marks), "sizes": sizes if len(sizes) <= FOOTPRINT_STORED_DIRECTORY_CHILDREN else {}}
+
+
+def prune_trace_tmp(project: Path, *, now: float | None = None) -> dict[str, int]:
+    """Prune old Trace-owned scratch files and cap the hook worker log."""
+    directory = Path(project) / ".trace" / "tmp"
+    result = {"removed": 0, "truncated": 0}
+    if not directory.is_dir():
+        return result
+    now = time.time() if now is None else now
+    for path in directory.iterdir():
+        if path.name != "hook-worker.log" and not path.name.endswith(".full-pass.json"):
+            continue
+        try:
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+                continue
+            if now - info.st_mtime > TRACE_TMP_RETENTION_SECONDS:
+                path.unlink()
+                result["removed"] += 1
+                continue
+            if path.name == "hook-worker.log" and info.st_size > TRACE_TMP_LOG_MAX_BYTES:
+                fd = os.open(path, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
+                with os.fdopen(fd, "rb+") as stream:
+                    stream.seek(-TRACE_TMP_LOG_MAX_BYTES, os.SEEK_END)
+                    tail = stream.read(TRACE_TMP_LOG_MAX_BYTES)
+                    stream.seek(0)
+                    stream.write(tail)
+                    stream.truncate()
+                result["truncated"] += 1
+        except OSError:
+            continue
+    return result
 
 
 def unmeasured(name: str, reason: str, **evidence) -> dict:
@@ -789,17 +836,17 @@ def _entry_marks(scopes: list[Path], project: Path, deadline: float) -> tuple[di
     return entries, unavailable
 
 
-def _shallow_directory_mark(path: Path, deadline: float) -> tuple[int | None, dict]:
-    """Read bounded child metadata. A fully observed flat directory has a cheap byte size."""
+def _shallow_directory_mark(path: Path, deadline: float) -> tuple[int | None, dict, bool]:
+    """Read child metadata to the session budget; retain it only in compact form."""
     children_mark = {}
     try:
         size = path.lstat().st_blocks * 512
         seen = set()
         flat = True
         with os.scandir(path) as children:
-            for index, child in enumerate(children):
-                if index >= FOOTPRINT_CHEAP_DIRECTORY_ENTRIES or time.monotonic() >= deadline:
-                    return None, children_mark
+            for child in children:
+                if time.monotonic() >= deadline:
+                    return None, children_mark, True
                 info = child.stat(follow_symlinks=False)
                 children_mark[child.name] = info.st_mtime_ns
                 if stat.S_ISDIR(info.st_mode):
@@ -808,9 +855,9 @@ def _shallow_directory_mark(path: Path, deadline: float) -> tuple[int | None, di
                 if key not in seen:
                     size += info.st_blocks * 512
                     seen.add(key)
-        return (size if flat else None), children_mark
+        return (size if flat else None), children_mark, False
     except OSError:
-        return None, children_mark
+        return None, children_mark, True
 
 
 def _deep_directory_mark(path: Path, deadline: float) -> tuple[dict, bool]:
@@ -846,8 +893,14 @@ def footprint_mark(project: Path, platform_roots: list[Path], deadline: float) -
             unavailable.append(unmeasured(str(project), "Starting entry size budget exhausted"))
             break
         if entry["directory"] and Path(name) not in scopes:
-            entry["size"], entry["children"] = _shallow_directory_mark(Path(name), deadline)
-            entry["deep_children"], entry["deep_incomplete"] = _deep_directory_mark(Path(name), deadline)
+            entry["size"], children, children_incomplete = _shallow_directory_mark(Path(name), deadline)
+            entry["children_incomplete"] = children_incomplete
+            if not children_incomplete:
+                entry.update(_compact_children(children))
+            deep_children, entry["deep_incomplete"] = _deep_directory_mark(Path(name), deadline)
+            entry.update({f"deep_{key}": value for key, value in _compact_children(deep_children).items()})
+            if len(deep_children) > FOOTPRINT_STORED_DIRECTORY_CHILDREN:
+                entry.pop("deep_children", None)
             if entry["size"] is None and not entry["deep_incomplete"]:
                 remaining = deadline - time.monotonic()
                 if remaining > 0:
@@ -878,27 +931,61 @@ def changed_footprint(mark: dict, project: Path, started_at: str, ended_at: str,
         previous_stamp = old["mtime_ns"] if old else None
         observed_stamp = now["mtime_ns"]
         child_witness = None
+        deep_witness = False
         size = now["size"]
         if now["directory"]:
-            size, children = _shallow_directory_mark(path, deadline)
-            previous_children = old.get("children", {}) if old else {}
-            for child, mtime in children.items():
-                if start_ns <= mtime <= end_ns and previous_children.get(child) != mtime:
-                    child_witness = str(path / child)
-                    observed_stamp = mtime
-                    break
-            deep_children, deep_incomplete = _deep_directory_mark(path, deadline)
-            previous_deep = old.get("deep_children", {}) if old else {}
-            if not child_witness:
-                for child, mtime in deep_children.items():
-                    if start_ns <= mtime <= end_ns and previous_deep.get(child) != mtime:
+            size, children, children_incomplete = _shallow_directory_mark(path, deadline)
+            previous_children = old.get("children") if old else None
+            previous_children = previous_children if isinstance(previous_children, dict) else None
+            old_count = old.get("children_count") if old else None
+            old_digest = old.get("children_digest") if old else None
+            if old and old_count is None and isinstance(old.get("children"), dict):
+                previous_children = old["children"]
+                old_count = len(previous_children)
+            current_digest = hashlib.sha1("\n".join(
+                f"{child}:{children[child]}" for child in sorted(children)).encode()).hexdigest()
+            if old_digest is not None and not children_incomplete and not (old or {}).get("children_incomplete", False):
+                direct_changed = old_digest != current_digest
+            else:
+                direct_changed = children != (previous_children or {})
+            if direct_changed:
+                for child, mtime in children.items():
+                    if start_ns <= mtime <= end_ns and (previous_children is None or previous_children.get(child) != mtime):
                         child_witness = str(path / child)
                         observed_stamp = mtime
                         break
-            if deep_incomplete and child_witness:
+                if (not child_witness and not children_incomplete and not (old or {}).get("children_incomplete", False)
+                        and old_count is not None and old_count != len(children)):
+                    child_witness = f"{path} (child count changed)"
+            deep_children, deep_incomplete = _deep_directory_mark(path, deadline)
+            previous_deep = old.get("deep_children") if old else None
+            previous_deep = previous_deep if isinstance(previous_deep, dict) else None
+            old_deep_count = old.get("deep_children_count") if old else None
+            old_deep_digest = old.get("deep_children_digest") if old else None
+            if old and old_deep_count is None and isinstance(old.get("deep_children"), dict):
+                previous_deep = old["deep_children"]
+                old_deep_count = len(previous_deep)
+            current_deep_digest = hashlib.sha1("\n".join(
+                f"{child}:{deep_children[child]}" for child in sorted(deep_children)).encode()).hexdigest()
+            if old_deep_digest is not None and not deep_incomplete and not (old or {}).get("deep_incomplete", False):
+                deep_changed = old_deep_digest != current_deep_digest
+            else:
+                deep_changed = deep_children != (previous_deep or {})
+            if not child_witness and deep_changed:
+                for child, mtime in deep_children.items():
+                    if start_ns <= mtime <= end_ns and (previous_deep is None or previous_deep.get(child) != mtime):
+                        child_witness = str(path / child)
+                        observed_stamp = mtime
+                        deep_witness = True
+                        break
+                if (not child_witness and not deep_incomplete and not (old or {}).get("deep_incomplete", False)
+                        and old_deep_count is not None and old_deep_count != len(deep_children)):
+                    child_witness = f"{path} (deep child count changed)"
+                    deep_witness = True
+            if deep_incomplete and deep_witness:
                 # The changed subtree was attributable, but its bounded mark was incomplete.
                 parts.append(unmeasured(name, "Footprint deep-entry budget exhausted",
-                                        witness=child_witness))
+                                        witness=child_witness, candidate=True))
                 continue
         if not child_witness and (not start_ns <= observed_stamp <= end_ns or
                                  old and all(old[key] == now[key] for key in ("device", "inode", "mtime_ns"))):

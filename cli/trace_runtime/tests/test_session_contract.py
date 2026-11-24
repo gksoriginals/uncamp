@@ -31,6 +31,7 @@ from trace_runtime.storage import (
     is_ephemeral_root,
     measurement_cache_roots,
     snapshot_scratch,
+    snapshot_tmp_baseline,
 )
 from trace_runtime.hook_lifecycle import close_session, open_session
 from trace_runtime.hook_queue import append_record, drain_hooks
@@ -743,6 +744,38 @@ class TokenBudgetTests(unittest.TestCase):
             report = footprint_report(changed)
             self.assertGreater(report["measured_growth_bytes"], 0)
             self.assertTrue(report["measured_growth"][0]["candidate"])
+
+    def test_large_directory_mark_is_compact_and_still_finds_new_child(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"; home.mkdir()
+            project = Path(tmp) / "project"; project.mkdir()
+            large = home / "opaque"; large.mkdir()
+            for index in range(5000):
+                (large / f"child-{index:04d}").write_text("x")
+            before = "2026-01-01T00:00:00Z"
+            after = "2026-01-01T00:00:02Z"
+            with patch.dict(os.environ, {"HOME": str(home)}):
+                mark = footprint_mark(project, [], time.monotonic() + 10)
+                raw_size = len(json.dumps(mark).encode())
+                self.assertLess(raw_size, 64 * 1024)
+                child = large / "created-during-session"
+                child.write_bytes(b"x" * 256_000)
+                stamp = datetime(2026, 1, 1, 0, 0, 1, tzinfo=timezone.utc).timestamp()
+                os.utime(child, (stamp, stamp))
+                changed = changed_footprint(mark, project, before, after, {}, time.monotonic() + 10, [])
+            report = footprint_report(changed)
+            self.assertTrue(any(row.get("candidate") for row in report["measured_growth"]))
+            self.assertLess(raw_size, 64 * 1024)
+
+    def test_tmp_baseline_compacts_large_child_set(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for index in range(1000):
+                (root / f"scratch-{index:04d}").write_text("x")
+            baseline = snapshot_tmp_baseline([root], budget_s=10)
+            self.assertEqual(baseline["children_count"], 1000)
+            self.assertNotIn("children", baseline)
+            self.assertEqual(baseline["sizes"], {})
 
     def test_unlinked_unknown_start_is_context_not_partial(self):
         report = footprint_report([{"name": "/home/other", "status": "unknown_start",
