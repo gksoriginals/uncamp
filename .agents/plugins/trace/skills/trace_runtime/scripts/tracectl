@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Thin Trace helper CLI (packaging only) — installed as `tracectl`.
+
+Named `tracectl` so it never clashes with macOS `/usr/bin/trace`. Prefer this
+on PATH so harness allow-rules can name `tracectl` once.
+
+  tracectl full-pass --project-root /project
+  tracectl find-signals --write
+  tracectl doctor
+  tracectl --version
+
+When copied to ~/.local/bin, helpers are resolved from host skill installs
+(~/.claude|cursor|agents/skills/trace_runtime/scripts), not beside this file.
+"""
+
+from __future__ import annotations
+
+import json
+from contextlib import redirect_stderr, redirect_stdout
+import shlex
+import os
+import runpy
+import shutil
+import sys
+from pathlib import Path
+
+TRACE_CLI_MARKER = "trace-helpers"
+TRACE_CLI_NAME = "tracectl"
+
+
+COMMANDS: dict[str, str | None] = {
+    "full-pass": "full_pass.py",
+    "full_pass": "full_pass.py",
+    "find-signals": None,
+    "find_signals": None,
+    "drain-hooks": "drain_hooks.py",
+    "drain_hooks": "drain_hooks.py",
+    "consent-check": "consent_check.py",
+    "trash-check": "trash_check.py",
+    "trash-path": "trash_path.py",
+    "trash-worktree": "trash_worktree.py",
+    "rescue-paths": "rescue_paths.py",
+    "space-account": "space_account.py",
+    "coverage-report": "coverage_report.py",
+    "project-root": "project_root.py",
+    "setup-change-cue": "setup_change_cue.py",
+    "session-start": "session_start.py",
+    "session-end": "session_end.py",
+    "session-status": "session_status.py",
+    "session-usage": "session_usage.py",
+    "note-workload": "note_workload.py",
+    "brief": "brief.py",
+    "formats": "formats.py",
+    "kind-upsert": "kind_upsert.py",
+    "category-upsert": "kind_upsert.py",
+    "record": "record.py",
+    "items": "items.py",
+}
+
+
+def _host_script_dirs() -> list[Path]:
+    home = Path.home()
+    return [
+        home / ".claude" / "skills" / "trace_runtime" / "scripts",
+        home / ".cursor" / "skills" / "trace_runtime" / "scripts",
+        home / ".agents" / "skills" / "trace_runtime" / "scripts",
+        home / ".gemini" / "antigravity" / "skills" / "trace_runtime" / "scripts",
+    ]
+
+
+def _project_arg(args: list[str]) -> Path:
+    for index, arg in enumerate(args):
+        if arg in {"--project-root", "--project"} and index + 1 < len(args):
+            return Path(args[index + 1]).expanduser()
+        if arg.startswith("--project-root=") or arg.startswith("--project="):
+            return Path(arg.split("=", 1)[1]).expanduser()
+    return Path.cwd()
+
+
+def _project_shim(args: list[str]) -> Path | None:
+    root = _project_arg(args).resolve()
+    for parent in (root, *root.parents):
+        if (parent / ".trace" / "opt-out").is_file():
+            return None
+        candidate = parent / ".trace" / "bin" / "tracectl"
+        if candidate.is_file():
+            return candidate
+    here = Path(__file__).resolve()
+    if here.parents[3].name == ".trace":
+        candidate = here.parents[3] / "bin" / "tracectl"
+        project = candidate.parents[2]
+        if candidate.is_file() and not (project / ".trace" / "opt-out").is_file():
+            return candidate
+    scripts = _scripts_dir()
+    runtime_package = scripts.parent / "trace_runtime" if scripts and (scripts.parent / "trace_runtime").is_dir() else scripts.parent if scripts else None
+    if scripts and runtime_package and (runtime_package / "project_root.py").is_file():
+        sys.path.insert(0, str(scripts))
+        from _runtime_path import ensure_trace_runtime
+        ensure_trace_runtime()
+        from trace_runtime.project_root import trace_project_root
+        project = trace_project_root(root)
+        candidate = project / ".trace" / "bin" / "tracectl"
+        if candidate.is_file() and not (project / ".trace" / "opt-out").is_file():
+            return candidate
+    return None
+
+
+def _scripts_dir() -> Path | None:
+    """Directory that contains full_pass.py et al.
+
+    Prefer the directory beside this file when we are still inside a skill tree.
+    When installed to ~/.local/bin, look up host skill installs instead.
+    """
+    here = Path(__file__).resolve().parent
+    if (here / "full_pass.py").is_file():
+        return here
+    installed = [scripts for scripts in _host_script_dirs() if (scripts / "full_pass.py").is_file()]
+    if installed:
+        def version(scripts):
+            try:
+                return tuple(int(part) for part in (scripts.parent / "VERSION").read_text().strip().split("."))
+            except (OSError, ValueError):
+                return ()
+        return max(installed, key=version)
+    src = Path.home() / ".trace" / "skills_source.txt"
+    if src.is_file():
+        try:
+            recorded = Path(src.read_text(encoding="utf-8").strip()).expanduser()
+            for candidate in (
+                recorded / "cli" / "trace_runtime" / "scripts",
+            ):
+                if (candidate / "full_pass.py").is_file():
+                    return candidate
+        except OSError:
+            pass
+    return None
+
+
+def _usage() -> str:
+    names = ", ".join(sorted({k for k in COMMANDS if "-" in k or k in {"brief", "formats", "record", "items"}}))
+    return (
+        f"usage: {TRACE_CLI_NAME} <command> [args…]\n"
+        f"       {TRACE_CLI_NAME} doctor [--json]\n"
+        f"       {TRACE_CLI_NAME} --version\n"
+        f"commands: {names}, init, status, prefs, doctor, uninstall\n"
+        f"Running a helper is not finished Trace work — walk Item / Actions and record.\n"
+        f"Allow-rule: permit `{TRACE_CLI_NAME}` "
+        f"(or python3 …/trace_runtime/scripts/full_pass.py)."
+    )
+
+
+def _doctor(*, as_json: bool = False, project_shim: Path | None = None) -> int:
+    home = Path.home()
+    local_bin = home / ".local" / "bin"
+    cli_path = project_shim or local_bin / TRACE_CLI_NAME
+    which_cli = shutil.which(TRACE_CLI_NAME)
+    which_python3 = shutil.which("python3")
+    path_dirs = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    local_on_path = any(
+        p.exists() and p.resolve() == local_bin.resolve() for p in path_dirs
+    )
+    scripts = _scripts_dir()
+    hosts: dict[str, dict] = {}
+    for label, scripts_dir in (
+        ("claude", home / ".claude" / "skills" / "trace_runtime" / "scripts"),
+        ("cursor", home / ".cursor" / "skills" / "trace_runtime" / "scripts"),
+        ("codex/agents", home / ".agents" / "skills" / "trace_runtime" / "scripts"),
+        ("antigravity", home / ".gemini" / "antigravity" / "skills" / "trace_runtime" / "scripts"),
+    ):
+        full_pass = scripts_dir / "full_pass.py"
+        hosts[label] = {
+            "scripts": str(scripts_dir),
+            "present": scripts_dir.is_dir(),
+            "full_pass": str(full_pass) if full_pass.is_file() else None,
+        }
+
+    ok_python = which_python3 is not None
+    ok_cli = cli_path.is_file() and TRACE_CLI_MARKER in cli_path.read_text(
+        encoding="utf-8", errors="ignore"
+    )
+    ok_helpers = scripts is not None and (scripts / "full_pass.py").is_file()
+    ok_host = any(h["full_pass"] for h in hosts.values())
+
+    installs = {}
+    checker = None
+    if scripts and (scripts.parent / "install_manifest.py").is_file():
+        sys.path.insert(0, str(scripts))
+        from _runtime_path import ensure_trace_runtime
+        ensure_trace_runtime()
+        from trace_runtime.install_manifest import check_manifest
+        checker = check_manifest
+    selected = {name: Path(row["scripts"]).parent for name, row in hosts.items() if row["present"]}
+    if project_shim:
+        selected = {"project": project_shim.parent.parent / "skills" / "trace_runtime"}
+    for name, bundle in selected.items():
+        installed_cli = bundle / "scripts" / TRACE_CLI_NAME if project_shim else cli_path
+        installs[name] = checker(bundle, installed_cli, launcher=project_shim) if checker else {
+            "status": "stale", "reasons": ["install manifest support missing"]}
+    source_dir = Path(__file__).resolve().parents[3]
+    marker = home / ".trace" / "skills_source.txt"
+    if not (source_dir / "scripts" / "install-skills.sh").is_file() and marker.is_file():
+        source_dir = Path(marker.read_text().strip())
+    for name, row in installs.items():
+        if row["status"] != "stale" or row.get("reinstall"):
+            continue
+        if name == "project":
+            row["reinstall"] = shlex.join(["python3", str(source_dir / "scripts" / "install_project.py"),
+                                           "--project", str(project_shim.parents[2]), "--mode", "local"])
+        else:
+            row["reinstall"] = shlex.join(["bash", str(source_dir / "scripts" / "install-skills.sh")
+                                           if (source_dir / "scripts" / "install-skills.sh").is_file()
+                                           else "./scripts/install-skills.sh", "--host", name.split("/")[0]])
+    stale = any(row["status"] == "stale" for row in installs.values())
+    advice: list[str] = [f"Reinstall {name}: {row['reinstall']}"
+                         for name, row in installs.items() if row["status"] == "stale"]
+    if not ok_python:
+        advice.append("Install python3 on PATH (hooks call `python3 …`).")
+    if not ok_cli:
+        advice.append(f"Run ./scripts/install-skills.sh so ~/.local/bin/{TRACE_CLI_NAME} is installed.")
+    elif not which_cli:
+        advice.append(f"Add $HOME/.local/bin to PATH so `{TRACE_CLI_NAME}` resolves.")
+    if not ok_helpers:
+        advice.append(
+            "Helpers missing: install skills "
+            f"(./scripts/install-skills.sh --host claude|cursor|all) so "
+            f"~/.<host>/skills/trace_runtime/scripts/full_pass.py exists."
+        )
+    advice.append(
+        f"Harness allow-rule: permit `{TRACE_CLI_NAME}` once (preferred), or "
+        "`python3` + …/trace_runtime/scripts/full_pass.py. "
+        "Do not use macOS /usr/bin/trace or a Homebrew python3.x path."
+    )
+    advice.append(
+        "Helpers are not finished work: after full-pass, find/record Item / Actions."
+    )
+
+    payload = {
+        "ok": ok_python and ok_cli and ok_helpers and not stale,
+        "status": "stale" if stale else ("current" if ok_python and ok_cli and ok_helpers else "incomplete"),
+        "installs": installs,
+        "version": TRACE_CLI_VERSION,
+        "marker": TRACE_CLI_MARKER,
+        "cli_name": TRACE_CLI_NAME,
+        "python3": which_python3,
+        "tracectl_which": which_cli,
+        "tracectl_installed": str(cli_path) if ok_cli else None,
+        "helpers_scripts_dir": str(scripts) if scripts else None,
+        "local_bin_on_path": local_on_path,
+        "hosts": hosts,
+        "allow_rule": TRACE_CLI_NAME,
+        "advice": advice,
+        "ok_host_skills": ok_host,
+    }
+    if as_json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        status = payload["status"]
+        print(f"{TRACE_CLI_NAME} doctor ({TRACE_CLI_VERSION}): {status}")
+        print(f"  python3: {which_python3 or 'MISSING'}")
+        print(f"  {TRACE_CLI_NAME} on PATH: {which_cli or 'no'}")
+        print(f"  installed CLI: {payload['tracectl_installed'] or 'MISSING'}")
+        print(f"  helpers dir: {payload['helpers_scripts_dir'] or 'MISSING'}")
+        print(f"  ~/.local/bin on PATH: {local_on_path}")
+        for name, row in hosts.items():
+            mark = "yes" if row["full_pass"] else ("dir only" if row["present"] else "no")
+            print(f"  skills[{name}]: {mark}")
+        for name, row in installs.items():
+            print(f"  {name}: {row['status']}")
+        print("advice:")
+        for line in advice:
+            print(f"  - {line}")
+    return 0 if payload["ok"] else 1
+
+
+def _dispatch(args: list[str], shim: Path | None) -> int:
+    if not args or args[0] in {"-h", "--help", "help"}:
+        print(_usage())
+        return 0 if args else 2
+    if args[0] in {"-V", "--version", "version"}:
+        print(f"{TRACE_CLI_NAME} {TRACE_CLI_VERSION} ({TRACE_CLI_MARKER})")
+        return 0
+    if args[0] not in {"session-start", "session-end", "session_start", "session_end"}:
+        try:
+            from trace_runtime.project_root import skills_may_act, trace_project_root
+            project = trace_project_root(_project_arg(args[1:]))
+            if skills_may_act(project):
+                from trace_runtime.hook_lifecycle import close_abandoned
+                close_abandoned(project)
+        except (OSError, ValueError):
+            pass
+    if args[0] in {"init", "status", "prefs", "uninstall", "projects", "run", "memory"}:
+        from trace_runtime.cli_contract import main as contract_main
+        return contract_main(args, project_shim=shim)
+    if args[0] == "doctor":
+        if "--json" in args[1:]:
+            from trace_runtime.cli_contract import main as contract_main
+            return contract_main(args, project_shim=shim)
+        return _doctor(as_json="--json" in args[1:], project_shim=shim)
+    cmd = args[0]
+    script_name = COMMANDS.get(cmd)
+    if cmd not in COMMANDS:
+        print(f"unknown command: {cmd}\n{_usage()}", file=sys.stderr)
+        return 2
+    scripts = _scripts_dir()
+    if scripts is None:
+        print(
+            f"missing Trace helpers (full_pass.py). "
+            f"Install skills or run from a skill tree. `{TRACE_CLI_NAME} doctor` for details.",
+            file=sys.stderr,
+        )
+        return 2
+    if script_name is None:
+        from trace_runtime.storage import find_signals_main
+        return find_signals_main(args[1:])
+    script = scripts / script_name
+    if not script.is_file():
+        print(f"missing helper script: {script}", file=sys.stderr)
+        return 2
+    sys.argv = [str(script), *args[1:]]
+    try:
+        runpy.run_path(str(script), run_name="__main__")
+    except SystemExit as exc:
+        code = exc.code
+        if code is None:
+            return 0
+        if isinstance(code, int):
+            return code
+        return 1
+    return 0
+
+
+def _version() -> str:
+    scripts = _scripts_dir()
+    if scripts:
+        try:
+            return (scripts.parent / "VERSION").read_text(encoding="utf-8").strip()
+        except OSError:
+            pass
+    return "unknown"
+
+
+TRACE_CLI_VERSION = _version()
+
+
+class _MeteredOutput:
+    def __init__(self, stream):
+        self.stream = stream
+        self.bytes = 0
+
+    def write(self, text: str) -> int:
+        count = self.stream.write(text)
+        self.bytes += len(text[:count].encode(self.stream.encoding or "utf-8", errors="replace"))
+        return count
+
+    @property
+    def buffer(self):
+        return _MeteredOutputBytes(self)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+class _MeteredOutputBytes:
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, data: bytes) -> int:
+        count = self.stream.stream.buffer.write(data)
+        self.stream.bytes += count
+        return count
+
+    def __getattr__(self, name):
+        return getattr(self.stream.stream.buffer, name)
+
+
+def _meter(args, stdout_bytes: int, stderr_bytes: int) -> None:
+    from trace_runtime.project_root import skills_may_act, trace_project_root
+    from trace_runtime.hook_lifecycle import record_cli_usage
+    from trace_runtime.usage_tracking import single_open_session_id
+    from trace_runtime.session import env_id, session_file
+
+    root = trace_project_root(_project_arg(args[1:]))
+    if not skills_may_act(root):
+        return
+    requested = None
+    for index, arg in enumerate(args[1:], start=1):
+        key, separator, value = arg.partition("=")
+        if key in {"--session", "--session-id"}:
+            requested = value if separator else next(iter(args[index + 1:index + 2]), None)
+            break
+    command = args[0].replace("_", "-") if args else "help"
+    if command not in COMMANDS and command not in {"doctor", "help"}:
+        command = "version" if command in {"-V", "--version", "version"} else "help"
+    identifier = requested if requested and session_file(root, requested).is_file() else env_id()
+    if identifier and not session_file(root, identifier).is_file():
+        identifier = None
+    if not identifier and requested and session_file(root, requested).is_file():
+        identifier = requested
+    if not identifier:
+        identifier = single_open_session_id(root)
+    record_cli_usage(root, identifier, command, stdout_bytes, stderr_bytes)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    shim = _project_shim(args[1:])
+    if shim and shim.resolve() != Path(__file__).resolve():
+        expected = shim.parent.parent / "skills" / "trace_runtime" / "scripts" / TRACE_CLI_NAME
+        if shim.resolve() == expected.resolve():
+            os.execv(sys.executable, [sys.executable, str(shim), *args])
+    scripts = _scripts_dir()
+    if scripts is None:
+        return _dispatch(args, shim)
+    sys.path.insert(0, str(scripts))
+    from _runtime_path import ensure_trace_runtime
+    ensure_trace_runtime()
+    stdout, stderr = _MeteredOutput(sys.stdout), _MeteredOutput(sys.stderr)
+    try:
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            return _dispatch(args, shim)
+    finally:
+        try:
+            _meter(args, stdout.bytes, stderr.bytes)
+        except (OSError, ValueError):
+            pass
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

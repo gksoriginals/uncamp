@@ -1,0 +1,457 @@
+{
+  "schema_version": 2,
+  "name": "trace",
+  "version_source": "cli/trace_runtime/VERSION",
+  "components": {
+    "cli": "cli/trace_runtime",
+    "skills": "skills",
+    "rules": "agent-rules",
+    "hooks": "plugins/trace/hooks"
+  },
+  "hosts": {
+    "codex": {
+      "bins": [
+        "codex"
+      ],
+      "dirs": [
+        ".codex"
+      ],
+      "apps": [
+        "Codex.app"
+      ],
+      "rules": [
+        ".codex/AGENTS.md"
+      ],
+      "tier": "Tier 1",
+      "hook": "codex",
+      "hook_path": ".codex/hooks.json",
+      "hook_events": [
+        "SessionStart",
+        "Stop",
+        "SessionEnd"
+      ]
+    },
+    "claude": {
+      "bins": [
+        "claude"
+      ],
+      "dirs": [
+        ".claude"
+      ],
+      "apps": [
+        "Claude.app"
+      ],
+      "rules": [
+        ".claude/CLAUDE.md"
+      ],
+      "tier": "Tier 1",
+      "hook": "claude",
+      "hook_path": ".claude/settings.json",
+      "hook_events": [
+        "SessionStart",
+        "Stop",
+        "SessionEnd"
+      ]
+    },
+    "cursor": {
+      "bins": [
+        "cursor-agent",
+        "agent"
+      ],
+      "dirs": [
+        ".cursor"
+      ],
+      "apps": [
+        "Cursor.app"
+      ],
+      "rules": [],
+      "tier": "Tier 1",
+      "hook": "cursor",
+      "hook_path": ".cursor/hooks.json",
+      "hook_events": [
+        "sessionStart",
+        "sessionEnd"
+      ]
+    },
+    "antigravity": {
+      "bins": [
+        "agy"
+      ],
+      "dirs": [
+        ".gemini/config"
+      ],
+      "apps": [
+        "Antigravity.app"
+      ],
+      "rules": [
+        ".gemini/AGENTS.md",
+        ".gemini/GEMINI.md",
+        ".gemini/config/AGENTS.md"
+      ],
+      "tier": "Tier 1",
+      "hook": "antigravity",
+      "hook_path": ".gemini/config/hooks.json",
+      "hook_events": [
+        "SessionStart",
+        "Stop"
+      ]
+    },
+    "gemini": {
+      "bins": [
+        "gemini"
+      ],
+      "dirs": [
+        ".gemini"
+      ],
+      "apps": [],
+      "rules": [
+        ".gemini/GEMINI.md"
+      ],
+      "tier": "Tier 1",
+      "hook": "gemini",
+      "hook_path": ".gemini/settings.json",
+      "hook_events": [
+        "SessionStart",
+        "SessionEnd"
+      ]
+    },
+    "copilot": {
+      "bins": [
+        "copilot"
+      ],
+      "dirs": [
+        ".copilot"
+      ],
+      "apps": [
+        "Visual Studio Code.app"
+      ],
+      "rules": [
+        ".copilot/copilot-instructions.md"
+      ],
+      "tier": "Tier 1 (hooks preview)",
+      "hook": "copilot",
+      "hook_path": ".copilot/hooks/trace.json",
+      "hook_events": [
+        "sessionStart",
+        "sessionEnd"
+      ]
+    },
+    "devin": {
+      "bins": [],
+      "dirs": [
+        ".devin",
+        ".codeium/windsurf"
+      ],
+      "apps": [
+        "Windsurf.app",
+        "Devin.app"
+      ],
+      "rules": [
+        ".devin/global_rules.md",
+        ".devin/rules/trace.md"
+      ],
+      "tier": "Tier 1 (start fallback)",
+      "hook": "devin",
+      "hook_path": ".codeium/windsurf/hooks.json",
+      "hook_events": [
+        "pre_user_prompt",
+        "post_cascade_response"
+      ]
+    },
+    "cline": {
+      "bins": [
+        "cline"
+      ],
+      "dirs": [
+        ".cline"
+      ],
+      "apps": [],
+      "rules": [
+        ".agents/AGENTS.md"
+      ],
+      "tier": "Tier 1 (hooks opt-in)",
+      "hook": "cline",
+      "hook_path": ".cline/hooks/TaskStart",
+      "hook_events": [
+        "TaskStart",
+        "TaskComplete"
+      ]
+    },
+    "roo": {
+      "bins": [],
+      "dirs": [
+        ".roo"
+      ],
+      "apps": [],
+      "rules": [
+        ".roo/rules/trace.md"
+      ],
+      "tier": "Tier 2",
+      "hook_events": []
+    },
+    "amp": {
+      "bins": [
+        "amp"
+      ],
+      "dirs": [
+        ".config/amp"
+      ],
+      "apps": [],
+      "rules": [
+        ".config/agents/AGENTS.md"
+      ],
+      "tier": "Tier 1 (agent.end fallback)",
+      "hook": "amp",
+      "hook_path": ".config/amp/plugins/trace.ts",
+      "hook_events": [
+        "session.start",
+        "agent.end"
+      ]
+    },
+    "opencode": {
+      "bins": [
+        "opencode"
+      ],
+      "dirs": [
+        ".config/opencode"
+      ],
+      "apps": [],
+      "rules": [
+        ".config/opencode/AGENTS.md"
+      ],
+      "tier": "Tier 1 (next-start fallback)",
+      "hook": "opencode",
+      "hook_path": ".config/opencode/plugins/trace.js",
+      "hook_events": [
+        "session.created",
+        "session.execution.succeeded"
+      ]
+    },
+    "aider": {
+      "bins": [
+        "aider"
+      ],
+      "dirs": [],
+      "apps": [],
+      "rules": [
+        ".aider/AGENTS.md"
+      ],
+      "tier": "Tier 3",
+      "hook_events": []
+    },
+    "goose": {
+      "bins": [
+        "goose"
+      ],
+      "dirs": [
+        ".config/goose"
+      ],
+      "apps": [
+        "Goose.app"
+      ],
+      "rules": [
+        ".config/goose/AGENTS.md"
+      ],
+      "tier": "Tier 1",
+      "hook": "goose",
+      "hook_path": ".agents/plugins/trace/hooks/hooks.json",
+      "hook_events": [
+        "SessionStart",
+        "SessionEnd"
+      ]
+    },
+    "kiro": {
+      "bins": [
+        "kiro-cli"
+      ],
+      "dirs": [
+        ".kiro"
+      ],
+      "apps": [
+        "Kiro.app"
+      ],
+      "rules": [
+        ".kiro/steering/trace.md"
+      ],
+      "tier": "Tier 1 (SessionEnd CLI V3)",
+      "hook": "kiro",
+      "hook_path": ".kiro/hooks/trace.json",
+      "hook_events": [
+        "SessionStart",
+        "AgentStop"
+      ]
+    },
+    "zed": {
+      "bins": [],
+      "dirs": [
+        ".config/zed"
+      ],
+      "apps": [
+        "Zed.app"
+      ],
+      "rules": [
+        ".config/zed/AGENTS.md"
+      ],
+      "tier": "Tier 2",
+      "hook_events": []
+    },
+    "junie": {
+      "bins": [
+        "junie"
+      ],
+      "dirs": [
+        ".junie"
+      ],
+      "apps": [],
+      "rules": [],
+      "tier": "Tier 1 (EA hooks)",
+      "hook": "junie",
+      "hook_path": ".junie/config.json",
+      "hook_events": [
+        "SessionStart",
+        "SessionEnd"
+      ]
+    },
+    "factory": {
+      "bins": [
+        "droid"
+      ],
+      "dirs": [
+        ".factory"
+      ],
+      "apps": [],
+      "rules": [
+        ".factory/AGENTS.md"
+      ],
+      "tier": "Tier 1",
+      "hook": "factory",
+      "hook_path": ".factory/hooks.json",
+      "hook_events": [
+        "SessionStart",
+        "SessionEnd"
+      ]
+    }
+  },
+  "generated_root": "build/plugins",
+  "host_packages": {
+    "antigravity": {
+      "output": "antigravity",
+      "files": {
+        "hooks.json": "hosts/hooks-src/antigravity.json",
+        "plugin.json": {
+          "inline": {
+            "name": "trace",
+            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "version": "${TRACE_VERSION}"
+          }
+        },
+        "hooks/{hook_file}": "$HOOKS",
+        "rules/AGENTS.md": "hosts/rules-src/agents-plugin.md"
+      }
+    },
+    "claude": {
+      "output": "claude",
+      "files": {
+        ".claude-plugin/plugin.json": {
+          "inline": {
+            "name": "trace",
+            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "version": "${TRACE_VERSION}"
+          }
+        },
+        "hooks/hooks.json": "hosts/hooks-src/claude.json",
+        "hooks/{hook_file}": "$HOOKS"
+      }
+    },
+    "codex": {
+      "output": "codex",
+      "files": {
+        ".codex-plugin/plugin.json": {
+          "inline": {
+            "name": "trace",
+            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "version": "${TRACE_VERSION}",
+            "hooks": "./hooks/hooks.json"
+          }
+        },
+        "hooks/hooks.json": "hosts/hooks-src/codex.json",
+        "hooks/{hook_file}": "$HOOKS"
+      }
+    },
+    "cursor": {
+      "output": "cursor",
+      "files": {
+        ".cursor-plugin/plugin.json": {
+          "inline": {
+            "name": "trace",
+            "displayName": "Trace",
+            "version": "${TRACE_VERSION}",
+            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "rules": "./rules",
+            "hooks": "./hooks/hooks.json"
+          }
+        },
+        "hooks/hooks.json": "hosts/hooks-src/cursor.json",
+        "hooks/{hook_file}": "$HOOKS",
+        "rules/trace.mdc": "hosts/rules-src/project-cursor.mdc"
+      }
+    },
+    "marketplace": {
+      "output": "marketplaces/trace",
+      "files": {
+        "plugin.json": {
+          "inline": {
+            "name": "trace",
+            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "version": "${TRACE_VERSION}",
+            "hooks": "./hooks/hooks.json",
+            "extensions": {
+              "com.openai": {
+                "hooks": "./hooks/codex.json"
+              }
+            }
+          }
+        },
+        ".claude-plugin/plugin.json": {
+          "inline": {
+            "name": "trace",
+            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "version": "${TRACE_VERSION}"
+          }
+        },
+        ".codex-plugin/plugin.json": {
+          "inline": {
+            "name": "trace",
+            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "version": "${TRACE_VERSION}",
+            "hooks": "./hooks/codex.json"
+          }
+        },
+        ".claude-plugin/marketplace.json": {
+          "inline": {
+            "name": "trace-local",
+            "owner": {
+              "name": "trace"
+            },
+            "metadata": {
+              "description": "Trace storage hygiene: enqueue-only stop/session-end hooks."
+            },
+            "plugins": [
+              {
+                "name": "trace",
+                "source": "./",
+                "description": "Trace project hooks that only enqueue work for Full drain\u2192enact.",
+                "version": "${TRACE_VERSION}",
+                "category": "productivity"
+              }
+            ]
+          }
+        },
+        "hooks/hooks.json": "hosts/hooks-src/claude.json",
+        "hooks/codex.json": "hosts/hooks-src/codex.json",
+        "hooks/{hook_file}": "$HOOKS",
+        "trace-install.json": "trace-install.json"
+      }
+    }
+  }
+}

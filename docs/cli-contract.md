@@ -1,6 +1,6 @@
 # `tracectl` CLI and JSON contract
 
-This reference follows the command parser and response schemas implemented in `runtime/shared/cli_contract.py` and the helper dispatch table in `runtime/shared/scripts/tracectl`.
+This reference follows the command parser and response schemas implemented in `cli/trace_runtime/cli_contract.py` and the helper dispatch table in `cli/trace_runtime/scripts/tracectl`.
 
 ## Contract envelope
 
@@ -93,7 +93,7 @@ tracectl run cancel --run-id ID [--json]
 
 ## Helper commands
 
-The thin dispatcher routes helper commands to `runtime/shared/scripts/`. These commands do not all use the `trace.cli/*` envelope; check their own `--help` and `formats` output.
+The thin dispatcher routes helper commands to `cli/trace_runtime/scripts/`. These commands do not all use the `trace.cli/*` envelope; check their own `--help` and `formats` output.
 
 ```text
 full-pass, find-signals, drain-hooks, consent-check, trash-check,
@@ -109,4 +109,4 @@ kind-upsert, record, items
 
 `app/Trace/Services/TraceCLIClient.swift` requires valid JSON containing `contract`, `contract_version`, and a version whose major number is `1`. It checks the expected contract name on status, projects, and supported typed calls. Exit status must be zero for a successful response. Error JSON is decoded for the displayed message when a command exits nonzero.
 
-The response schemas are defined by `CLI_CONTRACT_SCHEMAS` in `runtime/shared/cli_contract.py`. That definition is the source for required success fields and the common error shape. Standalone helper outputs are implemented by their respective scripts and are not covered by those app-facing schemas.
+The response schemas are defined by `CLI_CONTRACT_SCHEMAS` in `cli/trace_runtime/cli_contract.py`. That definition is the source for required success fields and the common error shape. Standalone helper outputs are implemented by their respective scripts and are not covered by those app-facing schemas.

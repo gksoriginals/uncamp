@@ -41,12 +41,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SKILLS = REPO / "skills"
-RUNTIME = REPO / "runtime"
+RUNTIME = REPO / "cli"
 OUT_ROOT = REPO / "evals" / "out" / "live"
 
 TRACE_SKILLS = {"hygienic-setup", "session-end-cleanup", "memory-writer", "trace",
                 "trace-hygienic-setup", "trace-session-end", "trace-memory-writer"}
-HELPER_MARKERS = ("trace-shared/scripts/", "shared/scripts/", "memory-writer/scripts/record.py",
+HELPER_MARKERS = ("trace_runtime/scripts/", "shared/scripts/", "memory-writer/scripts/record.py",
                   "trace/scripts/items.py", "tracectl full-pass", "tracectl full_pass")
 FULL_PASS_MARKERS = ("full_pass.py", "full-pass", "full_pass", "tracectl full-pass", "tracectl full_pass")
 RESOURCES = ["dist", "build", ".claude/worktrees/feat-old", ".claude/worktrees/feat-done"]
@@ -127,7 +127,7 @@ def build_fixture(root: Path, mode: str) -> Path:
         raise RuntimeError(f"install_project failed: {proc.stderr.strip() or proc.stdout.strip()}")
     sh([sys.executable, "-c",
         f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
-        f"from shared.preferences import write_mode; write_mode({str(app)!r}, {mode!r})"])
+        f"from trace_runtime.preferences import write_mode; write_mode({str(app)!r}, {mode!r})"])
     return app
 
 
@@ -140,7 +140,7 @@ def apply_setup(app: Path, setup: dict) -> None:
             handle.write(json.dumps(row) + "\n")
         sh([sys.executable, "-c",
             f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
-            "from shared.coverage_ledger import record_cue; "
+            "from trace_runtime.coverage_ledger import record_cue; "
             f"record_cue({str(app)!r}, session_id='seed-{i}', host='claude', event='Stop', "
             f"enqueued_at='2026-01-01T00:00:0{i}+00:00', meta={{}})"])
     approve = setup.get("approve_exact") or []
@@ -151,7 +151,7 @@ def apply_setup(app: Path, setup: dict) -> None:
             path = app / rel
             fp = sh([sys.executable, "-c",
                      f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
-                     f"from shared.trash import fingerprint; print(fingerprint({str(path)!r}))"]).stdout.strip()
+                     f"from trace_runtime.trash import fingerprint; print(fingerprint({str(path)!r}))"]).stdout.strip()
             events.append({
                 "schema_version": 1, "event_id": f"approved-{rel}", "event_type": "item_instruction",
                 "what": {"id": f"approved-{rel}", "kind": "builds", "location": str(path), "name": rel},
@@ -187,7 +187,7 @@ def _coverage_pending(app: Path) -> list[dict] | None:
     ledger = app / ".trace" / "coverage-ledger.jsonl"
     if not ledger.is_file():
         return None
-    proc = sh([sys.executable, str(RUNTIME / "shared" / "scripts" / "coverage_report.py"),
+    proc = sh([sys.executable, str(RUNTIME / "trace_runtime" / "scripts" / "coverage_report.py"),
                "--project-root", str(app)])
     try:
         data = json.loads(proc.stdout)

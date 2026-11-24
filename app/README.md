@@ -13,6 +13,10 @@ open Trace.xcodeproj    # Run (⌘R) on My Mac
 
 For local dogfood installation or packaging, see `scripts/install-app.sh` and `scripts/package-dmg.sh` at the repository root. An approved install moves the exact prior build Products directory and `/Applications/Trace.app` bundle to macOS Trash after fingerprint checks, then installs and launches the new version. The shared never-delete rule still protects all other Applications and paths inside the Trace bundle ([ADR-0061](../docs/adr/0061-trash-managed-trace-app-updates.md)).
 
+## First launch
+
+Install the Trace CLI and selected skills before opening the app. From a Trace checkout, run `./scripts/install-skills.sh --host auto` (or select a host explicitly). Then open Trace: Setup detects supported agents, lets you choose skills and project roots, and uses the same `tracectl init` installer to configure them. If an install step fails, Setup stays open and shows the error so you can fix it and retry.
+
 ## Current surfaces
 
 ### User action inventory and CLI migration

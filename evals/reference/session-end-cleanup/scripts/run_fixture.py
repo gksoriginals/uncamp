@@ -9,13 +9,13 @@ import sys
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
-RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "runtime"
+RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "cli"
 sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
-from shared.hook_queue import write_queue  # noqa: E402
-from shared.trash import move_to_trash  # noqa: E402
+from trace_runtime.hook_queue import write_queue  # noqa: E402
+from trace_runtime.trash import move_to_trash  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:

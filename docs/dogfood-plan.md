@@ -30,7 +30,7 @@ Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, optional deferred
 ./scripts/package-dmg.sh && open build/dmg/Trace-dogfood.dmg
 # Or from source: cd app && brew install xcodegen && xcodegen generate && open Trace.xcodeproj
 python3 evals/run.py --agent skill
-python3 -m unittest discover -s runtime/shared/tests -v
+python3 -m unittest discover -s cli/trace_runtime/tests -v
 ```
 
 Full Setup → Home → Run lives in the main window. There is no menu bar companion ([ADR-0012](adr/0012-no-menu-bar-companion.md)). See [app/README.md](../app/README.md) for the current surface contract.

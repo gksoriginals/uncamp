@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from resolve_shared import load_shared
+from resolve_shared import load_trace_runtime
 
 
 def main() -> int:
@@ -14,8 +14,8 @@ def main() -> int:
     parser.add_argument("--host", default="")
     args = parser.parse_args()
     result = {}
-    if load_shared(Path(__file__).resolve()) is not None:
-        from shared.hook_lifecycle import diagnose, read_payload, start
+    if load_trace_runtime(Path(__file__).resolve()) is not None:
+        from trace_runtime.hook_lifecycle import diagnose, read_payload, start
 
         try:
             result = start(read_payload(), args.host)

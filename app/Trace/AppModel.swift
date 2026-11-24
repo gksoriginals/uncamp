@@ -373,8 +373,8 @@ final class AppModel: ObservableObject {
     }
 
     func finishSetup() async {
-        applySetupDraft()
         do {
+            try applySetupDraft()
             let enabled = setupDraft.enabledAgents.map(\.cliHost)
             if enabled.isEmpty {
                 _ = try TraceCLIClient().runJSON(["init", "--host", "auto", "--json"], timeout: 120)
@@ -392,6 +392,7 @@ final class AppModel: ObservableObject {
             }
         } catch {
             setupDraft.lastMessage = error.localizedDescription
+            return
         }
         store.markSetupComplete()
         destination = .home
@@ -400,7 +401,7 @@ final class AppModel: ObservableObject {
         await scanForProjects()
     }
 
-    func applySetupDraft() {
+    func applySetupDraft() throws {
         store.skillsOptIn = setupDraft.skillsOptIn
         store.settings.preferredAgent = setupDraft.preferredAgent.rawValue
         store.settings.selectedRoots = setupDraft.projectPaths
@@ -408,17 +409,13 @@ final class AppModel: ObservableObject {
         store.settings.backgroundReviewEnabled = setupDraft.backgroundReview
         store.settings.optedOutProjects = setupDraft.optedOutProjects
         store.settings.enabledAgents = setupDraft.enabledAgents.map(\.rawValue).sorted()
-        do {
-            _ = try TraceCLIClient().appPreference("project_roots", value: setupDraft.projectPaths)
-            _ = try TraceCLIClient().appPreference("opted_out_projects", value: setupDraft.optedOutProjects)
-            _ = try TraceCLIClient().appPreference("preferred_agent", value: setupDraft.preferredAgent.rawValue)
-            _ = try TraceCLIClient().appPreference("enabled_agents", value: setupDraft.enabledAgents.map(\.cliHost).sorted())
-            _ = try TraceCLIClient().appPreference("skills_by_agent", value: setupDraft.skillsByAgent.mapValues(\.skillDirectoryNames))
-            _ = try TraceCLIClient().appPreference("never_touch", value: setupDraft.neverTouch)
-            _ = try TraceCLIClient().appPreference("background_review_enabled", value: setupDraft.backgroundReview)
-        } catch {
-            setupDraft.lastMessage = error.localizedDescription
-        }
+        _ = try TraceCLIClient().appPreference("project_roots", value: setupDraft.projectPaths)
+        _ = try TraceCLIClient().appPreference("opted_out_projects", value: setupDraft.optedOutProjects)
+        _ = try TraceCLIClient().appPreference("preferred_agent", value: setupDraft.preferredAgent.rawValue)
+        _ = try TraceCLIClient().appPreference("enabled_agents", value: setupDraft.enabledAgents.map(\.cliHost).sorted())
+        _ = try TraceCLIClient().appPreference("skills_by_agent", value: setupDraft.skillsByAgent.mapValues(\.skillDirectoryNames))
+        _ = try TraceCLIClient().appPreference("never_touch", value: setupDraft.neverTouch)
+        _ = try TraceCLIClient().appPreference("background_review_enabled", value: setupDraft.backgroundReview)
         background.restart()
     }
 }

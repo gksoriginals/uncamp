@@ -21,4 +21,4 @@ if [[ "$COMMAND" == opt-out ]]; then
   [[ -n "$PROJECT" ]] || { echo "--opt-out needs --project" >&2; exit 2; }
   exec "$PYTHON_BIN" "$ROOT/scripts/install_project.py" --project "$PROJECT" --opt-out
 fi
-exec "$PYTHON_BIN" "$ROOT/runtime/shared/scripts/tracectl" "$COMMAND" "${ARGS[@]}"
+exec "$PYTHON_BIN" "$ROOT/cli/tracectl" "$COMMAND" "${ARGS[@]}"

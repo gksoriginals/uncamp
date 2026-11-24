@@ -18,7 +18,7 @@ directory; compiled products are under `build/DerivedData/AppChecks/`.
 
 The former `DiscoveryDismissChecks.swift` was a duplicate local settings type,
 not a test of `AppModel`; dismissal and restore routing and CLI behavior are
-covered by `runtime/shared/tests/test_trace_cli.py`. The old Item Table,
+covered by `cli/trace_runtime/tests/test_trace_cli.py`. The old Item Table,
 Item Update, Project Mode and Refresh executables depended on the removed
 `MarkdownStore`/`ProjectIndexFile` design. Their meaningful current contracts
 are now exercised by `TraceStoreChecks`, the shared CLI tests, and the shared

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "runtime"))
+sys.path.insert(0, str(ROOT / "cli"))
 
 START = "<!-- trace-rule:start v=1.0 -->"
 END = "<!-- trace-rule:end -->"
@@ -366,19 +366,17 @@ def ensure_exclude(project: Path) -> None:
 
 
 def install_project_cli(project: Path, source: Path, agents: set[str] | None, mode: str) -> None:
-    from shared.install_manifest import SKILLS, retire_project_modules, write_manifest
+    from trace_runtime.install_manifest import SKILLS, bundle_files, write_manifest
 
     skills = project / ".trace" / "skills"
-    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "tests", ".DS_Store")
-    for name in SKILLS:
-        shutil.copytree(source / "skills" / name, skills / name, dirs_exist_ok=True, ignore=ignore)
-    shutil.copytree(source / "runtime" / "shared", skills / "trace-shared", dirs_exist_ok=True, ignore=ignore)
-    shutil.copytree(source / "agent-rules", skills / "trace-shared" / "agent-rules", dirs_exist_ok=True, ignore=ignore)
-    retire_project_modules(source / "runtime" / "shared", skills / "trace-shared")
+    for relative, source_file in bundle_files(source, SKILLS):
+        destination = skills / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_file, destination)
     shim = project / ".trace" / "bin" / "tracectl"
     shim.parent.mkdir(parents=True, exist_ok=True)
     if not shim.is_symlink():
-        shim.symlink_to("../skills/trace-shared/scripts/tracectl")
+        shim.symlink_to("../skills/trace_runtime/scripts/tracectl")
     (project / ".trace" / "tmp").mkdir(exist_ok=True)
     reinstall = ["python3", str(source / "scripts" / "install_project.py"), "--project", str(project), "--mode", mode]
     if agents:
@@ -410,13 +408,13 @@ def wire(
     ensure_exclude(project)
     drained = 0
     try:
-        from shared.hook_queue import handoff_stranded  # noqa: E402
+        from trace_runtime.hook_queue import handoff_stranded  # noqa: E402
 
         drained = len(handoff_stranded(project))
     except Exception:
         drained = 0
     # Default preferences (clean up with consent). Migrates legacy mode file.
-    from shared.preferences import load_preferences, preferences_path, write_preferences  # noqa: E402
+    from trace_runtime.preferences import load_preferences, preferences_path, write_preferences  # noqa: E402
 
     prefs_file = preferences_path(project)
     if not prefs_file.is_file():
@@ -464,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     project = Path(args.project).expanduser()
-    script = ROOT / "integrations" / "hooks" / "enqueue.py"
+    script = ROOT / "plugins" / "trace" / "hooks" / "enqueue.py"
 
     agents_arg = args.agents or args.host
     selected_agents: set[str] | None = None

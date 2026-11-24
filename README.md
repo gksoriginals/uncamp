@@ -87,7 +87,7 @@ Or choose a host explicitly:
 Connect a project and configure its agent hooks:
 
 ```sh
-./runtime/shared/scripts/tracectl init --project /path/to/project --host cursor --mode local
+./cli/trace_runtime/scripts/tracectl init --project /path/to/project --host cursor --mode local
 ```
 
 Start a coding-agent session in that project. Where supported, lifecycle hooks establish the session context. Use `/trace` in the agent to view or update project resource instructions; run `tracectl doctor` to check the installation.

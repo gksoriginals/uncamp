@@ -7,8 +7,19 @@ struct TraceStoreChecks {
     @MainActor
     static func main() async throws {
         try ActivityChecks.run()
+        precondition(TraceCLIClient.ClientError.unavailable.errorDescription?.contains(
+            "./scripts/install-skills.sh --host auto"
+        ) == true, "A missing CLI tells users how to complete the required bootstrap install")
 
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let stalledShell = root.appendingPathComponent("stalled-login-shell")
+        try "#!/bin/sh\nexec /bin/sleep 5\n".write(to: stalledShell, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stalledShell.path)
+        let shellLookupStart = Date()
+        let stalledPath = AgentPath.loginShellPATH(shell: stalledShell.path, timeout: 0.1)
+        precondition(stalledPath == nil && Date().timeIntervalSince(shellLookupStart) < 2,
+                     "A stalled login shell cannot block app CLI discovery")
+
         let projectRoot = root.appendingPathComponent("TraceFixture", isDirectory: true)
         let traceRoot = projectRoot.appendingPathComponent(".trace", isDirectory: true)
         try FileManager.default.createDirectory(at: traceRoot, withIntermediateDirectories: true)
@@ -21,6 +32,12 @@ struct TraceStoreChecks {
         try writeStatus(to: statusURL, projectRoot: projectRoot.path, action: "Keep", pendingDecision: true)
 
         let cliPath = ProcessInfo.processInfo.environment["TRACECTL_PATH"]!
+        let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["HOME"]!, isDirectory: true)
+        let installedCLI = home.appendingPathComponent(".local/bin/tracectl")
+        try FileManager.default.createDirectory(at: installedCLI.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: cliPath), to: installedCLI)
+        let resolvedCLI = TraceCLIClient.executablePath(environment: ["HOME": home.path, "PATH": ""])
+        precondition(resolvedCLI == installedCLI.path, "The app resolves the canonical installed CLI without a shell PATH")
         let store = TraceStore(
             database: AppDatabase(root: root.appendingPathComponent("app-database")),
             cliClient: TraceCLIClient(pathOverride: cliPath)

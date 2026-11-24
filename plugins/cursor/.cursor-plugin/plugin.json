@@ -1,8 +1,0 @@
-{
-  "name": "trace",
-  "displayName": "Trace",
-  "version": "1.7.0",
-  "description": "Trace skills and hooks for project-work session baselines and cleanup.",
-  "rules": "./rules",
-  "hooks": "./hooks/hooks.json"
-}

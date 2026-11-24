@@ -24,7 +24,7 @@ struct TraceCLIClient: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "tracectl was not found. Install Trace skills or set TRACECTL_PATH."
+            case .unavailable: return "Trace setup can't find tracectl. Run ./scripts/install-skills.sh --host auto from the Trace folder, then reopen Setup."
             case .timedOut: return "tracectl did not respond before the timeout."
             case .failed(let status, let detail): return detail.isEmpty ? "tracectl failed (\(status))." : detail
             case .invalidContract: return "tracectl returned invalid contract JSON."
@@ -38,7 +38,9 @@ struct TraceCLIClient: Sendable {
 
     /// Resolve an installed CLI first. TRACECTL_PATH is an explicit fallback override.
     static func executablePath(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
-        let installed = NSHomeDirectory() + "/.local/bin/tracectl"
+        let home = environment["HOME"] ?? NSHomeDirectory()
+        let installed = URL(fileURLWithPath: home, isDirectory: true)
+            .appendingPathComponent(".local/bin/tracectl").path
         if FileManager.default.isExecutableFile(atPath: installed) { return installed }
         if let override = environment["TRACECTL_PATH"], FileManager.default.isExecutableFile(atPath: override) {
             return override

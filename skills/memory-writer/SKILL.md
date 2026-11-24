@@ -16,4 +16,4 @@ Use `tracectl formats memory` or `tracectl formats cleanup` for the input and `t
   Use `formats cleanup` for the matching process identities required on a stop receipt.
 - Keep unresolved decisions visible in the harness. Paths and fingerprints must match exact standing Trash approvals.
 
-Put JSON in `.trace/tmp` or pass it on stdin. Use the optional `trace-shared/item-memory.md` reference when a case needs more detail. Leave unconfigured or opted-out projects alone.
+Put JSON in `.trace/tmp` or pass it on stdin. Use the optional `trace_runtime/item-memory.md` reference when a case needs more detail. Leave unconfigured or opted-out projects alone.

@@ -9,12 +9,12 @@ import sys
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
-RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "runtime"
+RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "cli"
 sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan_events  # noqa: E402
-from shared.memory import append_events  # noqa: E402
+from trace_runtime.memory import append_events  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:

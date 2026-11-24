@@ -8,12 +8,12 @@ import json
 import sys
 from pathlib import Path
 
-RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "runtime"
+RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "cli"
 sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from reference_core.attribution import attribute_artifacts  # noqa: E402
-from shared.memory import append_events  # noqa: E402
+from trace_runtime.memory import append_events  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:

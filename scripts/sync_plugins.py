@@ -16,18 +16,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / "runtime"))
+sys.path.insert(0, str(ROOT / "cli"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from install_project import hook_files
-from shared.install_manifest import SKILLS, bundle_files
+from trace_runtime.install_manifest import SKILLS, bundle_files
 
-PLUGIN_ROOT = Path("plugins")
-MARKETPLACE = PLUGIN_ROOT / "marketplaces/trace"
+PACKAGE_MANIFEST = json.loads((ROOT / "plugins/trace/trace-install.json").read_text(encoding="utf-8"))
+PLUGIN_SOURCE = ROOT / Path(PACKAGE_MANIFEST["components"]["hooks"]).parent
+PLUGIN_ROOT = Path(PACKAGE_MANIFEST["generated_root"])
+HOST_PACKAGES = PACKAGE_MANIFEST["host_packages"]
 AGENT_PLUGIN = Path(".agents/plugins/trace")
 AGENT_SKILLS = Path(".agents/skills")
-BUNDLE_HOSTS = ("antigravity", "claude", "codex", "cursor")
-BUNDLES = tuple(PLUGIN_ROOT / host for host in BUNDLE_HOSTS) + (MARKETPLACE,)
+BUNDLES = tuple(PLUGIN_ROOT / profile["output"] for profile in HOST_PACKAGES.values())
+HOOK_SOURCE = ROOT / PACKAGE_MANIFEST["components"]["hooks"]
+
+
+def bundle_path(package: str, relative: str) -> Path:
+    return PLUGIN_ROOT / HOST_PACKAGES[package]["output"] / relative
 
 
 @dataclass(frozen=True)
@@ -59,83 +65,51 @@ class Artifact:
                 temporary.unlink(missing_ok=True)
 
 
+def _versioned(value, version: str):
+    if isinstance(value, str):
+        return value.replace("${TRACE_VERSION}", version)
+    if isinstance(value, list):
+        return [_versioned(item, version) for item in value]
+    if isinstance(value, dict):
+        return {key: _versioned(item, version) for key, item in value.items()}
+    return value
+
+
 def bundle_artifacts() -> dict[Path, Artifact]:
     artifacts = {}
-    hooks = {path.name: Artifact.read(path) for path in hook_files(ROOT / "integrations" / "hooks")}
-    configs = {host: Artifact.read(ROOT / PLUGIN_ROOT / "hooks-src" / f"{host}.json")
-               for host in BUNDLE_HOSTS}
-    for bundle in BUNDLES:
-        for name, artifact in hooks.items():
-            artifacts[bundle / "hooks" / name] = artifact
-    for host, config in configs.items():
-        suffix = "hooks.json" if host == "antigravity" else "hooks/hooks.json"
-        artifacts[PLUGIN_ROOT / host / suffix] = config
-    artifacts[MARKETPLACE / "hooks/hooks.json"] = configs["claude"]
-    artifacts[MARKETPLACE / "hooks/codex.json"] = configs["codex"]
-
-    version = (ROOT / "runtime/shared/VERSION").read_text(encoding="utf-8").strip()
-    base = {
-        "name": "trace",
-        "description": "Trace skills and hooks for project-work session baselines and cleanup.",
-        "version": version,
-    }
-    default_hooks = "./hooks/hooks.json"
-    codex_hooks = "./hooks/codex.json"
-    for path in (
-        PLUGIN_ROOT / "antigravity/plugin.json",
-        PLUGIN_ROOT / "claude/.claude-plugin/plugin.json",
-        MARKETPLACE / ".claude-plugin/plugin.json",
-    ):
-        artifacts[path] = Artifact.json(base)
-    artifacts[PLUGIN_ROOT / "codex/.codex-plugin/plugin.json"] = Artifact.json(
-        dict(base, hooks=default_hooks)
-    )
-    artifacts[MARKETPLACE / ".codex-plugin/plugin.json"] = Artifact.json(dict(base, hooks=codex_hooks))
-    artifacts[MARKETPLACE / "plugin.json"] = Artifact.json(
-        dict(base, hooks=default_hooks, extensions={"com.openai": {"hooks": codex_hooks}})
-    )
-    artifacts[MARKETPLACE / ".claude-plugin/marketplace.json"] = Artifact.json({
-        "name": "trace-local",
-        "owner": {"name": "trace"},
-        "metadata": {"description": "Trace storage hygiene: enqueue-only stop/session-end hooks."},
-        "plugins": [{
-            "name": "trace",
-            "source": "./",
-            "description": "Trace project hooks that only enqueue work for Full drain→enact.",
-            "version": version,
-            "category": "productivity",
-        }],
-    })
-    artifacts[PLUGIN_ROOT / "cursor/.cursor-plugin/plugin.json"] = Artifact.json({
-        "name": base["name"],
-        "displayName": "Trace",
-        "version": version,
-        "description": base["description"],
-        "rules": "./rules",
-        "hooks": default_hooks,
-    })
-    rule_source = ROOT / PLUGIN_ROOT / "rules-src"
-    artifacts[PLUGIN_ROOT / "cursor/rules/trace.mdc"] = Artifact.read(rule_source / "project-cursor.mdc")
-    artifacts[PLUGIN_ROOT / "antigravity/rules/AGENTS.md"] = Artifact.read(rule_source / "agents-plugin.md")
+    hooks = {path.name: Artifact.read(path) for path in hook_files(HOOK_SOURCE)}
+    version = (ROOT / PACKAGE_MANIFEST["version_source"]).read_text(encoding="utf-8").strip()
+    for package_name, profile in HOST_PACKAGES.items():
+        output = PLUGIN_ROOT / profile["output"]
+        for relative, definition in profile["files"].items():
+            if definition == "$HOOKS":
+                for hook_name, artifact in hooks.items():
+                    target = output / relative.replace("{hook_file}", hook_name)
+                    artifacts[target] = artifact
+            elif isinstance(definition, dict) and "inline" in definition:
+                artifacts[output / relative] = Artifact.json(_versioned(definition["inline"], version))
+            else:
+                artifacts[output / relative] = Artifact.read(PLUGIN_SOURCE / definition)
+    artifacts[PLUGIN_ROOT / "trace-install.json"] = Artifact.read(ROOT / "plugins/trace/trace-install.json")
     return artifacts
 
 
 def repository_artifacts(bundles: dict[Path, Artifact]) -> dict[Path, Artifact]:
     artifacts = {
-        AGENT_PLUGIN / "hooks.json": bundles[PLUGIN_ROOT / "antigravity/hooks.json"],
-        AGENT_PLUGIN / "plugin.json": bundles[PLUGIN_ROOT / "antigravity/plugin.json"],
+        AGENT_PLUGIN / "hooks.json": bundles[bundle_path("antigravity", "hooks.json")],
+        AGENT_PLUGIN / "plugin.json": bundles[bundle_path("antigravity", "plugin.json")],
     }
-    for name in hook_files(ROOT / "integrations" / "hooks"):
+    for name in hook_files(HOOK_SOURCE):
         path = Path("hooks") / name.name
-        artifacts[AGENT_PLUGIN / path] = bundles[PLUGIN_ROOT / "antigravity" / path]
-    rules = ROOT / PLUGIN_ROOT / "rules-src"
+        artifacts[AGENT_PLUGIN / path] = bundles[bundle_path("antigravity", path.as_posix())]
+    rules = PLUGIN_SOURCE / "hosts/rules-src"
     artifacts[AGENT_PLUGIN / "rules/AGENTS.md"] = Artifact.read(rules / "agents-plugin.md")
     artifacts[Path(".cursor/rules/trace.mdc")] = Artifact.read(rules / "project-cursor.mdc")
     artifacts[Path(".cursor/hooks.json")] = Artifact(
-        bundles[PLUGIN_ROOT / "cursor/hooks/hooks.json"].content.replace(b"python3 hooks/", b"python3 integrations/hooks/")
+        bundles[bundle_path("cursor", "hooks/hooks.json")].content.replace(b"python3 hooks/", b"python3 plugins/trace/hooks/")
     )
     artifacts[Path(".codex/hooks.json")] = Artifact(
-        bundles[PLUGIN_ROOT / "codex/hooks/hooks.json"].content.replace(b"${PLUGIN_ROOT}/hooks/", b"integrations/hooks/")
+        bundles[bundle_path("codex", "hooks/hooks.json")].content.replace(b"${PLUGIN_ROOT}/hooks/", b"plugins/trace/hooks/")
     )
     for name, path in bundle_files(ROOT, SKILLS):
         artifact = Artifact.read(path)
@@ -154,11 +128,14 @@ def extra_hook_scripts(directory: Path, artifacts: dict[Path, Artifact]) -> set[
 def extra_repository_files(artifacts: dict[Path, Artifact]) -> set[Path]:
     extras = extra_hook_scripts(AGENT_PLUGIN / "hooks", artifacts)
     for root in (AGENT_SKILLS, AGENT_PLUGIN / "skills"):
-        for name, path in bundle_files(ROOT / root, SKILLS, shared="trace-shared", skills_root=None):
+        for name, path in bundle_files(ROOT / root, SKILLS, shared="trace_runtime", skills_root=None):
             rel = root / name
             # Generated skill payloads only. Leave host-local files alone.
             if rel not in artifacts and (path.suffix in {".py", ".md"} or path.name.endswith(".schema.json")):
                 extras.add(rel)
+        obsolete = ROOT / root / "trace-shared"
+        if obsolete.is_dir():
+            extras.update(path.relative_to(ROOT) for path in obsolete.rglob("*") if path.is_file())
     return extras
 
 
@@ -228,15 +205,18 @@ def main() -> int:
         write_patch(args.out_patch, mirrors, mirror_extras)
         return 0
 
+    if args.check:
+        # Assemble ignored install packages from canonical source, then check
+        # only the checked-in repository mirrors for drift.
+        write_changes(ROOT, artifacts, extras)
+        drift = {rel for rel, artifact in mirrors.items() if not artifact.matches(ROOT / rel)}
+        for path in sorted(drift | mirror_extras):
+            reason = "obsolete" if path in mirror_extras else "missing or out of date"
+            print(f"{path}: {reason}", file=sys.stderr)
+        return int(bool(drift or mirror_extras))
+
     artifacts.update(mirrors)
     extras.update(mirror_extras)
-    if args.check:
-        drift = {rel for rel, artifact in artifacts.items() if not artifact.matches(ROOT / rel)}
-        for path in sorted(drift | extras):
-            reason = "obsolete" if path in extras else "missing or out of date"
-            print(f"{path}: {reason}", file=sys.stderr)
-        return int(bool(drift or extras))
-
     write_changes(ROOT, artifacts, extras)
     return 0
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Session file written by the skills (`runtime/shared/session.schema.json`).
+/// Session file written by the skills (`cli/trace_runtime/session.schema.json`).
 struct SessionRecord: Codable, Identifiable, Hashable {
     var schema_version: Int?
     var session_id: String

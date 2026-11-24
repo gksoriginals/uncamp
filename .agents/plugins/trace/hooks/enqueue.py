@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from resolve_shared import load_shared
+from resolve_shared import load_trace_runtime
 
 
 def main() -> int:
@@ -17,10 +17,10 @@ def main() -> int:
     parser.add_argument("--worker", help=argparse.SUPPRESS)
     args = parser.parse_args()
     here = Path(__file__).resolve()
-    if load_shared(here) is None:
+    if load_trace_runtime(here) is None:
         return 0
-    from shared.hook_lifecycle import diagnose, enqueue, finish, project_for, read_payload
-    from shared.hook_queue import drain_hooks
+    from trace_runtime.hook_lifecycle import diagnose, enqueue, finish, project_for, read_payload
+    from trace_runtime.hook_queue import drain_hooks
 
     if args.worker:
         finish(json.loads(args.worker))

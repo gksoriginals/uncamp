@@ -1,4 +1,5 @@
 import Foundation
+import Dispatch
 
 /// Resolve agent CLIs for GUI apps, which inherit a minimal PATH (no `~/.local/bin`).
 enum AgentPath {
@@ -61,27 +62,62 @@ enum AgentPath {
     private static var cachedLoginPATH: String?
     private static let cacheLock = NSLock()
 
-    private static func loginShellPATH() -> String? {
+    static func loginShellPATH(shell: String? = nil, timeout: TimeInterval = 2) -> String? {
         cacheLock.lock()
         defer { cacheLock.unlock() }
         if let cachedLoginPATH { return cachedLoginPATH }
-        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        let shellPath = shell ?? ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: shell)
+        proc.executableURL = URL(fileURLWithPath: shellPath)
         proc.arguments = ["-l", "-c", "printf %s \"$PATH\""]
         let pipe = Pipe()
         proc.standardOutput = pipe
-        proc.standardError = Pipe()
+        // Shell startup files may write diagnostics. Do not leave an unread
+        // stderr pipe that can fill and block the login shell.
+        proc.standardError = FileHandle.nullDevice
+        let output = AgentPathOutput()
+        let reader = DispatchGroup()
+        reader.enter()
+        DispatchQueue.global(qos: .utility).async {
+            output.set(pipe.fileHandleForReading.readDataToEndOfFile())
+            reader.leave()
+        }
+        let exited = DispatchSemaphore(value: 0)
+        proc.terminationHandler = { _ in exited.signal() }
         do {
             try proc.run()
-            proc.waitUntilExit()
         } catch {
+            pipe.fileHandleForReading.closeFile()
             return nil
         }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        guard exited.wait(timeout: .now() + timeout) == .success else {
+            proc.terminate()
+            _ = exited.wait(timeout: .now() + 1)
+            return nil
+        }
+        guard proc.terminationStatus == 0,
+              reader.wait(timeout: .now() + 1) == .success else { return nil }
+        let data = output.get()
         let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let text, !text.isEmpty else { return nil }
         cachedLoginPATH = text
         return text
+    }
+}
+
+private final class AgentPathOutput: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    func set(_ value: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        data = value
+    }
+
+    func get() -> Data {
+        lock.lock()
+        defer { lock.unlock() }
+        return data
     }
 }

@@ -11,7 +11,7 @@ Four portable Agent Skills share schemas, memory rules, and safety helpers. They
 | `memory-writer/` | Append and revise Item / Actions instructions, evidence, decision reasoning, and verified stop/removal outcomes. |
 | `trace/` | Show the local Item / Actions table and discuss an item in the coding session. |
 
-The skill packages live in `../skills/`. The canonical Python runtime is in `../runtime/shared/`, project hook adapters are in `../integrations/hooks/`, always-on project rules are in `../agent-rules/`, and installer/build scripts are in `../scripts/`. `../plugins/` contains generated host bundles; it is not a separate memory or cleanup engine.
+The skill packages live in `../skills/`. The canonical Python runtime is in `../cli/trace_runtime/`, project hook adapters are in `../plugins/trace/hooks/`, always-on project rules are in `../agent-rules/`, and installer/build scripts are in `../scripts/`. `../plugins/` contains generated host bundles; it is not a separate memory or cleanup engine.
 
 ## Install
 
@@ -46,7 +46,7 @@ Use the command path and ID from hook context. Without that context, start with 
 - `<project>/.trace/preferences.json` — project mode and suppressions.
 - `<project>/.trace/hook-queue.jsonl` — project-local hook cues.
 
-The app maintains a separate database under `~/Library/Application Support/Trace/`. Skills do not write that database. Read [the shared item-memory contract](../runtime/shared/item-memory.md) and each skill's `SKILL.md` before changing the memory format or lifecycle.
+The app maintains a separate database under `~/Library/Application Support/Trace/`. Skills do not write that database. Read [the shared item-memory contract](../cli/trace_runtime/item-memory.md) and each skill's `SKILL.md` before changing the memory format or lifecycle.
 
 ## Safety and project scope
 
