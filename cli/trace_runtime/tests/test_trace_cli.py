@@ -434,8 +434,8 @@ class TraceCliTests(unittest.TestCase):
             self.assertNotIn("missing helper script", proc.stderr)
             payload = json.loads(proc.stdout)
             self.assertTrue(payload["ok"])
-            self.assertTrue(payload.get("needs_inventory"))
-            self.assertEqual(payload.get("inventory_work"), [])
+            self.assertNotIn("needs_inventory", payload)
+            self.assertNotIn("inventory_work", payload)
             self.assertIn("harness's available tools", payload.get("next", ""))
 
     def test_persistent_host_disable_enable_and_user_removed_install(self) -> None:

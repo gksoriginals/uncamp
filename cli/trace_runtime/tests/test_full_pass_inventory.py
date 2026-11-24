@@ -1,4 +1,4 @@
-"""full_pass marks first inventory without imposing a Trace discovery tool."""
+"""full_pass hands project work to the harness without requiring inventory."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from trace_runtime.preferences import write_preferences
 
 
 class FullPassInventoryTests(unittest.TestCase):
-    def test_empty_items_hands_inventory_to_harness(self) -> None:
+    def test_empty_items_has_no_inventory_nudge_or_payload(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_preferences(root, mode="default", configured=True)
@@ -32,15 +32,15 @@ class FullPassInventoryTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             payload = json.loads(proc.stdout)
             self.assertTrue(payload["ok"])
-            self.assertTrue(payload["needs_inventory"])
+            self.assertNotIn("needs_inventory", payload)
             self.assertEqual(payload["items"], [])
-            self.assertEqual(payload.get("inventory_work"), [])
+            self.assertNotIn("inventory_work", payload)
             self.assertFalse((root / ".trace" / "find-signals.json").exists())
             next_text = payload.get("next") or ""
             self.assertIn("not finished Trace work", next_text)
             self.assertIn("tracectl record", next_text)
-            self.assertIn("First inventory required", next_text)
             self.assertIn("harness's available tools", next_text)
+            self.assertNotIn("inventory", next_text.lower())
             # Recording lead is mode-neutral; removal is a separate clause.
             self.assertIn("Removals (separate", next_text)
 

@@ -863,8 +863,7 @@ def _doctor_state(home: Path, detected: dict) -> dict:
     fixes = [f"tracectl init --host {name}" for name in existing if detected[name]["missing"]]
     if not cli.is_file() or not helper:
         fixes.append("python3 cli/trace_runtime/scripts/tracectl init --host auto")
-    advice = ["Harness allow-rule: permit `tracectl` once.",
-              "After full-pass, find and record Item / Actions."]
+    advice = ["Harness allow-rule: permit `tracectl` once."]
     advice.extend(f"{name} is disabled ({row['disabled_reason']}); use tracectl init --enable-host {name}, then tracectl init --host {name}."
                   for name, row in detected.items() if row["disabled"])
     return {"status": "current" if current and not missing else "incomplete", "ok": current and not missing,

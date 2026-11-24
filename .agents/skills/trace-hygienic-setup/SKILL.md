@@ -14,7 +14,7 @@ Use `tracectl formats <topic>` for input shapes and keep inputs and logs in `.tr
 - Find relevant project resources using the harness. Research unfamiliar resources: purpose, recreation cost, consumers, source of truth.
 - Prefer authorized setup changes that make repeat work cheaper. Check actual effects and record measured or observed evidence. Use `tracectl setup-change-cue` for setup edits that need review.
 - Note long-lived workloads at launch with `tracectl note-workload` (the pid). SessionEnd stops them; add `"keep": true` only if the user asks to keep one running. Use `prefs keep-workload` only for "always keep". `nohup` or background wording is not a keep request.
-- Record decisions with the memory writer. If no table exists, do a scoped inventory during the first full pass.
+- Record relevant decisions with the memory writer when project resources need an explicit policy.
 - Use Trash only after the user agrees or exact path-and-fingerprint standing approval matches. Recheck identity and never-touch rules. In `record_only`, record findings without disk or tool-native removal.
 
 Leave unconfigured or opted-out projects alone. Linked worktrees use the primary checkout's Trace state.

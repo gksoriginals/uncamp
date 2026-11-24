@@ -77,7 +77,7 @@ class FullPassTests(unittest.TestCase):
             self.assertIn("harness ask", payload["next"].lower())
             self.assertIn("consent_check", payload["next"].lower())
             self.assertFalse((proj / ".trace" / "find-signals.json").exists())
-            self.assertEqual(payload.get("inventory_work"), [])
+            self.assertNotIn("inventory_work", payload)
 
     def test_full_pass_refuses_unconfigured(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

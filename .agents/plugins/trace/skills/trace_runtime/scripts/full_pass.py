@@ -28,14 +28,11 @@ from trace_runtime.preferences import peek_reconcile, read_mode  # noqa: E402
 from trace_runtime.project_root import skills_may_act, trace_project_root  # noqa: E402
 from trace_runtime.trash import open_only_copy_risks  # noqa: E402
 
-# Recording instructions are identical across modes (live: default agents
-# deferred the whole pass when removal wording led). Removal is a second line.
+# Recording instructions are identical across modes. Removal is a separate line.
 _RECORD_NEXT = (
     "This helper is not finished Trace work. Find, decide, and record Item / Actions "
-    "— when the table is empty, perform a one-time scoped inventory using the "
-    "harness's available tools, then record relevant project-work resources via "
-    "`tracectl record` (kind-scoped where shared; decision_reasoning on each). "
-    "Do not stop because this edit did not create a resource."
+    "using the harness's available tools and `tracectl record` "
+    "(kind-scoped where shared; decision_reasoning on each)."
 )
 _REMOVAL_NEXT = {
     "default": (
@@ -65,14 +62,9 @@ def _items(root: Path) -> list[dict]:
     return rows
 
 
-def _next_text(mode: str, *, needs_inventory: bool) -> str:
+def _next_text(mode: str) -> str:
     removal = _REMOVAL_NEXT.get(mode, _REMOVAL_NEXT["default"])
-    lead = _RECORD_NEXT
-    if needs_inventory:
-        lead = (
-            "First inventory required (no Item / Actions yet). " + lead
-        )
-    return f"{lead} {removal}"
+    return f"{_RECORD_NEXT} {removal}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -110,7 +102,6 @@ def main(argv: list[str] | None = None) -> int:
     items = _items(root)
     coverage = coverage_summary(root)
     trash_risks = open_only_copy_risks(root)
-    needs_inventory = len(items) == 0
     setup_review_paths = sorted({
         str((hook.get("meta") or {}).get("changed_path"))
         for hook in hooks
@@ -118,9 +109,6 @@ def main(argv: list[str] | None = None) -> int:
         and isinstance(hook.get("meta"), dict)
         and (hook.get("meta") or {}).get("changed_path")
     })
-    # Keep this compatibility field empty: inventory discovery belongs to the
-    # harness, not an implicit fixed Trace scanner.
-    inventory_work: list[dict] = []
     payload = {
         "ok": True,
         "project_root": str(root),
@@ -143,10 +131,8 @@ def main(argv: list[str] | None = None) -> int:
             }
             for row in items
         ],
-        "needs_inventory": needs_inventory,
         "setup_review_paths": setup_review_paths,
-        "inventory_work": inventory_work,
-        "next": _next_text(mode, needs_inventory=needs_inventory)
+        "next": _next_text(mode)
         + (" Review agent-observed setup changes: " + ", ".join(setup_review_paths) + "." if setup_review_paths else ""),
     }
     data = json.dumps(payload, ensure_ascii=False, indent=2)
@@ -157,10 +143,7 @@ def main(argv: list[str] | None = None) -> int:
         (root / details).parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(root / details, data + "\n")
         print(f"Trace {mode} · {len(items)} items · {len(hooks)} cues")
-        if needs_inventory:
-            print("Find project-work resources with the harness and record them with tracectl record.")
-        else:
-            print("Run tracectl items to walk Item / Actions.")
+        print("Review Item / Actions with tracectl items.")
         if setup_review_paths or hint or trash_risks or payload["standing_approvals"]:
             print("Review the pass details for setup changes, reconciliation or disk safety.")
         print(f"Pass details {details} · tracectl formats items")
