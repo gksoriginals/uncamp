@@ -3,24 +3,16 @@
 from __future__ import annotations
 
 import os
+import argparse
 import subprocess
 import sys
-import uuid
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def main() -> int:
-    if sys.platform != "darwin":
-        print("App acceptance checks require macOS and the SwiftUI SDK.", file=sys.stderr)
-        return 2
-
-    build = ROOT / "build" / "DerivedData" / "AppChecks"
-    build.mkdir(parents=True, exist_ok=True)
-    module_cache = build / "ModuleCache.noindex"
-    fixture_root = ROOT / ".trace" / "tmp" / f"app-checks-{uuid.uuid4().hex}"
-    fixture_root.mkdir(parents=True)
+def run_checks(fixture_root: Path, build: Path) -> None:
     home = fixture_root / "home"
     home.mkdir()
     fake_cli = fixture_root / "tracectl"
@@ -46,7 +38,7 @@ def main() -> int:
     binary = build / "TraceStoreChecks"
     compile_command = [
         "swiftc", "-parse-as-library", "-swift-version", "5",
-        "-module-cache-path", str(module_cache), "-o", str(binary),
+        "-module-cache-path", str(build / "ModuleCache.noindex"), "-o", str(binary),
         *sources,
         "app/Checks/ActivityChecks.swift",
         "app/Checks/TraceStoreChecks.swift",
@@ -61,7 +53,29 @@ def main() -> int:
         "TRACE_TEST_LOG": str(log),
     })
     subprocess.run([str(binary), str(fixture_root)], cwd=ROOT, env=environment, check=True)
-    print(f"Acceptance fixture and CLI log: {fixture_root}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    if sys.platform != "darwin":
+        print("App acceptance checks require macOS and the SwiftUI SDK.", file=sys.stderr)
+        return 2
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--keep-fixture", action="store_true", help="preserve the temporary fixture for debugging")
+    args = parser.parse_args(argv)
+
+    build = ROOT / "build" / "DerivedData" / "AppChecks"
+    build.mkdir(parents=True, exist_ok=True)
+    fixture_parent = ROOT / ".trace" / "tmp"
+    fixture_parent.mkdir(parents=True, exist_ok=True)
+    if args.keep_fixture:
+        fixture_root = Path(tempfile.mkdtemp(prefix="app-checks-", dir=fixture_parent))
+        run_checks(fixture_root, build)
+        print(f"Acceptance fixture and CLI log preserved at: {fixture_root}")
+    else:
+        with tempfile.TemporaryDirectory(prefix="app-checks-", dir=fixture_parent) as fixture:
+            run_checks(Path(fixture), build)
+        print("App acceptance checks passed; temporary fixture cleaned.")
     return 0
 
 

@@ -9,8 +9,21 @@ DERIVED="$BUILD_DIR/DerivedData"
 STAGE="$BUILD_DIR/stage"
 DMG_PATH="$BUILD_DIR/Trace-dogfood.dmg"
 
-mkdir -p "$BUILD_DIR" "$STAGE"
-rm -rf "$STAGE"/* "$DMG_PATH"
+trash_previous_output() {
+  local path="$1"
+  if [[ -L "$path" ]]; then
+    echo "Refusing to replace symlink: $path" >&2
+    exit 1
+  fi
+  if [[ -e "$path" ]]; then
+    python3 "$ROOT/scripts/trash_existing.py" "$path"
+  fi
+}
+
+mkdir -p "$BUILD_DIR"
+trash_previous_output "$STAGE"
+trash_previous_output "$DMG_PATH"
+mkdir -p "$STAGE"
 
 if ! command -v xcodegen >/dev/null 2>&1; then
   echo "xcodegen required. brew install xcodegen" >&2
@@ -40,7 +53,6 @@ ln -s /Applications "$STAGE/Applications"
 hdiutil create \
   -volname "Trace" \
   -srcfolder "$STAGE" \
-  -ov \
   -format UDZO \
   "$DMG_PATH"
 

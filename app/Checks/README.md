@@ -6,6 +6,9 @@ Run the current Swift app boundary checks on macOS:
 python3 scripts/check-app.py
 ```
 
+The fixture and fake CLI log are temporary and removed after a successful run.
+Pass `--keep-fixture` to preserve them under `.trace/tmp/app-checks-*` for debugging.
+
 The runner compiles the current app sources without `TraceApp.swift`, then runs
 `TraceStoreChecks` against a fixture `tracectl`. It covers the CLI-backed project
 and Item / Actions projection, duplicate roots and rows, project mode and category
@@ -13,8 +16,7 @@ mapping, the app's item-memory update request and refresh, visible status errors
 and the Activity summary contracts in `ActivityChecks.swift`. It does not touch
 the user's Trace data or call a live model.
 
-Inputs and the fake CLI log are kept in a unique `.trace/tmp/app-checks-*`
-directory; compiled products are under `build/DerivedData/AppChecks/`.
+Compiled products are under `build/DerivedData/AppChecks/`.
 
 The former `DiscoveryDismissChecks.swift` was a duplicate local settings type,
 not a test of `AppModel`; dismissal and restore routing and CLI behavior are

@@ -95,6 +95,24 @@ class InstallShTests(unittest.TestCase):
             self.assertFalse(plugin.exists())
             self.assertFalse((home / ".trace" / "skills_source.txt").exists())
 
+    def test_selected_skills_pass_through_compatibility_entrypoint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            env = fixture_env(home, path=os.environ["PATH"])
+            result = subprocess.run(
+                ["bash", str(INSTALL), "--host", "cursor", "--skills", "trace-session-end"],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            skills = home / ".cursor" / "skills"
+            self.assertTrue((skills / "trace-session-end" / "SKILL.md").is_file())
+            self.assertFalse((skills / "trace-hygienic-setup").exists())
+            self.assertFalse((skills / "trace-memory-writer").exists())
+
     def test_marketplace_sync_for_codex_host(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"

@@ -9,7 +9,6 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --uninstall) COMMAND=uninstall; shift ;;
     --opt-out) COMMAND=opt-out; shift ;;
-    --skills) shift 2 ;;
     *) ARGS+=("$1"); shift ;;
   esac
 done
