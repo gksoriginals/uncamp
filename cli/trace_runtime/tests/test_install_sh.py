@@ -40,6 +40,13 @@ print(destination)
 
 
 class InstallShTests(unittest.TestCase):
+    def test_all_scripts_shell_entrypoints_are_executable(self) -> None:
+        scripts = sorted((REPO / "scripts").glob("*.sh"))
+        self.assertTrue(scripts)
+        for script in scripts:
+            with self.subTest(script=script.name):
+                self.assertTrue(script.stat().st_mode & 0o111, f"{script} must be executable")
+
     def test_install_uninstall_host_unit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
