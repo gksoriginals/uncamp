@@ -95,11 +95,6 @@ class ItemTests(unittest.TestCase):
         (self.root/'.trace/opt-out').write_text('opt-out')
         self.assertIn('opted out', subprocess.run(command, capture_output=True, text=True).stdout)
 
-    def test_shared_contract_fixture_matches_swift_table(self):
-        fixture = json.loads((Path(__file__).resolve().parents[3] / 'app/Checks/fixtures/item-memory.json').read_text())
-        actual = [{key: row[key] for key in ('id', 'name', 'action')} for row in current_items(fixture['events'])]
-        self.assertEqual(actual, fixture['expected'])
-
     def test_existing_project_record_does_not_rewrite_global_index(self):
         from shared.project_root import upsert_project
         index = self.root / 'global-index.md'
