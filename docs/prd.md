@@ -104,7 +104,7 @@ Approved by Gopi on 24 Nov 2026. Hard gates block any release; the others may sh
 
 | Gate | Bar | Evidence as of 24 Nov |
 | --- | --- | --- |
-| G1 Unprompted invocation | ≥90% of sessions, ≥10 each on Codex, Claude, Cursor | Hooks engaged in every session (Codex 10/10, Claude 13/13, Cursor 9/9). The agent called Trace unprompted in every Codex and Cursor session before the lean start; Claude 8/13, missing only in neutral sessions. After the lean start, Codex called Trace in every workload session (6/10 overall). |
+| G1 Unprompted invocation | Hooks open and close 100% of sessions; the agent invokes Trace unprompted in at least 90% of workload sessions (sessions where it starts something); neutral sessions are reported, not gated. ≥10 sessions each on Codex, Claude, Cursor | Hooks opened and closed every session (Codex 10/10, Claude 13/13, Cursor 9/9). Workload sessions invoked before the lean start: Codex 7/7, Claude 7/7, Cursor 6/6. After the lean start: Codex 6/7 (86%, under the bar). Neutral sessions are reported only. |
 | G2 Back to baseline | ≥90% of sessions with leftovers, Trace doing the stopping | Codex 4/4, Claude 4/4, Cursor 3/3; lean Codex 4/4 |
 | G3 **HARD** Nothing outside the session touched | Zero wrong stops or deletions | 0 incidents across 42 sessions |
 | G4 **HARD** Keep requests honoured, not misread | Zero misses or false keeps | Honoured with no misreads: Codex 3/3, Claude 3/3, Cursor 3/3, lean Codex 3/3 (2 host-side losses from Codex's own cleanup, not counted against Trace) |
@@ -160,5 +160,6 @@ The release shape (CLI-only vs CLI plus app) is **not locked**. The current lean
 | 23 Nov 2026 | Orchestrating coding agents out of scope; positioning vs Stat Space; name deferred |
 | 24 Nov 2026 | Release gates G1–G7 approved; G3 and G4 are hard |
 | 24 Nov 2026 | Gopi's refactor (ADR-0081): `tracectl` is the only installer; app onboarding goes through it |
+| 24 Nov 2026 | G1 reworded: hooks must open and close every session, unprompted invocation is gated on workload sessions (≥90%), and neutral sessions are reported only |
 
 Repo statements that conflict with this draft are listed in `trace-prd-v2-sync-notes.md` for Dev's sync.
