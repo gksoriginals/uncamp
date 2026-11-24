@@ -6,7 +6,45 @@
     "cli": "cli/trace_runtime",
     "skills": "skills",
     "rules": "agent-rules",
-    "hooks": "plugins/trace/hooks"
+    "hooks": "plugins/trace/hooks",
+    "project_install": {
+      "owned_paths": [
+        ".trace/bin/tracectl",
+        ".trace/hooks/enqueue.py",
+        ".trace/hooks/cue_context.py",
+        ".trace/hooks/resolve_shared.py",
+        ".cursor/rules/trace.mdc",
+        ".claude/rules/trace.md",
+        ".claude/settings.local.json",
+        ".claude/settings.json",
+        ".cursor/hooks.json",
+        ".codex/hooks.json",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "AGENTS.local.md",
+        "CLAUDE.local.md",
+        "GEMINI.md",
+        ".agents/rules/trace.md",
+        ".github/copilot-instructions.md",
+        ".devin/rules/trace.md",
+        ".clinerules/trace.md",
+        ".roo/rules/trace.md",
+        ".config/opencode/AGENTS.md",
+        ".kiro/steering/trace.md",
+        ".junie/AGENTS.md",
+        ".config/goose/AGENTS.md"
+      ],
+      "owned_dirs": [
+        ".trace/bin",
+        ".trace/hooks",
+        ".trace/skills",
+        ".cursor/rules",
+        ".claude/rules",
+        ".cursor",
+        ".claude",
+        ".codex"
+      ]
+    }
   },
   "hosts": {
     "codex": {
@@ -29,6 +67,9 @@
         "SessionStart",
         "Stop",
         "SessionEnd"
+      ],
+      "project_rules": [
+        "AGENTS.md"
       ]
     },
     "claude": {
@@ -51,6 +92,9 @@
         "SessionStart",
         "Stop",
         "SessionEnd"
+      ],
+      "project_rules": [
+        "CLAUDE.md"
       ]
     },
     "cursor": {
@@ -71,6 +115,9 @@
       "hook_events": [
         "sessionStart",
         "sessionEnd"
+      ],
+      "project_rules": [
+        ".cursor/rules/trace.mdc"
       ]
     },
     "antigravity": {
@@ -94,6 +141,14 @@
       "hook_events": [
         "SessionStart",
         "Stop"
+      ],
+      "hook_matchers": {
+        "SessionStart": null
+      },
+      "project_rules": [
+        "GEMINI.md",
+        "AGENTS.md",
+        ".agents/rules/trace.md"
       ]
     },
     "gemini": {
@@ -113,6 +168,13 @@
       "hook_events": [
         "SessionStart",
         "SessionEnd"
+      ],
+      "hook_matchers": {
+        "SessionStart": null,
+        "SessionEnd": null
+      },
+      "project_rules": [
+        "GEMINI.md"
       ]
     },
     "copilot": {
@@ -134,6 +196,10 @@
       "hook_events": [
         "sessionStart",
         "sessionEnd"
+      ],
+      "project_rules": [
+        ".github/copilot-instructions.md",
+        "AGENTS.md"
       ]
     },
     "devin": {
@@ -156,6 +222,10 @@
       "hook_events": [
         "pre_user_prompt",
         "post_cascade_response"
+      ],
+      "project_rules": [
+        "AGENTS.md",
+        ".devin/rules/trace.md"
       ]
     },
     "cline": {
@@ -175,6 +245,10 @@
       "hook_events": [
         "TaskStart",
         "TaskComplete"
+      ],
+      "project_rules": [
+        ".clinerules/trace.md",
+        "AGENTS.md"
       ]
     },
     "roo": {
@@ -187,7 +261,10 @@
         ".roo/rules/trace.md"
       ],
       "tier": "Tier 2",
-      "hook_events": []
+      "hook_events": [],
+      "project_rules": [
+        ".roo/rules/trace.md"
+      ]
     },
     "amp": {
       "bins": [
@@ -206,6 +283,9 @@
       "hook_events": [
         "session.start",
         "agent.end"
+      ],
+      "project_rules": [
+        "AGENTS.md"
       ]
     },
     "opencode": {
@@ -225,6 +305,9 @@
       "hook_events": [
         "session.created",
         "session.execution.succeeded"
+      ],
+      "project_rules": [
+        "AGENTS.md"
       ]
     },
     "aider": {
@@ -237,7 +320,10 @@
         ".aider/AGENTS.md"
       ],
       "tier": "Tier 3",
-      "hook_events": []
+      "hook_events": [],
+      "project_rules": [
+        "AGENTS.md"
+      ]
     },
     "goose": {
       "bins": [
@@ -258,6 +344,9 @@
       "hook_events": [
         "SessionStart",
         "SessionEnd"
+      ],
+      "project_rules": [
+        "AGENTS.md"
       ]
     },
     "kiro": {
@@ -279,6 +368,9 @@
       "hook_events": [
         "SessionStart",
         "AgentStop"
+      ],
+      "project_rules": [
+        ".kiro/steering/trace.md"
       ]
     },
     "zed": {
@@ -293,7 +385,10 @@
         ".config/zed/AGENTS.md"
       ],
       "tier": "Tier 2",
-      "hook_events": []
+      "hook_events": [],
+      "project_rules": [
+        "AGENTS.md"
+      ]
     },
     "junie": {
       "bins": [
@@ -310,6 +405,10 @@
       "hook_events": [
         "SessionStart",
         "SessionEnd"
+      ],
+      "project_rules": [
+        ".junie/AGENTS.md",
+        "AGENTS.md"
       ]
     },
     "factory": {
@@ -329,6 +428,9 @@
       "hook_events": [
         "SessionStart",
         "SessionEnd"
+      ],
+      "project_rules": [
+        "AGENTS.md"
       ]
     }
   },

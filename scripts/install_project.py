@@ -8,6 +8,7 @@ A project with .trace/opt-out does not get the rule or the hooks.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shlex
 import shutil
@@ -328,10 +329,7 @@ def remove_hooks(project: Path) -> None:
         empty = all(not value for value in hooks.values())
         if empty:
             cleaned.pop("hooks", None)
-        if empty and rel.endswith("hooks.json"):
-            path.unlink()
-        else:
-            _atomic_write(path, json.dumps(cleaned, indent=2) + "\n")
+        _atomic_write(path, json.dumps(cleaned, indent=2) + "\n")
     # Project hook copies are inside .trace and are protected Trace state.
     # Remove host references; retain the inert copies with project records.
 
@@ -365,8 +363,30 @@ def ensure_exclude(project: Path) -> None:
             handle.write(line + "\n")
 
 
+def _project_install_ownership(project: Path) -> tuple[list[str], list[str]]:
+    """Snapshot installer-owned output surfaces before the first write."""
+    manifest = json.loads((ROOT / "plugins" / "trace" / "trace-install.json").read_text(encoding="utf-8"))
+    data = manifest["components"]["project_install"]
+    paths = [Path(value) for value in data["owned_paths"]]
+    dirs = {Path(value) for value in data["owned_dirs"]}
+    previous = project / ".trace" / "skills" / "trace_runtime" / "INSTALL-MANIFEST.json"
+    prior_paths: list[str] = []
+    prior_dirs: list[str] = []
+    try:
+        old = json.loads(previous.read_text(encoding="utf-8"))
+        prior_paths = old.get("created_paths", [])
+        prior_dirs = old.get("created_dirs", [])
+    except (OSError, ValueError, TypeError):
+        pass
+    for path in paths:
+        dirs.update(path.parents)
+    created_paths = set(prior_paths) | {path.as_posix() for path in paths if not (project / path).exists() and not (project / path).is_symlink()}
+    created_dirs = set(prior_dirs) | {path.as_posix() for path in dirs if path != Path(".") and not (project / path).exists()}
+    return sorted(created_paths), sorted(created_dirs)
+
+
 def install_project_cli(project: Path, source: Path, agents: set[str] | None, mode: str) -> None:
-    from trace_runtime.install_manifest import SKILLS, bundle_files, write_manifest
+    from trace_runtime.install_manifest import SKILLS, bundle_files
 
     skills = project / ".trace" / "skills"
     for relative, source_file in bundle_files(source, SKILLS):
@@ -378,10 +398,20 @@ def install_project_cli(project: Path, source: Path, agents: set[str] | None, mo
     if not shim.is_symlink():
         shim.symlink_to("../skills/trace_runtime/scripts/tracectl")
     (project / ".trace" / "tmp").mkdir(exist_ok=True)
+
+
+def write_project_manifest(project: Path, source: Path, agents: set[str] | None, mode: str,
+                           created_paths: list[str], created_dirs: list[str]) -> None:
+    from trace_runtime.install_manifest import SKILLS, write_manifest
+
+    skills = project / ".trace" / "skills"
     reinstall = ["python3", str(source / "scripts" / "install_project.py"), "--project", str(project), "--mode", mode]
     if agents:
         reinstall += ["--agents", ",".join(sorted(agents))]
-    write_manifest(source, skills, SKILLS, reinstall)
+    created_paths = [relative for relative in created_paths if (project / relative).exists()]
+    created_dirs = [relative for relative in created_dirs if (project / relative).is_dir()]
+    write_manifest(source, skills, SKILLS, reinstall,
+                   created_paths=created_paths, created_dirs=created_dirs)
 
 
 def wire(
@@ -390,6 +420,7 @@ def wire(
     agents: set[str] | None = None,
     *,
     mode: str = "standard",
+    ownership: tuple[list[str], list[str]] | None = None,
 ) -> str:
     project = project.expanduser().resolve()
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -397,6 +428,7 @@ def wire(
         return f"opt-out present at {project}/.trace/opt-out; left rules and hooks off"
     if mode not in {"local", "standard"}:
         raise ValueError(f"mode must be local|standard, got {mode!r}")
+    created_paths, created_dirs = ownership or _project_install_ownership(project)
     # Standard: tracked AGENTS.md / CLAUDE.md / .cursor/rules.
     # Local: untracked CLAUDE.local.md / AGENTS.local.md / .claude/rules / .cursor/rules + exclude.
     if mode == "standard":
@@ -406,6 +438,7 @@ def wire(
     install_project_cli(project, ROOT, agents, mode)
     install_hooks(project, script_src, agents, mode=mode)
     ensure_exclude(project)
+    write_project_manifest(project, ROOT, agents, mode, created_paths, created_dirs)
     drained = 0
     try:
         from trace_runtime.hook_queue import handoff_stranded  # noqa: E402
@@ -432,9 +465,106 @@ def wire(
     return f"wired {mode} hooks{rule_msg} in {project}{agent_msg}{drain_msg}{trust}"
 
 
+def _trash_owned(project: Path, relative: str) -> None:
+    from trace_runtime.trash import fingerprint, move_to_trash
+    import time
+
+    source = project / relative
+    if not source.exists() and not source.is_symlink():
+        return
+    expected = fingerprint(source)
+    fixture_trash = os.environ.get("TRACE_INSTALL_TRASH_ROOT")
+    if fixture_trash:
+        mode, trash_root = "eval", Path(fixture_trash)
+    elif os.sys.platform == "darwin":
+        mode, trash_root = "macos", None
+    else:
+        mode = "eval"
+        trash_root = Path(os.environ.get("TMPDIR", "/tmp")) / "trace-uninstall-trash" / hashlib.sha256(str(project).encode()).hexdigest()[:12] / str(time.time_ns())
+    move_to_trash(project, relative, consent=[relative], expected_fingerprint=expected,
+                  enforce_project_mode=False, enforce_git_guards=False,
+                  allow_installed_metadata=True, allow_installed_artifacts=[relative],
+                  mode=mode, trash_root=trash_root)
+
+
+def _remove_owned_install(project: Path, manifest: dict | None, unchanged_created: set[str]) -> None:
+    created = set((manifest or {}).get("created_paths", []))
+    created_dirs = set((manifest or {}).get("created_dirs", []))
+
+    # Remove only byte-identical runtime copies recorded by the install manifest.
+    expected_files = (manifest or {}).get("files", {})
+    for relative, digest in sorted(expected_files.items(), reverse=True):
+        path = project / ".trace" / "skills" / relative
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest:
+            _trash_owned(project, path.relative_to(project).as_posix())
+
+    # Project hook adapters are installed from this source tree; preserve edited copies.
+    hook_source = ROOT / "plugins" / "trace" / "hooks"
+    for source in sorted(hook_source.glob("*.py")):
+        dest = project / ".trace" / "hooks" / source.name
+        if dest.is_file() and dest.read_bytes() == source.read_bytes():
+            _trash_owned(project, dest.relative_to(project).as_posix())
+    shim = project / ".trace" / "bin" / "tracectl"
+    if shim.is_symlink() and shim.readlink().as_posix() == "../skills/trace_runtime/scripts/tracectl":
+        _trash_owned(project, shim.relative_to(project).as_posix())
+    manifest_path = project / ".trace" / "skills" / "trace_runtime" / "INSTALL-MANIFEST.json"
+    if manifest_path.is_file():
+        _trash_owned(project, manifest_path.relative_to(project).as_posix())
+
+    for top in (project / ".trace" / "skills", project / ".trace" / "hooks", project / ".trace" / "bin"):
+        if top.is_dir():
+            for generated in top.rglob("*.pyc"):
+                _trash_owned(project, generated.relative_to(project).as_posix())
+            for directory, subdirs, _ in os.walk(top, topdown=False):
+                try:
+                    Path(directory).rmdir()
+                except OSError:
+                    pass
+
+    for relative in sorted(created & unchanged_created):
+        path = project / relative
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if relative.endswith((".md", ".mdc")):
+            text = _strip(text)
+            # Cursor's Trace-only rule file retains its installer frontmatter.
+            if relative.endswith(".mdc") and text.startswith("---"):
+                parts = text.split("---", 2)
+                if len(parts) == 3 and "alwaysApply: true" in parts[1]:
+                    text = parts[2]
+        elif relative.endswith(".json"):
+            try:
+                data = _load_json(path)
+                hooks = data.get("hooks") or {}
+                text = "{}" if set(data) <= {"hooks", "version"} and not any(hooks.values()) else json.dumps(_strip_commands(data))
+            except (OSError, ValueError):
+                continue
+        if not text.strip() or text.strip() == "{}":
+            _trash_owned(project, relative)
+
+    for relative in sorted(created_dirs, key=lambda value: len(Path(value).parts), reverse=True):
+        directory = project / relative
+        if directory.is_dir():
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
+
+
 def unwire(project: Path) -> str:
+    manifest_path = project / ".trace" / "skills" / "trace_runtime" / "INSTALL-MANIFEST.json"
+    try:
+        install_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        install_manifest = None
+    expected_created = (install_manifest or {}).get("created_content", {})
+    unchanged_created = {relative for relative, digest in expected_created.items()
+                         if (project / relative).is_file()
+                         and hashlib.sha256((project / relative).read_bytes()).hexdigest() == digest}
     remove_rules(project)
     remove_hooks(project)
+    _remove_owned_install(project, install_manifest, unchanged_created)
     return f"removed Trace rules and hooks from {project}"
 
 
@@ -460,6 +590,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--uninstall", action="store_true")
     parser.add_argument("--opt-out", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--created-paths-json")
+    parser.add_argument("--created-dirs-json")
     args = parser.parse_args(argv)
     project = Path(args.project).expanduser()
     script = ROOT / "plugins" / "trace" / "hooks" / "enqueue.py"
@@ -478,7 +610,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.uninstall:
         print(unwire(project))
     else:
-        print(wire(project, script, selected_agents, mode=args.mode))
+        ownership = None
+        if args.created_paths_json or args.created_dirs_json:
+            ownership = (json.loads(args.created_paths_json or "[]"), json.loads(args.created_dirs_json or "[]"))
+        print(wire(project, script, selected_agents, mode=args.mode, ownership=ownership))
     return 0
 
 

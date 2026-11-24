@@ -635,6 +635,8 @@ def _install_roundtrip(workspace: Path) -> Check:
     previous_user_home = os.environ.get("HOME")
     os.environ["TRACE_HOME"] = str(workspace / "trace-home")
     os.environ["HOME"] = str(workspace / "home")
+    previous_trash_root = os.environ.get("TRACE_INSTALL_TRASH_ROOT")
+    os.environ["TRACE_INSTALL_TRASH_ROOT"] = str(workspace / "install-trash")
     module.wire(project, script)
     module.wire(project, script)
     agents = (project / "AGENTS.md").read_text(encoding="utf-8")
@@ -648,6 +650,10 @@ def _install_roundtrip(workspace: Path) -> Check:
         if text.count("enqueue.py") != 2:
             problems.append(f"{rel} does not have stop and session-end")
     module.unwire(project)
+    if previous_trash_root is None:
+        os.environ.pop("TRACE_INSTALL_TRASH_ROOT", None)
+    else:
+        os.environ["TRACE_INSTALL_TRASH_ROOT"] = previous_trash_root
     if (project / "AGENTS.md").exists() and module.START in (project / "AGENTS.md").read_text(encoding="utf-8"):
         problems.append("uninstall left the rule")
     if (project / ".cursor" / "hooks.json").exists():

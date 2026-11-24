@@ -51,10 +51,18 @@ def inventory(root: Path, names, *, shared: str = "cli/trace_runtime",
     }
 
 
-def write_manifest(source: Path, installed: Path, names, reinstall: list[str]) -> None:
+def write_manifest(source: Path, installed: Path, names, reinstall: list[str], *,
+                   created_paths: list[str] | None = None,
+                   created_dirs: list[str] | None = None) -> None:
+    owned_paths = sorted(set(created_paths or []))
     manifest = {"source": str(source.resolve()), "skills": list(names),
                 "version": (source / "cli/trace_runtime" / "VERSION").read_text().strip(),
-                "files": inventory(source, names), "reinstall": shlex.join(reinstall)}
+                "files": inventory(source, names), "reinstall": shlex.join(reinstall),
+                "created_paths": owned_paths,
+                "created_content": {relative: hashlib.sha256((installed.parent.parent / relative).read_bytes()).hexdigest()
+                                    for relative in owned_paths
+                                    if (installed.parent.parent / relative).is_file()},
+                "created_dirs": sorted(set(created_dirs or []))}
     atomic_write_text(installed / "trace_runtime" / NAME, json.dumps(manifest, indent=2) + "\n")
 
 

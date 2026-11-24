@@ -21,6 +21,13 @@ from trace_runtime.cli_contract import (CLI_CONTRACT_SCHEMAS, CLI_ERROR_SCHEMA, 
 
 
 class TraceCliTests(unittest.TestCase):
+    def _fixture_trash_path(self, home: Path) -> str:
+        tools = home / "test-tools"; tools.mkdir(exist_ok=True)
+        swift = tools / "swift"
+        swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute()\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+        swift.chmod(0o755)
+        return f"{tools}:{os.environ.get('PATH', '')}"
+
     def test_host_detection_checks_user_applications_and_claude_config(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -150,7 +157,7 @@ class TraceCliTests(unittest.TestCase):
             # The fake `swift` boundary redirects the macOS Trash operation into this fixture.
             fakebin = home / "test-tools"; fakebin.mkdir()
             swift = fakebin / "swift"
-            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).resolve(); h=Path(os.environ['HOME']).resolve(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
             swift.chmod(0o755)
             uninstall = self._contract_command("uninstall", home, "--host", "cursor", "--project", str(project), "--json", path=f"{fakebin}:{os.environ.get('PATH','')}")
             self.assertEqual(uninstall.returncode, 0, uninstall.stderr + uninstall.stdout)
@@ -179,7 +186,8 @@ class TraceCliTests(unittest.TestCase):
 
             init_project()
             init_project()  # Existing project shim must still resolve the source checkout.
-            removed = self._contract_command("uninstall", home, "--project", str(project), "--json")
+            removed = self._contract_command("uninstall", home, "--project", str(project), "--json",
+                                             path=self._fixture_trash_path(home))
             self.assertEqual(removed.returncode, 0, removed.stderr + removed.stdout)
             self.assertTrue((project / ".trace").is_dir())
             init_project()  # Repair after uninstall retains protected .trace state.
@@ -189,9 +197,53 @@ class TraceCliTests(unittest.TestCase):
                 result = subprocess.run(["bash", str(REPO / "scripts" / "install-skills.sh"), "--project",
                                          str(shell_project), "--host", "codex", "--mode", "local"],
                                         capture_output=True, text=True, check=False,
-                                        env=dict(os.environ, HOME=str(home)))
+                                        env=dict(os.environ, HOME=str(home), PYTHON=sys.executable))
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
                 self.assertTrue((shell_project / ".trace" / "hooks" / "enqueue.py").is_file())
+
+    def test_project_uninstall_removes_only_trace_created_install_surfaces(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp); home = base / "home"; home.mkdir(); project = home / "repo"; project.mkdir()
+            original = project / "AGENTS.local.md"
+            original.write_text("My instructions\n")
+            for host in ("codex", "cursor", "claude"):
+                installed = self._contract_command("init", home, "--project", str(project), "--host", host,
+                                                   "--mode", "local", "--json")
+                self.assertEqual(installed.returncode, 0, installed.stderr + installed.stdout)
+            self.assertTrue((project / ".trace" / "skills" / "trace_runtime" / "scripts" / "tracectl").is_file())
+            fakebin = home / "test-tools"; fakebin.mkdir()
+            swift = fakebin / "swift"
+            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+            swift.chmod(0o755)
+            removed = self._contract_command("uninstall", home, "--project", str(project), "--json",
+                                             path=f"{fakebin}:{os.environ.get('PATH','')}")
+            self.assertEqual(removed.returncode, 0, removed.stderr + removed.stdout)
+            for relative in (".trace/bin", ".trace/hooks", ".trace/skills", ".cursor/rules/trace.mdc",
+                             ".claude/settings.local.json", ".claude/rules/trace.md", "CLAUDE.local.md", ".codex"):
+                path = project / relative
+                self.assertFalse(path.exists(), relative + (": " + repr(path.read_text()) if path.is_file() else ""))
+            self.assertTrue(original.read_text().startswith("My instructions\n"))
+            self.assertNotIn("trace-rule:start", original.read_text())
+            self.assertTrue((project / ".trace" / "preferences.json").is_file())
+
+    def test_doctor_after_reinstall_is_current_and_reports_missing_hooks_consistently(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"; home.mkdir()
+            (home / ".codex").mkdir()
+            (home / ".gemini" / "config").mkdir(parents=True)
+            for _ in range(2):
+                result = self._contract_command("init", home, "--host", "codex", "--json")
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            result = self._contract_command("doctor", home, "--json")
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["hosts"]["codex"]["hooks"], "configured")
+            self.assertNotEqual(payload["hosts"]["codex"]["tier"], "stale")
+            self.assertFalse(any("codex" in item and "stale" in item for item in payload["missing"]))
+            for host in ("gemini", "antigravity"):
+                row = payload["hosts"][host]
+                if any("lifecycle hooks missing" in item for item in row["missing"]):
+                    self.assertEqual(row["hooks"], "missing")
 
     def test_project_uninstall_keeps_index_readable(self) -> None:
         from trace_runtime.cli_contract import _unregister_project
@@ -311,7 +363,8 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(init.returncode, 0, init.stderr)
             self.assertTrue((project / ".trace" / "preferences.json").is_file())
             self.assertFalse((home / ".local" / "bin" / "tracectl").exists())
-            uninstall = self._contract_command("uninstall", home, "--project", str(project), "--json")
+            uninstall = self._contract_command("uninstall", home, "--project", str(project), "--json",
+                                               path=self._fixture_trash_path(home))
             self.assertEqual(uninstall.returncode, 0, uninstall.stderr + uninstall.stdout)
             self.assertFalse(json.loads(self._contract_command("status", home, "--json").stdout)["projects"])
             self.assertFalse((home / ".local" / "bin" / "tracectl").exists())
@@ -425,6 +478,13 @@ class TraceCliTests(unittest.TestCase):
                 again = self._contract_command("init", home, "--host", host, "--json")
                 self.assertEqual(again.returncode, 0, again.stderr)
                 self.assertEqual((home / rule).read_text().count("trace-rule:start"), 1)
+            gemini_hooks = json.loads((home / ".gemini/settings.json").read_text())["hooks"]
+            for event in ("SessionStart", "SessionEnd"):
+                self.assertNotIn("matcher", gemini_hooks[event][0])
+            antigravity = self._contract_command("init", home, "--host", "antigravity", "--json")
+            self.assertEqual(antigravity.returncode, 0, antigravity.stderr + antigravity.stdout)
+            ag_hooks = json.loads((home / ".gemini/config/hooks.json").read_text())["hooks"]
+            self.assertNotIn("matcher", ag_hooks["SessionStart"][0])
             self.assertTrue((home / ".trace" / "bin" / "trace-hook").is_file())
 
     def test_all_host_adapters_have_global_and_project_rule_surfaces(self) -> None:
@@ -469,7 +529,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertTrue(record.exists())
             fakebin = home / "test-tools"; fakebin.mkdir()
             swift = fakebin / "swift"
-            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).resolve(); h=Path(os.environ['HOME']).resolve(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
             swift.chmod(0o755)
             purge = self._contract_command("uninstall", home, "--purge-records", "--yes", "--json", path=f"{fakebin}:{os.environ.get('PATH','')}")
             self.assertEqual(purge.returncode, 0, purge.stderr + purge.stdout)

@@ -13,6 +13,17 @@ SCRIPT = REPO / "plugins" / "trace" / "hooks" / "enqueue.py"
 
 
 class HookTests(unittest.TestCase):
+    def install_env(self, project: Path) -> dict[str, str]:
+        env = dict(os.environ, HOME=str(project / "home"), TRACE_HOME=str(project / "trace-home"))
+        if sys.platform == "darwin":
+            tools = project / "test-tools"
+            tools.mkdir(exist_ok=True)
+            swift = tools / "swift"
+            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute()\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+            swift.chmod(0o755)
+            env["PATH"] = f"{tools}:{env.get('PATH', '')}"
+        return env
+
     def invoke(self, project, payload=b'{}'):
         env = dict(os.environ, TRACE_HOME=str(project / "home"), TRACE_PROJECT=str(project))
         started = time.perf_counter()
@@ -224,8 +235,7 @@ class HookTests(unittest.TestCase):
             for event in ("SessionStart", "Stop", "SessionEnd"):
                 self.assertEqual(len(again["hooks"][event]), 1)
             subprocess.run([sys.executable, str(installer), "--project", str(project), "--uninstall"],
-                           check=True, env=dict(os.environ, HOME=str(project / "home"),
-                                                TRACE_HOME=str(project / "trace-home")))
+                           check=True, env=self.install_env(project))
             self.assertEqual(json.loads((project / ".claude" / "settings.json").read_text())["permissions"],
                              claude["permissions"])
             self.assertNotIn("hooks", json.loads((project / ".claude" / "settings.json").read_text()))
@@ -284,6 +294,5 @@ class HookTests(unittest.TestCase):
                 self.assertIn("--host claude", command)
                 self.assertIn(str(project / ".trace" / "hooks"), command)
             subprocess.run([sys.executable, str(installer), "--project", str(project), "--uninstall"],
-                           check=True, env=dict(os.environ, HOME=str(project / "home"),
-                                                TRACE_HOME=str(project / "trace-home")))
-            self.assertNotIn("hooks", json.loads((project / ".claude" / "settings.local.json").read_text()))
+                           check=True, env=self.install_env(project))
+            self.assertFalse((project / ".claude" / "settings.local.json").exists())

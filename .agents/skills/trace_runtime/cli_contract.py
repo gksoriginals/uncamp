@@ -67,7 +67,6 @@ def detect_hosts(home: Path, *, app_root: Path = Path("/Applications")) -> dict:
         disabled = name in opted_out or removed
         detected = bool(executable or config or apps)
         missing = []
-        hook_text = ""
         for relative in adapter["rules"]:
             if detected and not disabled and not has_rule_block(home / relative):
                 missing.append(f"Trace rule block missing at {relative}")
@@ -80,7 +79,9 @@ def detect_hosts(home: Path, *, app_root: Path = Path("/Applications")) -> dict:
                        "tier": "disabled" if disabled else adapter["tier"] if detected else "not-detected",
                        "disabled_reason": "user-opt-out" if name in opted_out else "Trace install files were removed by the user" if removed else None,
                        "disabled": disabled, "hook_config": str(hook_config) if hook_config else None,
-                       "hooks": "configured" if hook_config and host_hooks_configured(name, home) else "disabled" if disabled else "not-applicable",
+                       "hooks": ("configured" if hook_config and host_hooks_configured(name, home)
+                                 else "missing" if any("lifecycle hooks missing" in item for item in missing)
+                                 else "disabled" if disabled else "not-applicable"),
                        "missing": missing,
                        "fix": f"tracectl init --host {name}" if missing or removed else None}
     return found
@@ -147,15 +148,7 @@ def remove_rule(path: Path) -> None:
 
 
 def _project_rule_paths(host: str) -> tuple[str, ...]:
-    return {
-        "codex": ("AGENTS.md",), "claude": ("CLAUDE.md",), "cursor": (".cursor/rules/trace.mdc",),
-        "antigravity": ("GEMINI.md", "AGENTS.md", ".agents/rules/trace.md"), "gemini": ("GEMINI.md",),
-        "copilot": (".github/copilot-instructions.md", "AGENTS.md"), "devin": ("AGENTS.md", ".devin/rules/trace.md"),
-        "cline": (".clinerules/trace.md", "AGENTS.md"), "roo": (".roo/rules/trace.md",),
-        "amp": ("AGENTS.md",), "opencode": ("AGENTS.md",), "aider": ("AGENTS.md",),
-        "goose": ("AGENTS.md",), "kiro": (".kiro/steering/trace.md",), "zed": ("AGENTS.md",),
-        "junie": (".junie/AGENTS.md", "AGENTS.md"), "factory": ("AGENTS.md",),
-    }[host]
+    return tuple(HOSTS[host].get("project_rules", ()))
 
 
 def _source_root() -> Path:
@@ -795,7 +788,11 @@ def _install_host_hooks(host: str, home: Path) -> None:
         for event in events:
             rows = hooks.setdefault(event, [])
             if not any("trace-hook" in json.dumps(row) for row in rows):
-                rows.append({"matcher": event, "hooks": [{"name": "trace", "type": "command", "command": f"{command} --host {host} --event {event}"}]})
+                entry = {"hooks": [{"name": "trace", "type": "command", "command": f"{command} --host {host} --event {event}"}]}
+                matcher = HOSTS[host].get("hook_matchers", {}).get(event, event)
+                if matcher is not None:
+                    entry["matcher"] = matcher
+                rows.append(entry)
         config.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     elif host == "goose":
         plugin_root = config.parents[1]
@@ -1015,9 +1012,14 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
             if (project / ".trace" / "opt-out").exists(): actions.append(f"skipped opted-out project: {project}")
             elif args.dry_run: actions.append(f"would configure project rules/hooks/state: {project}")
             else:
+                installer = _project_installer_module()
+                created_paths, created_dirs = installer._project_install_ownership(project)
                 actions.extend(_configure_project_rules(project, hosts))
-                script = Path(_project_installer_module().__file__)
-                completed = subprocess.run([sys.executable, str(script), "--project", str(project), "--host", ",".join(hosts), "--mode", args.mode], check=True, capture_output=args.json, text=args.json)
+                script = Path(installer.__file__)
+                completed = subprocess.run([sys.executable, str(script), "--project", str(project), "--host", ",".join(hosts), "--mode", args.mode,
+                                            "--created-paths-json", json.dumps(created_paths),
+                                            "--created-dirs-json", json.dumps(created_dirs)],
+                                           check=True, capture_output=args.json, text=args.json)
                 if args.json and completed.stdout.strip():
                     actions.append(completed.stdout.strip())
                 _register_project(home, project, args.mode)

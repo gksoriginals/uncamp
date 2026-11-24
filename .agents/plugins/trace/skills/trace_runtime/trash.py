@@ -280,6 +280,7 @@ def move_to_trash(
     enforce_git_guards: bool = True,
     never_touch: list[str] | None = None,
     allow_installed_metadata: bool = False,
+    allow_installed_artifacts: list[str] | None = None,
     allow_trace_records: bool = False,
 ) -> Path:
     """Move one relative path into trash_root if it is exactly consented and not protected.
@@ -294,7 +295,7 @@ def move_to_trash(
     if relative_path in (protected or []):
         raise TrashError(f"protected: {relative_path}")
     source = workspace / relative_path
-    if not source.exists():
+    if not source.exists() and not source.is_symlink():
         raise TrashError(f"missing: {relative_path}")
     if enforce_git_guards and not path_inside_project(source, workspace):
         raise TrashError(f"outside-selected-project: {relative_path}")
@@ -313,9 +314,10 @@ def move_to_trash(
                              and source.name in trace_record_names)
     installed_metadata = (allow_installed_metadata and source.parent.name == ".trace"
                           and source.name in {"skills_source.txt", "install-manifest.json"})
-    if is_trace_state(source) and not (installed_metadata or approved_trace_record):
+    installed_artifact = relative_path in (allow_installed_artifacts or [])
+    if is_trace_state(source) and not (installed_metadata or installed_artifact or approved_trace_record):
         raise TrashError(f"trace-state: {relative_path}")
-    if is_never_delete(source, never_touch=never_touch, allow_trace_record=approved_trace_record) and not installed_metadata:
+    if is_never_delete(source, never_touch=never_touch, allow_trace_record=approved_trace_record) and not (installed_metadata or installed_artifact):
         raise TrashError(f"never-delete: {relative_path}")
     if enforce_git_guards and is_linked_worktree_path(source, workspace):
         raise TrashError(f"linked-worktree-agent-enact: {relative_path}")
