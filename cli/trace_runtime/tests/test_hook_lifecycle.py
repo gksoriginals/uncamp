@@ -369,6 +369,36 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertEqual(sorted(row.pid for row in kept), [300, 301])
         self.assertEqual(to_stop, [])
 
+    def test_keep_request_from_a_sandboxed_shell_keeps_only_that_owned_tree(self):
+        import importlib.util
+        from trace_runtime.workloads import plan_stops
+        ident = "sandboxed-keep"
+        started = "2026-01-01T00:00:00Z"
+        open_session(self.project, session_id=ident, project_id="p",
+                     host_anchor={"pid": 500, "pgid": 500, "started_at": started, "birth": None},
+                     captured_at=started, measure_footprint=False, process_rows=[])
+        note = self.project / "keep.json"
+        note.write_text(json.dumps({"pid": 311, "keep": True, "cwd": str(self.project), "reason": "browser"}))
+        spec = importlib.util.spec_from_file_location(
+            "note_workload_under_test", RUNTIME / "trace_runtime" / "scripts" / "note_workload.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with patch("trace_runtime.hook_lifecycle.list_processes", return_value=[]):
+            self.assertEqual(module.main(["--project-root", str(self.project), "--session-id", ident,
+                                          "--file", str(note)]), 0)
+        noted = json.loads(workloads_file(self.project, ident).read_text())
+        self.assertEqual([(row["pid"], row.get("unverified")) for row in noted], [(311, True)])
+        stamp = "Thu Jan  1 00:00:05 2026"
+        launcher = ProcessFact(310, 1, 310, stamp, str(self.project), "npm run dev")
+        server = ProcessFact(311, 310, 310, stamp, str(self.project), "node server.js")
+        other = ProcessFact(320, 1, 320, stamp, str(self.project), "node daemon.js")
+        intent = ProcessFact(311, 0, 0, "", str(self.project), "", keep_requested=True, verified=False)
+        to_stop, kept, _ = plan_stops([intent], [launcher, server, other], project_root=str(self.project),
+                                      session_started_at="2025-12-31T00:00:00Z", baseline=[],
+                                      attributable=set(), host_descendants=set(), protected=set())
+        self.assertEqual(sorted(row.pid for row in kept), [310, 311])
+        self.assertEqual([row.pid for row in to_stop], [320])
+
     def test_session_end_cli_defers_to_live_hook_owned_session(self):
         from trace_runtime.hook_lifecycle import hook_owned_and_live
         ident = "hook-owned"

@@ -154,6 +154,7 @@ def _load_owned(project_root: Path, session_id: str) -> list[ProcessFact]:
                     birth=row.get("birth"),
                     keep_requested=bool(row.get("keep")),
                     keep_reason=str(row.get("reason") or ""),
+                    verified=not row.get("unverified"),
                 )
             )
         except (KeyError, TypeError, ValueError):

@@ -33,8 +33,9 @@ def _load(spec: str):
         raise SchemaError("workload JSON must be an object or a list")
     cleaned = []
     for row in rows:
-        if not isinstance(row, dict) or not all(row.get(key) for key in ("pid", "pgid", "started_at")):
-            raise SchemaError("each workload needs a live pid, pgid and exact ps started_at")
+        required = ("pid",) if isinstance(row, dict) and row.get("keep") is True else ("pid", "pgid", "started_at")
+        if not isinstance(row, dict) or not all(row.get(key) for key in required):
+            raise SchemaError("each workload needs a live pid, pgid and exact ps started_at (a keep request needs only its pid)")
         if "keep" in row and type(row["keep"]) is not bool:
             raise SchemaError("workload keep must be a boolean")
         if "reason" in row and not isinstance(row["reason"], str):
@@ -43,7 +44,7 @@ def _load(spec: str):
             "pid": int(row["pid"]),
             "ppid": int(row.get("ppid") or 0),
             "pgid": int(row.get("pgid") or 0),
-            "started_at": " ".join(str(row["started_at"]).split()),
+            "started_at": " ".join(str(row.get("started_at") or "").split()),
             "cwd": str(row.get("cwd") or ""),
             "command": str(row.get("command") or ""),
             "kind": str(row.get("kind") or "process"),
@@ -66,6 +67,12 @@ def main(argv: list[str] | None = None) -> int:
         live = {row.pid: row for row in rows}
         for note in notes:
             current = live.get(note["pid"])
+            if note.get("keep") and not rows:
+                # The agent's shell cannot read the process table; SessionEnd verifies the pid.
+                note["unverified"] = True
+                continue
+            if current and note.get("keep") and not note["started_at"]:
+                note.update(started_at=current.started_at, pgid=current.pgid)
             if not current or (current.started_at, current.pgid) != (note["started_at"], note["pgid"]):
                 raise SchemaError(f"workload {note['pid']} does not match a live pid, start time and pgid")
             note["birth"] = current.birth
@@ -75,9 +82,12 @@ def main(argv: list[str] | None = None) -> int:
         with exclusive_lock(session_file(root, identifier)):
             previously_open = (session_file(root, identifier).is_file()
                                and not read_session(root, identifier).get("ended_at"))
-            document = _open_session(root, session_id=identifier, project_id=root.name,
-                                     late_open=True, host_anchor=anchor, require_host_link=True,
-                                     process_rows=rows, reopen=True)
+            if previously_open and not rows:
+                document = read_session(root, identifier)
+            else:
+                document = _open_session(root, session_id=identifier, project_id=root.name,
+                                         late_open=True, host_anchor=anchor, require_host_link=True,
+                                         process_rows=rows, reopen=True)
             if document.get("late_open") and not previously_open:
                 print(LATE_WARNING, file=sys.stderr)
             existing = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []

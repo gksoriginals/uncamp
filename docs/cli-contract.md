@@ -81,7 +81,7 @@ tracectl prefs app-set --key KEY --value JSON [--json]
 
 ### `note-workload`
 
-`tracectl note-workload --session-id ID --file FILE|- [--json]` accepts one workload, a list, or `{"workloads":[...]}`. Each workload needs a live `pid`, `pgid`, and exact `ps` `started_at`; optional `cwd`, `command`, and harness-chosen `kind` describe the note. A user-requested keep for this session only uses `"keep": true` and optional `"reason": "..."`. This is recorded as `kept_requested` at SessionEnd and does not alter project preferences. Standing `keep_workload_kinds` preferences apply only when the user wants that kind always kept. The input schema is `NOTE_WORKLOAD_SCHEMA` in `cli/trace_runtime/contracts.py`.
+`tracectl note-workload --session-id ID --file FILE|- [--json]` accepts one workload, a list, or `{"workloads":[...]}`. Each workload needs a live `pid`, `pgid`, and exact `ps` `started_at`; optional `cwd`, `command`, and harness-chosen `kind` describe the note. A user-requested keep for this session only uses `"keep": true` and optional `"reason": "..."`; it needs only `pid`, so a sandboxed shell that cannot read `ps` can still ask, and SessionEnd verifies that the pid is a workload this session owns before keeping its tree. This is recorded as `kept_requested` at SessionEnd and does not alter project preferences. Standing `keep_workload_kinds` preferences apply only when the user wants that kind always kept. The input schema is `NOTE_WORKLOAD_SCHEMA` in `cli/trace_runtime/contracts.py`.
 
 ### `memory` and `run`
 

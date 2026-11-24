@@ -33,6 +33,7 @@ class ProcessFact:
     birth: int | None = None
     keep_requested: bool = False
     keep_reason: str = ""
+    verified: bool = True
 
     def identity(self) -> dict:
         return {
@@ -222,6 +223,14 @@ def plan_stops(
         kinds.update(dict.fromkeys(members, expected.kind))
         if expected.keep_requested or pid in keep_pids or expected.kind.strip().lower() in keep_kinds:
             kept_ids.update(members)
+    # A keep request noted where the process table was unreadable (a sandboxed agent shell)
+    # names only a pid; it may keep that pid's session-owned tree, never stop anything.
+    intents = {expected.pid: expected for expected in owned
+               if expected.keep_requested and not expected.verified and expected.pid in owned_ids
+               and (not expected.cwd or not by_pid[expected.pid].cwd
+                    or os.path.realpath(expected.cwd) == os.path.realpath(by_pid[expected.pid].cwd))}
+    for pid in intents:
+        kept_ids.update(member for member in descendants(live, {pid}) if member in owned_ids)
     # Stopping a launcher (for example a package-runner parent) can take its kept child
     # down with it, so a kept process also keeps its session-owned ancestors.
     for pid in list(kept_ids):
@@ -244,7 +253,7 @@ def plan_stops(
     for row in live:
         if row.pid not in owned_ids:
             continue
-        note = matched.get(row.pid)
+        note = matched.get(row.pid) or intents.get(row.pid)
         row = replace(row, kind=kinds.get(row.pid, row.kind), command=(note.command or row.command) if note else row.command,
                       keep_requested=bool(note and note.keep_requested),
                       keep_reason=note.keep_reason if note else "")
