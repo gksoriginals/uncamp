@@ -21,3 +21,16 @@ jobs:
         run: HOME="$(mktemp -d)" python3 evals/run.py --agent skill
       - name: Shared core checks
         run: HOME="$(mktemp -d)" python3 -m unittest discover -s cli/trace_runtime/tests -v
+  macos-trash:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Trash-related unit tests
+        run: |
+          export HOME="$(mktemp -d)"
+          python3 -m unittest discover -s cli/trace_runtime/tests -p 'test_trash*.py' -v
+          python3 -m unittest discover -s cli/trace_runtime/tests -p 'test_worktree_trash.py' -v
+          python3 -m unittest discover -s cli/trace_runtime/tests -p 'test_coverage_and_trash_ledger.py' -v
