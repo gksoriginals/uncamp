@@ -161,6 +161,7 @@ struct ConfigureProjectModal: View {
                 project,
                 agents: chosenAgents
             )
+            isSubmitting = false
         }
     }
 }

@@ -18,6 +18,7 @@ struct SetupView: View {
             }
             .tracePageColumn(maxWidth: .infinity)
         }
+        .disabled(model.isFinishingSetup)
         .safeAreaInset(edge: .top, spacing: 0) {
             // Match AppChrome: room for traffic lights in the unified title bar.
             Color.clear.frame(height: TraceSpace.md)
@@ -203,7 +204,7 @@ struct SetupView: View {
 
             HStack(spacing: TraceSpace.sm) {
                 Button {
-                    draft.wrappedValue.suggestedPaths = AgentProbe.suggestProjectRoots()
+                    Task { draft.wrappedValue.suggestedPaths = await AgentProbe.suggestProjectRoots() }
                 } label: {
                     Label("Suggest directories", systemImage: "sparkle.magnifyingglass")
                 }
@@ -372,11 +373,12 @@ struct SetupView: View {
                 } label: {
                     HStack(spacing: 6) {
                         TraceBeaconGlyph(size: 13)
-                        Text("Save & Start")
+                        Text(model.isFinishingSetup ? "Saving…" : "Save & Start")
                     }
                 }
                 .buttonStyle(.traceGlowing)
                 .keyboardShortcut(.defaultAction)
+                .disabled(model.isFinishingSetup)
             }
         }
     }
@@ -387,7 +389,7 @@ struct SetupView: View {
         let result = await AgentProbe.probeAll()
         draft.wrappedValue.applyProbe(cursor: result.cursor, codex: result.codex)
         if draft.wrappedValue.suggestedPaths.isEmpty {
-            draft.wrappedValue.suggestedPaths = AgentProbe.suggestProjectRoots()
+            draft.wrappedValue.suggestedPaths = await AgentProbe.suggestProjectRoots()
         }
     }
 

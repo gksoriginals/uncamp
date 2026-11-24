@@ -16,6 +16,9 @@ mapping, the app's item-memory update request and refresh, visible status errors
 and the Activity summary contracts in `ActivityChecks.swift`. It does not touch
 the user's Trace data or call a live model.
 
+The fixture CLI includes a delayed response; the check verifies the main actor
+continues to make progress while `tracectl` is running.
+
 Compiled products are under `build/DerivedData/AppChecks/`.
 
 The former `DiscoveryDismissChecks.swift` was a duplicate local settings type,

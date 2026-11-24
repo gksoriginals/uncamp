@@ -32,6 +32,17 @@ struct TraceStoreChecks {
         try writeStatus(to: statusURL, projectRoot: projectRoot.path, action: "Keep", pendingDecision: true)
 
         let cliPath = ProcessInfo.processInfo.environment["TRACECTL_PATH"]!
+        let responsivenessStart = Date()
+        let delayedCLIRequest = Task {
+            try await TraceCLIClient(pathOverride: cliPath).runJSON(["delay"])
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        precondition(Date().timeIntervalSince(responsivenessStart) < 0.35,
+                     "A slow tracectl request must not block the main actor")
+        let delayedResponse = try await delayedCLIRequest.value
+        precondition(delayedResponse.contract == "trace.cli/prefs",
+                     "The delayed request still returns its validated CLI contract")
+
         let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["HOME"]!, isDirectory: true)
         let installedCLI = home.appendingPathComponent(".local/bin/tracectl")
         try FileManager.default.createDirectory(at: installedCLI.deletingLastPathComponent(), withIntermediateDirectories: true)

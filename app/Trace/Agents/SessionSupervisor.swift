@@ -14,7 +14,7 @@ final class SessionSupervisor: ObservableObject {
 
     func probe(_ kind: AgentKind) async -> (version: String?, auth: AgentAuthStatus, capabilities: [String]) {
         do {
-            let response = try TraceCLIClient().runJSON(["status", "--json"])
+            let response = try await TraceCLIClient().runJSON(["status", "--json"])
             let host = (response.object["hosts"] as? [String: Any])?[kind.cliHost] as? [String: Any]
             let detected = host?["detected"] as? Bool ?? false
             return (host?["version"] as? String, detected ? .ready : .unsupported, ["tracectl"])

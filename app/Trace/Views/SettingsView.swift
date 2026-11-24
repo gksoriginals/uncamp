@@ -5,6 +5,7 @@ struct SettingsView: View {
     @ObservedObject var model: AppModel
     @State private var staged = false
     @State private var detecting = false
+    @State private var isApplying = false
     @State private var probeMessage = ""
     @State private var cursorStatus: AgentAuthStatus = .unknown
     @State private var codexStatus: AgentAuthStatus = .unknown
@@ -17,12 +18,6 @@ struct SettingsView: View {
         let saved = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
         let set = Set(saved.isEmpty ? AgentKind.allCases : saved)
         return set.sorted { $0.rawValue < $1.rawValue }
-    }
-
-    /// Opt-outs that are not selected roots — typically Home "Dismiss" on unconfigured cards.
-    private var dismissedDiscoveries: [String] {
-        let response = try? TraceCLIClient().scanProjects()
-        return (response?.object["dismissed"] as? [String] ?? []).sorted()
     }
 
     var body: some View {
@@ -92,12 +87,12 @@ struct SettingsView: View {
                             },
                             set: { on in
                                 // Persist immediately — same store as Home "Dismiss" on discoveries.
-                                model.setProjectOptOut(root, optedOut: on)
+                                Task { await model.setProjectOptOut(root, optedOut: on) }
                             }
                         ))
                         .toggleStyle(.checkbox)
                         Button("Remove") {
-                            model.removeProjectRoot(root)
+                            Task { await model.removeProjectRoot(root) }
                         }
                         .foregroundStyle(TraceColor.critical)
                     }
@@ -139,17 +134,17 @@ struct SettingsView: View {
                 Text("Unconfigured projects (\(model.discoveredProjects.count))")
             }
 
-            if !dismissedDiscoveries.isEmpty {
+            if !model.dismissedDiscoveries.isEmpty {
                 Section("Dismissed discoveries") {
                     Text("Hidden from Unconfigured until restored or configured.")
                         .font(.caption)
                         .foregroundStyle(TraceColor.textSecondary)
-                    ForEach(dismissedDiscoveries, id: \.self) { path in
+                    ForEach(model.dismissedDiscoveries, id: \.self) { path in
                         HStack {
                             Text(path).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Button("Restore") {
-                                model.restoreDiscovery(path: path)
+                                Task { await model.restoreDiscovery(path: path) }
                             }
                         }
                     }
@@ -180,6 +175,7 @@ struct SettingsView: View {
 
         }
         .formStyle(.grouped)
+        .disabled(isApplying)
         .scrollIndicators(.never)
         .preferredColorScheme(model.appearanceMode.colorScheme)
         .scrollContentBackground(.hidden)
@@ -192,14 +188,20 @@ struct SettingsView: View {
                         .font(TraceType.meta)
                         .foregroundStyle(TraceColor.textSecondary)
                     Spacer()
-                    Button("Apply") { applyStaged() }
+                    Button(isApplying ? "Applying…" : "Apply") {
+                        Task { await applyStaged() }
+                    }
                         .buttonStyle(.borderedProminent)
+                        .disabled(isApplying)
                 }
                 .padding(TraceSpace.md)
                 .background(TraceColor.surface)
             }
         }
-        .task { await refreshProbe(enableNew: false) }
+        .task {
+            await model.scanForProjects()
+            await refreshProbe(enableNew: false)
+        }
     }
 
     @ViewBuilder
@@ -247,7 +249,7 @@ struct SettingsView: View {
                     .truncationMode(.middle)
                 HStack {
                     Button("Dismiss") {
-                        model.dismissDiscoveredProject(project)
+                        Task { await model.dismissDiscoveredProject(project) }
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(TraceColor.textSecondary)
@@ -335,28 +337,31 @@ struct SettingsView: View {
         }
     }
 
-    private func applyStaged() {
+    private func applyStaged() async {
+        isApplying = true
+        defer { isApplying = false }
         // Normalize opt-out paths so discovery matching stays stable across relaunch.
         store.settings.optedOutProjects = Array(Set(store.settings.optedOutProjects.map {
             URL(fileURLWithPath: $0).standardizedFileURL.resolvingSymlinksInPath().path
         })).sorted()
         do {
             let cli = TraceCLIClient()
-            _ = try cli.appPreference("project_roots", value: store.settings.selectedRoots)
-            _ = try cli.appPreference("opted_out_projects", value: store.settings.optedOutProjects)
-            _ = try cli.appPreference("preferred_agent", value: store.settings.preferredAgent)
-            _ = try cli.appPreference("enabled_agents", value: store.settings.enabledAgents)
-            _ = try cli.appPreference("never_touch", value: store.settings.neverTouch)
-            _ = try cli.appPreference("skills_by_agent", value: store.skillsOptIn.agents)
+            _ = try await cli.appPreference("project_roots", value: store.settings.selectedRoots)
+            _ = try await cli.appPreference("opted_out_projects", value: store.settings.optedOutProjects)
+            _ = try await cli.appPreference("preferred_agent", value: store.settings.preferredAgent)
+            _ = try await cli.appPreference("enabled_agents", value: store.settings.enabledAgents)
+            _ = try await cli.appPreference("never_touch", value: store.settings.neverTouch)
+            _ = try await cli.appPreference("skills_by_agent", value: store.skillsOptIn.agents)
             for agent in enabledAgents {
                 let skills = store.skillsOptIn[agent].skillDirectoryNames
-                _ = try cli.runJSON(["init", "--host", agent.rawValue, "--skills", skills.joined(separator: ","), "--json"], timeout: 120)
+                _ = try await cli.runJSON(["init", "--host", agent.rawValue, "--skills", skills.joined(separator: ","), "--json"], timeout: 120)
             }
         } catch {
             probeMessage = error.localizedDescription
+            return
         }
         staged = false
-        store.refresh()
+        await store.refresh()
         Task { await model.scanForProjects() }
     }
 }

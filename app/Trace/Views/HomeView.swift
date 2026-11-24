@@ -266,6 +266,7 @@ private struct ProjectItemsCard: View {
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(TraceGlassCard())
+        .task { await model.loadSuppressedItems(for: project) }
         .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: isExpanded)
         .confirmationDialog(
             "Unconfigure \(project.displayName) from Trace?",
@@ -287,7 +288,7 @@ private struct ProjectItemsCard: View {
             titleVisibility: .visible
         ) {
             Button("Enable cleanup with consent") {
-                model.setProjectMode(.standard, for: project)
+                Task { await model.setProjectMode(.standard, for: project) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -303,7 +304,7 @@ private struct ProjectItemsCard: View {
         if newMode == .standard {
             confirmCleanupMode = true
         } else {
-            model.setProjectMode(newMode, for: project)
+            Task { await model.setProjectMode(newMode, for: project) }
         }
     }
 
@@ -313,6 +314,7 @@ private struct IgnoredItemsSheet: View {
     let project: ProjectIndexRow
     @ObservedObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @State private var isLoading = true
 
     private var entries: [SuppressedItems.Entry] {
         model.suppressedItems(for: project)
@@ -329,7 +331,10 @@ private struct IgnoredItemsSheet: View {
             Text("Trace skills skip these until you restore them. Memory history is kept.")
                 .font(TraceType.caption)
                 .foregroundStyle(TraceColor.textSecondary)
-            if entries.isEmpty {
+            if isLoading {
+                ProgressView("Loading ignored items…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else if entries.isEmpty {
                 Text("Nothing ignored.")
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textSecondary)
@@ -347,7 +352,9 @@ private struct IgnoredItemsSheet: View {
                             }
                             Spacer(minLength: 8)
                             Button("Restore") {
-                                model.unsuppressItem(location: entry.location, whatID: entry.what_id, project: project)
+                                Task {
+                                    await model.unsuppressItem(location: entry.location, whatID: entry.what_id, project: project)
+                                }
                             }
                             .font(TraceType.meta)
                         }
@@ -359,6 +366,10 @@ private struct IgnoredItemsSheet: View {
         }
         .padding(16)
         .frame(minWidth: 420, minHeight: 280)
+        .task {
+            await model.loadSuppressedItems(for: project)
+            isLoading = false
+        }
     }
 }
 
@@ -488,7 +499,7 @@ private struct ItemActionRow: View {
             titleVisibility: .visible
         ) {
             Button("Ignore", role: .destructive) {
-                model.suppressItem(item, project: project)
+                Task { await model.suppressItem(item, project: project) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {

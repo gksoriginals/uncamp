@@ -2,8 +2,8 @@ import Foundation
 
 /// Agent availability and version facts are reported by the CLI host adapters.
 enum AgentProbe {
-    static func suggestProjectRoots() -> [String] {
-        guard let response = try? TraceCLIClient().scanProjects() else { return [] }
+    static func suggestProjectRoots() async -> [String] {
+        guard let response = try? await TraceCLIClient().scanProjects() else { return [] }
         let projects = response.object["projects"] as? [[String: Any]] ?? []
         let discoveries = response.object["discoveries"] as? [[String: Any]] ?? []
         let paths = projects.flatMap { ($0["roots"] as? [String]) ?? [$0["path"] as? String ?? ""] }
@@ -14,7 +14,7 @@ enum AgentProbe {
 
     static func probeAll() async -> (cursor: (String?, AgentAuthStatus), codex: (String?, AgentAuthStatus)) {
         do {
-            let response = try TraceCLIClient().runJSON(["status", "--json"])
+            let response = try await TraceCLIClient().runJSON(["status", "--json"])
             let hosts = response.object["hosts"] as? [String: [String: Any]] ?? [:]
             func result(_ name: String) -> (String?, AgentAuthStatus) {
                 let row = hosts[name] ?? [:]

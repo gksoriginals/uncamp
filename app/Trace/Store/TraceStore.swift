@@ -1,18 +1,6 @@
 import Foundation
 import Combine
 
-private struct AutomaticRefreshPayload: Sendable {
-    let statusData: Data?
-    let preferencesData: Data?
-    let error: String?
-}
-
-private struct TraceStoreRefreshError: LocalizedError {
-    let message: String
-    init(message: String) { self.message = message }
-    var errorDescription: String? { message }
-}
-
 @MainActor
 final class TraceRefreshIndicator: ObservableObject {
     @Published private(set) var isRefreshing = false
@@ -55,14 +43,13 @@ final class TraceStore: ObservableObject {
         settings = database.loadSettings()
         journal = database.loadJournal()
         runHistory = database.loadRunHistory()
-        loadAppPreferences()
     }
 
-    func refresh(reloadSettings: Bool = true) {
+    func refresh(reloadSettings: Bool = true) async {
         prepareRefresh(reloadSettings: reloadSettings)
-        if reloadSettings { loadAppPreferences() }
+        if reloadSettings { await loadAppPreferences() }
         do {
-            let response = try cliClient.status()
+            let response = try await cliClient.status()
             try applyStatus(data: response.data)
         } catch {
             applyRefreshError(error)
@@ -188,8 +175,8 @@ final class TraceStore: ObservableObject {
         URL(fileURLWithPath: root).standardizedFileURL.path
     }
 
-    private func loadAppPreferences() {
-        guard let response = try? cliClient.runJSON(["prefs", "app-get", "--json"]) else { return }
+    private func loadAppPreferences() async {
+        guard let response = try? await cliClient.runJSON(["prefs", "app-get", "--json"]) else { return }
         applyAppPreferences(data: response.data)
     }
 
@@ -223,43 +210,19 @@ final class TraceStore: ObservableObject {
             refreshIndicator.setRefreshing(false)
         }
         prepareRefresh(reloadSettings: true)
-        let client = cliClient
-        let payload = await Task.detached(priority: .utility) { () -> AutomaticRefreshPayload in
-            do {
-                let status = try client.status()
-                let preferences = try? client.runJSON(["prefs", "app-get", "--json"])
-                return AutomaticRefreshPayload(
-                    statusData: status.data,
-                    preferencesData: preferences?.data,
-                    error: nil
-                )
-            } catch {
-                return AutomaticRefreshPayload(statusData: nil, preferencesData: nil,
-                                               error: error.localizedDescription)
-            }
-        }.value
-        if let preferencesData = payload.preferencesData {
-            applyAppPreferences(data: preferencesData)
-        }
-        if let error = payload.error {
-            applyRefreshError(TraceStoreRefreshError(message: error))
-            return
-        }
-        guard let statusData = payload.statusData else {
-            applyRefreshError(TraceStoreRefreshError(message: "tracectl returned no status data."))
-            return
-        }
+        await loadAppPreferences()
         do {
-            try applyStatus(data: statusData)
+            let response = try await cliClient.status()
+            try applyStatus(data: response.data)
         } catch {
             applyRefreshError(error)
         }
     }
 
-    func markSetupComplete() {
+    func markSetupComplete() async {
         hasCompletedSetup = true
         UserDefaults.standard.set(true, forKey: "trace.hasCompletedSetup")
-        refresh()
+        await refresh()
     }
 
     func events(for projectId: String) -> [MemoryEvent] { eventsByProject[projectId] ?? [] }

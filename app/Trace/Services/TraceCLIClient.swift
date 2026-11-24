@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// The app's only process boundary to Trace's versioned CLI contract.
 struct TraceCLIClient: Sendable {
@@ -18,6 +19,7 @@ struct TraceCLIClient: Sendable {
     enum ClientError: LocalizedError {
         case unavailable
         case timedOut
+        case cancelled
         case failed(Int32, String)
         case invalidContract
         case incompatibleVersion(String)
@@ -26,6 +28,7 @@ struct TraceCLIClient: Sendable {
             switch self {
             case .unavailable: return "Trace setup can't find tracectl. Run ./scripts/install-skills.sh --host auto from the Trace folder, then reopen Setup."
             case .timedOut: return "tracectl did not respond before the timeout."
+            case .cancelled: return "The tracectl request was cancelled."
             case .failed(let status, let detail): return detail.isEmpty ? "tracectl failed (\(status))." : detail
             case .invalidContract: return "tracectl returned invalid contract JSON."
             case .incompatibleVersion(let version): return "Unsupported tracectl contract version: \(version)."
@@ -48,8 +51,28 @@ struct TraceCLIClient: Sendable {
         return AgentPath.resolve("tracectl")
     }
 
-    func runJSON(_ arguments: [String], timeout: TimeInterval = TraceCLIClient.timeout) throws -> Response {
+    func runJSON(_ arguments: [String], timeout: TimeInterval = TraceCLIClient.timeout) async throws -> Response {
         guard let executable = pathOverride ?? Self.executablePath() else { throw ClientError.unavailable }
+        let processTask = Task.detached(priority: .utility) {
+            try Self.runProcess(executable: executable, arguments: arguments, timeout: timeout)
+        }
+        let data = try await withTaskCancellationHandler {
+            try await processTask.value
+        } onCancel: {
+            processTask.cancel()
+        }
+
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let contract = object["contract"] as? String,
+              let version = object["contract_version"] as? String,
+              let major = Int(version.split(separator: ".").first ?? "") else {
+            throw ClientError.invalidContract
+        }
+        guard major == Self.supportedMajor else { throw ClientError.incompatibleVersion(version) }
+        return Response(data: data, object: object, contract: contract, contractVersion: version)
+    }
+
+    private static func runProcess(executable: String, arguments: [String], timeout: TimeInterval) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -65,10 +88,22 @@ struct TraceCLIClient: Sendable {
             dataBox.data = output.fileHandleForReading.readDataToEndOfFile()
             finished.signal()
         }
-        if finished.wait(timeout: .now() + timeout) == .timedOut {
-            process.terminate()
-            _ = finished.wait(timeout: .now() + 1)
-            throw ClientError.timedOut
+
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while true {
+            if Task.isCancelled || Date() >= deadline {
+                let wasCancelled = Task.isCancelled
+                if process.isRunning { process.terminate() }
+                if finished.wait(timeout: .now() + 1) == .timedOut, process.isRunning {
+                    _ = Darwin.kill(process.processIdentifier, SIGKILL)
+                    _ = finished.wait(timeout: .now() + 1)
+                }
+                process.waitUntilExit()
+                throw wasCancelled ? ClientError.cancelled : ClientError.timedOut
+            }
+            if finished.wait(timeout: .now() + min(0.1, deadline.timeIntervalSinceNow)) == .success {
+                break
+            }
         }
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
@@ -82,47 +117,40 @@ struct TraceCLIClient: Sendable {
             }
             throw ClientError.failed(process.terminationStatus, detail)
         }
-        guard let object = try? JSONSerialization.jsonObject(with: dataBox.data) as? [String: Any],
-              let contract = object["contract"] as? String,
-              let version = object["contract_version"] as? String,
-              let major = Int(version.split(separator: ".").first ?? "") else {
-            throw ClientError.invalidContract
-        }
-        guard major == Self.supportedMajor else { throw ClientError.incompatibleVersion(version) }
-        return Response(data: dataBox.data, object: object, contract: contract, contractVersion: version)
+        return dataBox.data
     }
 
-    func status(project: String? = nil) throws -> Response {
+    func status(project: String? = nil) async throws -> Response {
         var arguments = ["status"]
         if let project { arguments += ["--project", project] }
         arguments.append("--json")
-        let response = try runJSON(arguments)
+        let response = try await runJSON(arguments)
         guard response.contract == "trace.cli/status" else { throw ClientError.invalidContract }
         return response
     }
 
-    func scanProjects() throws -> Response {
-        let response = try runJSON(["projects", "scan", "--json"])
+    func scanProjects() async throws -> Response {
+        let response = try await runJSON(["projects", "scan", "--json"])
         guard response.contract == "trace.cli/projects" else { throw ClientError.invalidContract }
         return response
     }
 
-    func updateDiscovery(_ action: String, path: String) throws -> Response {
+    func updateDiscovery(_ action: String, path: String) async throws -> Response {
         guard ["dismiss", "restore", "untrack"].contains(action) else { throw ClientError.invalidContract }
-        return try runJSON(["projects", action, "--path", path, "--json"])
+        return try await runJSON(["projects", action, "--path", path, "--json"])
     }
 
-    func configureProject(_ path: String, hosts: [String], mode: String, projectOnly: Bool = false) throws -> Response {
+    func configureProject(_ path: String, hosts: [String], mode: String, projectOnly: Bool = false) async throws -> Response {
         var args = ["init", "--project", path, "--host", hosts.isEmpty ? "auto" : hosts.joined(separator: ","),
                     "--mode", mode, "--json"]
         if projectOnly { args.append("--project-only") }
-        return try runJSON(args, timeout: 120)
+        return try await runJSON(args, timeout: 120)
     }
 
-    func appPreference(_ key: String, value: Any) throws -> Response {
+    func appPreference(_ key: String, value: Any) async throws -> Response {
         let data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys])
         let encoded = String(data: data, encoding: .utf8) ?? "null"
-        return try runJSON(["prefs", "app-set", "--key", key, "--value", encoded, "--json"])
+        return try await runJSON(["prefs", "app-set", "--key", key, "--value", encoded, "--json"])
     }
 }
 
