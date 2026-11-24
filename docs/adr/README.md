@@ -100,6 +100,7 @@ All numbered records are retained, including accepted, partially superseded, and
 - [ADR-0077: App as a CLI contract surface](0077-app-as-cli-contract-surface.md)
 - [ADR-0079: Separate canonical sources from skill packages](0079-canonical-source-layout.md)
 - [ADR-0080: Name the always-on rule source `agent-rules/`](0080-agent-rules-directory-name.md)
+- [ADR-0083: Lean session start](0083-lean-session-start.md)
 
 ## Adding a decision
 
