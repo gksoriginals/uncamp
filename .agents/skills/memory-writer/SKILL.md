@@ -7,6 +7,7 @@ description: Record project-work setup and resource decisions with evidence, own
 
 Run the project-local `tracectl brief` and use its exact session ID. Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` or `tracectl brief`.
 Use `tracectl formats memory` or `tracectl formats cleanup` for the input and `tracectl record` to save it.
+Do not read or explore Trace internals: `.trace/skills`, `.trace/hooks`, `.trace/bin`, `~/.*/skills/trace_runtime`, `.trace/sessions`, or `.trace/state`. For Trace context use only `tracectl brief`, `tracectl formats`, and `tracectl session-status`.
 
 - Read the current Item / Actions instruction and preferences before changing memory.
 - Choose the resource kind from evidence. Use one kind-scoped item for shared policy and add path-scoped items for exceptions. Honor suppressions.

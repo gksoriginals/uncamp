@@ -353,6 +353,10 @@ class HookLifecycleTests(unittest.TestCase):
         env = dict(self.env, TRACE_SESSION_ID=identifier)
         started = self.run_command(REPO / "plugins" / "trace" / "hooks" / "cue_context.py", "--host", "codex",
                                    data={"session_id": identifier}, env=env)
+        start_payload = json.loads(started.stdout)
+        start_context = json.dumps(start_payload)
+        self.assertIn("Do not read or explore Trace internals", start_context)
+        self.assertFalse(start_context.rstrip().endswith("?"))
         proc, note = self.child()
         commands = [
             ("brief", self.cli("brief", env=env)),
@@ -384,6 +388,7 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertEqual(len(dict(commands)["session-status"].stdout.splitlines()), 1)
         self.assertIn("Host tokens unknown", dict(commands)["session-status"].stdout)
         self.assertLessEqual(receipts["brief"]["stdout_bytes"], BRIEF_STDOUT_BYTES)
+        self.assertLessEqual(len(dict(commands)["brief"].stdout.splitlines()), 5)
         for name in ("note-workload", "full-pass", "session-status"):
             self.assertLessEqual(receipts[name]["stdout_bytes"], COMPACT_STDOUT_BYTES)
         size = sum(len(run.stdout.encode()) for _, run in commands) + len(started.stdout.encode()) + len(ended.stdout.encode())

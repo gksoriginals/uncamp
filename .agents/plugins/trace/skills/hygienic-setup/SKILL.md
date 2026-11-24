@@ -7,6 +7,7 @@ description: When project setup, builds, tests, services or environments are cre
 
 Use before project setup, builds, installs, environments, or other resource-producing work.
 Run the project-local `tracectl brief` from SessionStart. Use its exact session ID.
+Do not read or explore Trace internals: `.trace/skills`, `.trace/hooks`, `.trace/bin`, `~/.*/skills/trace_runtime`, `.trace/sessions`, or `.trace/state`. For Trace context use only `tracectl brief`, `tracectl formats`, and `tracectl session-status`.
 Start long-lived workloads in a dedicated process group with redirected stdio.
 Use `tracectl formats <topic>` for input shapes and keep inputs and logs in `.trace/tmp`.
 Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` or `tracectl brief`.

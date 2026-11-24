@@ -18,6 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project-root", type=Path, default=Path.cwd())
     parser.add_argument("--session-id")
+    parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if not skills_may_act(args.project_root):
         print("Project is not Trace-configured or is opted out.")
@@ -28,18 +29,19 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(f"brief failed: {exc}", file=sys.stderr)
         return 1
-    print(session_summary(session))
     health = session.get("health") or {}
+    if args.json:
+        import json
+        print(json.dumps({"session": session, "health": health,
+                          "project_cli": str(cli_path(root)), "session_id": identifier}, ensure_ascii=False))
+        return 0
+    print(session_summary(session))
     if health.get("reason"):
-        print(health["reason"])
-    print(f"Project CLI {shlex.quote(str(cli_path(root)))}")
-    print("CLI JSON contracts: docs/cli-contract.md")
+        print(health["reason"][:180])
+    print(f"CLI {shlex.quote(str(cli_path(root)))} · session {identifier}")
     scope = f"--session-id {shlex.quote(identifier)}"
-    print(f"  full-pass {scope}\n  note-workload {scope} --file -\n  session-status {scope}")
-    print("  formats <topic>")
-    print("Use .trace/tmp for inputs and logs. Walk Item / Actions. Trash needs consent.")
-    print("Never read .trace/sessions or .trace/state files; use session-status or brief.")
-    print("Stop checkpoints usage. SessionEnd stops owned workloads unless kept.")
+    print(f"full-pass {scope} · note-workload {scope} --file - · session-status {scope} · formats <topic>")
+    print("Trace installed internals, sessions, and state are not for exploration; use brief, formats, session-status.")
     return 0
 
 

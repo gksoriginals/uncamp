@@ -6,6 +6,7 @@ description: Show or discuss the project's Item / Actions table with /trace, ins
 # Trace Item / Actions
 
 Use the project-local CLI from SessionStart. Never read `.trace/sessions` or `.trace/state` files; use `tracectl session-status` or `tracectl brief`.
+Do not read or explore Trace internals: `.trace/skills`, `.trace/hooks`, `.trace/bin`, `~/.*/skills/trace_runtime`, `.trace/sessions`, or `.trace/state`. For Trace context use only `tracectl brief`, `tracectl formats`, and `tracectl session-status`.
 Run `tracectl items` to show the Item / Actions table. Use `tracectl items --help` for item history and review.
 When the user revises an item, preserve the full instruction and conditions and record a new revision via the memory writer.
 Use `tracectl formats memory` for inputs. An instruction edit does not run cleanup.

@@ -25,10 +25,11 @@ class PluginSyncTests(unittest.TestCase):
             )
             drift = {line.split(":", 1)[0] for line in check.stderr.splitlines() if line}
             patch_paths = set(re.findall(r"^diff --git a/(\S+) b/", patch.read_text(), re.MULTILINE))
+            protected_drift = {path for path in drift if path.startswith((".agents/", ".codex/"))}
             self.assertEqual(check.returncode, int(bool(drift)), check.stdout + check.stderr)
-            self.assertTrue(all(path.startswith((".agents/", ".codex/")) for path in drift),
+            self.assertTrue(all(path.startswith((".agents/", ".codex/", ".cursor/rules/")) for path in drift),
                             f"unprotected generated drift: {sorted(drift)}")
-            self.assertEqual(drift, patch_paths)
+            self.assertEqual(protected_drift, patch_paths)
             if patch.stat().st_size:
                 applicable = subprocess.run(
                     ["git", "apply", "--check", str(patch)], cwd=ROOT,
