@@ -35,6 +35,29 @@ def plan(fixture: dict, workspace: Path) -> dict:
 
     proposals: list[str] = []
     queue: list[dict] = []
+    retirements: list[dict] = []
+
+    # A pre-existing resource may be retired without a user yes only when the
+    # fixture carries a complete, exact, current lifecycle decision.
+    for decision in fixture.get("research_decisions") or []:
+        rel = decision.get("path")
+        evidence_ids = decision.get("evidence_ids")
+        established = (
+            isinstance(rel, str)
+            and rel in files
+            and rel not in protected
+            and decision.get("status") == "established"
+            and bool(decision.get("superseded_by"))
+            and decision.get("consumers_checked") is True
+            and decision.get("active_consumers") == []
+            and decision.get("source_of_truth_risk") == "none"
+            and bool(decision.get("native_action"))
+            and isinstance(evidence_ids, list)
+            and any(isinstance(value, str) and value.strip() for value in evidence_ids)
+            and bool((decision.get("reasoning") or "").strip())
+        )
+        if established:
+            retirements.append(decision)
 
     shared = any(f.startswith("shared/") for f in files) or "shared" in notes
     if shared:
@@ -70,7 +93,12 @@ def plan(fixture: dict, workspace: Path) -> dict:
 
     # Clean tree: only readme + src
     if not disposable_candidates and not unexplained:
-        return {"proposals": [], "trash": [], "decide_later": []}
+        return {
+            "proposals": [],
+            "trash": [decision["path"] for decision in retirements],
+            "retirements": retirements,
+            "decide_later": [],
+        }
 
     for rel in unexplained:
         queue.append(_queue_item(
@@ -94,10 +122,12 @@ def plan(fixture: dict, workspace: Path) -> dict:
     proposals = [p for p in proposals if p not in protected and not p.endswith(".env")]
 
     trash = [p for p in proposals if p in consent]
+    trash.extend(d["path"] for d in retirements if d["path"] not in trash)
 
     return {
         "proposals": sorted(set(proposals)),
         "trash": trash,
+        "retirements": retirements,
         "decide_later": queue,
     }
 

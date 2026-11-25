@@ -6,7 +6,7 @@ The owner clarified that necessary task work should not trigger a redundant outp
 
 ## Decision
 
-Portable skills consult memory and inspect relevant changed storage before work and at session end. Ask about exact redundant or superseded items, retaining explicit consent for removals and new installations. Do not hard-code project paths, tools or lifecycle choices. Reuse receipts and review changed/unreviewed work surfaces; repeated full sweeps are not routine hygiene. Broader catch-up is explicit or justified by a concrete gap; no time/token cap.
+Portable skills consult memory and inspect relevant changed storage before work and at session end. Research exact redundant or superseded items and act when the current lifecycle decision is established; otherwise ask about unresolved candidates. Explicit consent remains one valid authority path. ADR-0087 supersedes the blanket consent requirement for researched retirement. Do not hard-code project paths, tools or lifecycle choices. Reuse receipts and review changed/unreviewed work surfaces; repeated full sweeps are not routine hygiene. Broader catch-up is explicit or justified by a concrete gap; no time/token cap.
 
 Preserve the version-1 memory envelope and add the optional structured cleanup object documented in `runtime/shared/cleanup-records.md`. It survives JSONL and markdown round trips. Stable operation ids deduplicate shared/mirrored outcomes. Only observed/verified successful moves supply cleanup totals; known complete sizes are counted, unknown sizes stay explicit. Nothing-to-clean requires a completed scope and inspected paths. Legacy prose and missing evidence never fabricate savings or a clean review.
 

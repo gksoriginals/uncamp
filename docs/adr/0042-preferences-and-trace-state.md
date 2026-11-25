@@ -14,7 +14,7 @@ Discovery|Full and per-item suppress lived in separate JSON files. Preference fi
 
 1. **Canonical project prefs:** `<project>/.trace/preferences.json` holds `mode` and `suppressed_items`. Migrate legacy `project-mode.json` / `suppressed-items.json` on read. Categories stay in `categories.json`.
 2. **App Application Support** remains the app-only settings DB (split writers); not merged into project preferences.
-3. **Protect durable Trace state:** project `.trace/` and the Trace Application Support store remain excluded from cleanup discovery and Home actions. At the Trash boundary, exact descendants of project `.trace/tmp/` are the narrow exception: in `default` mode they may be moved to Trash only with the usual exact consent, fingerprint recheck, and never-touch/scope/Git checks. The `.trace/tmp/` directory itself, symlinks escaping it, and every other Trace-state path remain protected. `record_only` still forbids removal.
+3. **Protect durable Trace state:** project `.trace/` and the Trace Application Support store remain excluded from cleanup discovery and Home actions. At the Trash boundary, exact descendants of project `.trace/tmp/` are the narrow exception: in `default` mode they may be moved to Trash under an exact user instruction or complete evidence-backed decision, with fingerprint recheck and all never-touch/scope/Git checks ([ADR-0087](0087-baseline-first-evidence-backed-retirement.md)). The `.trace/tmp/` directory itself, symlinks escaping it, and every other Trace-state path remain protected. `record_only` still forbids disk retirement.
 4. Home minus / Ignored items continue to use `suppressed_items` inside preferences.json.
 
 ## Consequences

@@ -50,7 +50,7 @@ For processes, include PID, start time and executable path; other resource ident
 use the fields their project-native documentation requires.
 """,
     "review": """\
-For an obsolete-resource review, record a coverage_receipt with review: {"status":"completed|partial|failed","inspected":["sources actually checked"],"unreviewed":["scope not checked"]}. A completed review requires an empty unreviewed list. Use shared evidence_ids to link the receipt, each candidate's cleanup_proposal or decision, verified cleanup_outcome, and any later correction/regret. Keep evidence and decisions separate; a review or proposal is not consent. For reliable numeric impact only, add a resource_observation with scope, observed_at, native source, attribution, and readings (dimension, name, value, unit, optional qualifier). Do not turn unavailable or incomparable measurements into zero.
+For an obsolete-resource review, record a coverage_receipt with review: {"status":"completed|partial|failed","inspected":["sources actually checked"],"unreviewed":["scope not checked"]}. A completed review requires an empty unreviewed list. Use shared evidence_ids to link the receipt, each candidate's cleanup_proposal or research-backed decision, verified cleanup_outcome, and any later correction/regret. A review alone or a proposal is not a decision; record the current evidence that establishes the lifecycle decision. User approval and research-backed decision are distinct bases. For reliable numeric impact only, add a resource_observation with scope, observed_at, native source, attribution, and readings (dimension, name, value, unit, optional qualifier). Do not turn unavailable or incomparable measurements into zero.
 """,
     "items": """\
 tracectl items [--json]

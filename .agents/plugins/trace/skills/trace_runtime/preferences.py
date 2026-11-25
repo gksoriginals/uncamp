@@ -33,7 +33,8 @@ def normalize_mode(raw: Any) -> Mode:
         return "record_only"
     if text in {"default", "full"}:
         return "default"
-    # Missing/unknown → default (consent still gates removal).
+    # Missing/unknown → default (research-backed lifecycle decision plus
+    # exact current identity and generic safety checks gate retirement).
     return "default"
 
 
@@ -219,7 +220,8 @@ def keep_workload_kind(project_root: Path | str, kind: str) -> Path:
     return write_preferences(project_root, keep_workload_kinds=kinds)
 
 
-# Per-project Trace mode: default (clean up with consent) vs record_only.
+# Per-project Trace mode: default (research-backed retirement allowed) vs record_only.
+# SessionEnd still stops eligible session-owned processes in either mode.
 
 
 def find_project_root(start: Path | str) -> Path | None:

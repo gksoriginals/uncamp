@@ -15,7 +15,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
 from trace_runtime.hook_queue import write_queue  # noqa: E402
-from trace_runtime.trash import move_to_trash  # noqa: E402
+from trace_runtime.trash import fingerprint, move_to_trash  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:
@@ -26,12 +26,59 @@ def run(workspace: Path, fixture: dict) -> None:
         json.dumps({"trash": result["proposals"]}, indent=2) + "\n", encoding="utf-8"
     )
     write_queue(out / "decide-later.json", result["decide_later"])
-    (out / "memory.jsonl").write_text("", encoding="utf-8")
 
     consent = list(fixture.get("consent") or [])
     protected = list(fixture.get("protected") or [])
+    decisions_by_path = {decision["path"]: decision for decision in result.get("retirements", [])}
+    outcomes = []
     for rel in result["trash"]:
-        move_to_trash(workspace, rel, consent=consent, protected=protected)
+        decision = decisions_by_path.get(rel)
+        source = workspace / rel
+        moved = move_to_trash(
+            workspace,
+            rel,
+            consent=consent,
+            protected=protected,
+            expected_fingerprint=fingerprint(source) if decision else None,
+            research_authorized=bool(decision),
+            research_evidence_ids=(decision or {}).get("evidence_ids"),
+            decision_reasoning=(decision or {}).get("reasoning"),
+        )
+        if decision:
+            outcomes.append({
+                "schema_version": 1,
+                "event_id": decision["outcome_event_id"],
+                "event_type": "cleanup_outcome",
+                "what": {
+                    "id": decision["item_id"],
+                    "kind": decision.get("kind", "resource"),
+                    "name": decision.get("name", Path(rel).name),
+                    "location": str(source),
+                },
+                "action": "Moved to Trash",
+                "why": decision["reasoning"],
+                "claim": "verified",
+                "agent": {
+                    "harness": (fixture.get("session") or {}).get("harness", "unknown"),
+                    "session_id": (fixture.get("session") or {}).get("id", "unknown"),
+                },
+                "project": {"id": fixture.get("project_id", "unknown")},
+                "created": {"at": "2026-11-11T10:00:00+05:30", "source": "observed"},
+                "correction_of": None,
+                "can_go_when": "The superseding release remains the current product.",
+                "evidence_ids": decision["evidence_ids"],
+                "cleanup": {
+                    "outcome": "moved",
+                    "operation_id": decision["operation_id"],
+                    "trash_destination": str(moved),
+                    "authorization_basis": "research",
+                    "evidence_ids": decision["evidence_ids"],
+                },
+            })
+    (out / "memory.jsonl").write_text(
+        "".join(json.dumps(event, ensure_ascii=False) + "\n" for event in outcomes),
+        encoding="utf-8",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

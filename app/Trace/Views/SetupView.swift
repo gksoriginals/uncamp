@@ -296,7 +296,7 @@ struct SetupView: View {
             .traceCard()
 
             DisclosureGroup("Advanced") {
-                Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace's app does not enact cleanup; coding agents move approved files to Trash.")
+                Text("Full Disk Access is requested only for a specific blocked surface — never as a mandatory gate. Trace's app does not enact cleanup; coding agents move evidence-backed retired files to Trash after safety checks.")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)
                     .padding(.top, 8)
