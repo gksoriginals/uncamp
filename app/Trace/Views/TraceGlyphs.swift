@@ -39,7 +39,7 @@ struct TraceDecisionGlyph: View {
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: hasDecisions || active ? TraceColor.glow.opacity(0.5) : .clear, radius: 3)
+        .shadow(color: .clear, radius: 0)
         .accessibilityLabel(hasDecisions ? "Decisions waiting" : "Decisions")
     }
 }
@@ -81,7 +81,7 @@ struct TraceTuneGlyph: View {
             context.stroke(pip2, with: .color(color), style: StrokeStyle(lineWidth: 2.0, lineCap: .round))
         }
         .frame(width: size, height: size)
-        .shadow(color: selected ? TraceColor.glow.opacity(0.4) : .clear, radius: 3)
+        .shadow(color: .clear, radius: 0)
         .accessibilityLabel("Settings")
     }
 }
@@ -178,7 +178,7 @@ struct TraceBeaconGlyph: View {
             context.stroke(rightTick, with: .color(TraceColor.brandFlowStart.opacity(0.8)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
         }
         .frame(width: size, height: size)
-        .shadow(color: TraceColor.glow.opacity(0.4), radius: 3)
+        .shadow(color: .clear, radius: 0)
     }
 }
 
@@ -238,7 +238,7 @@ struct TraceEditGlyph: View {
             context.stroke(tick, with: .color(TraceColor.brand.opacity(0.6)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
         }
         .frame(width: size, height: size)
-        .shadow(color: TraceColor.glow.opacity(0.35), radius: 2)
+        .shadow(color: .clear, radius: 0)
     }
 }
 
@@ -275,6 +275,6 @@ struct TraceMemoryLedgerGlyph: View {
             context.stroke(line2, with: .color(TraceColor.brand.opacity(0.5)), lineWidth: 1.0)
         }
         .frame(width: size, height: size)
-        .shadow(color: TraceColor.glow.opacity(saved ? 0.45 : 0.2), radius: 3)
+        .shadow(color: .clear, radius: 0)
     }
 }
