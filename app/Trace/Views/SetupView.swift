@@ -310,7 +310,7 @@ struct SetupView: View {
                 Text("Save & Start")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(TraceColor.textPrimary)
-                Text("Saves configuration and launches project discovery on Home.")
+                Text("Saves configuration and opens project discovery in Projects.")
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textSecondary)
             }
@@ -365,7 +365,8 @@ struct SetupView: View {
                             .font(.system(size: 11, weight: .semibold))
                     }
                 }
-                .buttonStyle(.traceGlowing)
+                .buttonStyle(.borderedProminent)
+                .tint(TraceColor.brand)
                 .keyboardShortcut(.defaultAction)
             } else {
                 Button {
@@ -376,7 +377,8 @@ struct SetupView: View {
                         Text(model.isFinishingSetup ? "Saving…" : "Save & Start")
                     }
                 }
-                .buttonStyle(.traceGlowing)
+                .buttonStyle(.borderedProminent)
+                .tint(TraceColor.brand)
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.isFinishingSetup)
             }

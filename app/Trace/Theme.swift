@@ -62,6 +62,8 @@ extension Color {
 enum TraceColor {
     // Canvas (Window background): Clean neutral developer dark #0E1013 (NO green!), crisp neutral off-white #F8F9FA
     static let canvas = Color.dynamic(lightHex: "F8F9FA", darkHex: "0E1013")
+    // Sidebar is only one quiet step from the canvas, with a restrained green-neutral cast.
+    static let sidebar = Color.dynamic(lightHex: "F1F4F2", darkHex: "111512")
     // Surface (Card background): Clean neutral dark surface #16181D (NO green!), pure crisp white #FFFFFF
     static let surface = Color.dynamic(lightHex: "FFFFFF", darkHex: "16181D")
     // Elevated (Inputs, secondary surfaces): Neutral elevated #202228, clean gray #EDF0F2
@@ -72,11 +74,11 @@ enum TraceColor {
     static let textSecondary = Color.dynamic(lightHex: "525866", darkHex: "9DA4AF")
     static let line = Color.dynamic(lightHex: "E2E4E8", darkHex: "282A31")
 
-    // Dr Doom imperial emerald theme: deeper hooded green with gradient flow
+    // Preserve Trace's existing emerald identity; use one stable accent, not a gradient.
     static let brand = Color.dynamic(lightHex: "0D6636", darkHex: "12884A")
-    static let brandFlowStart = Color.dynamic(lightHex: "0F733E", darkHex: "17A058")
-    static let brandFlowMid = Color.dynamic(lightHex: "0A522C", darkHex: "0E6E3B")
-    static let brandFlowEnd = Color.dynamic(lightHex: "0B5E32", darkHex: "14924F")
+    static let brandFlowStart = brand
+    static let brandFlowMid = brand
+    static let brandFlowEnd = brand
 
     // Text on prominent brand button: Pure white #FFFFFF on deep Dr Doom emerald
     static let onBrand = Color.dynamic(lightHex: "FFFFFF", darkHex: "FFFFFF")
@@ -91,8 +93,8 @@ enum TraceColor {
     static let containers = Color.dynamic(lightHex: "0E7490", darkHex: "06B6D4")
     static let models = Color.dynamic(lightHex: "4B5563", darkHex: "9CA3AF")
 
-    // Glowing halo color with Dr Doom green depth
-    static let glow = Color.dynamic(lightHex: "0C5E32", darkHex: "0E743C")
+    // Retained for the custom Trace glyph API; no ambient glow is drawn.
+    static let glow = Color.clear
 }
 
 /// Clean developer canvas: neutral dark in dark mode and neutral light in light mode (no green haze).
@@ -108,100 +110,33 @@ struct TraceAmbientBackground: View {
 struct TracePanelSurface: View {
     var elevated = false
     var radius: CGFloat = TraceSpace.radius
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
             .fill(elevated ? TraceColor.elevated : TraceColor.surface)
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [
-                                TraceColor.brandFlowStart.opacity(colorScheme == .dark ? 0.65 : 0.40),
-                                TraceColor.brandFlowMid.opacity(colorScheme == .dark ? 0.18 : 0.10),
-                                TraceColor.brandFlowEnd.opacity(colorScheme == .dark ? 0.50 : 0.30)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            )
-            .shadow(
-                color: TraceColor.glow.opacity(colorScheme == .dark ? 0.28 : 0.08),
-                radius: 8,
-                y: 2
+                    .stroke(TraceColor.line, lineWidth: 1)
             )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
-/// Translucent card with neutral dark/light background and flowing Dr Doom emerald border.
+/// Neutral grouped surface for content that benefits from separation.
 struct TraceGlassCard: View {
     var radius: CGFloat = 12
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
             .fill(TraceColor.surface)
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(
-                        LinearGradient(
-                            colors: [
-                                TraceColor.brandFlowStart.opacity(colorScheme == .dark ? 0.70 : 0.45),
-                                TraceColor.brandFlowMid.opacity(colorScheme == .dark ? 0.20 : 0.12),
-                                TraceColor.brandFlowEnd.opacity(colorScheme == .dark ? 0.55 : 0.35)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
+                    .stroke(TraceColor.line, lineWidth: 1)
             )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
-}
-
-/// Dr Doom glowing green button style: flowing darker emerald gradient with crisp white text and deep mystical glow.
-struct TraceGlowingButtonStyle: ButtonStyle {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(TraceColor.onBrand)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [TraceColor.brandFlowStart, TraceColor.brand, TraceColor.brandFlowMid],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1.0) : 0.45)
-                    )
-            )
-            .shadow(
-                color: TraceColor.glow.opacity(isEnabled ? (colorScheme == .dark ? 0.45 : 0.22) : 0),
-                radius: configuration.isPressed ? 3 : 6,
-                x: 0,
-                y: 0
-            )
-            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
-    }
-}
-
-extension ButtonStyle where Self == TraceGlowingButtonStyle {
-    static var traceGlowing: TraceGlowingButtonStyle { TraceGlowingButtonStyle() }
 }
 
 /// Design.md type scale — SF Pro + SF Mono.
@@ -246,7 +181,7 @@ struct TraceCardModifier: ViewModifier {
             .background(TracePanelSurface(elevated: elevated))
             .overlay(
                 RoundedRectangle(cornerRadius: TraceSpace.radius, style: .continuous)
-                    .stroke(selected ? TraceColor.brand : .clear, lineWidth: 2)
+                    .stroke(selected ? TraceColor.brand : .clear, lineWidth: 1.5)
             )
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: selected)
     }

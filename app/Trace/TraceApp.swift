@@ -9,33 +9,46 @@ struct TraceApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model)
-                .unifiedTitleBar(mode: model.appearanceMode)
                 .onAppear {
                     delegate.model = model
                     NSApp.setActivationPolicy(.regular)
                 }
         }
-        .windowStyle(.hiddenTitleBar)
+        .windowStyle(.titleBar)
+        .windowToolbarStyle(.unifiedCompact)
         .defaultSize(width: 920, height: 700)
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {}
-            CommandMenu("Trace") {
-                Button("Home") {
-                    model.openMain(to: .home)
+            CommandMenu("Navigate") {
+                Button("Insights") {
+                    model.destination = .home
+                    model.selectedProjectID = nil
                 }
-                Button("Settings…") {
-                    model.openMain(to: .settings)
+                .keyboardShortcut("1", modifiers: .command)
+                if !model.store.projects.isEmpty {
+                    Divider()
+                    ForEach(model.store.projects) { project in
+                        Button(project.displayName) {
+                            model.destination = .home
+                            model.selectedProjectID = project.id
+                        }
+                    }
                 }
+            }
+            CommandMenu("Agent") {
                 Divider()
                 Button("Stop agent") {
                     Task { await model.supervisor.cancel() }
                 }
+                .keyboardShortcut(".", modifiers: [.command, .option])
+                .disabled(!model.supervisor.isBusy)
             }
         }
 
         Settings {
             SettingsView(model: model)
-                .frame(minWidth: 480, minHeight: 420)
+                .frame(minWidth: 600, minHeight: 500)
         }
     }
 }

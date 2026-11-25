@@ -126,6 +126,15 @@ struct InsightsView: View {
                         primaryTitle: "Try again", primaryAction: { Task { await store.refreshAutomatically() } })
                 }
                 filters
+                baselineSummary
+                if visibleSessions.isEmpty {
+                    ContentUnavailableView(
+                        "No sessions in this view",
+                        systemImage: "chart.xyaxis.line",
+                        description: Text("Try a different period, project, agent, or outcome filter.")
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 260)
+                } else {
                 InsightChartCard(title: "Baseline · \(baselineMetricIDs.count) metric types") {
                     Chart(compositeMetricPoints) { point in
                         PointMark(
@@ -156,6 +165,7 @@ struct InsightsView: View {
                         }
                     }
                 }
+                exactReadings
 
                 Text("Other Trace outcomes")
                     .font(TraceType.section)
@@ -234,6 +244,7 @@ struct InsightsView: View {
                         .accessibilityLabel("Trace direct and context token estimates per session")
                     }
                 }
+                }
             }
             .padding(.horizontal, TraceSpace.windowPad)
             .padding(.vertical, TraceSpace.md)
@@ -247,6 +258,84 @@ struct InsightsView: View {
             selected.formIntersection(all)
             selectedProjectIDs = selected == all ? nil : selected
         }
+    }
+
+    private var baselineSummary: some View {
+        let total = compositeMetricPoints.count
+        return HStack(alignment: .center, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Baseline status")
+                    .font(TraceType.bodyMedium)
+                    .foregroundStyle(TraceColor.textPrimary)
+                Text("\(visibleSessions.count) sessions · \(total) metric readings")
+                    .font(TraceType.caption)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
+            Spacer(minLength: TraceSpace.md)
+            HStack(spacing: TraceSpace.md) {
+                ForEach(BaselineMetricStatus.allCases) { status in
+                    let count = compositeMetricPoints.filter { $0.status == status }.count
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(count.formatted())
+                            .font(TraceType.bodyMedium.monospacedDigit())
+                            .foregroundStyle(status.color)
+                        Text(status.title)
+                            .font(TraceType.caption)
+                            .foregroundStyle(TraceColor.textSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(.vertical, TraceSpace.sm)
+        .padding(.horizontal, TraceSpace.md)
+        .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: TraceSpace.radius))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var exactReadings: some View {
+        DisclosureGroup("View exact baseline readings") {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(visibleSessions) { session in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(session.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(TraceType.bodyMedium)
+                            Spacer()
+                            Text(session.reliability?.capitalized ?? "Unscored")
+                                .font(TraceType.caption)
+                                .foregroundStyle(TraceColor.textSecondary)
+                        }
+                        ForEach(baselineMetricIDs, id: \.self) { metricID in
+                            let reading = session.metrics.first { $0.id == metricID }
+                            HStack(spacing: TraceSpace.sm) {
+                                Text(metricTitle(metricID))
+                                    .frame(width: 84, alignment: .leading)
+                                if let reading {
+                                    Text("\(reading.before.formatted()) → \(reading.after.formatted()) \(reading.unit ?? "")")
+                                        .monospacedDigit()
+                                    Spacer()
+                                    Text(reading.off ? "Off tolerance" : (reading.reliability?.capitalized ?? "Recorded"))
+                                        .foregroundStyle(reading.off ? TraceColor.critical : TraceColor.textSecondary)
+                                } else {
+                                    Text(session.reliability == "reliable" ? "Missing" : "Not available")
+                                        .foregroundStyle(TraceColor.textSecondary)
+                                    Spacer()
+                                }
+                            }
+                            .font(TraceType.caption)
+                            .padding(.vertical, 3)
+                        }
+                    }
+                    .padding(.vertical, TraceSpace.sm)
+                    if session.id != visibleSessions.last?.id { Divider() }
+                }
+            }
+            .padding(.top, TraceSpace.sm)
+        }
+        .font(TraceType.bodyMedium)
+        .padding(TraceSpace.md)
+        .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: TraceSpace.radius))
     }
 
     private var filters: some View {
@@ -323,19 +412,31 @@ struct InsightsView: View {
             return ReadingPoint(id: session.id, date: session.date, before: reading.before, after: reading.after,
                                 unit: reading.unit)
         }
-        Chart(rows) { point in
-            BarMark(x: .value("Session date", point.date), y: .value("Before session", point.before))
-                .foregroundStyle(by: .value("Reading", "Before"))
-                .position(by: .value("Reading", "Before"))
-            BarMark(x: .value("Session date", point.date), y: .value("After session", point.after))
-                .foregroundStyle(by: .value("Reading", "After"))
-                .position(by: .value("Reading", "After"))
+        VStack(alignment: .leading, spacing: TraceSpace.sm) {
+            Chart(rows) { point in
+                BarMark(x: .value("Session date", point.date), y: .value("Before session", point.before))
+                    .foregroundStyle(by: .value("Reading", "Before"))
+                    .position(by: .value("Reading", "Before"))
+                BarMark(x: .value("Session date", point.date), y: .value("After session", point.after))
+                    .foregroundStyle(by: .value("Reading", "After"))
+                    .position(by: .value("Reading", "After"))
+            }
+            .chartForegroundStyleScale(domain: ["Before", "After"], range: [TraceColor.textSecondary, TraceColor.brand])
+            .chartLegend(position: .bottom, alignment: .leading, spacing: 14)
+            .chartYAxisLabel(rows.first?.unit == "bytes" ? "Bytes" : rows.first?.unit == "percent" ? "%" : "Reading")
+            .frame(height: 185)
+            .accessibilityLabel("\(metricTitle(metricID)) readings at session start and end")
+
+            if let latest = rows.last {
+                Text("Latest: \(latest.before.formatted()) → \(latest.after.formatted()) \(latest.unit ?? "") · \(rows.count) sessions")
+                    .font(TraceType.caption.monospacedDigit())
+                    .foregroundStyle(TraceColor.textSecondary)
+            } else {
+                Text("No readings for this metric in the selected sessions.")
+                    .font(TraceType.caption)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
         }
-        .chartForegroundStyleScale(domain: ["Before", "After"], range: [TraceColor.textSecondary, TraceColor.brand])
-        .chartLegend(position: .bottom, alignment: .leading, spacing: 14)
-        .chartYAxisLabel(rows.first?.unit == "bytes" ? "Bytes" : rows.first?.unit == "percent" ? "%" : "Reading")
-        .frame(height: 185)
-        .accessibilityLabel("\(metricTitle(metricID)) readings at session start and end")
     }
 
     @ViewBuilder
@@ -560,7 +661,7 @@ struct HomeView: View {
                 Text("No tracked projects yet.")
                     .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
                 Button("Add a project in Settings") {
-                    model.showSettingsWindow = true
+                    model.openMain(to: .settings)
                 }
                 .font(TraceType.caption)
                 .buttonStyle(.plain)
@@ -622,13 +723,56 @@ struct HomeView: View {
     }
 }
 
+struct ProjectDetailView: View {
+    let project: ProjectIndexRow
+    @ObservedObject var model: AppModel
+    @State private var isExpanded = true
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: TraceSpace.lg) {
+                VStack(alignment: .leading, spacing: TraceSpace.xs) {
+                    Text(project.displayName)
+                        .font(TraceType.screen)
+                        .foregroundStyle(TraceColor.textPrimary)
+                    if let path = project.roots?.first {
+                        Text(path)
+                            .font(TraceType.path)
+                            .foregroundStyle(TraceColor.textSecondary)
+                            .textSelection(.enabled)
+                    }
+                    HStack(spacing: TraceSpace.md) {
+                    Label(project.projectMode.detailTitle, systemImage: project.projectMode == .recordOnly ? "eye" : "checkmark.shield")
+                        if !project.detectedAgents.isEmpty {
+                            Label(project.detectedAgents.map(\.title).joined(separator: ", "), systemImage: "terminal")
+                        }
+                    }
+                    .font(TraceType.caption)
+                    .foregroundStyle(TraceColor.textSecondary)
+                }
+
+                ProjectItemsCard(
+                    project: project,
+                    items: model.store.items(for: project),
+                    isExpanded: $isExpanded,
+                    model: model
+                )
+            }
+            .padding(TraceSpace.windowPad)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.automatic)
+        .background(TraceColor.canvas)
+    }
+}
+
 private extension String {
     func ifEmpty(_ fallback: String) -> String {
         trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallback : self
     }
 }
 
-private struct ProjectItemsCard: View {
+struct ProjectItemsCard: View {
     @Namespace private var itemIconNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let project: ProjectIndexRow

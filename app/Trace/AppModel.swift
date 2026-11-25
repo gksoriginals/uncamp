@@ -12,18 +12,9 @@ final class AppModel: ObservableObject {
         case settings
     }
 
-    enum MainSection: String, CaseIterable, Identifiable {
+    enum SidebarSelection: Hashable {
         case insights
-        case projects
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .insights: "Insights"
-            case .projects: "Projects"
-            }
-        }
+        case project(String)
     }
 
     /// Deep Run scope. "All permitted" is every indexed Trace project under selected roots — never whole-disk.
@@ -48,7 +39,7 @@ final class AppModel: ObservableObject {
     @Published var itemUpdate: ItemMemoryUpdate?
     private var itemUpdateSubscription: AnyCancellable?
     @Published var destination: Destination = .home
-    @Published var mainSection: MainSection = .insights
+    @Published var selectedProjectID: String?
     @Published var discoveredProjects: [DiscoveredProject] = []
     @Published private(set) var dismissedDiscoveries: [String] = []
     @Published private(set) var suppressedItemsByProject: [String: [SuppressedItems.Entry]] = [:]
@@ -73,7 +64,6 @@ final class AppModel: ObservableObject {
     @Published var lastRunOutcome: String?
     @Published var pendingExpandActivityId: String?
     @Published var showDecisionsPopover = false
-    @Published var showSettingsWindow = false
     @Published var configuringProject: DiscoveredProject? = nil
 
     let store: TraceStore
@@ -105,15 +95,6 @@ final class AppModel: ObservableObject {
                 self?.openMain(to: .home)
             }
         }
-        NotificationCenter.default.addObserver(
-            forName: .traceOpenSettings,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.openMain(to: .settings)
-            }
-        }
     }
 
     func showItemMemory(_ item: ItemInstruction, project: ProjectIndexRow) {
@@ -138,11 +119,12 @@ final class AppModel: ObservableObject {
     func openMain(to dest: Destination) {
         if dest == .settings {
             destination = .home
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                showSettingsWindow = true
-            }
+            NotificationCenter.default.post(name: .traceOpenSettings, object: nil)
         } else {
             destination = dest
+            if dest == .home {
+                selectedProjectID = nil
+            }
         }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -178,7 +160,7 @@ final class AppModel: ObservableObject {
 
     /// Configures a discovered project directly in-place: writes rules, creates trace memory, and seeds the index.
     /// Everything else (storage discovery, item instructions, hygienic setup) happens during the first run of the coding agent.
-    func configureDiscoveredProject(_ project: DiscoveredProject, agents: [AgentKind]? = nil) async {
+    func configureDiscoveredProject(_ project: DiscoveredProject, agents: [AgentKind]? = nil) async -> Bool {
         defer {
             if let index = discoveredProjects.firstIndex(where: { $0.id == project.id }) {
                 discoveredProjects[index].isConfiguring = false
@@ -208,7 +190,7 @@ final class AppModel: ObservableObject {
             _ = try await TraceCLIClient().configureProject(project.path, hosts: hosts, mode: "local", projectOnly: true)
         } catch {
             store.loadError = "Could not configure project: \(error.localizedDescription)"
-            return
+            return false
         }
 
         // 5. Refresh store so the newly created project appears immediately as an active project card
@@ -221,6 +203,7 @@ final class AppModel: ObservableObject {
                 configuringProject = nil
             }
         }
+        return true
     }
 
     /// Hide an item from Home and stop skills from acting on it (`.trace/suppressed-items.json`).
