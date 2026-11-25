@@ -749,6 +749,10 @@ struct ProjectDetailView: View {
                     }
                     .font(TraceType.caption)
                     .foregroundStyle(TraceColor.textSecondary)
+                    Text(project.projectMode.helpText)
+                        .font(TraceType.body)
+                        .foregroundStyle(TraceColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 ProjectItemsCard(
@@ -936,16 +940,16 @@ struct ProjectItemsCard: View {
             Text("This disables Trace by removing rules and hooks from the coding agents for \(project.displayName). Prior recorded memories are preserved in .trace/memory, and your project files and git history are completely untouched.")
         }
         .confirmationDialog(
-            "Allow cleanup with consent for \(project.displayName)?",
+            "Allow cleanup for \(project.displayName)?",
             isPresented: $confirmCleanupMode,
             titleVisibility: .visible
         ) {
-            Button("Enable cleanup with consent") {
+            Button("Enable cleanup") {
                 Task { await model.setProjectMode(.standard, for: project) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Coding agents may move disk items to Trash after you approve that path, or when an exact path and fingerprint are already approved. Session-owned workloads stop when the session ends. This app does not Trash. Record only never Trashes—agents only find, decide, and fill Item / Actions.")
+            Text("Coding agents may retire resources when current project evidence or your instruction establishes the exact lifecycle. Files move to Trash after safety and fingerprint checks. Eligible session-owned processes still stop at session end in both modes. This app does not perform cleanup. Record only prevents disk and tool-managed retirement.")
         }
         .sheet(isPresented: $showIgnoredItems) {
             IgnoredItemsSheet(project: project, model: model)

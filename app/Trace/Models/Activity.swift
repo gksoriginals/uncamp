@@ -589,7 +589,7 @@ struct ActivitySummary: Equatable {
         case .proposal: return "Trace found a possible cleanup candidate; review it before acting."
         case .cleaned: return "Removed after cleanup was approved."
         case .restored: return "Returned to its original location."
-        case .stopped: return "Workload stopped after user authorization and an identity check."
+        case .stopped: return "Workload stopped after its documented lifecycle and identity were verified."
         case .decision: return "Kept because the resource may still be in use."
         case .attention: return "Trace could not confirm that removal is safe."
         case .reviewed: return "Included in the latest project review."

@@ -10,7 +10,7 @@ Trace uses local memories to help coding-agent skills identify storage, understa
 
 ## Decision
 
-The user's current explicit request takes precedence over remembered preferences, outcomes, and resource behavior summaries. Memory is contextual evidence for cleanup suggestions and Home display; it is not policy, permission, prohibition, or an executable instruction. Skills and app workflows must not block, delay, or redirect requested coding/build work because of a memory note. They recheck current dependencies and use conditions. Cleanup still follows the current safety boundary: exact scope, explicit consent where needed, and action-time fingerprint/use verification.
+The user's current explicit request takes precedence over remembered preferences, outcomes, and resource behavior summaries. Memory is contextual evidence for cleanup suggestions and Home display; it is not policy, permission, prohibition, or an executable instruction. Skills and app workflows must not block, delay, or redirect requested coding/build work because of a memory note. They recheck current dependencies and use conditions. Cleanup follows the current safety boundary: exact scope, current user instruction or complete evidence-backed lifecycle decision, and action-time identity/fingerprint/use verification. See ADR-0087 for the baseline-first research rule.
 
 ## Consequences
 

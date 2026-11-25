@@ -100,6 +100,105 @@ class TrashPathCliTests(unittest.TestCase):
             self.assertTrue(payload["ok"])
             self.assertFalse(target.exists())
 
+    def test_research_decision_moves_exact_path_and_records_basis(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "proj"
+            proj.mkdir()
+            (proj / ".trace").mkdir()
+            write_preferences(proj, mode="default", configured=True)
+            target = proj / "builds" / "old.app"
+            target.parent.mkdir()
+            target.write_text("superseded build\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--project-root", str(proj),
+                 "--relative", "builds/old.app", "--expected-fingerprint", fingerprint(target),
+                 "--research-evidence-id", "release-manifest-v2",
+                 "--research-evidence-id", "consumer-audit-7",
+                 "--decision-reasoning", "Superseded by the current release; consumers were checked.",
+                 "--eval-trash"],
+                capture_output=True, text=True, check=False, env=_env(), cwd=str(ROOT),
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            payload = json.loads(completed.stdout)
+            self.assertEqual(payload["authorization_basis"], "research")
+            self.assertFalse(target.exists())
+            ledger = json.loads((proj / ".trace" / "trash-ledger.jsonl").read_text().splitlines()[0])
+            self.assertEqual(ledger["evidence_ids"], ["release-manifest-v2", "consumer-audit-7"])
+            self.assertIn("Superseded", ledger["decision_reasoning"])
+
+    def test_research_decision_requires_evidence_and_reasoning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "proj"
+            proj.mkdir()
+            (proj / ".trace").mkdir()
+            write_preferences(proj, mode="default", configured=True)
+            target = proj / "old-build.app"
+            target.write_text("old\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--project-root", str(proj),
+                 "--relative", target.name, "--expected-fingerprint", fingerprint(target),
+                 "--research-evidence-id", "release-manifest-v2", "--eval-trash"],
+                capture_output=True, text=True, check=False, env=_env(), cwd=str(ROOT),
+            )
+            self.assertEqual(completed.returncode, 2)
+            self.assertIn("requires evidence ids and decision reasoning", completed.stdout)
+            self.assertTrue(target.exists())
+
+    def test_requires_an_authorization_basis(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "proj"
+            proj.mkdir()
+            (proj / ".trace").mkdir()
+            write_preferences(proj, mode="default", configured=True)
+            target = proj / "old-build.app"
+            target.write_text("old\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--project-root", str(proj),
+                 "--relative", target.name, "--expected-fingerprint", fingerprint(target),
+                 "--eval-trash"],
+                capture_output=True, text=True, check=False, env=_env(), cwd=str(ROOT),
+            )
+            self.assertEqual(completed.returncode, 2)
+            self.assertTrue(target.exists())
+
+    def test_research_decision_rechecks_fingerprint_before_moving(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "proj"
+            proj.mkdir()
+            (proj / ".trace").mkdir()
+            write_preferences(proj, mode="default", configured=True)
+            target = proj / "old-build.app"
+            target.write_text("changed build\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--project-root", str(proj),
+                 "--relative", target.name, "--expected-fingerprint", "file:stale:0:0:stale",
+                 "--research-evidence-id", "release-manifest-v2",
+                 "--decision-reasoning", "The release manifest says superseded.", "--eval-trash"],
+                capture_output=True, text=True, check=False, env=_env(), cwd=str(ROOT),
+            )
+            self.assertEqual(completed.returncode, 2)
+            self.assertIn("fingerprint-mismatch", completed.stdout)
+            self.assertTrue(target.exists())
+
+    def test_record_only_rejects_researched_disk_retirement(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "proj"
+            proj.mkdir()
+            (proj / ".trace").mkdir()
+            write_preferences(proj, mode="record_only", configured=True)
+            target = proj / "old-build.app"
+            target.write_text("obsolete\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPT), "--project-root", str(proj),
+                 "--relative", target.name, "--expected-fingerprint", fingerprint(target),
+                 "--research-evidence-id", "release-manifest-v2",
+                 "--decision-reasoning", "Superseded and no consumers remain.", "--eval-trash"],
+                capture_output=True, text=True, check=False, env=_env(), cwd=str(ROOT),
+            )
+            self.assertEqual(completed.returncode, 2)
+            self.assertIn("record-only", completed.stdout)
+            self.assertTrue(target.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

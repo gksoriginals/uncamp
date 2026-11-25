@@ -36,7 +36,7 @@ struct ConfigureProjectModal: View {
                     Text("Coding agents for this project")
                         .font(TraceType.bodyMedium)
 
-                    Text("Trace installs rules, skills, and hooks only for the agents you select. Disk cleanup still requires approval; session-owned workloads stop when the session ends unless you ask to keep them.")
+                    Text("Trace installs rules, skills, and hooks only for the agents you select. At session end, eligible session-owned processes stop unless you ask to keep them. In Clean up mode, agents retire other resources only when current evidence establishes the lifecycle; files go to Trash.")
                         .font(TraceType.body)
                         .foregroundStyle(TraceColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

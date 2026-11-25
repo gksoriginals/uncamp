@@ -2,8 +2,8 @@ import Foundation
 
 /// Per-project Trace mode. Canonical store: `.trace/preferences.json`.
 ///
-/// default: find, decide, record; coding agents may enact after harness consent.
-/// record_only: same recording; never Trash (ADR-0059).
+/// default: find, research, record; coding agents may enact a clear lifecycle decision.
+/// record_only: no disk/tool retirement; eligible session-owned processes still stop.
 enum ProjectMode: String, Codable, CaseIterable, Identifiable {
     case recordOnly = "record_only"
     case standard = "default"
@@ -34,7 +34,7 @@ enum ProjectMode: String, Codable, CaseIterable, Identifiable {
     var detailTitle: String {
         switch self {
         case .recordOnly: return "Record only"
-        case .standard: return "Clean up with consent"
+        case .standard: return "Clean up"
         }
     }
 
@@ -43,9 +43,9 @@ enum ProjectMode: String, Codable, CaseIterable, Identifiable {
     var helpText: String {
         switch self {
         case .recordOnly:
-            return "Find, decide, and record Item / Actions. Never Trash."
+            return "Record resources only. Eligible session-owned processes still stop at session end; disk and tool-managed resources are not retired."
         case .standard:
-            return "Find, decide, and record. Coding agents may clean up after you approve in the harness (or with an exact path + fingerprint approval)."
+            return "Coding agents may retire resources when current project evidence or your instruction establishes the exact lifecycle. Files move to Trash after safety and fingerprint checks."
         }
     }
 

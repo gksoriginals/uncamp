@@ -5,13 +5,13 @@ description: Inspect project setup and resource effects, use documented improvem
 
 # Trace hygienic setup
 
-Use before setup, builds, installs, environments, or other resource-producing work. Run project-local `tracectl brief` and use its SessionStart ID. Use `tracectl formats <topic>` for JSON; keep inputs in `.trace/tmp`.
+Use before setup, builds, installs, environments or other resource-producing work. Start the agent in the configured project root when possible so SessionStart captures the right baseline; an unconfigured parent can cause a late, partial baseline. Use project-local `tracectl brief` and its SessionStart ID; use `formats <topic>` and keep inputs in `.trace/tmp`.
 
-- Read project preferences and walk locked Item / Actions. Honor suppressions.
-- Find affected resources using project context and your available tools. For an unfamiliar resource, research exact scope and identity, purpose, consumers, recreation cost, source of truth, and documented native lifecycle. Do not rely on a fixed kind/action list.
-- Prefer authorized setup changes that make repeat work cheaper. Verify effects and record observed evidence. Use `tracectl setup-change-cue` when a setup edit needs review.
-- Note long-lived processes with `tracectl note-workload` and its PID. At task completion (not on an interim or status reply), review resources that task created or changed. The SessionEnd hook handles eligible processes only; resources present in the task baseline are not task-owned and stay unchanged unless the user directs otherwise. Retain the identity and native lifecycle of other resources so you can review them at the task boundary.
-- Record researched, verified reusable procedures in project Item / Actions with sources, exact scope, conditions and evidence. When setup supersedes an existing resource, record the replacement relationship and its evidence while it is clear. Reuse while conditions apply; reopen on conflict.
-- Disk Trash needs consent or exact path-and-fingerprint approval plus a fresh recheck. `record_only` forbids disk and tool-native removal.
+- Read preferences and locked Item / Actions; honor suppressions.
+- Find affected resources from project context and available tools. Research unfamiliar resources: exact identity/scope, purpose, consumers, source of truth, recreation risk and native lifecycle. Do not use fixed kind/action lists.
+- Prefer authorized setup changes that make repeat work cheaper. Verify effects and record evidence. Use `tracectl setup-change-cue` when a setup edit needs review.
+- Note long-lived processes with `tracectl note-workload` and PID. At task completion (not interim/status replies), review task-created/changed resources and relevant project-known baseline resources. Baseline presence is not an exemption from researched obsolete review. Keep scope bounded; do not scan the whole Mac. SessionEnd handles eligible session-owned processes only.
+- Record scoped procedures, sources, conditions, supersession and consumers in Item / Actions. Reopen on conflict. Retire an exact resource only when current user instruction or evidence establishes the lifecycle; otherwise leave it untouched and report uncertainty.
+- Files go to macOS Trash after protection and fresh fingerprint checks; never permanently delete. `record_only` blocks disk/tool-native retirement, but eligible session-owned processes still stop through SessionEnd.
 
-Do not read Trace internals. Leave unconfigured or opted-out projects alone. Linked worktrees share the primary checkout's Trace state.
+Do not read Trace runtime internals. Leave unconfigured or opted-out projects alone. Linked worktrees share the primary project's Trace state.

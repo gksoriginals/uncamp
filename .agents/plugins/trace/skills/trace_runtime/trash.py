@@ -300,6 +300,9 @@ def move_to_trash(
     protected: list[str] | None = None,
     trash_root: Path | None = None,
     expected_fingerprint: str | None = None,
+    research_authorized: bool = False,
+    research_evidence_ids: list[str] | None = None,
+    decision_reasoning: str | None = None,
     mode: str = "eval",
     enforce_project_mode: bool = True,
     enforce_git_guards: bool = True,
@@ -308,15 +311,22 @@ def move_to_trash(
     allow_installed_artifacts: list[str] | None = None,
     allow_trace_records: bool = False,
 ) -> Path:
-    """Move one relative path into trash_root if it is exactly consented and not protected.
+    """Move one exact relative path to Trash under user approval or a researched decision.
 
+    Research authority requires exact current fingerprint, non-empty evidence ids,
+    and decision reasoning. It does not bypass any generic scope or safety check.
     When expected_fingerprint is set, re-check identity immediately before the move.
     Discovery project mode refuses every Trash (not only worktrees).
     Linked worktrees and tracked git sources are refused so the coding agent enacts
     them (same reason codes as the app TrashService).
     """
-    if relative_path not in consent:
-        raise TrashError(f"not consented: {relative_path}")
+    user_authorized = relative_path in consent
+    research_ids = [str(value).strip() for value in (research_evidence_ids or []) if str(value).strip()]
+    research_reason = (decision_reasoning or "").strip()
+    if research_authorized and (not research_ids or not research_reason or not expected_fingerprint):
+        raise TrashError("research authorization requires evidence ids, decision reasoning, and expected fingerprint")
+    if not user_authorized and not research_authorized:
+        raise TrashError(f"not authorized for retirement: {relative_path}")
     if relative_path in (protected or []):
         raise TrashError(f"protected: {relative_path}")
     source = workspace / relative_path
@@ -540,6 +550,9 @@ def record_trash_move(
     only_copy: bool | None = None,
     content_digest: str | None = None,
     session_id: str | None = None,
+    authorization_basis: str | None = None,
+    evidence_ids: list[str] | None = None,
+    decision_reasoning: str | None = None,
 ) -> dict[str, Any]:
     """Append a Trash move. only_copy defaults to True when no rescue content matches."""
     root = Path(project_root).expanduser().resolve()
@@ -561,6 +574,9 @@ def record_trash_move(
         "content_sha256": digest,
         "bytes_moved_to_trash": bytes_moved,
         "session_id": session_id,
+        **({"authorization_basis": authorization_basis} if authorization_basis else {}),
+        **({"evidence_ids": list(evidence_ids)} if evidence_ids else {}),
+        **({"decision_reasoning": decision_reasoning} if decision_reasoning else {}),
         "rescued_copy_kept": rescued,
         "only_copy_in_trash": bool(only_copy),
         "note": (

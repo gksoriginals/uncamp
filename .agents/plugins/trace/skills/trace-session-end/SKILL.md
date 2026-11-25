@@ -1,18 +1,16 @@
 ---
 name: trace-session-end
-description: Review session-owned resources, restore project state, record outcomes, and use Trash only with approval.
+description: Restore the project idle baseline, retire evidence-backed obsolete resources, and record outcomes safely.
 ---
 
 # Trace session end
 
-At task completion, invoke this skill before reporting done. Review task-created/changed persistent resources against project docs and Item / Actions; never for interim/status replies. Process diff is incomplete.
+At task completion (not interim/status replies), review task-created/changed resources and relevant project-known baseline resources using project docs and Item / Actions. A baseline resource is not presumed session-owned, but is not exempt from a bounded obsolete review. Do not scan the whole Mac; process diffs are incomplete.
 
-Leave task-baseline items alone unless the user directs that exact change. For task-owned resources, establish purpose, scope, ownership, consumers, recreation/source-of-truth risk, exact identity and native lifecycle. Recheck identity; honor mode/keeps; act natively, verify, report uncertainty.
+Before retiring a pre-existing resource, establish exact identity/scope, purpose, supersession, current and cross-project consumers, source-of-truth/recreation risk, conditions and documented native lifecycle. Age is a cue, never authority. If current evidence proves it obsolete and unused, act natively and verify; otherwise leave it untouched and report what is unknown. Honor current mode, keeps, suppressions and protected paths.
 
-Review obsolete items only when asked or related work touched them. Never stop baseline items by default or remove without explicit approval. Check supersession, references, consumers, `can_go_when`, and recreation/source-of-truth risk; age is only a project-relative cue. Present candidates with evidence, uncertainty and recovery. Record proposal, decision, outcome, regret and measured impact; unknown stays unknown.
+SessionEnd handles eligible session-owned processes only. Note long-lived processes with `tracectl note-workload --session-id ID --file -` and `{"pid": PID}`; add `"keep": true` only on explicit request.
 
-SessionEnd handles eligible processes only. Note long-lived ones with `tracectl note-workload --session-id ID --file -` and `{"pid": PID}`; add `"keep": true` only on explicit request.
+Use project-local `tracectl brief`, `formats` and `items --json`; avoid `--help` and never read runtime internals. Record scoped lifecycle evidence/decision in Item / Actions and every verified action as a separate `cleanup_outcome`, using the current `session-status` ID. If no exact instruction exists, add the researched procedure and outcome with memory-writer. Unknown impact stays unknown.
 
-Check `tracectl items --json`. Record each verified native action as a new `cleanup_outcome`, even when reusing an instruction. Use the current task ID from `session-status`; an old receipt never covers this action. If no exact instruction exists, use memory-writer to add the researched procedure and outcome. Use project-local `brief`/`formats`; avoid `--help` and never read Trace internals.
-
-Disk removal needs current consent or exact path-and-fingerprint approval, a fresh identity check, and macOS Trash. Protect never-touch paths; `record_only` forbids removal. Ask if ownership or consent is unclear. Leave unconfigured/opted-out projects alone.
+Filesystem retirement requires a scoped user instruction or complete evidence-backed decision, configured-project scope, exact fresh fingerprint, and macOS Trash. Never permanently delete or empty Trash. `record_only` blocks disk and tool-native retirement; eligible session-owned processes still stop at SessionEnd unless kept. Leave unconfigured/opted-out projects alone.
