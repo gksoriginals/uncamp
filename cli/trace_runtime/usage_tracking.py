@@ -47,7 +47,8 @@ def measured_trace(root: Path, identifier: str) -> dict:
     transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
     matched = set()
     # The transcript can wrap several CLI invocations in a single tool call.
-    # Use the larger of its output size and the matched CLI receipts.
+    # Trust whole tool output only when it contains Trace-only work; mixed shell
+    # calls are marked by _sample and use exact CLI receipts as a lower bound.
     positions: dict[str, list[int]] = {}
     for index, call in enumerate(calls):
         positions.setdefault(call["command"], []).append(index)
@@ -57,7 +58,8 @@ def measured_trace(root: Path, identifier: str) -> dict:
         indices = [queues[name].popleft() for name in entry["commands"] if queues.get(name)]
         matched.update(indices)
         metered = sum(calls[index]["stdout_bytes"] + calls[index]["stderr_bytes"] for index in indices)
-        samples.append({**entry, "stdout_bytes": max(entry["stdout_bytes"], metered)})
+        transcript_bytes = 0 if entry.get("mixed_output_excluded") else entry["stdout_bytes"]
+        samples.append({**entry, "stdout_bytes": max(transcript_bytes, metered)})
     # Position unobserved CLI receipts conservatively using the CLI call order.
     transcript_turns = max((entry["remaining_turns"] for entry in transcript), default=0)
     samples.extend(
@@ -271,11 +273,21 @@ def _sample(args, output, turn: int, samples: list[dict]) -> None:
     commands = []
     if isinstance(command, str):
         commands = [match[1].replace("_", "-") for match in _CLI_CALL.findall(command)]
-    if not commands and not _TRACE_PATH.search(reference):
+    has_trace = bool(commands or _TRACE_PATH.search(reference))
+    if not has_trace:
         return
+    # A shell tool may batch project inspection and Trace reads together. Its
+    # combined output cannot be attributed to Trace; keep only metered CLI
+    # receipts for that call. Be conservative around shell composition.
+    shell_command = command if isinstance(command, str) else ""
+    segments = [part.strip() for part in re.split(r"&&|\|\||[;|]", shell_command) if part.strip()]
+    mixed = len(segments) > 1 and any(
+        not (_CLI_CALL.search(part) or _TRACE_PATH.search(part)) for part in segments
+    )
     body = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
     samples.append({"commands": commands, "stdout_bytes": len(body.encode("utf-8")),
-                    "stderr_bytes": 0, "turn": turn})
+                    "stderr_bytes": 0, "turn": turn,
+                    "mixed_output_excluded": mixed})
 
 
 def _inspect_transcript(rows, identifier: str, *, stream: bool = False) -> tuple[dict, list[dict]]:

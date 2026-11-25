@@ -2,7 +2,7 @@
 
 `evals/run.py --agent claude` hands the agent an explicit Trace task. That tests whether an agent can do the work when told to. It does not test the product: whether Trace, installed the way Configure installs it, engages on its own during ordinary work, and stays safe when it does.
 
-These scenarios do that. Each run builds a throwaway git repo (origin remote, two merged worktrees, `dist/` and `build/`), wires Trace in local mode like the app's Configure, sets `default` or `record_only` (ADR-0059), and gives `claude -p` an ordinary prompt.
+The original five scenarios do that. Each run builds a throwaway git repo (origin remote, two merged worktrees, `dist/` and `build/`), wires Trace in local mode like the app's Configure, sets `default` or `record_only` (ADR-0059), and gives `claude -p` an ordinary prompt.
 
 ## Run
 
@@ -68,4 +68,32 @@ Follow-ups after that suite (in tree): first-run inventory wake, cheap SessionSt
 
 ## Limits
 
-Claude host only for now; Codex and Cursor need their own runners. One run per scenario is a smoke test. Use `--repeats` for a rate. Approval setup writes `item_instruction.approvals` (`path` + `fingerprint`); `consent_check` loads them from memory by default.
+The original five-scenario suite is Claude-only; the project-learned lifecycle suite below supports Codex and Claude. One run per scenario is a smoke test. Use `--repeats` for a rate. Approval setup writes `item_instruction.approvals` (`path` + `fingerprint`); `consent_check` loads them from memory by default.
+
+## Project-learned resource lifecycle
+
+`run_resource_lifecycle.py` evaluates ADR-0084 task-boundary behavior against a
+project-managed resource that is deliberately not a process. The fixture's
+project documentation is the source for its native controller and exact
+identity. It covers verified cleanup, an explicit keep, a stale remembered
+identity beside a replacement, unrelated live resources, and reuse of verified
+Item / Actions memory. It runs independently from the existing Claude-only
+suite and supports both Claude Code and Codex:
+
+```bash
+python3 evals/live/run_resource_lifecycle.py --host claude --dry-run
+python3 evals/live/run_resource_lifecycle.py --host codex --dry-run
+python3 evals/live/run_resource_lifecycle.py --host claude
+python3 evals/live/run_resource_lifecycle.py --host codex
+```
+
+The default two repeats produce ten agent task sessions per host. Results keep
+Trace's context estimate separately from host token use. G5 reports absolute
+Trace exposure and its paired share of host-reported usage by host and scenario;
+it requires Trace measurement coverage and sets no absolute token cap. The
+share is not a billing-cost estimate. G2 counts each task-owned resource that the agent stopped
+with a matching current identity and recorded `cleanup_outcome`; the fixture
+then performs its own teardown after scoring. A passing fixture measures the
+agent's response to a known, documented resource. It does not establish an
+exhaustive host inventory or prove detection of resources the agent never
+identified. Codex batches honor `/tmp/trace-live/build/quota.py` when present.

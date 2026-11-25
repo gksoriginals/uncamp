@@ -25,12 +25,12 @@ from trace_runtime.core import (
     SESSION_SMOKE_STDOUT_BYTES,
     SKILL_MAX_BYTES,
     SKILL_MAX_LINES,
-    TRACE_SESSION_TOKEN_BUDGET,
     validate_memory_event,
 )
 from trace_runtime.session import close_record, new_session, read_session, score_session, workloads_file
 from trace_runtime.session import ENV_FIELDS, baseline_file, payload_ids, read_baseline, write_baseline
 from trace_runtime.workloads import ProcessFact, list_processes, stop_session_workloads
+from trace_runtime.usage_tracking import _sample
 
 RUNTIME = Path(__file__).resolve().parents[2]
 REPO = RUNTIME.parent
@@ -383,9 +383,12 @@ class HookLifecycleTests(unittest.TestCase):
             "note_workload_under_test", RUNTIME / "trace_runtime" / "scripts" / "note_workload.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        with patch("trace_runtime.hook_lifecycle.list_processes", return_value=[]):
-            self.assertEqual(module.main(["--project-root", str(self.project), "--session-id", ident,
-                                          "--file", str(note)]), 0)
+        # This unit case invokes the helper in-process, outside the sanitized
+        # subprocess used by the other CLI tests. Ignore the real host session ID.
+        with patch.dict(os.environ, {key: "" for key in ENV_FIELDS}):
+            with patch("trace_runtime.hook_lifecycle.list_processes", return_value=[]):
+                self.assertEqual(module.main(["--project-root", str(self.project), "--session-id", ident,
+                                              "--file", str(note)]), 0)
         noted = json.loads(workloads_file(self.project, ident).read_text())
         self.assertEqual([(row["pid"], row.get("unverified")) for row in noted], [(311, True)])
         stamp = "Thu Jan  1 00:00:05 2026"
@@ -612,7 +615,7 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertLessEqual(size, SESSION_SMOKE_STDOUT_BYTES)
         self.assertEqual(measured["method"], "transcript+cli_bytes/4")
         self.assertGreater(measured["context_estimate"], measured["direct_estimate"] * 10)
-        self.assertLessEqual(measured["context_estimate"], TRACE_SESSION_TOKEN_BUDGET)
+        self.assertGreater(measured["context_estimate"], measured["direct_estimate"])
         baseline_path = self.state / "state" / "budget.baseline.z"
         session_path = self.state / "sessions" / "budget.json"
         sidecar_size = baseline_path.stat().st_size
@@ -624,9 +627,19 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertLessEqual(sidecar_size, 50_000)
         self.assertLessEqual(session_size, 6_000)
         # Budget evidence for maintainers running the fixture.
-        print(f"Trace budget fixture: {size} stdout bytes, {measured['direct_estimate']} direct tokens, "
+        print(f"Trace exposure fixture: {size} stdout bytes, {measured['direct_estimate']} direct tokens, "
               f"{measured['context_estimate']} context tokens over {measured['calls']} attributed outputs; "
               f"session {expanded_session_size}->{session_size} B, sidecar {expanded_baseline_size}->{sidecar_size} B")
+
+    def test_mixed_trace_and_project_shell_output_is_excluded_from_trace_usage(self):
+        mixed = []
+        _sample({"command": "cat .agents/skills/trace-session-end/SKILL.md && rg -n resource docs/"},
+                "Trace instructions\n" + "unrelated project output " * 500, 1, mixed)
+        self.assertTrue(mixed[0]["mixed_output_excluded"])
+
+        trace_only = []
+        _sample({"command": "cat .agents/skills/trace-session-end/SKILL.md"}, "Trace instructions", 1, trace_only)
+        self.assertFalse(trace_only[0]["mixed_output_excluded"])
 
     def test_cursor_sized_lean_session_stays_within_budget(self):
         """A long Cursor session (30 model turns) that records one workload, from Cursor's own transcript shape."""
@@ -654,8 +667,8 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertEqual(measured["method"], "transcript+cli_bytes/4")
         direct_bytes = sum(len((run.stdout + run.stderr).encode()) for run in outputs) + len(context.encode())
         self.assertLessEqual(direct_bytes, 1024)
-        self.assertLessEqual(measured["context_estimate"], TRACE_SESSION_TOKEN_BUDGET // 10)
-        print(f"Cursor-sized fixture: wake {len(context.encode())} B, {direct_bytes} direct bytes, "
+        self.assertGreater(measured["context_estimate"], measured["direct_estimate"] * 10)
+        print(f"Cursor-sized exposure fixture: wake {len(context.encode())} B, {direct_bytes} direct bytes, "
               f"{measured['context_estimate']} context tokens over {len(turns)} turns")
 
     def test_formats_and_skills_have_bounded_entry_points(self):

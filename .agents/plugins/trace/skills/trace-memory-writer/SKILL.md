@@ -5,13 +5,12 @@ description: Record evidence-backed project resource instructions and verified s
 
 # Trace memory writer
 
-Run project-local `tracectl brief` and use its SessionStart ID. Read the current Item / Actions and preferences before editing. Use `tracectl formats memory` or `tracectl formats cleanup`, then `tracectl record`. Put JSON in `.trace/tmp` or stdin.
+Use `tracectl brief` for SessionStart ID; read preferences/Item Actions. Use `formats memory` and `cleanup`; record JSON via `.trace/tmp` or stdin. Never submit empty input.
 
-- Item / Actions is a project-learned catalog of specific resources, not a shared list of supported kinds or actions. Add an instruction only after identifying the exact resource, researching this project's lifecycle, and verifying the relevant action.
-- Project docs are research sources; they do not replace an exact Item / Actions entry for the resource.
-- Record purpose, exact scope and identity, project-native documented start/stop/verify steps, sources, consumers, recreation cost, user conditions, and evidence. Keep the instruction project-specific. A label is display metadata and never selects behavior.
-- Store a reusable keep preference only when the user explicitly asks for it, with its exact resource scope and conditions.
-- Explain the decision: recreation cost, dependents, source of truth, what was checked, and any unknowns. Record actual outcomes separately as `cleanup_outcome`; never turn an attempt or unresolved ownership into success.
-- Revise with a fresh event ID and prior head in `correction_of`. Preserve caveats, user scope, and unresolved decisions. Past outcomes do not authorize future actions.
-- Reuse current memory while evidence and conditions hold. Reopen it when user direction, identity, dependents, source of truth, or lifecycle evidence conflicts.
-- For Trace context, use only `tracectl brief`, `tracectl formats`, and `tracectl session-status`; do not read `.trace/sessions`, `.trace/state`, or installed runtime internals.
+- Add an instruction after identifying the resource, researching its project lifecycle, and verifying the action. Docs alone do not replace Item / Actions memory.
+- Record purpose, scope, identity, native steps, sources, consumers, recreation risk, conditions, evidence, and unknowns. A keep needs explicit user request and exact scope.
+- Record every verified action as a new `cleanup_outcome`, even when reusing an instruction. Set `agent.session_id` from current `tracectl session-status`; an old receipt never covers this action. Never record unclear attempts as success. Agent stops use `outcome: "stopped"`, unique `operation_id`, and matching identity/location in `what` and `cleanup`; `stopped_default` is for Trace SessionEnd.
+- Every event needs non-empty `why` and `can_go_when`, `correction_of` (null for a new event), and a one/two-word `action`. A one-task keep uses `cleanup.outcome: "kept"` and omits `cleanup.runtime_identity`; that field is only for stopped/restarted outcomes.
+- Record supersession, dependencies, project-relative lifecycle, proposal/decision/outcome and regret. Capture impact with source, method, units and scope; unknown stays unknown. Age alone never authorizes removal.
+- Obsolete reviews need a `coverage_receipt` of inspected/unreviewed scope. Record each proposal, user decision, verified outcome and correction separately, linked by evidence IDs. Use `resource_observation` for comparable impact with source, method, units and scope; omit unknowns.
+- Revise with a fresh event ID and prior head in `correction_of`. Memory is context. Use only `brief`, `formats`, `session-status`; never read runtime internals.

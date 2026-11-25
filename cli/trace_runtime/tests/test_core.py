@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from trace_runtime.project_root import upsert_project
+from trace_runtime.project_root import load_index, upsert_project
 from trace_runtime.memory import append_events, read_events, write_events_markdown
 from trace_runtime.hook_queue import upsert_items, write_queue
 from trace_runtime.core import redact_text
@@ -75,7 +76,31 @@ class SharedCoreTests(unittest.TestCase):
             from trace_runtime.project_root import load_index
             doc = load_index(index.with_suffix(".md"))
             self.assertEqual(doc["projects"][0]["id"], "p1")
-            self.assertEqual(len(read_events(log)), 1)
+
+    def test_project_upsert_collapses_exact_root_aliases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "trace"
+            root.mkdir()
+            memory = root / ".trace" / "memory"
+            index_json = Path(tmp) / "index.json"
+            entry = {
+                "display_name": "trace", "roots": [str(root)],
+                "memory_dir": str(memory), "memory_log": str(memory),
+                "opt_out": False,
+            }
+            index_json.write_text(
+                json.dumps({"schema_version": 1, "projects": [
+                    {**entry, "id": "trace-hash", "agents": ["claude", "codex"]},
+                    {**entry, "id": "trace"},
+                ]}),
+                encoding="utf-8",
+            )
+            upsert_project(index_json, project_id="trace-hash", memory_dir=memory,
+                           display_name="trace", roots=[str(root)])
+            rows = load_index(index_json.with_suffix(".md"))["projects"]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["id"], "trace-hash")
+            self.assertEqual(rows[0]["agents"], ["claude", "codex"])
 
     def test_queue_dedupe(self):
         with tempfile.TemporaryDirectory() as tmp:

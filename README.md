@@ -48,6 +48,10 @@ Trace keeps the item recoverable in Trash. The user decides when to empty Trash.
 
 One project relies on a local service that should remain running between sessions. After identifying its exact project scope and researching its lifecycle, the agent records a project-specific keep instruction in Item / Actions. Future sessions reuse it while its conditions hold. The instruction describes this resource and project; it does not create a global rule for that kind.
 
+### A possibly obsolete resource
+
+When asked to tidy a project or when work affects a related resource pool, the agent checks whether current project sources still reference each candidate and whether another configured project consumes it. Supersession and documented lifecycle conditions lead the review; project-relative inactivity is supporting evidence. The agent presents exact candidates, evidence, uncertainty, and recovery options for approval. Trace records the proposal, decision, verified result, and any reliably measured impact. Every removal needs explicit approval and an identity recheck.
+
 ## What Trace manages
 
 Trace's scope is resources connected to coding work in configured projects:

@@ -102,6 +102,7 @@ All numbered records are retained, including accepted, partially superseded, and
 - [ADR-0080: Name the always-on rule source `agent-rules/`](0080-agent-rules-directory-name.md)
 - [ADR-0083: Lean session start](0083-lean-session-start.md)
 - [ADR-0084: Project-learned resource lifecycle](0084-project-learned-resource-lifecycle.md)
+- [ADR-0085: Measure Trace context exposure relative to host usage](0085-token-overhead-measurement.md)
 
 ## Adding a decision
 

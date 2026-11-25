@@ -481,8 +481,11 @@ def trace_estimate(samples: list[dict], *, transcript: bool = False) -> dict:
     direct = sum(sizes)
     context = sum(size * row.get("remaining_turns", len(sizes) - index)
                   for index, (size, row) in enumerate(zip(sizes, samples)))
+    method = "transcript+cli_bytes/4" if transcript else "cli_bytes/4; remaining calls proxy"
+    if any(row.get("mixed_output_excluded") for row in samples):
+        method += "; mixed tool output excluded"
     return {"direct_estimate": (direct + 3) // 4, "context_estimate": (context + 3) // 4,
-            "method": "transcript+cli_bytes/4" if transcript else "cli_bytes/4; remaining calls proxy",
+            "method": method,
             "calls": len(samples)}
 
 

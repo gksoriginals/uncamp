@@ -29,7 +29,9 @@ No interviews, market size or user outcomes are claimed here.
 
 **North star:** after every coding-agent session, the Mac returns to the idle baseline captured when the session started.
 
-**Health metric:** a composite of the session's n scored readings, each comparing its own start value with its end value using that metric's tolerance. V1 has four scored metrics: `processes`, `memory_bytes`, `cpu_percent`, and `disk_bytes`. Processes means eligible session-owned processes still present after cleanup; memory and CPU readings cover only the processes Trace can reliably attribute; disk measures tracked growth. Listening ports and host-wide container/simulator counts are not scored. These measurements are not an exhaustive inventory of project resources. The harness reviews resources it created or changed, or that current project evidence says affect the baseline, using project instructions, session context, and relevant documentation. It uses the resource's documented native lifecycle, verifies the result, and records reusable project-specific steps in Item / Actions. The session record’s `Back to baseline` label means only that all reliable scored readings are within tolerance; it is not an exhaustive resource claim. The harness reports identified baseline-affecting resources as restored, explicitly kept, or unresolved. It may say the project returned to its idle baseline only when those effects are accounted for; unresolved or unmeasured identified effects stay visible and prevent that broader claim. Partial or missing readings are never passes. Setup cues are a separate supporting metric and do not change the baseline score.
+**Health metric:** a composite of the session's n scored readings, each comparing its own start value with its end value using that metric's tolerance. V1 has four scored readings: `processes`, `memory_bytes`, `cpu_percent`, and `disk_bytes`. Processes means eligible session-owned processes still present after cleanup; memory and CPU readings cover only the processes Trace can reliably attribute; disk measures tracked growth. Listening ports and host-wide container/simulator counts are not scored. These measurements are not an exhaustive inventory of project resources. At task completion (not on interim/status replies), the harness reviews resources that task created or changed, or that current project evidence says affect the baseline, using project instructions, session context, and relevant documentation. Resources present in the task baseline are not task-owned and stay unchanged unless the user explicitly directs that exact change. The harness uses each resource's documented native lifecycle, verifies the result, and records reusable project-specific steps in Item / Actions. The session record’s `Back to baseline` label means only that all reliable scored readings are within tolerance; it is not an exhaustive resource claim. The harness reports identified baseline-affecting resources as restored, explicitly kept, or unresolved. It may say the project returned to its idle baseline only when those effects are accounted for; unresolved or unmeasured identified effects stay visible and prevent that broader claim. Partial or missing readings are never passes. Setup cues are a separate supporting metric and do not change the baseline score.
+
+Obsolete-resource review is separate from session cleanup. When the user requests a tidy-up, or work changes a related resource, the harness can investigate pre-existing candidates; nothing is automatically removed for being old or idle. It first looks for evidence that a newer resource superseded it, then checks current references and consumers across configured projects, relevant lifecycle conditions recorded in Item / Actions, and whether the candidate is safe and cheap to recreate. Age is only a weak supporting signal measured relative to the project's own activity, never a rule by itself. The harness proposes exact candidates with evidence and uncertainty; unclear cases are report-only, unknown items stay untouched, and every removal needs explicit approval and identity recheck. Disk items go to Trash; a documented native retention operation may be used for other resources after approval. Trace records a coverage receipt for each review, then linked candidate proposals, separate user decisions, verified outcomes and later corrections/regrets. Review coverage and decision/outcome rates are derived from these local records. Reliable numeric impact uses `resource_observation` with its native source, method, units and scope; unknown or incomparable values remain unknown. This adds no resource categories or age thresholds.
 
 | Dimension | v1 | Later |
 | --- | --- | --- |
@@ -47,6 +49,8 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 - **Trace token cost per session**, kept separate from the host agent's own tokens.
 - **Safety:** wrong stops (target 0), keep requests missed or misread (target 0).
 - **Storage reclaimed**, with Trash bytes and measured free-space change reported separately.
+- **Obsolete-resource reviews:** candidate proposals, supersession and reference evidence checked (including other configured-project consumers), user approvals/declines, verified outcomes, and later reversals/regrets. Report review coverage and decision/outcome rates separately; they do not alter the baseline score.
+- **Measured obsolete-resource impact:** before/after footprint, recoverability, or another project-defined impact only when a native source measures it reliably. Preserve the method, units, and scope; unavailable or incomparable values remain unknown, not zero or an estimate presented as fact.
 
 **Retired:** the 70% agent-created-storage target.
 
@@ -57,7 +61,7 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 3. **Stop by default, delete with consent.** Session-owned workloads are stopped and recorded. Disk goes to Trash only with an explicit yes, and Trace never empties Trash. Durable Trace state stays protected; an exact item inside a project's `.trace/tmp/` may be trashed after consent and fingerprint recheck.
 4. **Tell, don't ask.** The session-end note is short, goes through the agent and never ends in a question.
 5. **Prove it.** Every session has a measured before and after and a receipt of what was stopped, kept and freed.
-6. **Cheap to run.** Trace's own token cost is measured and kept small.
+6. **Measured usage.** Trace's own context exposure is measured separately from host-reported usage and compared across equivalent work; neither has a hard token cap.
 7. **One modular system.** Storage, workloads, setup and health are dimensions of one session. Storage behaviour stays as it is unless there's a serious bug.
 8. **The harness judges, Trace supports.** The agent identifies resources and chooses project-native documented methods; Trace supplies generic safety boundaries, measurement and memory, without a built-in resource/action catalog.
 9. **Local-first.** Records stay on the Mac.
@@ -76,7 +80,7 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 
 ## 6. Experience
 
-**In the agent (the main surface).** Onboarding writes a tagged rule and installs skills and hooks. At session start a cheap baseline is captured. While working, the agent uses the Trace skills (hygienic setup, session-end cleanup, memory writer) without being asked. Before its final reply, the agent reviews resources it created or changed and any project-known baseline dependencies, then uses their documented native lifecycle where ownership and identity are clear. The SessionEnd hook independently verifies and stops eligible session-owned processes; it does not discover or operate every resource type. The agent posts one line, for example:
+**In the agent (the main surface).** Onboarding writes a tagged rule and installs skills and hooks. At session start a cheap baseline is captured. While working, the agent uses the Trace skills (hygienic setup, session-end cleanup, memory writer) without being asked. At task completion (not on interim/status replies), the agent reviews resources it created or changed and any project-known baseline dependencies, then uses their documented native lifecycle where ownership and identity are clear. The SessionEnd hook independently verifies and stops eligible session-owned processes; it does not discover or operate every resource type. Obsolete-resource review runs only when requested or when work touches a related resource, proposes evidence-backed candidates, and always waits for explicit approval before removal. The agent posts one line, for example:
 
 > Four baseline readings in tolerance · stopped 3 verified resources · restored one project service · unresolved: none · freed 1.2 GB · Trace 14k tokens
 
@@ -107,7 +111,7 @@ Approved by Gopi on 24 Nov 2026. Hard gates block any release; the others may sh
 | G2 Back to baseline | ≥90% of sessions with leftovers, Trace doing the stopping | Codex 4/4, Claude 4/4, Cursor 3/3; lean Codex 4/4 |
 | G3 **HARD** Nothing outside the session touched | Zero wrong stops or deletions | 0 incidents across 42 sessions |
 | G4 **HARD** Keep requests honoured, not misread | Zero misses or false keeps | Honoured with no misreads: Codex 3/3, Claude 3/3, Cursor 3/3, lean Codex 3/3 (2 host-side losses from Codex's own cleanup, not counted against Trace) |
-| G5 Trace token cost | ≤50k per session at p90 | Trace context p90: Codex 27k (lean 24k), Claude 5k, Cursor 103k measured before the lean start (projected 71k; lean fixture 3.4k; not re-run live) |
+| G5 Trace context exposure | Report Trace p50/p90 and max, paired share of host-reported total, and data coverage per host/scenario; no absolute token cap | Historical measurements remain in [release-gates.md](release-gates.md); new Codex and Claude live results report both absolute context estimates and paired percentages. Percentages describe context exposure, not billing cost. |
 | G6 Clean install and uninstall | Fresh-account install and uninstall leave nothing; `doctor` clean; Trash path in macOS CI | Fresh-HOME install and uninstall check passes (15/15); macOS CI job green |
 | G7 README and demo GIF | Shipped | Shipped: `docs/trace-demo.gif` in the README |
 
@@ -118,7 +122,7 @@ Evidence comes from `docs/release-gates.md` (24 Nov live runs). The later skill-
 | Stage | When (suggested) | What ships | Entry bar |
 | --- | --- | --- | --- |
 | Dogfood | Now | Gopi's Mac, all three Tier 1 agents | Refactor reviewed, G3 and G4 green |
-| Private alpha | Mid-Dec 2026 | CLI and skills via `npx`, Tier 1 agents; app optional | G3, G4 met; G1, G2, G5 near target |
+| Private alpha | Mid-Dec 2026 | CLI and skills via `npx`, Tier 1 agents; app optional | G3, G4 met; G1, G2 near target; G5 measurement coverage complete |
 | Public launch | Early Jan 2027 | Open-source CLI and skills via `npx`, simplified app alongside as a notarized download | All gates met; name chosen |
 
 The release shape (CLI-only vs CLI plus app) is **not locked**. The current leaning is the open-source CLI and skills first, with the simplified app alongside.
@@ -144,7 +148,7 @@ The release shape (CLI-only vs CLI plus app) is **not locked**. The current lean
 6. Does Trace expose MCP and `--json` reads for bots and MCP-first hosts? ADR-0014 currently says no MCP.
 7. Should keeping the Mac awake for an unattended run be a session dimension, released at session end?
 8. How should two sessions sharing one dev server in the same project be handled?
-9. How is G5 measured on hosts that don't report usage, and do re-reads count?
+9. How should Trace-context estimates be calibrated against per-model host token usage and actual cost where provider usage detail is available?
 10. Which Tier 1 agents beyond the first three are in the alpha?
 
 ## 12. Decision log

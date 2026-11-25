@@ -33,17 +33,24 @@ Complete example:
   "can_go_when":"After the session ends","evidence_ids":["preview-launch"],
   "decision_reasoning":"The preview can be recreated."}]
 For revisions, set correction_of to the previous event ID and use a fresh event_id.
+Every event needs non-empty why and can_go_when, correction_of (null for a new event), and a one- or two-word action label.
 Use approvals: [{"path":"/absolute/path","fingerprint":"HASH"}] for exact standing approval.
 """,
     "cleanup": """\
-Record a cleanup_outcome with the memory envelope (formats memory).
+Record a cleanup_outcome with the memory envelope (formats memory), including non-empty why and can_go_when; action must be a concise one- or two-word label. Valid cleanup outcomes include moved, restored, kept, kept_always, skipped, failed, nothing_to_clean, tool_removed, stopped, stopped_default, and restarted.
 For moved items, cleanup: {"operation_id":"move-1","outcome":"moved",
 "trash_destination":"/absolute/Trash/path"}. Record verified actions only.
 For runtime stops use what.location runtime://KIND/EXACT-ID and the same identity in
 what.runtime_identity and cleanup.runtime_identity. The identity ID is the exact native
-identifier or its stable canonical encoding. Use cleanup.outcome stopped_default.
+identifier or its stable canonical encoding. Use cleanup.outcome stopped for a verified
+agent-performed native stop; stopped_default is for eligible processes Trace stops at
+SessionEnd. Include a unique cleanup.operation_id.
+For an explicit one-task keep, use cleanup: {"operation_id":"keep-1","outcome":"kept"}; keep runtime identity in what only. cleanup.runtime_identity is valid only for stopped, stopped_default, or restarted. Always set correction_of (null for a first event); never call record with empty input.
 For processes, include PID, start time and executable path; other resource identities
 use the fields their project-native documentation requires.
+""",
+    "review": """\
+For an obsolete-resource review, record a coverage_receipt with review: {"status":"completed|partial|failed","inspected":["sources actually checked"],"unreviewed":["scope not checked"]}. A completed review requires an empty unreviewed list. Use shared evidence_ids to link the receipt, each candidate's cleanup_proposal or decision, verified cleanup_outcome, and any later correction/regret. Keep evidence and decisions separate; a review or proposal is not consent. For reliable numeric impact only, add a resource_observation with scope, observed_at, native source, attribution, and readings (dimension, name, value, unit, optional qualifier). Do not turn unavailable or incomparable measurements into zero.
 """,
     "items": """\
 tracectl items [--json]

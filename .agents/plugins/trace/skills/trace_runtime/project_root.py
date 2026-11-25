@@ -249,6 +249,38 @@ def _upsert_locked(
             break
     if not replaced:
         projects.append(row)
+    # Older installers and direct project registration used different IDs for
+    # the same checkout. Keep the row addressed by this upsert and fold any
+    # exact-root duplicates into it so the user index has one project entry.
+    compacted: list[dict[str, Any]] = []
+    positions: dict[tuple[str, ...], int] = {}
+    identity_fields = {
+        "id", "display_name", "roots", "memory_dir", "memory_log",
+        "opt_out", "ephemeral", "updated_at",
+    }
+    for candidate in projects:
+        candidate_roots = candidate.get("roots") or []
+        root_key = tuple(sorted({
+            str(Path(value).expanduser().resolve()) for value in candidate_roots
+        })) if candidate_roots else None
+        if root_key is None or root_key not in positions:
+            if root_key is not None:
+                positions[root_key] = len(compacted)
+            compacted.append(candidate)
+            continue
+        position = positions[root_key]
+        current = compacted[position]
+        if candidate.get("id") == project_id and current.get("id") != project_id:
+            preferred, other = candidate, current
+        else:
+            preferred, other = current, candidate
+        merged = dict(other)
+        merged.update(preferred)
+        for key, value in other.items():
+            if key not in identity_fields:
+                merged.setdefault(key, value)
+        compacted[position] = merged
+    projects = compacted
     document = {"schema_version": 1, "projects": projects}
     validate_index(document)
     meta = {"schema_version": 1, "projects": projects}
