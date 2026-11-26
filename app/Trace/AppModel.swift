@@ -59,6 +59,8 @@ final class AppModel: ObservableObject {
 
     @Published var setupDraft = SetupDraft()
     @Published private(set) var isFinishingSetup = false
+    @Published var isInstallingTracectl = false
+    @Published var tracectlStatusMessage: String?
     @Published var activeRunProjectId: String?
     @Published var activeRunLabel: String?
     @Published var lastRunOutcome: String?
@@ -195,6 +197,13 @@ final class AppModel: ObservableObject {
 
         // 5. Refresh store so the newly created project appears immediately as an active project card
         await store.refreshAutomatically()
+
+        let normalizedPath = URL(fileURLWithPath: project.path).standardizedFileURL.path
+        if let matched = store.projects.first(where: {
+            ($0.roots ?? []).contains { URL(fileURLWithPath: $0).standardizedFileURL.path == normalizedPath }
+        }) {
+            selectedProjectID = matched.id
+        }
 
         // 6. In-place transition out of discoveredProjects and dismiss modal
         withAnimation(.spring) {
@@ -345,6 +354,126 @@ final class AppModel: ObservableObject {
             await scanForProjects()
         } catch {
             store.loadError = "Could not restore discovery: \(error.localizedDescription)"
+        }
+    }
+
+    var isTracectlInstalled: Bool {
+        TraceCLIClient.executablePath() != nil
+    }
+
+    func installTracectl() async {
+        guard !isInstallingTracectl else { return }
+        isInstallingTracectl = true
+        defer { isInstallingTracectl = false }
+        tracectlStatusMessage = nil
+
+        if let installed = TraceCLIClient.executablePath() {
+            do {
+                _ = try await TraceCLIClient(pathOverride: installed).runJSON(["init", "--host", "auto", "--json"], timeout: 120)
+                tracectlStatusMessage = "Installed"
+                await store.refreshAutomatically()
+            } catch {
+                tracectlStatusMessage = error.localizedDescription
+            }
+            return
+        }
+
+        if let repoCLI = findLocalTracectlSource() {
+            await runTracectlInstaller(at: repoCLI)
+            return
+        }
+
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Install"
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url, let self else { return }
+            let candidate = url.appendingPathComponent("cli/tracectl").path
+            Task { @MainActor in
+                if FileManager.default.isExecutableFile(atPath: candidate) || FileManager.default.fileExists(atPath: candidate) {
+                    await self.runTracectlInstaller(at: candidate)
+                } else {
+                    self.tracectlStatusMessage = "Could not find cli/tracectl in selected folder."
+                }
+            }
+        }
+    }
+
+    private func findLocalTracectlSource() -> String? {
+        var candidates: [String] = store.settings.selectedRoots
+        let home = NSHomeDirectory()
+        candidates.append("\(home)/projects/trace")
+        candidates.append("\(home)/Developer/trace")
+        var current = Bundle.main.bundleURL
+        for _ in 0..<6 {
+            current = current.deletingLastPathComponent()
+            candidates.append(current.path)
+        }
+        for root in candidates {
+            let cli = URL(fileURLWithPath: root).appendingPathComponent("cli/tracectl").path
+            if FileManager.default.fileExists(atPath: cli) {
+                return cli
+            }
+        }
+        return nil
+    }
+
+    private func runTracectlInstaller(at scriptPath: String) async {
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                    process.arguments = ["python3", scriptPath, "init", "--host", "auto", "--json"]
+                    let errPipe = Pipe()
+                    process.standardOutput = Pipe()
+                    process.standardError = errPipe
+                    do {
+                        try process.run()
+                        process.waitUntilExit()
+                        if process.terminationStatus == 0 {
+                            continuation.resume()
+                        } else {
+                            let msg = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Install failed"
+                            continuation.resume(throwing: NSError(domain: "TraceCLI", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: msg]))
+                        }
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
+            tracectlStatusMessage = "Installed"
+            await store.refreshAutomatically()
+        } catch {
+            tracectlStatusMessage = error.localizedDescription
+        }
+    }
+
+    /// Pick a project folder from the sidebar `+` button and open ConfigureProjectModal for it.
+    func addNewProjectFromSidebar() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Configure"
+        panel.message = "Choose a project folder to configure with Trace."
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url, let self else { return }
+            Task { @MainActor in
+                let normalized = url.standardizedFileURL.path
+                let existing = self.store.projects.first {
+                    ($0.roots ?? []).contains { URL(fileURLWithPath: $0).standardizedFileURL.path == normalized }
+                }
+                self.configuringProject = DiscoveredProject(
+                    id: normalized,
+                    path: normalized,
+                    displayName: existing?.displayName ?? url.lastPathComponent,
+                    stack: "Repository",
+                    detectedAgents: existing?.detectedAgents ?? []
+                )
+            }
         }
     }
 

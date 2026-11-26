@@ -123,7 +123,6 @@ struct TracePanelSurface: View {
                     .background(.ultraThinMaterial, in: shape)
             }
         }
-        .overlay(shape.stroke(TraceColor.line.opacity(0.75), lineWidth: 1))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -131,7 +130,7 @@ struct TracePanelSurface: View {
 
 /// Subtle Liquid Glass grouped surface over Carbon layer tokens.
 struct TraceGlassCard: View {
-    var radius: CGFloat = 0
+    var radius: CGFloat = 10
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
@@ -149,7 +148,6 @@ struct TraceGlassCard: View {
                     .background(.ultraThinMaterial, in: shape)
             }
         }
-        .overlay(shape.stroke(TraceColor.line.opacity(0.75), lineWidth: 1))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -180,7 +178,7 @@ enum TraceSpace {
     static let trafficLights: CGFloat = 78
     static let contentMax: CGFloat = 960
     static let hit: CGFloat = 28
-    static let radius: CGFloat = 0
+    static let radius: CGFloat = 8
     static let inspector: CGFloat = 320
 }
 

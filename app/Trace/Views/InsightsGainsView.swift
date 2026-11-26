@@ -272,8 +272,8 @@ struct InsightsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
-        .background(TracePanelSurface(radius: 0))
-        .clipShape(RoundedRectangle(cornerRadius: 0))
+        .background(TracePanelSurface(radius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -314,8 +314,8 @@ private struct InsightKPICard: View {
         }
         .padding(TraceSpace.md)
         .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
-        .background(TracePanelSurface(radius: 0))
-        .clipShape(RoundedRectangle(cornerRadius: 0))
+        .background(TracePanelSurface(radius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(metric.accessibility)
         .accessibilityValue([metric.value, metric.unit, metric.detail].joined(separator: ", "))
@@ -356,19 +356,13 @@ private struct BaselineHealthCard: View {
                 Text(baseline.isHealthy ? "Healthy" : "Needs review")
                     .font(TraceType.caption)
                     .foregroundStyle(baseline.isHealthy ? TraceColor.safe : TraceColor.review)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        (baseline.isHealthy ? TraceColor.safe : TraceColor.review).opacity(0.12),
-                        in: Capsule()
-                    )
             }
             Spacer(minLength: 0)
         }
         .padding(TraceSpace.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(TracePanelSurface(radius: 0))
-        .clipShape(RoundedRectangle(cornerRadius: 0))
+        .background(TracePanelSurface(radius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Mac Idle Baseline")
         .accessibilityValue("\(baseline.percent) percent. \(baseline.subtitle). \(baseline.isHealthy ? "Healthy" : "Needs review")")
@@ -438,8 +432,8 @@ private struct AgentBreakdownCard: View {
         }
         .padding(TraceSpace.lg)
         .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
-        .background(TracePanelSurface(radius: 0))
-        .clipShape(RoundedRectangle(cornerRadius: 0))
+        .background(TracePanelSurface(radius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -521,12 +515,6 @@ private struct OutcomeBadge: View {
         Text(outcome.rawValue)
             .font(TraceType.caption)
             .foregroundStyle(outcome == .restored ? TraceColor.safe : TraceColor.review)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(
-                (outcome == .restored ? TraceColor.safe : TraceColor.review).opacity(0.12),
-                in: Capsule()
-            )
     }
 }
 

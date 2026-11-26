@@ -52,25 +52,41 @@ struct SettingsView: View {
                     .disabled(detecting)
                 }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Picker("Default coding agent", selection: Binding(
-                        get: { AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor },
-                        set: { store.settings.preferredAgent = $0.rawValue; staged = true }
-                    )) {
-                        ForEach(enabledAgents) { agent in
-                            HStack(spacing: 8) {
-                                CodingAgentLogoView(agent: agent, size: 14)
-                                Text(agent.title)
-                            }
-                            .tag(agent)
+                Picker("Default coding agent", selection: Binding(
+                    get: { AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor },
+                    set: { store.settings.preferredAgent = $0.rawValue; staged = true }
+                )) {
+                    ForEach(enabledAgents) { agent in
+                        HStack(spacing: 8) {
+                            CodingAgentLogoView(agent: agent, size: 14)
+                            Text(agent.title)
                         }
+                        .tag(agent)
                     }
-                    Text("Used for Trace-initiated agent sessions. Project wiring follows each project's selected agents.")
-                        .font(.caption)
-                        .foregroundStyle(TraceColor.textSecondary)
                 }
             } header: {
                 Text("Agents & skills")
+            }
+
+            Section("Trace CLI") {
+                HStack {
+                    Text("tracectl")
+                        .font(TraceType.bodyMedium)
+                    Spacer()
+                    if let status = model.tracectlStatusMessage {
+                        Text(status)
+                            .font(TraceType.caption)
+                            .foregroundStyle(TraceColor.textSecondary)
+                    } else {
+                        Text(model.isTracectlInstalled ? "Installed" : "Not installed")
+                            .font(TraceType.caption)
+                            .foregroundStyle(model.isTracectlInstalled ? TraceColor.safe : TraceColor.review)
+                    }
+                    Button(model.isInstallingTracectl ? "Installing…" : (model.isTracectlInstalled ? "Reinstall" : "Install")) {
+                        Task { await model.installTracectl() }
+                    }
+                    .disabled(model.isInstallingTracectl)
+                }
             }
 
             Section("Projects & scope") {
@@ -106,12 +122,7 @@ struct SettingsView: View {
 
             Section {
                 HStack {
-                    Text(model.discoveredProjects.isEmpty
-                        ? "Discover projects not configured in Trace."
-                        : "Choose which discovered projects Trace should manage.")
-                        .font(.caption)
-                        .foregroundStyle(TraceColor.textSecondary)
-                    Spacer(minLength: 8)
+                    Spacer()
                     Button {
                         Task { await model.scanForProjects() }
                     } label: {
@@ -136,9 +147,6 @@ struct SettingsView: View {
 
             if !model.dismissedDiscoveries.isEmpty {
                 Section("Dismissed discoveries") {
-                    Text("Hidden from Unconfigured until restored or configured.")
-                        .font(.caption)
-                        .foregroundStyle(TraceColor.textSecondary)
                     ForEach(model.dismissedDiscoveries, id: \.self) { path in
                         HStack {
                             Text(path).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)

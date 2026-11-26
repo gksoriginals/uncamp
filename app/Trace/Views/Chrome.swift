@@ -4,6 +4,8 @@ import SwiftUI
 struct AppChrome<Content: View>: View {
     @ObservedObject var model: AppModel
     let content: Content
+    @State private var unconfiguringProject: ProjectIndexRow?
+    @State private var isEditingProjects = false
 
     private var selection: Binding<AppModel.SidebarSelection?> {
         Binding(
@@ -33,12 +35,45 @@ struct AppChrome<Content: View>: View {
                     }
                 }
 
-                if !model.store.projects.isEmpty {
-                    Section("Projects") {
-                        ForEach(model.store.projects) { project in
-                            ProjectSidebarRow(project: project)
+                Section {
+                    ForEach(model.store.projects) { project in
+                        ProjectSidebarRow(project: project, showRemove: isEditingProjects) {
+                            unconfiguringProject = project
                         }
                     }
+                } header: {
+                    HStack(spacing: TraceSpace.xs) {
+                        Text("Projects")
+                        Spacer(minLength: 0)
+                        if !model.store.projects.isEmpty {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    isEditingProjects.toggle()
+                                }
+                            } label: {
+                                Image(systemName: "minus")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(isEditingProjects ? TraceColor.textPrimary : TraceColor.textSecondary)
+                                    .frame(width: 18, height: 18)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(isEditingProjects ? "Done removing projects" : "Remove projects")
+                        }
+                        Button {
+                            isEditingProjects = false
+                            model.addNewProjectFromSidebar()
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(TraceColor.textSecondary)
+                                .frame(width: 18, height: 18)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Add project")
+                    }
+                    .padding(.trailing, TraceSpace.sm)
                 }
             }
             .listStyle(.sidebar)
@@ -60,22 +95,56 @@ struct AppChrome<Content: View>: View {
             if let selected = model.selectedProjectID, !ids.contains(selected) {
                 model.selectedProjectID = nil
             }
+            if ids.isEmpty {
+                isEditingProjects = false
+            }
+        }
+        .confirmationDialog(
+            "Unconfigure \(unconfiguringProject?.displayName ?? "project") from Trace?",
+            isPresented: Binding(
+                get: { unconfiguringProject != nil },
+                set: { if !$0 { unconfiguringProject = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Remove", role: .destructive) {
+                if let project = unconfiguringProject {
+                    unconfiguringProject = nil
+                    Task { await model.unconfigureProject(project) }
+                }
+            }
+            Button("Cancel", role: .cancel) { unconfiguringProject = nil }
         }
     }
 }
 
 private struct ProjectSidebarRow: View {
     let project: ProjectIndexRow
+    let showRemove: Bool
+    let onRemove: () -> Void
 
     var body: some View {
-        NavigationLink(value: AppModel.SidebarSelection.project(project.id)) {
+        HStack(spacing: TraceSpace.xs) {
             Label {
                 Text(project.displayName).lineLimit(1)
             } icon: {
                 Image(systemName: "folder")
             }
+            Spacer(minLength: 0)
+            if showRemove {
+                Button(action: onRemove) {
+                    Image(systemName: "minus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(TraceColor.textSecondary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(project.displayName)")
+            }
         }
-        .help(project.roots?.first ?? project.id)
+        .contentShape(Rectangle())
+        .tag(AppModel.SidebarSelection.project(project.id))
     }
 }
 
