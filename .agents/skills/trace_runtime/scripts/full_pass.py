@@ -37,13 +37,17 @@ _RECORD_NEXT = (
 )
 _REMOVAL_NEXT = {
     "default": (
-        "Removals (separate from recording): only after harness ask or exact "
-        "path+fingerprint (consent_check --from-memory). Consume reconcile hint "
-        "after the walk. Tool-native cleanup: harness chooses how; record tool_removed."
+        "Removals (separate from recording): current research establishes a recommendation, "
+        "not permission. Ask for the user’s explicit yes for the exact change before "
+        "disk or tool-native removal. Recheck exact identity and safety immediately "
+        "before action. Consume reconcile "
+        "hint after the walk. Tool-native cleanup: harness chooses how; verify and record."
     ),
     "record_only": (
-        "Removals (separate from recording): record_only forbids Trash and "
-        "tool-native remove. Consume reconcile hint after the walk."
+        "Removals (separate from recording): record_only forbids Trash and tool-native "
+        "remove. For complete, explicitly user-directed pre-existing changes, report ‘Would retire’ "
+        "with exact identity, evidence, and reason; take no action. Consume reconcile hint "
+        "after the walk."
     ),
 }
 

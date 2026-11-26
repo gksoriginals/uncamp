@@ -16,15 +16,15 @@ Coding agents can leave behind running processes, temporary files, build data, c
 
 Trace does not guess that a file or process is unwanted because its name looks familiar. The coding agent brings the judgment: it investigates what a resource does, who depends on it, whether it can be recreated, and whether it should stay. When the answer is unclear, the agent can research the resource and ask the user.
 
-Trace makes that judgment actionable and safer. It gives the agent project context and session evidence, remembers the user's instructions, checks ownership and identity, requires consent for disk cleanup, and records the outcome. The result is resource management that adapts to the project instead of relying on a fixed list of cleanup rules.
+Trace makes that judgment actionable and safer. It gives the agent project context and session evidence, remembers the user's instructions, checks identity and consumers, and records decisions and outcomes. Research establishes the recommendation and native method; removal still requires the user’s explicit yes for the exact change. In `record_only`, the agent reports explicitly directed, complete pre-existing changes as “Would retire” for review and takes no disk or tool-managed action.
 
 ## How Trace works
 
 ```mermaid
 flowchart LR
     A[Project work] --> B[Agent investigates resources]
-    B --> C[Trace checks ownership and user rules]
-    C --> D[Keep, stop a workload, or Trash an approved file]
+    B --> C[Trace checks scope, identity, and project evidence]
+    C --> D[Keep, stop, preview, or retire by the native lifecycle]
     D --> E[Record the outcome]
 ```
 
@@ -40,7 +40,7 @@ This ties workload cleanup to the session that started it, rather than stopping 
 
 ### A generated project artifact
 
-**Example flow:** Agent investigates the file → user approves that specific item → Trace rechecks its identity → Trace moves it to macOS Trash and records the result. If the file changed or is protected, Trace refuses the move.
+**Example flow:** Agent establishes the exact file is obsolete, checks consumers and source-of-truth risk, presents the exact action, then moves it to macOS Trash after the user says yes and records the result. If evidence is incomplete, the file stays untouched. In `record_only`, the agent reports “Would retire” and the evidence without moving it.
 
 Trace keeps the item recoverable in Trash. The user decides when to empty Trash.
 
@@ -50,14 +50,14 @@ One project relies on a local service that should remain running between session
 
 ### A possibly obsolete resource
 
-When asked to tidy a project or when work affects a related resource pool, the agent checks whether current project sources still reference each candidate and whether another configured project consumes it. Supersession and documented lifecycle conditions lead the review; project-relative inactivity is supporting evidence. The agent presents exact candidates, evidence, uncertainty, and recovery options for approval. Trace records the proposal, decision, verified result, and any reliably measured impact. Every removal needs explicit approval and an identity recheck.
+At task completion, the agent reviews resources the task created or changed. It examines a pre-existing resource only when the user explicitly directs Trace to change that exact resource, then checks supersession, current and cross-project consumers, source-of-truth and recreation risk, and the documented native lifecycle. In `record_only`, a complete decision is reported as “Would retire” with evidence and reason. In `default`, complete research supports a recommendation; removal still requires the user’s explicit yes for the exact action. Without it, leave the resource untouched and explain what evidence is missing. Files go to Trash after protected-path and fresh fingerprint checks.
 
 ## What Trace manages
 
 Trace's scope is resources connected to coding work in configured projects:
 
 - **Active workloads:** processes started for project sessions, with identity and ownership checks before stopping.
-- **Stored project resources:** files and generated artifacts the agent has investigated, with guarded approval and Trash flows for cleanup.
+- **Stored project resources:** files and generated artifacts the agent has investigated, with evidence-backed recommendations, explicit user approval, and Trash flows.
 - **Project setup and decisions:** setup changes, keep preferences, ignored items, protected paths, and durable Item / Actions instructions.
 - **Session effects:** available baseline comparisons for workloads, memory, CPU, storage, and usage, shown alongside the recorded session history.
 
@@ -72,8 +72,8 @@ The app launches deep reviews through Cursor or Codex. Trace skills and lifecycl
 ## Safety and privacy
 
 - Trace works within configured project-work scope; it is not a general-purpose Mac cleaner.
-- `record_only` projects can gather and record findings but cannot clean up resources.
-- Disk cleanup needs current user consent or an exact matching standing approval. Trace rechecks identity and moves approved items to Trash, never permanently deleting them.
+- `record_only` projects report evidence-backed, explicitly directed pre-existing changes as “Would retire” but do not retire disk or tool-managed resources. Eligible session-owned processes still stop at SessionEnd unless kept.
+- In `default`, current research supports a recommendation; removal still requires the user’s explicit yes for the exact change. Trace rechecks identity and moves files to Trash, never permanently deleting them.
 - Session-owned workloads stop by default after identity verification, unless a keep preference applies. Uncertain ownership is left for review.
 - Project records are stored locally in the project's `.trace/` directory. App settings and presentation history are stored locally on the Mac.
 - Trace does not scrape credential files. A review that invokes Cursor or Codex may send the selected project scope and prompt to that provider.

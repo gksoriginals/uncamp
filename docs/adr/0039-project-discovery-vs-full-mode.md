@@ -1,13 +1,13 @@
 # ADR-0039: Per-project Discovery vs Full mode
 
-- **Status:** superseded by [ADR-0059](0059-collapse-discovery-full-record-only.md) (product behaviour: `default` + optional `record_only`) and [ADR-0087](0087-baseline-first-evidence-backed-retirement.md) (research-backed lifecycle authority)
+- **Status:** superseded by [ADR-0059](0059-collapse-discovery-full-record-only.md) (product behaviour: `default` + optional `record_only`) and [ADR-0087](0087-baseline-first-evidence-backed-retirement.md) (explicit user approval for removal; research supports recommendation)
 - **Date:** 2026-11-19
 - **Deciders:** Gopi
 - **Related:** [ADR-0009](0009-git-aware-worktree-flow.md) (Trash + prune safety; assessor retired in [ADR-0048](0048-retire-worktree-assessor-scripts.md)), [ADR-0034](0034-project-discovery-and-retiring-run.md), [ADR-0047](0047-unknown-kind-research-and-lock.md)
 
 ## Context
 
-Multi-session repos need a safe Trace trial: observe storage and fill Item / Actions without Trash and without writing tracked agent docs. Worktree (and every kind) policy is locked Item / Actions; Full-mode Trash was gated by consent and safety rechecks under the historical mode. ADR-0087 now permits exact evidence-backed retirement in `default`, subject to current mode and all safety rechecks.
+Multi-session repos need a safe Trace trial: observe storage and fill Item / Actions without Trash and without writing tracked agent docs. Worktree (and every kind) policy is locked Item / Actions; Full-mode Trash was gated by consent and safety rechecks under the historical mode. ADR-0087 requires an explicit user yes for exact retirement in `default`, subject to current mode and all safety rechecks.
 
 ## Decision
 

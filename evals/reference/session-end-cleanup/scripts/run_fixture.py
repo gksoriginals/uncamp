@@ -71,7 +71,7 @@ def run(workspace: Path, fixture: dict) -> None:
                     "outcome": "moved",
                     "operation_id": decision["operation_id"],
                     "trash_destination": str(moved),
-                    "authorization_basis": "research",
+                    "authorization_basis": "user",
                     "evidence_ids": decision["evidence_ids"],
                 },
             })

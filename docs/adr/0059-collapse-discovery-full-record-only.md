@@ -5,7 +5,7 @@
 - **Deciders:** Gopi
 - **Related:** [ADR-0039](0039-project-discovery-vs-full-mode.md), [ADR-0049](0049-full-plugin-enact-loop.md), [ADR-0053](0053-find-rescue-consent-space-fingerprints.md), [ADR-0058](0058-harness-owned-consent-no-app-execute.md)
 
-> **Partial supersession:** SessionStart signal-diff wakes and automatic signal refresh in `full_pass` are superseded by [ADR-0064](0064-harness-owned-discovery-and-resource-scope.md). The optional `record_only` mode and other decisions below remain current.
+> **Partial supersession:** SessionStart signal-diff wakes and automatic signal refresh in `full_pass` are superseded by [ADR-0064](0064-harness-owned-discovery-and-resource-scope.md). Routine review of pre-existing baseline resources is narrowed by [ADR-0088](0088-user-directed-baseline-resource-scope.md); a user-directed removal still requires explicit approval. `record_only` previews complete, explicitly directed pre-existing changes and takes no action.
 
 ## Context
 
@@ -13,9 +13,9 @@ Live installed-product runs showed Discovery was read as “do nothing” (0/3 r
 
 ## Decision
 
-1. **One default behaviour:** always find, decide, and record Item / Actions. Removal only with item-level consent (harness ask or exact path+fingerprint). Cue/scheduling comes from hooks + SessionStart context + `find_signals --diff`, not from a mode named Full.
-2. **Optional `record_only`:** per-project setting that forbids Trash/tool-native removal (shared/team repos). Built on the same refuse path as old Discovery; suppressions and never-touch remain.
-3. **Migration:** `discovery` → `record_only`; `full` → `default`. New Configure writes `default`. App labels: “Record only” / “Clean up with consent” (stored as `record_only` / `default`).
+1. **One default behaviour:** always find, research, and record Item / Actions. Research informs the decision, but removal requires explicit user approval for the exact action. Cue/scheduling comes from hooks + SessionStart context + `find_signals --diff`, not from a mode named Full.
+2. **Optional `record_only`:** per-project setting that forbids Trash/tool-native removal (shared/team repos), and previews complete, explicitly user-directed pre-existing changes. Built on the same refuse path as old Discovery; suppressions and never-touch remain.
+3. **Migration:** `discovery` → `record_only`; `full` → `default`. New Configure writes `default`. App labels: “Record only” / “Clean up” (stored as `record_only` / `default`).
 4. **ADR-0039** Discovery vs Full is superseded for product behaviour; keep the file as history.
 
 ## Consequences

@@ -10,8 +10,8 @@ Use before setup, builds, installs, environments or other resource-producing wor
 - Read preferences and locked Item / Actions; honor suppressions.
 - Find affected resources from project context and available tools. Research unfamiliar resources: exact identity/scope, purpose, consumers, source of truth, recreation risk and native lifecycle. Do not use fixed kind/action lists.
 - Prefer authorized setup changes that make repeat work cheaper. Verify effects and record evidence. Use `tracectl setup-change-cue` when a setup edit needs review.
-- Note long-lived processes with `tracectl note-workload` and PID. At task completion (not interim/status replies), review task-created/changed resources and relevant project-known baseline resources. Baseline presence is not an exemption from researched obsolete review. Keep scope bounded; do not scan the whole Mac. SessionEnd handles eligible session-owned processes only.
-- Record scoped procedures, sources, conditions, supersession and consumers in Item / Actions. Reopen on conflict. Retire an exact resource only when current user instruction or evidence establishes the lifecycle; otherwise leave it untouched and report uncertainty.
-- Files go to macOS Trash after protection and fresh fingerprint checks; never permanently delete. `record_only` blocks disk/tool-native retirement, but eligible session-owned processes still stop through SessionEnd.
+- Note long-lived processes with `tracectl note-workload` and PID. At task end, review task-created/changed resources; leave baseline items alone unless the user directs that exact change. No whole-Mac scans. SessionEnd handles eligible session-owned processes only.
+- Record scoped procedures, sources, conditions, supersession and consumers in Item / Actions. Reopen on conflict. Research supports a recommendation, not permission. Remove only after the user explicitly approves the exact action; otherwise leave it untouched and report uncertainty.
+- Files go to Trash after protection and fresh fingerprint checks; never permanently delete. `record_only` previews complete, explicitly user-directed pre-existing changes without acting; eligible session-owned processes still stop through SessionEnd.
 
 Do not read Trace runtime internals. Leave unconfigured or opted-out projects alone. Linked worktrees share the primary project's Trace state.

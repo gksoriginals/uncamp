@@ -949,7 +949,7 @@ struct ProjectItemsCard: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Coding agents may retire resources when current project evidence or your instruction establishes the exact lifecycle. Files move to Trash after safety and fingerprint checks. Eligible session-owned processes still stop at session end in both modes. This app does not perform cleanup. Record only prevents disk and tool-managed retirement.")
+            Text("Clean up lets coding agents research the exact lifecycle, identity, consumers, and risks, then asks for your explicit yes before removal. Files move to Trash after safety and fingerprint checks. Record only previews complete, explicitly requested pre-existing changes as ‘Would retire’ with evidence and reason, but takes no disk or tool-managed action. Trace reviews resources created or changed by the task; baseline resources require your exact direction. Eligible session-owned processes still stop at session end in both modes. This app does not perform cleanup.")
         }
         .sheet(isPresented: $showIgnoredItems) {
             IgnoredItemsSheet(project: project, model: model)

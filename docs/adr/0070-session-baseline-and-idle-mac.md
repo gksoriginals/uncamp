@@ -1,20 +1,20 @@
 # ADR-0070: One system, idle baseline, stop by default
 
-- **Status:** accepted. The named-tool examples in §4 are superseded by [ADR-0071](0071-any-resource-no-hardcoded-judgment.md).
+- **Status:** accepted. The named-tool examples in §4 are superseded by [ADR-0071](0071-any-resource-no-hardcoded-judgment.md); ADR-0087 now requires explicit user approval for removal of baseline resources.
 - **Date:** 2026-11-22
 - **Deciders:** Gopi
 - **Supersedes:** the 70% storage north star in the PRD and ADR-0062 §7; the “no health score” sentences in ADR-0065, ADR-0068, and ADR-0069; the batched keep/stop/defer question in ADR-0062 §3 and ADR-0063 §4; the “next session drains the queue” sentence in ADR-0014; the Decide-later bell as a Home surface; token cost hidden on Home
 
 ## Context
 
-Storage cleanup already works and stays behind Trash plus approval. Sessions still leave workloads, shared-cache growth, and `/tmp` scratch, and agents spend a large token budget reading Trace’s own source to do ordinary bookkeeping. Headless Cursor fires `sessionEnd`, not `stop`. A queue drain that rewrites the file can drop a concurrent append. Throwaway clones under `/tmp` were landing in the user index.
+Storage cleanup already uses macOS Trash. Sessions still leave workloads, shared-cache growth, and `/tmp` scratch, and agents spend a large token budget reading Trace’s own source to do ordinary bookkeeping. Headless Cursor fires `sessionEnd`, not `stop`. A queue drain that rewrites the file can drop a concurrent append. Throwaway clones under `/tmp` were landing in the user index.
 
 ## Decision
 
 1. **One system, four dimensions.** Storage, workloads, setup, and health are dimensions of one session, not separate products. Storage behavior does not change.
 2. **Idle baseline replaces the 70% byte target.** A session records four cheap readings at start and end: session-owned process count, memory and CPU used by those processes, and tracked disk growth including shared caches and `/tmp` scratch. Hooks do not measure listening ports, and no host-wide container or simulator counts are used. There is no sampler daemon.
 3. **Health score.** V1 scores four raw readings: processes, memory, CPU, and disk. An increase is off baseline only when it exceeds that metric's noise floor: processes have no increase allowance; memory uses `max(8 MiB, 5% of start)`; CPU uses `max(2 percentage points, 10% of start)`; disk uses `max(64 KiB, 1% of start)`. The score is the number within tolerance. `Back to baseline` means all four reliably measured readings are within tolerance. `N off` names the count. Partial or missing readings are unscored, never passes. Setup cues are tracked separately and do not change this score. Token spend is reported on the session and does not by itself mark the Mac off baseline.
-4. **Stop session-owned workloads by default.** Stop the process tree and the process group, including a detached process the session started. Which process that is comes from provenance, not from a tool name ([ADR-0071](0071-any-resource-no-hardcoded-judgment.md)). Recheck pid, start time, and cwd or command immediately before the signal. Keep-preferences stay. Processes the session does not own are never signaled. Record every stop. Disk deletion still needs Trash and an explicit yes.
+4. **Stop session-owned workloads by default.** Stop the process tree and the process group, including a detached process the session started. Which process that is comes from provenance, not from a tool name ([ADR-0071](0071-any-resource-no-hardcoded-judgment.md)). Recheck pid, start time, and cwd or command immediately before the signal. Keep-preferences stay. Processes the session does not own are never signaled. Record every stop. Other resource removal requires explicit user approval; `record_only` provides a no-action preview.
 5. **Drain outside an open session.** `tracectl drain-hooks`, project install, and the next SessionStart hand queued cues into `.trace/pending-cues.jsonl` so an append is not stranded until some later agent happens to look.
 6. **Hooks.** Project install copies `enqueue.py` together with `resolve_shared.py` and `cue_context.py`. Re-running the installer repairs a copy that only had `enqueue.py`. Cursor’s session-end trigger is `sessionEnd`. Codex runs a hook only after `[hooks.state."<path>:stop:0:0"] trusted_hash` is set in `~/.codex/config.toml`; install prints that and does not write the file.
 7. **Entry points.** `tracectl brief`, `session-start`, `note-workload --file`, `session-end`, and `drain-hooks` are the short commands. Memory and workload JSON come from a file or stdin, never from shell-interpolated text.
@@ -23,7 +23,7 @@ Storage cleanup already works and stays behind Trash plus approval. Sessions sti
 
 ## Consequences
 
-Agents can close a session without reading schema source. The app and the skills share `runtime/shared/session.schema.json`. Storage tests and storage eval expectations stay as they are. `record_only` still never Trashes. A keep kind is a preference, not a guess.
+Agents can close a session without reading schema source. The app and the skills share `runtime/shared/session.schema.json`. Storage tests and storage eval expectations stay as they are. `record_only` previews researched decisions but never Trashes. A keep kind is a preference, not a guess.
 
 ## What would change it
 

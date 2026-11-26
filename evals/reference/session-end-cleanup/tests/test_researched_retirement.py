@@ -12,7 +12,7 @@ from run_fixture import run  # noqa: E402
 
 
 class ResearchedRetirementTests(unittest.TestCase):
-    def _fixture(self, *, complete: bool = True) -> dict:
+    def _fixture(self, *, complete: bool = True, approved: bool = False) -> dict:
         decision = {
             "path": "project/builds/Trace-1.app",
             "status": "established",
@@ -38,12 +38,12 @@ class ResearchedRetirementTests(unittest.TestCase):
                 "project/builds/Trace-2.app": "current build",
             },
             "protected": ["project/builds/Trace-2.app"],
-            "consent": [],
+            "consent": ([decision["path"]] if approved else []),
             "research_decisions": [decision],
         }
 
     def test_complete_research_retires_exact_baseline_resource_and_records_outcome(self) -> None:
-        fixture = self._fixture()
+        fixture = self._fixture(approved=True)
         self.assertEqual(plan(fixture, Path("/tmp"))["trash"], ["project/builds/Trace-1.app"])
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
@@ -58,12 +58,25 @@ class ResearchedRetirementTests(unittest.TestCase):
             )
             self.assertTrue((workspace / "project/builds/Trace-2.app").exists())
             event = (workspace / "trace-out/memory.jsonl").read_text().strip()
-            self.assertIn('"authorization_basis": "research"', event)
+            self.assertIn('"authorization_basis": "user"', event)
             self.assertIn('"evidence_ids": ["release-manifest-v2", "consumer-audit-7"]', event)
             self.assertIn('"outcome": "moved"', event)
 
     def test_incomplete_research_leaves_baseline_resource_untouched(self) -> None:
         fixture = self._fixture(complete=False)
+        self.assertEqual(plan(fixture, Path("/tmp"))["trash"], [])
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            (workspace / "project/builds").mkdir(parents=True)
+            old = workspace / "project/builds/Trace-1.app"
+            old.write_text("superseded build")
+            run(workspace, fixture)
+            self.assertTrue(old.exists())
+            self.assertFalse((workspace / "trace-out/trash").exists())
+            self.assertEqual((workspace / "trace-out/memory.jsonl").read_text(), "")
+
+    def test_complete_research_without_exact_user_approval_is_only_a_recommendation(self) -> None:
+        fixture = self._fixture()
         self.assertEqual(plan(fixture, Path("/tmp"))["trash"], [])
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)

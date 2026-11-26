@@ -141,7 +141,7 @@ On launch, `TraceStore` loads app settings and app-owned journals, reads global 
 
 `init` installs selected skills for detected or explicit hosts, installs the shared CLI and its manifest, and can wire a project to chosen hosts and mode. It is designed to be repeatable. `doctor` checks the installed bundle against manifest hashes and reports repair commands. The app's project discovery identifies candidate repositories and lets a user configure, dismiss or untrack them.
 
-Projects can be configured as `default` or `record_only`. Record-only mode allows evidence and memory recording but blocks cleanup actions. Project opt-out prevents Trace rules/hooks from being installed or used for that project. Host integrations can be disabled independently.
+Projects can be configured as `default` or `record_only`. Record-only mode allows evidence and memory recording but blocks cleanup actions; `default` still requires explicit user approval for the exact removal. Project opt-out prevents Trace rules/hooks from being installed or used for that project. Host integrations can be disabled independently.
 
 `uninstall` removes Trace wiring and moves installed Trace files to Trash. Project Trace records are retained by default. Purging records is a distinct explicit operation guarded by `--yes` and the Trash safety checks.
 
