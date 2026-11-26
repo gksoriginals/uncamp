@@ -19,8 +19,11 @@ final class TraceStore: ObservableObject {
     @Published private(set) var eventsByProject: [String: [MemoryEvent]] = [:]
     @Published private(set) var latestTraceChangeAtByProject: [String: Date] = [:]
     @Published private(set) var statusTotals: TraceStatusTotals?
+    @Published private(set) var insights: InsightsSnapshot?
     private var categoriesByProject: [String: [String: ItemCategory]] = [:]
     private(set) var isRefreshing = false
+    private var lastRefreshAt: Date?
+    private var hasLoadedPreferences = false
 
     let database: AppDatabase
     let cliClient: TraceCLIClient
@@ -65,6 +68,8 @@ final class TraceStore: ObservableObject {
         let nextProjects = uniqueProjects(status.projects)
         if projects != nextProjects { projects = nextProjects }
         if statusTotals != status.totals { statusTotals = status.totals }
+        let nextInsights = status.insights.map(InsightsSnapshot.init(status:))
+        if insights != nextInsights { insights = nextInsights }
 
         let projectByRoot = Dictionary(uniqueKeysWithValues: nextProjects.map {
             (normalizedProjectRoot(projectRoot(for: $0)), $0)
@@ -152,6 +157,7 @@ final class TraceStore: ObservableObject {
         sessionsByProject = [:]
         latestTraceChangeAtByProject = [:]
         statusTotals = nil
+        insights = nil
     }
 
     func uniqueProjects(_ candidates: [ProjectIndexRow]) -> [ProjectIndexRow] {
@@ -204,21 +210,49 @@ final class TraceStore: ObservableObject {
         if skillsOptIn != nextSkillsOptIn { skillsOptIn = nextSkillsOptIn }
     }
 
-    func refreshAutomatically() async {
+    func refreshAutomaticallyIfStale(minInterval: TimeInterval) async {
+        if let lastRefreshAt, Date().timeIntervalSince(lastRefreshAt) < minInterval {
+            return
+        }
+        await refreshAutomatically(isBackgroundTick: true)
+    }
+
+    func refreshAutomatically(isBackgroundTick: Bool = false) async {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer {
             isRefreshing = false
+            lastRefreshAt = Date()
         }
-        prepareRefresh(reloadSettings: true)
-        await loadAppPreferences()
+        await prepareRefreshAsync(reloadSettings: true)
+        if !isBackgroundTick || !hasLoadedPreferences {
+            await loadAppPreferences()
+            hasLoadedPreferences = true
+        }
         do {
             let response = try await cliClient.status()
             try applyStatus(data: response.data)
-            await loadSessionInsights()
+            if !isBackgroundTick || sessionsByProject.isEmpty {
+                await loadSessionInsights()
+            }
         } catch {
             applyRefreshError(error)
         }
+    }
+
+    private func prepareRefreshAsync(reloadSettings: Bool) async {
+        if loadError != nil { loadError = nil }
+        let db = database
+        let loaded = await Task.detached(priority: .utility) {
+            (
+                db.loadJournal(),
+                db.loadRunHistory(),
+                reloadSettings ? db.loadSettings() : nil
+            )
+        }.value
+        if journal != loaded.0 { journal = loaded.0 }
+        if runHistory != loaded.1 { runHistory = loaded.1 }
+        if let nextSettings = loaded.2, settings != nextSettings { settings = nextSettings }
     }
 
     func markSetupComplete() async {
@@ -244,6 +278,7 @@ private struct TraceStatusResponse: Decodable {
     let decide_later: [DecideLaterItem]
     let activity: [StatusActivity]
     let totals: TraceStatusTotals
+    let insights: StatusInsightsPayload?
 }
 
 private struct StatusItem: Decodable {

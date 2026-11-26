@@ -4,6 +4,7 @@ struct RootView: View {
     @ObservedObject var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openSettings) private var openSettings
+    @State private var hasScannedOnLaunch = false
 
     var body: some View {
         Group {
@@ -19,12 +20,19 @@ struct RootView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            await model.scanForProjects()
+            if !hasScannedOnLaunch {
+                hasScannedOnLaunch = true
+                await model.scanForProjects()
+            }
             while !Task.isCancelled {
                 if !model.supervisor.isBusy {
-                    await model.store.refreshAutomatically()
+                    await model.store.refreshAutomaticallyIfStale(minInterval: 60)
                 }
-                do { try await Task.sleep(for: .seconds(15)) } catch { break }
+                do {
+                    try await Task.sleep(for: .seconds(120), tolerance: .seconds(15))
+                } catch {
+                    break
+                }
             }
         }
         .frame(minWidth: 780, minHeight: 560)
@@ -42,7 +50,8 @@ struct RootView: View {
             AgentActivityBanner(model: model)
             destinationView
         }
-        .navigationTitle(navigationTitle)
+        .navigationTitle("")
+        .toolbarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder
@@ -66,14 +75,6 @@ struct RootView: View {
                     }
                 }
         }
-    }
-
-    private var navigationTitle: String {
-        if let id = model.selectedProjectID,
-           let project = model.store.projects.first(where: { $0.id == id }) {
-            return project.displayName
-        }
-        return "Insights"
     }
 
 }

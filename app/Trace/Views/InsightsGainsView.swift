@@ -5,235 +5,200 @@ struct InsightsView: View {
     @State private var selectedProjectIDs: Set<String>?
     @State private var selectedAgent: String?
     @State private var period: GainPeriod = .ninetyDays
+    @State private var cachedSnapshot: InsightsSnapshot?
+    @State private var cachedAgents: [String] = []
 
     private var store: TraceStore { model.store }
-    private var projectNames: [String: String] {
-        Dictionary(uniqueKeysWithValues: store.projects.map { ($0.id, $0.displayName) })
+
+    private var usesUnfilteredCLI: Bool {
+        selectedProjectIDs == nil && selectedAgent == nil && period == .all
     }
 
-    private var sessions: [GainSession] {
-        store.projects.flatMap { project in
-            (store.sessionsByProject[project.id] ?? []).compactMap { value in
-                guard let date = ActivitySummary.date(value.endedAt ?? value.startedAt) else { return nil }
-                return GainSession(
-                    id: "\(project.id):\(value.id)", sessionID: value.id, projectID: project.id,
-                    projectName: project.displayName, date: date, agent: value.agent ?? "unknown",
-                    passed: value.healthPassed, reliability: value.healthReliability, ended: value.endedAt != nil,
-                    metrics: value.metrics, stopped: value.stoppedWork.count
-                )
-            }
-        }.filter { session in
-            (selectedProjectIDs?.contains(session.projectID) ?? true)
-                && (selectedAgent == nil || selectedAgent == session.agent)
-                && (period.cutoff.map { session.date >= $0 } ?? true)
-        }.sorted { $0.date < $1.date }
+    private var snapshot: InsightsSnapshot {
+        cachedSnapshot ?? computeSnapshot()
     }
 
-    private var completed: [GainSession] { sessions.filter(\.ended) }
-    private var returned: [GainSession] {
-        completed.filter { $0.reliability == "reliable" && $0.passed == true }
-    }
     private var agents: [String] {
-        Array(Set(store.projects.flatMap { store.sessionsByProject[$0.id] ?? [] }
-            .compactMap(\.agent).filter { !$0.isEmpty && $0 != "unknown" })).sorted()
-    }
-    private var conditionGains: [ConditionGain] {
-        ["processes", "memory_bytes", "cpu_percent", "disk_bytes"].compactMap { id in
-            let count = completed.reduce(0) { total, session in
-                guard let reading = session.metrics.first(where: { $0.id == id }),
-                      (reading.reliability ?? session.reliability) == "reliable", !reading.off else { return total }
-                return total + 1
-            }
-            return count > 0 ? ConditionGain(id: id, title: metricTitle(id), count: count) : nil
-        }
-    }
-    private var stopped: [GainSession] { completed.filter { $0.stopped > 0 } }
-    private var trashReadings: [TrashGain] {
-        let sessionsByID = Dictionary(grouping: sessions, by: \.sessionID)
-        return store.activity.items.compactMap { item -> TrashGain? in
-            guard item.kind == .cleaned, let sessionID = item.sessionId,
-                  item.bytes.map({ $0 > 0 }) == true,
-                  item.projectId.map({ selectedProjectIDs?.contains($0) ?? true }) ?? false,
-                  selectedAgent == nil || sessionsByID[sessionID]?.first?.agent == selectedAgent,
-                  let date = ActivitySummary.date(item.at), period.cutoff.map({ date >= $0 }) ?? true,
-                  let projectID = item.projectId, let bytes = item.bytes else { return nil }
-            return TrashGain(id: item.id, date: date, projectID: projectID, projectName: projectTitle(projectID), bytes: bytes)
-        }
+        cachedAgents
     }
 
-    private var stoppedTotal: Int { stopped.reduce(0) { $0 + $1.stopped } }
-    private var trashedBytes: Int { trashReadings.reduce(0) { $0 + $1.bytes } }
-    private var insightMetrics: [InsightMetric] {
-        var values: [InsightMetric] = []
-        if !returned.isEmpty {
-            values.append(InsightMetric(
-                id: "baseline", title: "Back to baseline", value: returned.count.formatted(), unit: quantity(returned.count, "session"),
-                symbol: "arrow.uturn.backward.circle.fill", detail: projectSummary(returned.map(\.projectID)),
-                accessibility: "Reliable completed sessions that returned to baseline"
-            ))
+    private func computeSnapshot() -> InsightsSnapshot {
+        if usesUnfilteredCLI, let insights = store.insights {
+            return insights
         }
-        if !conditionGains.isEmpty {
-            let total = conditionGains.reduce(0) { $0 + $1.count }
-            let breakdown = conditionGains.map { "\($0.title) \($0.count)" }.joined(separator: " · ")
-            values.append(InsightMetric(
-                id: "conditions", title: "Conditions in range", value: total.formatted(), unit: quantity(total, "reading"),
-                symbol: "waveform.path.ecg", detail: breakdown,
-                accessibility: "Reliable condition readings within tolerance. \(breakdown)"
-            ))
-        }
-        if stoppedTotal > 0 {
-            values.append(InsightMetric(
-                id: "workloads", title: "Workloads stopped", value: stoppedTotal.formatted(), unit: quantity(stoppedTotal, "workload"),
-                symbol: "stop.circle.fill", detail: projectSummary(stopped.map(\.projectID)),
-                accessibility: "Session-owned workloads stopped at session end"
-            ))
-        }
-        if !trashReadings.isEmpty {
-            let byteParts = ByteCountFormatter.string(fromByteCount: Int64(trashedBytes), countStyle: .file)
-                .split(whereSeparator: \.isWhitespace)
-            let value = byteParts.first.map(String.init) ?? trashedBytes.formatted()
-            let unit = byteParts.dropFirst().map(String.init).joined(separator: " ")
-            values.append(InsightMetric(
-                id: "trash", title: "Moved to Trash", value: value, unit: unit,
-                symbol: "trash.fill", detail: "\(trashReadings.count.formatted()) \(quantity(trashReadings.count, "item")) moved",
-                accessibility: "Known positive bytes moved to Trash after approval. This is not a measurement of free space gained"
-            ))
-        }
-        return values
+        return InsightsComposer.compose(
+            projects: store.projects,
+            sessionsByProject: store.sessionsByProject,
+            activity: store.activity,
+            selectedProjectIDs: selectedProjectIDs,
+            selectedAgent: selectedAgent,
+            periodCutoff: period.cutoff
+        )
     }
 
-    private var metricRows: [InsightMetricRow] {
-        stride(from: 0, to: insightMetrics.count, by: 2).map { index in
-            InsightMetricRow(metrics: Array(insightMetrics[index..<min(index + 2, insightMetrics.count)]))
-        }
+    private func recomputeCache() {
+        cachedSnapshot = computeSnapshot()
+        cachedAgents = Array(Set(store.projects.flatMap { store.sessionsByProject[$0.id] ?? [] }
+            .compactMap(\.agent).map(InsightsComposer.normalizeAgent)
+            .filter { !$0.isEmpty && $0 != "unknown" })).sorted()
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: TraceSpace.md) {
+        VStack(spacing: 0) {
+            TracePageBar(height: 52) {
+                Text("Insights")
+                    .font(TraceType.section)
+                    .foregroundStyle(TraceColor.textPrimary)
+            } trailing: {
+                HStack(spacing: TraceSpace.sm) {
+                    filterMenus
+                    Button {
+                        Task { await store.refreshAutomatically() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(TraceColor.textSecondary)
+                            .frame(width: 27, height: 27)
+                            .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Refresh insights")
+                }
+            }
+            .overlay(alignment: .bottom) {
+                Divider().overlay(TraceColor.line)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: TraceSpace.lg) {
                     if let error = store.loadError {
-                        TraceStatusBanner(kind: .error, title: "Could not load local files", detail: error,
-                            primaryTitle: "Try again", primaryAction: { Task { await store.refreshAutomatically() } })
+                        TraceStatusBanner(
+                            kind: .error,
+                            title: "Could not load local files",
+                            detail: error,
+                            primaryTitle: "Try again",
+                            primaryAction: { Task { await store.refreshAutomatically() } }
+                        )
                     }
 
-                    filters
-
-                    if sessions.isEmpty {
+                    if !snapshot.hasSessions && snapshot.kpis.isEmpty && store.insights == nil {
                         ContentUnavailableView("No session records", systemImage: "clock")
                             .frame(maxWidth: .infinity, minHeight: 260)
-                    } else if insightMetrics.isEmpty {
-                        ContentUnavailableView("No verified gains", systemImage: "sparkles")
-                            .frame(maxWidth: .infinity, minHeight: 260)
                     } else {
-                        outcomeGrid(minimumCardHeight: 176)
+                        kpiStrip(snapshot.displayKPIs)
+
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .top, spacing: TraceSpace.md) {
+                                visualColumn(snapshot)
+                                    .frame(minWidth: 280, idealWidth: 320, maxWidth: 360, alignment: .top)
+                                recentOutcomes(snapshot.recent)
+                                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                            }
+                            .frame(minWidth: 720)
+
+                            VStack(alignment: .leading, spacing: TraceSpace.md) {
+                                visualColumn(snapshot)
+                                recentOutcomes(snapshot.recent)
+                            }
+                        }
                     }
                 }
-            .padding(.horizontal, TraceSpace.windowPad)
-            .padding(.vertical, TraceSpace.md)
-            .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, TraceSpace.windowPad)
+                .padding(.vertical, TraceSpace.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.never)
         }
-        .scrollIndicators(.never)
-        .background(Color.clear)
+        .background(TraceColor.canvas)
+        .navigationTitle("")
+        .onAppear { recomputeCache() }
+        .onChange(of: selectedProjectIDs) { _, _ in recomputeCache() }
+        .onChange(of: selectedAgent) { _, _ in recomputeCache() }
+        .onChange(of: period) { _, _ in recomputeCache() }
+        .onChange(of: store.insights) { _, _ in recomputeCache() }
+        .onChange(of: store.sessionsByProject) { _, _ in recomputeCache() }
+        .onChange(of: store.activity) { _, _ in recomputeCache() }
         .onChange(of: store.projects.map(\.id)) { _, ids in
-            guard var selected = selectedProjectIDs else { return }
+            guard var selected = selectedProjectIDs else {
+                recomputeCache()
+                return
+            }
             selected.formIntersection(Set(ids))
             selectedProjectIDs = selected == Set(ids) ? nil : selected
+            recomputeCache()
         }
     }
 
-    private var filters: some View {
-        HStack(spacing: TraceSpace.xs) {
-            Menu {
-                Button("All projects") { selectedProjectIDs = nil }
-                Divider()
-                ForEach(store.projects) { project in Toggle(project.displayName, isOn: projectBinding(project.id)) }
-            } label: {
-                FilterControlLabel(title: projectFilterTitle, symbol: "folder")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .accessibilityLabel("Project filter")
-            .accessibilityValue(projectFilterTitle)
-            .accessibilityHint("Choose which projects to include")
+    // MARK: - Filters (toolbar, matching design)
 
-            Menu {
-                ForEach(GainPeriod.allCases) { value in
-                    Button {
-                        period = value
-                    } label: {
-                        if period == value { Label(value.title, systemImage: "checkmark") }
-                        else { Text(value.title) }
-                    }
-                }
-            } label: {
-                FilterControlLabel(title: period.title, symbol: "calendar")
+    @ViewBuilder
+    private var filterMenus: some View {
+        Menu {
+            Button("All projects") { selectedProjectIDs = nil }
+            Divider()
+            ForEach(store.projects) { project in
+                Toggle(project.displayName, isOn: projectBinding(project.id))
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .accessibilityLabel("Period filter")
-            .accessibilityValue(period.title)
-            .accessibilityHint("Choose the date range")
-
-            Menu {
-                Button {
-                    selectedAgent = nil
-                } label: {
-                    if selectedAgent == nil { Label("All agents", systemImage: "checkmark") }
-                    else { Text("All agents") }
-                }
-                if !agents.isEmpty { Divider() }
-                ForEach(agents, id: \.self) { agent in
-                    let title = AgentKind(rawValue: agent)?.title ?? agent.capitalized
-                    Button {
-                        selectedAgent = agent
-                    } label: {
-                        if selectedAgent == agent { Label(title, systemImage: "checkmark") }
-                        else { Text(title) }
-                    }
-                }
-            } label: {
-                FilterControlLabel(
-                    title: selectedAgent.map { AgentKind(rawValue: $0)?.title ?? $0.capitalized } ?? "All agents",
-                    symbol: "cpu"
-                )
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .accessibilityLabel("Agent filter")
-            .accessibilityValue(selectedAgent.map { AgentKind(rawValue: $0)?.title ?? $0.capitalized } ?? "All agents")
-            .accessibilityHint("Choose which agent sessions to include")
+        } label: {
+            FilterControlLabel(title: projectFilterTitle, symbol: "folder")
         }
-        .font(TraceType.caption)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Project filter")
+        .accessibilityValue(projectFilterTitle)
+
+        Menu {
+            ForEach(GainPeriod.allCases) { value in
+                Button {
+                    period = value
+                } label: {
+                    if period == value { Label(value.title, systemImage: "checkmark") }
+                    else { Text(value.title) }
+                }
+            }
+        } label: {
+            FilterControlLabel(title: period.title, symbol: "calendar")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Period filter")
+        .accessibilityValue(period.title)
+
+        Menu {
+            Button {
+                selectedAgent = nil
+            } label: {
+                if selectedAgent == nil { Label("All agents", systemImage: "checkmark") }
+                else { Text("All agents") }
+            }
+            if !agents.isEmpty { Divider() }
+            ForEach(agents, id: \.self) { agent in
+                let title = AgentKind(rawValue: agent)?.title ?? agent.capitalized
+                Button {
+                    selectedAgent = agent
+                } label: {
+                    if selectedAgent == agent { Label(title, systemImage: "checkmark") }
+                    else { Text(title) }
+                }
+            }
+        } label: {
+            FilterControlLabel(
+                title: selectedAgent.map { AgentKind(rawValue: $0)?.title ?? $0.capitalized } ?? "All agents",
+                symbol: "cpu"
+            )
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Agent filter")
+        .accessibilityValue(selectedAgent.map { AgentKind(rawValue: $0)?.title ?? $0.capitalized } ?? "All agents")
     }
 
     private var projectFilterTitle: String {
         guard let selectedProjectIDs else { return "All projects" }
-        if selectedProjectIDs.count == 1, let id = selectedProjectIDs.first { return projectTitle(id) }
+        if selectedProjectIDs.count == 1, let id = selectedProjectIDs.first {
+            return store.projects.first(where: { $0.id == id })?.displayName ?? id
+        }
         return "\(selectedProjectIDs.count) projects"
-    }
-
-    private func outcomeGrid(minimumCardHeight: CGFloat) -> some View {
-        ViewThatFits(in: .horizontal) {
-            metricGrid(minimumCardHeight: minimumCardHeight)
-                .frame(minWidth: 500)
-            metricGrid(minimumCardHeight: minimumCardHeight)
-                .frame(minWidth: 0)
-        }
-    }
-
-    private func metricGrid(minimumCardHeight: CGFloat) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: TraceSpace.md, verticalSpacing: TraceSpace.md) {
-            ForEach(metricRows) { row in
-                GridRow {
-                    ForEach(row.metrics) { metric in
-                        InsightOutcomeCard(metric: metric, minimumHeight: minimumCardHeight)
-                            .gridCellColumns(row.metrics.count == 1 ? 2 : 1)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func projectBinding(_ id: String) -> Binding<Bool> {
@@ -245,83 +210,315 @@ struct InsightsView: View {
         }
     }
 
-    private func projectSummary(_ ids: [String]) -> String? {
-        let names = Array(Set(ids.map(projectTitle))).sorted()
-        guard !names.isEmpty else { return nil }
-        if names.count == 1 { return names[0] }
-        return "Across \(names.count) projects"
-    }
+    // MARK: - KPI strip
 
-    private func projectTitle(_ id: String) -> String {
-        if let title = projectNames[id] { return title }
-        if let range = id.range(of: "-[0-9a-fA-F]{4,16}$", options: .regularExpression) {
-            let cleaned = String(id[..<range.lowerBound])
-            if !cleaned.isEmpty { return cleaned }
-        }
-        return id
-    }
+    private func kpiStrip(_ metrics: [InsightsSnapshot.KPI]) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: TraceSpace.md) {
+                ForEach(metrics) { metric in
+                    InsightKPICard(metric: metric)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(minWidth: 720)
 
-    private func metricTitle(_ id: String) -> String {
-        switch id {
-        case "processes": "Processes"
-        case "memory_bytes": "Memory"
-        case "cpu_percent": "CPU"
-        case "disk_bytes": "Disk"
-        default: id.replacingOccurrences(of: "_", with: " ").capitalized
+            LazyVGrid(
+                columns: [GridItem(.flexible()), GridItem(.flexible())],
+                spacing: TraceSpace.md
+            ) {
+                ForEach(metrics) { metric in
+                    InsightKPICard(metric: metric)
+                }
+            }
         }
     }
 
-    private func quantity(_ count: Int, _ singular: String) -> String {
-        count == 1 ? singular : "\(singular)s"
+    // MARK: - Visual column + table
+
+    @ViewBuilder
+    private func visualColumn(_ snapshot: InsightsSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: TraceSpace.md) {
+            BaselineHealthCard(baseline: snapshot.displayBaseline)
+            AgentBreakdownCard(agents: snapshot.agents)
+        }
+    }
+
+    private func recentOutcomes(_ rows: [InsightsSnapshot.SessionOutcome]) -> some View {
+        VStack(alignment: .leading, spacing: TraceSpace.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Recent Session Outcomes")
+                    .font(TraceType.section)
+                    .foregroundStyle(TraceColor.textPrimary)
+                Spacer(minLength: 0)
+                Text(rows.isEmpty ? "No sessions" : "Last \(rows.count) sessions")
+                    .font(TraceType.caption)
+                    .foregroundStyle(TraceColor.textSecondary)
+            }
+
+            VStack(spacing: 0) {
+                SessionOutcomeHeader()
+                if rows.isEmpty {
+                    Text("No completed sessions in this filter.")
+                        .font(TraceType.body)
+                        .foregroundStyle(TraceColor.textSecondary)
+                        .padding(TraceSpace.lg)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        SessionOutcomeRow(row: row)
+                        if index < rows.count - 1 {
+                            Divider().overlay(TraceColor.line)
+                        }
+                    }
+                }
+            }
+            .background(TracePanelSurface(radius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
     }
 }
 
-private struct InsightOutcomeCard: View {
-    let metric: InsightMetric
-    let minimumHeight: CGFloat
+// MARK: - Cards
+
+private struct InsightKPICard: View {
+    let metric: InsightsSnapshot.KPI
 
     var body: some View {
-        VStack(alignment: .leading, spacing: TraceSpace.md) {
+        VStack(alignment: .leading, spacing: TraceSpace.sm) {
             HStack(spacing: TraceSpace.sm) {
                 Image(systemName: metric.symbol)
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(TraceColor.safe)
                     .accessibilityHidden(true)
                 Text(metric.title)
-                    .font(TraceType.section)
+                    .font(TraceType.caption)
                     .foregroundStyle(TraceColor.textPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
 
             HStack(alignment: .firstTextBaseline, spacing: TraceSpace.xs) {
                 Text(metric.value)
-                    .font(TraceType.metric)
+                    .font(.system(size: 26, weight: .semibold).monospacedDigit())
                     .foregroundStyle(TraceColor.textPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.72)
+                    .minimumScaleFactor(0.75)
                 Text(metric.unit)
-                    .font(TraceType.bodyMedium)
+                    .font(TraceType.caption)
                     .foregroundStyle(TraceColor.textSecondary)
                     .lineLimit(1)
             }
 
-            if let detail = metric.detail {
-                Text(detail)
-                    .font(TraceType.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-                    .lineLimit(1)
-                    .padding(.top, TraceSpace.xs)
-            }
+            Text(metric.detail)
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+                .lineLimit(1)
         }
-        .padding(TraceSpace.lg)
-        .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
+        .padding(TraceSpace.md)
+        .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
         .background(TracePanelSurface(radius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(metric.accessibility)
-        .accessibilityValue([metric.value, metric.unit, metric.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([metric.value, metric.unit, metric.detail].joined(separator: ", "))
         .accessibilityHint(metric.id == "trash" ? "Moved to Trash is not a measurement of free space gained." : "")
+    }
+}
+
+private struct BaselineHealthCard: View {
+    let baseline: InsightsSnapshot.BaselineHealth
+
+    var body: some View {
+        HStack(spacing: TraceSpace.lg) {
+            ZStack {
+                Circle()
+                    .stroke(TraceColor.elevated, lineWidth: 10)
+                Circle()
+                    .trim(from: 0, to: CGFloat(baseline.percent) / 100)
+                    .stroke(
+                        baseline.isHealthy ? TraceColor.safe : TraceColor.review,
+                        style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                Text("\(baseline.percent)%")
+                    .font(.system(size: 18, weight: .bold).monospacedDigit())
+                    .foregroundStyle(TraceColor.textPrimary)
+            }
+            .frame(width: 88, height: 88)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: TraceSpace.xs) {
+                Text("Mac Idle Baseline")
+                    .font(TraceType.section)
+                    .foregroundStyle(TraceColor.textPrimary)
+                Text(baseline.subtitle)
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(baseline.isHealthy ? "Healthy" : "Needs review")
+                    .font(TraceType.caption)
+                    .foregroundStyle(baseline.isHealthy ? TraceColor.safe : TraceColor.review)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        (baseline.isHealthy ? TraceColor.safe : TraceColor.review).opacity(0.12),
+                        in: Capsule()
+                    )
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(TraceSpace.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TracePanelSurface(radius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Mac Idle Baseline")
+        .accessibilityValue("\(baseline.percent) percent. \(baseline.subtitle). \(baseline.isHealthy ? "Healthy" : "Needs review")")
+    }
+}
+
+private struct AgentBreakdownCard: View {
+    let agents: [InsightsSnapshot.AgentBreakdown]
+
+    private var maxSessions: Int {
+        max(agents.map(\.sessionCount).max() ?? 1, 1)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.md) {
+            Text("Sessions by Coding Agent")
+                .font(TraceType.section)
+                .foregroundStyle(TraceColor.textPrimary)
+
+            if agents.isEmpty {
+                Text("No completed agent sessions in this filter.")
+                    .font(TraceType.meta)
+                    .foregroundStyle(TraceColor.textSecondary)
+            } else {
+                ForEach(agents) { agent in
+                    HStack(alignment: .center, spacing: TraceSpace.sm) {
+                        if let kind = agent.kind {
+                            CodingAgentLogoView(agent: kind, size: 18)
+                        } else {
+                            Image(systemName: "cpu")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(TraceColor.textSecondary)
+                                .frame(width: 18, height: 18)
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(agent.title)
+                                    .font(TraceType.caption)
+                                    .foregroundStyle(TraceColor.textPrimary)
+                                Spacer(minLength: 0)
+                                Text(agent.meta)
+                                    .font(TraceType.caption)
+                                    .foregroundStyle(TraceColor.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(TraceColor.elevated)
+                                    Capsule()
+                                        .fill(TraceColor.brand.opacity(0.85))
+                                        .frame(width: max(8, geo.size.width * CGFloat(agent.sessionCount) / CGFloat(maxSessions)))
+                                }
+                            }
+                            .frame(height: 6)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(agent.title)
+                    .accessibilityValue(agent.meta)
+                }
+            }
+        }
+        .padding(TraceSpace.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(TracePanelSurface(radius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+private struct SessionOutcomeHeader: View {
+    var body: some View {
+        HStack(spacing: TraceSpace.sm) {
+            Text("Project").frame(maxWidth: .infinity, alignment: .leading)
+            Text("Agent").frame(width: 110, alignment: .leading)
+            Text("Outcome").frame(width: 88, alignment: .leading)
+            Text("Impact").frame(width: 72, alignment: .trailing)
+            Text("When").frame(width: 72, alignment: .trailing)
+        }
+        .font(TraceType.caption)
+        .foregroundStyle(TraceColor.textSecondary)
+        .padding(.horizontal, TraceSpace.md)
+        .padding(.vertical, TraceSpace.sm)
+    }
+}
+
+private struct SessionOutcomeRow: View {
+    let row: InsightsSnapshot.SessionOutcome
+
+    var body: some View {
+        HStack(spacing: TraceSpace.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "folder")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .accessibilityHidden(true)
+                Text(row.projectName)
+                    .font(TraceType.caption)
+                    .foregroundStyle(TraceColor.textPrimary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 6) {
+                if let kind = AgentKind(rawValue: row.agentKey) {
+                    CodingAgentLogoView(agent: kind, size: 14)
+                }
+                Text(row.agentTitle)
+                    .font(TraceType.caption)
+                    .foregroundStyle(TraceColor.textPrimary)
+                    .lineLimit(1)
+            }
+            .frame(width: 110, alignment: .leading)
+
+            OutcomeBadge(outcome: row.outcome)
+                .frame(width: 88, alignment: .leading)
+
+            Text(row.impact)
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textPrimary)
+                .frame(width: 72, alignment: .trailing)
+                .lineLimit(1)
+
+            Text(row.whenLabel)
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+                .frame(width: 72, alignment: .trailing)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, TraceSpace.md)
+        .padding(.vertical, 10)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(row.projectName), \(row.agentTitle), \(row.outcome.rawValue), \(row.impact), \(row.whenLabel)")
+    }
+}
+
+private struct OutcomeBadge: View {
+    let outcome: InsightsSnapshot.Outcome
+
+    var body: some View {
+        Text(outcome.rawValue)
+            .font(TraceType.caption)
+            .foregroundStyle(outcome == .restored ? TraceColor.safe : TraceColor.review)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(
+                (outcome == .restored ? TraceColor.safe : TraceColor.review).opacity(0.12),
+                in: Capsule()
+            )
     }
 }
 
@@ -343,49 +540,6 @@ private struct FilterControlLabel: View {
         .background(TraceColor.elevated, in: Capsule())
         .contentShape(Capsule())
     }
-}
-
-private struct InsightMetric: Identifiable {
-    let id: String
-    let title: String
-    let value: String
-    let unit: String
-    let symbol: String
-    let detail: String?
-    let accessibility: String
-}
-
-private struct InsightMetricRow: Identifiable {
-    let metrics: [InsightMetric]
-    var id: String { metrics.first?.id ?? "empty" }
-}
-
-private struct GainSession: Identifiable {
-    let id: String
-    let sessionID: String
-    let projectID: String
-    let projectName: String
-    let date: Date
-    let agent: String
-    let passed: Bool?
-    let reliability: String?
-    let ended: Bool
-    let metrics: [SessionInsightMetric]
-    let stopped: Int
-}
-
-private struct ConditionGain: Identifiable {
-    let id: String
-    let title: String
-    let count: Int
-}
-
-private struct TrashGain: Identifiable {
-    let id: String
-    let date: Date
-    let projectID: String
-    let projectName: String
-    let bytes: Int
 }
 
 private enum GainPeriod: String, CaseIterable, Identifiable {
