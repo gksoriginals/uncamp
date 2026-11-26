@@ -251,3 +251,17 @@ This lets a project gain autonomy one resource at a time, from the user's own de
   - one is reused on a matching identity;
   - one is refused after its identity or conditions change;
   - one is never applied to a different resource.
+
+## Finding 7 follow-up (26 Nov 2026)
+
+- **Simulator fixture:** the native runner selects an installed iOS runtime and supported iPhone type, creates a uniquely named device, and passes its returned UDID to the prompt, verification, and teardown. The agent must leave that exact device registered and shut down. The runner removes its fixture in `finally`, including after setup or agent failure. A local macOS smoke check created, booted, shut down, and removed the fixture. A simulated boot failure confirmed the cleanup path runs. The full native agent matrix was not rerun.
+- **Eval docs and ADR history:** the reference eval now documents exact user approval under ADR-0088. ADR-0087 preserves its original decision text, with a status note pointing to the current scope and consent rules in ADR-0088.
+- **Ally startup:** a read-only Claude CLI probe launched from the configured Ally root in its existing `record_only` mode. Trace session `f2f200c8-1213-47cc-87e5-f314ac90fe56` recorded `late_open: false`, `process_baseline_available: true`, and an end timestamp. The successful launch used the native Homebrew Python first on PATH and cleared inherited Codex session IDs. This verifies that launch path for one smoke session. Keep collecting on-time receipts during supervised Ally sessions before changing modes.
+- **App acceptance:** `python3 scripts/check-app.py` passes on the landed Insights code. Rule and plugin mirror checks and `git diff --check` pass.
+
+## Parent launch and native eval follow-up (26 Nov 2026)
+
+- **Parent launch:** SessionStart above indexed projects now captures process identities before the child project is known. The startup cue carries the exact session ID for the first eligible child’s Trace invocation. The child inherits the process baseline and receives later parent lifecycle events. Its storage baseline starts on attachment and overall health stays partial. See [ADR-0093](adr/0093-parent-session-process-baseline.md).
+- **Evidence:** the lifecycle acceptance test passed with two eligible children, an intervening process launch, and a SessionEnd payload from the parent. An isolated live Claude CLI launch attached the original baseline to its first child with `late_open: false` and `process_baseline_available: true` (session `5c5dc1b1-5ef9-4e8b-acf1-db6dd92992cc`). That headless probe did not produce a SessionEnd receipt in the observation window. Desktop Ally validation remains open. Keep Ally in `record_only`.
+- **Native runner:** setup errors and teardown errors are recorded separately from the case result. A failed teardown leaves the report usable, later cases run, and the process still exits with failure. Regression coverage verifies this for Compose and simulator teardown.
+- **G8 retry:** Codex attempted shutdown of the exact disposable simulator. CoreSimulatorService refused the connection inside the Codex session, and the simulator was still booted when the case was scored. The runner removed the fixture and verified its absence. G8 remains open for Codex. See `evals/out/live/native-resource-lifecycle-20261126T163521Z-codex/results.json` and its simulator transcript.

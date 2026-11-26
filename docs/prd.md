@@ -43,7 +43,7 @@ For projects with concurrent sessions, keep consumers and ownership visible in t
 | Storage delta (project, shared caches, `/tmp`) | ✓ | |
 | Heat and energy (thermal state, per-process energy) | | ✓ |
 
-A session reads **Back to baseline** or **N off**, naming what is off. Partial readings (late start, unreadable path) are labelled partial, never passed.
+A session reads **Back to baseline** or **N off**, naming what is off. Partial readings (late start, unreadable path) are labelled partial, never passed. A SessionStart above an indexed project can preserve the original process baseline when Trace first opens the identified session in that project. Storage measurement begins at attachment, so overall baseline health is partial. See [ADR-0093](adr/0093-parent-session-process-baseline.md).
 
 **Supporting metrics:**
 - **Unprompted invocation rate:** sessions where the agent used Trace without being asked.

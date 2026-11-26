@@ -4,7 +4,7 @@
 - **Date:** 2026-11-26
 - **Deciders:** Gopi
 - **Related:** [ADR-0070](0070-session-baseline-and-idle-mac.md), [ADR-0084](0084-project-learned-resource-lifecycle.md), [ADR-0087](0087-baseline-first-evidence-backed-retirement.md)
-- **Supersedes:** ADR-0087 decisions 1, 2, 8 and 9 only where they require routine review of pre-existing baseline resources. Explicit approval, evidence, identity checks, native lifecycles, and SessionEnd process behavior remain in force.
+- **Supersedes:** ADR-0087's routine review of pre-existing baseline resources and its authorization to retire resources on research alone (decisions 1–3, 6 and 8). Explicit approval was restored in commit `29a9e9a` and remains required here. Evidence, identity checks, native lifecycles, and SessionEnd process behavior continue to apply.
 
 ## Context
 
