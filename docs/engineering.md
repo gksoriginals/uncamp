@@ -90,6 +90,8 @@ Host install manifests, opt-outs, CLI run handles, and global app preferences li
 4. The baseline process facts and timestamp support later provenance checks. The host anchor and binding help separate concurrent agent sessions in a shared checkout.
 5. `brief` returns the exact project CLI and session ID plus the commands and safety context for the active session.
 
+A SessionStart above indexed projects can save a process baseline in the active Trace home. The first eligible child to open the exact host session claims that baseline, and parent lifecycle hooks route there. Project storage measurements start at attachment and the overall baseline stays partial. See [ADR-0093](adr/0093-parent-session-process-baseline.md).
+
 If a host only provides a late stop/end cue, the runtime can create a late session record. Its health/attribution is marked partial where the start baseline was unavailable.
 
 ### During work

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .core import exclusive_lock, SchemaError
+from . import deferred_start
 from .coverage_ledger import append_diagnostic, record_cue, record_pass
 from .storage import (
     cache_paths_from_json,
@@ -236,6 +237,14 @@ def _open_session(
                 previous.setdefault("late_cache_paths", []).extend(str(path) for path in added)
                 write_session(root, previous)
         return previous
+    deferred = deferred_start.claim(root, session_id, agent) if late_open else None
+    if deferred:
+        attached_at = captured_at or datetime.now(timezone.utc).isoformat()
+        captured_at = deferred["captured_at"]
+        agent = deferred["host"]
+        late_open = False
+        host_anchor = deferred["anchor"] or host_anchor
+        process_rows = _baseline_facts(deferred["processes"])
     captured_at = captured_at or datetime.now(timezone.utc).isoformat()
     process_rows = list_processes() if process_rows is None else process_rows
     point = metrics if metrics is not None else capture_point()
@@ -279,6 +288,9 @@ def _open_session(
     write_baseline(root, session_id, {"process_baseline": process_baseline or None, "footprint_mark": mark})
     document["process_baseline_available"] = bool(process_baseline)
     document["late_open"] = late_open
+    if deferred:
+        document["deferred_project_baseline"] = True
+        document["project_baseline_at"] = attached_at
     document["host_anchor"] = host_anchor
     document["require_host_link"] = require_host_link
     document["tokens"]["trace"] = measured_trace(root, session_id)
@@ -399,9 +411,10 @@ def _close_session(
         after_caches = read_caches(roots, deadline=min(deadline, time.monotonic() + END_FOOTPRINT_BUDGET_SECONDS / 2))
         comparable = {name: isinstance(before_caches.get(name), int) and isinstance(size, int)
                       for name, size in after_caches.items()}
-        changed = changed_footprint(mark.get("entries") or {}, root, document["started_at"], captured_end,
+        project_started_at = document.get("project_baseline_at") or document["started_at"]
+        changed = changed_footprint(mark.get("entries") or {}, root, project_started_at, captured_end,
                                     comparable, deadline, platform)
-        after_scratch = snapshot_scratch(scratch_roots, session_started_at=document["started_at"],
+        after_scratch = snapshot_scratch(scratch_roots, session_started_at=project_started_at,
                                          session_ended_at=captured_end, deadline=deadline, project=root)
         aggregates = diff_footprint(before_caches, after_caches, before_scratch, after_scratch)
         reported = set(document.get("reported_cache_paths", [])) | {str(path) for path in extra}
@@ -452,6 +465,9 @@ def resolve(project_root: Path, requested: str | None):
         raise ValueError("Project is not Trace-configured or is opted out")
     rows = list_processes()
     identifier, aliases, anchor = cli_identity(root, requested, rows)
+    if requested and not env_id() and deferred_start.can_attach(root, requested):
+        aliases = [value for value in dict.fromkeys([identifier, *aliases]) if value != requested]
+        identifier = requested
     return root, identifier, aliases, anchor, rows
 
 
@@ -550,31 +566,47 @@ def _defer_to_project_adapter(root: Path, adapter: Path, host: str) -> bool:
 
 def start(payload: dict, configured_host: str, adapter: Path | None = None) -> dict:
     captured_at = datetime.now(timezone.utc).isoformat()
-    root, _ = project_for(payload)
-    if not skills_may_act(root):
-        return {}
-    if adapter is not None and _defer_to_project_adapter(root, adapter, effective_host(configured_host, payload)):
-        return {}
+    root, work = project_for(payload)
     host = effective_host(configured_host, payload)
-    rows = list_processes()
-    anchor, fallback = process_context(rows)
     ids = payload_ids(payload)
     explicit = (ids[0] if ids else "") or env_id()
-    identifier = explicit or fallback
-    if explicit:
-        bind_host(root, fallback, explicit)
-    cache_paths = [str(path) for path in cache_paths_from_json({"cache_paths": payload.get("cache_paths", [])})]
-    document = open_session(root, session_id=identifier, project_id=root.name, agent=host,
-                            process_rows=rows, captured_at=captured_at, late_open=not bool(explicit),
-                            host_anchor=anchor, require_host_link=True, cache_paths=cache_paths, reopen=True)
-    close_abandoned(root, exclude=identifier, cutoff=captured_at)
-    consumed = consume_pending(root, include_unscoped=True)
-    if consumed:
-        record_pass(root, drained=consumed, host=host, source="session-start")
-    rendered = format_wake_hook_output(session_cue(identifier, shlex.quote(str(cli_path(root))),
-                                                   late=bool(document.get("late_open"))))
-    session_env = {"TRACE_SESSION_ID": identifier,
-                   "PATH": str(cli_path(root).parent) + os.pathsep + os.environ.get("PATH", "")}
+    configured = skills_may_act(root)
+    if not configured:
+        if not explicit or (root / ".trace" / "opt-out").is_file():
+            return {}
+        eligible = deferred_start.eligible_roots(work)
+        if not eligible:
+            return {}
+        rows = list_processes()
+        anchor, _ = process_context(rows)
+        if not deferred_start.capture(work, eligible, explicit, host, captured_at, rows, anchor):
+            return {}
+        identifier = explicit
+        rendered = format_wake_hook_output(
+            "Trace captured a process baseline. When working in a configured child project, "
+            "run its project-local .trace/bin/tracectl brief --session-id "
+            f"{shlex.quote(identifier)} from that project.")
+    else:
+        if adapter is not None and _defer_to_project_adapter(root, adapter, host):
+            return {}
+        rows = list_processes()
+        anchor, fallback = process_context(rows)
+        identifier = explicit or fallback
+        if explicit:
+            bind_host(root, fallback, explicit)
+        cache_paths = [str(path) for path in cache_paths_from_json({"cache_paths": payload.get("cache_paths", [])})]
+        document = open_session(root, session_id=identifier, project_id=root.name, agent=host,
+                                process_rows=rows, captured_at=captured_at, late_open=not bool(explicit),
+                                host_anchor=anchor, require_host_link=True, cache_paths=cache_paths, reopen=True)
+        close_abandoned(root, exclude=identifier, cutoff=captured_at)
+        consumed = consume_pending(root, include_unscoped=True)
+        if consumed:
+            record_pass(root, drained=consumed, host=host, source="session-start")
+        rendered = format_wake_hook_output(session_cue(identifier, shlex.quote(str(cli_path(root))),
+                                                       late=bool(document.get("late_open"))))
+    session_env = {"TRACE_SESSION_ID": identifier}
+    if configured:
+        session_env["PATH"] = str(cli_path(root).parent) + os.pathsep + os.environ.get("PATH", "")
     if host == "cursor":
         rendered["env"] = session_env
     elif host == "claude" and os.environ.get("CLAUDE_ENV_FILE"):
@@ -587,22 +619,31 @@ def start(payload: dict, configured_host: str, adapter: Path | None = None) -> d
         except OSError:
             pass
     context = rendered.get("additional_context") or rendered.get("hookSpecificOutput", {}).get("additionalContext")
-    if isinstance(context, str):
+    if configured and isinstance(context, str):
         record_cli_usage(root, identifier, "session-start-hook", len(context.encode("utf-8")), 0)
     return rendered
 
 
 def enqueue(payload: dict, configured_host: str, event: str, adapter: Path) -> None:
     root, work = project_for(payload)
-    if not (root / ".trace").is_dir() or (root / ".trace" / "opt-out").is_file():
-        return
-    if _defer_to_project_adapter(root, adapter, effective_host(configured_host, payload)):
-        return
     name = hook_event(payload, event)
-    local_adapter = adapter.resolve().is_relative_to(root / ".trace" / "hooks")
-    host = configured_host if local_adapter and configured_host else effective_host(configured_host, payload)
+    host = effective_host(configured_host, payload)
     ids = payload_ids(payload)
     identifier = (ids[0] if ids else "") or env_id()
+    if (root / ".trace" / "opt-out").is_file():
+        return
+    if not (root / ".trace").is_dir():
+        if not identifier:
+            return
+        routed = deferred_start.route(work, identifier, host, ending=is_end({"event": name}))
+        if routed is None or not skills_may_act(routed):
+            return
+        root = routed
+    elif _defer_to_project_adapter(root, adapter, host):
+        return
+    local_adapter = adapter.resolve().is_relative_to(root / ".trace" / "hooks")
+    if local_adapter and configured_host:
+        host = configured_host
     anchor, fallback = (None, "")
     if not identifier:
         anchor, fallback = process_context(list_processes(timeout=HOOK_PROCESS_PROBE_TIMEOUT_SECONDS))
@@ -687,6 +728,8 @@ def finish(packet: dict) -> dict:
     if handled:
         record_pass(root, session_ids=[identifier], drained=handled, host=packet["host"],
                     source="stop-checkpoint" if checkpoint else "session-end")
+    if not checkpoint and result.get("ended_at"):
+        deferred_start.discard(root, identifier, packet["host"])
     return result
 
 

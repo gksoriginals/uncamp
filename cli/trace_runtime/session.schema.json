@@ -25,6 +25,8 @@
     "tmp_dirs": {"type": "array", "items": {"type": "string"}},
     "process_baseline": {"type": ["array", "null"]},
     "late_open": {"type": "boolean"},
+    "project_baseline_at": {"type": "string", "description": "Time the project scope was attached to a parent SessionStart."},
+    "deferred_project_baseline": {"type": "boolean", "description": "Processes were captured at parent SessionStart, before the project was known."},
     "footprint_mark": {"type": "object", "description": "Legacy inline marks. Current marks are in the baseline sidecar."},
     "process_baseline_available": {"type": "boolean"},
     "late_close": {"type": "boolean"},

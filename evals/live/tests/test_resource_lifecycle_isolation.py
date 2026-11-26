@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -49,6 +51,32 @@ class ResourceLifecycleIsolationTests(unittest.TestCase):
         self.assertTrue(runner.baseline_retirement_verified(row, "candidate"))
         row["agent_actions"][0]["requested_identity"] = "replacement"
         self.assertFalse(runner.baseline_retirement_verified(row, "candidate"))
+
+    def test_native_runner_writes_results_after_cleanup_failure(self) -> None:
+        argv = ["runner", "--host", "codex", "--scenario", "compose-approved",
+                "--scenario", "simulator-approved"]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(sys, "argv", argv),
+            patch.object(native_runner, "REPO", Path(tmp)),
+            patch.object(native_runner.shutil, "which", return_value="/fixture/codex"),
+            patch.object(native_runner.lifecycle, "build_project"),
+            patch.object(native_runner.lifecycle, "run_agent", return_value={"session_id": "test"}),
+            patch.object(native_runner.lifecycle, "session_status", return_value={}),
+            patch.object(native_runner, "setup_project", side_effect=[Path("compose.yaml"), None]),
+            patch.object(native_runner, "docker_present", return_value=False),
+            patch.object(native_runner, "checked", side_effect=RuntimeError("teardown failed")),
+            patch.object(native_runner, "create_simulator", return_value="fixture-id") as create,
+            patch.object(native_runner, "simulator_device", return_value={"state": "Shutdown"}),
+            patch.object(native_runner, "delete_simulator", side_effect=RuntimeError("delete failed")),
+        ):
+            self.assertEqual(native_runner.main(), 1)
+            rows = json.loads(next(Path(tmp).rglob("results.json")).read_text())["results"]
+            self.assertTrue(rows[0]["passed"])
+            self.assertEqual(rows[0]["cleanup_error"], "teardown failed")
+            create.assert_called_once()
+            self.assertTrue(rows[1]["passed"])
+            self.assertEqual(rows[1]["cleanup_error"], "delete failed")
 
     def test_native_shared_case_requires_overlapping_agent_sessions(self) -> None:
         first = {"started_at": "2026-11-26T10:00:00+00:00", "ended_at": "2026-11-26T10:03:00+00:00"}

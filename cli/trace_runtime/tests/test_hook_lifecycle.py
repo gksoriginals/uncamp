@@ -87,6 +87,40 @@ class HookLifecycleTests(unittest.TestCase):
                 "cwd": str(self.project), "kind": kind}
         return proc, note
 
+    def test_parent_start_claims_one_child_and_routes_end_from_parent(self):
+        other = self.root / "other"
+        other.mkdir()
+        write_preferences(other, mode="record_only", configured=True)
+        index = self.home / ".trace" / "index.json"
+        index.parent.mkdir()
+        index.write_text(json.dumps({"schema_version": 1, "projects": [
+            {"id": project.name, "roots": [str(project)], "memory_log": str(project / ".trace" / "memory")}
+            for project in (self.project, other)
+        ]}))
+        baseline_process, _ = self.child()
+        identifier = "parent-claude-session"
+        context = self.start(host="claude", session_id=identifier, cwd=str(self.root))
+        self.assertIn("captured a process baseline", json.dumps(context))
+        self.assertFalse((self.root / ".trace").exists())
+        self.assertFalse((self.state / "sessions" / f"{identifier}.json").exists())
+        later_process, _ = self.child()
+        self.cli("brief", "--session-id", identifier)
+        session = read_session(self.project, identifier)
+        self.assertFalse(session["late_open"])
+        self.assertTrue(session["deferred_project_baseline"])
+        pids = {row["pid"] for row in read_baseline(self.project, session)["process_baseline"]}
+        self.assertIn(baseline_process.pid, pids)
+        self.assertNotIn(later_process.pid, pids)
+        other_brief = json.loads(self.cli("brief", "--project-root", other, "--session-id",
+                                          identifier, "--json").stdout)
+        self.assertTrue(other_brief["session"]["late_open"])
+        self.end(host="claude", session_id=identifier, cwd=str(self.root),
+                 hook_event_name="SessionEnd")
+        closed = read_session(self.project, identifier)
+        self.assertTrue(closed["ended_at"])
+        self.assertEqual(closed["health"]["reliability"], "partial")
+        self.assertFalse(read_session(other, other_brief["session_id"]).get("ended_at"))
+
     def test_installed_hooks_stop_real_workload_keep_preference_and_handle_cue(self):
         self.install()
         start_config = json.loads((self.project / ".cursor" / "hooks.json").read_text())
