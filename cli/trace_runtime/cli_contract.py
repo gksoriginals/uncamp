@@ -569,6 +569,8 @@ def _project_surface(root: Path) -> tuple[list[dict], list[dict], list[dict], li
 
 
 def status_payload(home: Path, project: Path | None = None) -> dict:
+    from .insights import compose_insights
+
     projects = _projects(home)
     roots = [project] if project else [Path(row["path"]) for row in projects if row["path"] and Path(row["path"]).is_dir()]
     items, activity, detailed_sessions, decisions_rows = [], [], [], []
@@ -589,7 +591,8 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
             if doc.get("session_id") != file.stem: continue
             health = doc.get("health") or {}; tokens = doc.get("tokens") or {}
             sessions.append({"project": str(root), "session_id": doc.get("session_id"), "host": doc.get("agent"),
-                "started_at": doc.get("started_at"), "health": health.get("label"), "back_to_baseline": health.get("passed"),
+                "started_at": doc.get("started_at"), "ended_at": doc.get("ended_at"),
+                "health": health.get("label"), "back_to_baseline": health.get("passed"),
                 "baseline_reliable": health.get("reliability") == "reliable" and health.get("score") is not None,
                 "stopped": len(doc.get("stopped", [])), "kept": len(doc.get("kept", [])),
                 "disk_reclaimed": None,
@@ -629,9 +632,32 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
         decisions = len(decisions_rows)
     app_preferences = _read_app_preferences(home)
     activity.sort(key=lambda row: row.get("at") or "", reverse=True)
+    project_names = {
+        str(Path(row["path"])): (row.get("name") or Path(row["path"]).name)
+        for row in projects if row.get("path")
+    }
+    insights = compose_insights([root for root in roots if root.is_dir()], project_names=project_names)
+    outcome_by_session = {
+        (row["project_root"], row["session_id"]): row
+        for row in insights.get("session_outcomes", [])
+    }
+
+    def _apply_insight_fields(row: dict, *, project_key: str) -> None:
+        match = outcome_by_session.get((project_key, str(row.get("session_id"))))
+        if not match:
+            return
+        row["outcome"] = match.get("outcome")
+        row["impact"] = match.get("impact")
+        row["trashed_bytes"] = match.get("trashed_bytes")
+
+    for session in sessions:
+        _apply_insight_fields(session, project_key=session["project"])
+    for session in detailed_sessions:
+        _apply_insight_fields(session, project_key=str(session.get("project_root") or session.get("project") or ""))
     return {"status": "ready", "hosts": detect_hosts(home), "projects": projects, "sessions": (detailed_sessions if project else sessions)[:50],
         "items": items, "decide_later": decisions_rows, "activity": activity[:200],
         "discoveries": _discover_projects(home), "app_preferences": app_preferences,
+        "insights": insights,
         "open_sessions": sum(s["open"] for s in sessions), "decide_later_count": decisions,
         "totals": {"back_to_baseline": sum(bool(s["back_to_baseline"]) for s in finished), "sessions": len(finished),
             "processes_stopped": sum(s["stopped"] for s in sessions), "disk_reclaimed": disk_reclaimed,

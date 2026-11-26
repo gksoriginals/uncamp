@@ -53,14 +53,7 @@ struct TraceCLIClient: Sendable {
 
     func runJSON(_ arguments: [String], timeout: TimeInterval = TraceCLIClient.timeout) async throws -> Response {
         guard let executable = pathOverride ?? Self.executablePath() else { throw ClientError.unavailable }
-        let processTask = Task.detached(priority: .utility) {
-            try Self.runProcess(executable: executable, arguments: arguments, timeout: timeout)
-        }
-        let data = try await withTaskCancellationHandler {
-            try await processTask.value
-        } onCancel: {
-            processTask.cancel()
-        }
+        let data = try await Self.runProcess(executable: executable, arguments: arguments, timeout: timeout)
 
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let contract = object["contract"] as? String,
@@ -72,7 +65,7 @@ struct TraceCLIClient: Sendable {
         return Response(data: data, object: object, contract: contract, contractVersion: version)
     }
 
-    private static func runProcess(executable: String, arguments: [String], timeout: TimeInterval) throws -> Data {
+    private static func runProcess(executable: String, arguments: [String], timeout: TimeInterval) async throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -80,44 +73,70 @@ struct TraceCLIClient: Sendable {
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        try process.run()
 
-        let dataBox = DataBox()
-        let finished = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .utility).async {
-            dataBox.data = output.fileHandleForReading.readDataToEndOfFile()
-            finished.signal()
-        }
-
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while true {
-            if Task.isCancelled || Date() >= deadline {
-                let wasCancelled = Task.isCancelled
-                if process.isRunning { process.terminate() }
-                if finished.wait(timeout: .now() + 1) == .timedOut, process.isRunning {
+        let state = ProcessRunState()
+        let terminateProcess: @Sendable () -> Void = {
+            guard process.isRunning else { return }
+            process.terminate()
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
+                if process.isRunning {
                     _ = Darwin.kill(process.processIdentifier, SIGKILL)
-                    _ = finished.wait(timeout: .now() + 1)
                 }
-                process.waitUntilExit()
-                throw wasCancelled ? ClientError.cancelled : ClientError.timedOut
-            }
-            if finished.wait(timeout: .now() + min(0.1, deadline.timeIntervalSinceNow)) == .success {
-                break
             }
         }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            let detail: String
-            if let object = try? JSONSerialization.jsonObject(with: dataBox.data) as? [String: Any],
-               let error = object["error"] as? [String: Any],
-               let message = error["message"] as? String {
-                detail = message
-            } else {
-                detail = String(data: dataBox.data, encoding: .utf8) ?? ""
+
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                state.setContinuation(continuation)
+                if Task.isCancelled {
+                    state.finish(with: .failure(ClientError.cancelled))
+                    return
+                }
+
+                let timeoutWork = DispatchWorkItem {
+                    terminateProcess()
+                    state.finish(with: .failure(ClientError.timedOut))
+                }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: timeoutWork)
+
+                let dataBox = DataBox()
+                let readDone = DispatchGroup()
+                readDone.enter()
+                DispatchQueue.global(qos: .utility).async {
+                    dataBox.data = output.fileHandleForReading.readDataToEndOfFile()
+                    readDone.leave()
+                }
+
+                process.terminationHandler = { _ in
+                    readDone.notify(queue: DispatchQueue.global(qos: .utility)) {
+                        timeoutWork.cancel()
+                        if process.terminationStatus == 0 {
+                            state.finish(with: .success(dataBox.data))
+                        } else {
+                            let detail: String
+                            if let object = try? JSONSerialization.jsonObject(with: dataBox.data) as? [String: Any],
+                               let error = object["error"] as? [String: Any],
+                               let message = error["message"] as? String {
+                                detail = message
+                            } else {
+                                detail = String(data: dataBox.data, encoding: .utf8) ?? ""
+                            }
+                            state.finish(with: .failure(ClientError.failed(process.terminationStatus, detail)))
+                        }
+                    }
+                }
+
+                do {
+                    try process.run()
+                } catch {
+                    timeoutWork.cancel()
+                    state.finish(with: .failure(error))
+                }
             }
-            throw ClientError.failed(process.terminationStatus, detail)
+        } onCancel: {
+            terminateProcess()
+            state.finish(with: .failure(ClientError.cancelled))
         }
-        return dataBox.data
     }
 
     func status(project: String? = nil) async throws -> Response {
@@ -160,5 +179,41 @@ private final class DataBox: @unchecked Sendable {
     var data: Data {
         get { lock.lock(); defer { lock.unlock() }; return storage }
         set { lock.lock(); storage = newValue; lock.unlock() }
+    }
+}
+
+private final class ProcessRunState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Data, Error>?
+    private var pendingResult: Result<Data, Error>?
+    private var finished = false
+
+    func setContinuation(_ continuation: CheckedContinuation<Data, Error>) {
+        lock.lock()
+        if let result = pendingResult {
+            pendingResult = nil
+            finished = true
+            lock.unlock()
+            continuation.resume(with: result)
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+    }
+
+    func finish(with result: Result<Data, Error>) {
+        lock.lock()
+        guard !finished else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        let cont = continuation
+        continuation = nil
+        if cont == nil {
+            pendingResult = result
+        }
+        lock.unlock()
+        cont?.resume(with: result)
     }
 }

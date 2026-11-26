@@ -120,10 +120,10 @@ Motion should clarify disclosure, selection, or progress. Respect Reduce Motion.
 
 - Answers: what positive session outcomes were reliably recorded?
 - One compact row contains Project, Period, and Agent menus. Each menu shows one value; do not pair it with a duplicate picker.
-- Outcome cards show a short title, exact number and unit, and at most one concise detail line. Keep the two-column layout at comfortable widths and collapse to one column when narrow. A final unpaired card may span both columns.
-- Card height follows content with a modest consistent minimum. No charts, helper paragraphs, persistent refresh spinner, or filler to occupy unused space.
+- `tracectl status --json` exposes a composed `insights` block (KPIs, baseline ring inputs, agent breakdown, recent outcomes). The app reads that payload for the unfiltered All-time view and recomposes locally when filters narrow the set.
+- The page shows a horizontal KPI strip (Back to Baseline, Conditions in Range, Workloads Stopped, Moved to Trash when each gain exists), a Mac Idle Baseline ring with agent session bars, and a Recent Session Outcomes table (Project, Agent, Outcome, Impact, When).
+- KPI and panel height follow content. No helper paragraphs, persistent refresh spinner, or filler to occupy unused space. Keep the distinction between moved-to-Trash bytes and freed disk space in the accessible description/help.
 - Empty states say what is missing once. Errors state the issue and offer the existing retry.
-- Keep the distinction between moved-to-Trash bytes and freed disk space in the accessible description/help.
 
 ### Project detail
 

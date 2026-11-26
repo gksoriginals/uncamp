@@ -612,12 +612,21 @@ class TraceCliTests(unittest.TestCase):
             home = Path(tmp) / "home"; home.mkdir()
             project = home / "project"; (project / ".trace" / "sessions").mkdir(parents=True)
             session = {"session_id": "session-1", "agent": "codex", "started_at": "2026-11-23T10:00:00Z",
-                       "health": {"label": "steady", "passed": True}, "tokens": {}, "stopped": [], "kept": [], "ended_at": "now"}
+                       "health": {"label": "steady", "passed": True, "reliability": "reliable", "score": 100,
+                                  "off_count": 0, "metrics": []},
+                       "tokens": {}, "stopped": [], "kept": [], "ended_at": "2026-11-23T11:00:00Z"}
             (project / ".trace" / "sessions" / "session-1.json").write_text(json.dumps(session))
             (project / ".trace" / "trash-ledger.jsonl").write_text(json.dumps({"kind": "trash_move", "session_id": "session-1", "bytes_moved_to_trash": 4321}) + "\n")
             payload = json.loads(self._contract_command("status", home, "--project", str(project), "--json").stdout)
             self.assertEqual(payload["sessions"][0]["disk_reclaimed"], 4321)
             self.assertEqual(payload["totals"]["disk_reclaimed"], 4321)
+            self.assertIn("insights", payload)
+            self.assertEqual(payload["insights"]["baseline"]["restored"], 1)
+            self.assertEqual(payload["insights"]["recent_outcomes"][0]["trashed_bytes"], 4321)
+            self.assertTrue(payload["insights"]["recent_outcomes"][0]["impact"].endswith("KB"))
+            self.assertEqual(payload["sessions"][0]["trashed_bytes"], 4321)
+            self.assertEqual(payload["sessions"][0]["outcome"], "restored")
+
 
 
 if __name__ == "__main__":
