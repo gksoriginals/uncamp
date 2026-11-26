@@ -58,34 +58,36 @@ extension Color {
     }
 }
 
-/// Dynamic ink, slate, and signal-blue tokens adapting to Light and Dark mode.
+/// Dynamic Carbon v11 Gray 10 / Gray 100 tokens with monochrome primary actions.
 enum TraceColor {
-    // Cool paper and ink keep the reading surfaces quiet while the action color stays distinct.
-    static let canvas = Color.dynamic(lightHex: "F3F5FA", darkHex: "11141C")
-    static let sidebar = Color.dynamic(lightHex: "EBEFF7", darkHex: "151A25")
-    static let surface = Color.dynamic(lightHex: "FFFFFF", darkHex: "1B202B")
-    static let elevated = Color.dynamic(lightHex: "E8ECF4", darkHex: "252B39")
-    static let textPrimary = Color.dynamic(lightHex: "151A26", darkHex: "F4F6FB")
-    static let textSecondary = Color.dynamic(lightHex: "566074", darkHex: "ADB6C7")
-    static let line = Color.dynamic(lightHex: "D9DFEA", darkHex: "323A49")
+    // Carbon Gray 10 (Light) and Gray 100 (Dark) layering tokens.
+    static let canvas = Color.dynamic(lightHex: "F4F4F4", darkHex: "161616")
+    static let sidebar = canvas
+    static let surface = Color.dynamic(lightHex: "FFFFFF", darkHex: "262626")
+    static let elevated = Color.dynamic(lightHex: "E0E0E0", darkHex: "393939")
+    static let textPrimary = Color.dynamic(lightHex: "161616", darkHex: "F4F4F4")
+    static let textSecondary = Color.dynamic(lightHex: "525252", darkHex: "C6C6C6")
+    static let line = Color.dynamic(lightHex: "E0E0E0", darkHex: "393939")
 
-    // Cobalt marks interaction and selection. Positive green remains reserved for outcomes.
-    static let brand = Color.dynamic(lightHex: "4259C4", darkHex: "8FA3FF")
+    // Carbon Blue 60 / 40 for selection indicators and links; monochrome primary button tokens.
+    static let brand = Color.dynamic(lightHex: "0F62FE", darkHex: "78A9FF")
     static let brandFlowStart = brand
     static let brandFlowMid = brand
     static let brandFlowEnd = brand
 
-    static let onBrand = Color.dynamic(lightHex: "FFFFFF", darkHex: "141A2C")
-    static let focus = Color.dynamic(lightHex: "334EBB", darkHex: "AAB8FF")
-    static let safe = Color.dynamic(lightHex: "087C83", darkHex: "55C6C9")
-    static let review = Color.dynamic(lightHex: "9C650E", darkHex: "F0B958")
-    static let critical = Color.dynamic(lightHex: "B43B47", darkHex: "FF777B")
+    static let onBrand = Color.dynamic(lightHex: "FFFFFF", darkHex: "161616")
+    static let primaryButtonBg = Color.dynamic(lightHex: "161616", darkHex: "F4F4F4")
+    static let primaryButtonFg = Color.dynamic(lightHex: "FFFFFF", darkHex: "161616")
+    static let focus = Color.dynamic(lightHex: "0F62FE", darkHex: "FFFFFF")
+    static let safe = Color.dynamic(lightHex: "0E6027", darkHex: "42BE65")
+    static let review = Color.dynamic(lightHex: "8E6A00", darkHex: "F1C21B")
+    static let critical = Color.dynamic(lightHex: "A2191F", darkHex: "FFB3B8")
     static let freed = safe
-    static let caches = Color.dynamic(lightHex: "A36B13", darkHex: "EDB451")
-    static let builds = Color.dynamic(lightHex: "315EB0", darkHex: "82A9FF")
-    static let worktrees = Color.dynamic(lightHex: "7452BA", darkHex: "B29CF2")
-    static let containers = Color.dynamic(lightHex: "14758A", darkHex: "67BFD2")
-    static let models = Color.dynamic(lightHex: "596479", darkHex: "A8B2C4")
+    static let caches = Color.dynamic(lightHex: "005D5D", darkHex: "3DDBD9")
+    static let builds = Color.dynamic(lightHex: "0043CE", darkHex: "A6C8FF")
+    static let worktrees = Color.dynamic(lightHex: "9F1853", darkHex: "FFAFD2")
+    static let containers = Color.dynamic(lightHex: "6929C4", darkHex: "D4BBFF")
+    static let models = Color.dynamic(lightHex: "525252", darkHex: "A8A8A8")
 
     // Retained for the custom Trace glyph API; no ambient glow is drawn.
     static let glow = Color.clear
@@ -104,32 +106,52 @@ struct TraceAmbientBackground: View {
 struct TracePanelSurface: View {
     var elevated = false
     var radius: CGFloat = TraceSpace.radius
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(elevated ? TraceColor.elevated : TraceColor.surface)
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(TraceColor.line, lineWidth: 1)
-            )
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        Group {
+            if reduceTransparency {
+                shape.fill(elevated ? TraceColor.elevated : TraceColor.surface)
+            } else if #available(macOS 26.0, *) {
+                shape
+                    .fill((elevated ? TraceColor.elevated : TraceColor.surface).opacity(0.78))
+                    .glassEffect(.regular, in: shape)
+            } else {
+                shape
+                    .fill((elevated ? TraceColor.elevated : TraceColor.surface).opacity(0.86))
+                    .background(.ultraThinMaterial, in: shape)
+            }
+        }
+        .overlay(shape.stroke(TraceColor.line.opacity(0.75), lineWidth: 1))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
-/// Neutral grouped surface for content that benefits from separation.
+/// Subtle Liquid Glass grouped surface over Carbon layer tokens.
 struct TraceGlassCard: View {
-    var radius: CGFloat = 12
+    var radius: CGFloat = 0
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(TraceColor.surface)
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(TraceColor.line, lineWidth: 1)
-            )
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        Group {
+            if reduceTransparency {
+                shape.fill(TraceColor.surface)
+            } else if #available(macOS 26.0, *) {
+                shape
+                    .fill(TraceColor.surface.opacity(0.74))
+                    .glassEffect(.regular, in: shape)
+            } else {
+                shape
+                    .fill(TraceColor.surface.opacity(0.86))
+                    .background(.ultraThinMaterial, in: shape)
+            }
+        }
+        .overlay(shape.stroke(TraceColor.line.opacity(0.75), lineWidth: 1))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -158,7 +180,7 @@ enum TraceSpace {
     static let trafficLights: CGFloat = 78
     static let contentMax: CGFloat = 960
     static let hit: CGFloat = 28
-    static let radius: CGFloat = 8
+    static let radius: CGFloat = 0
     static let inspector: CGFloat = 320
 }
 

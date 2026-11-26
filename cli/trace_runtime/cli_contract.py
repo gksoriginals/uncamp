@@ -372,6 +372,28 @@ def _purge_record_actions(home: Path, project: Path | None, *, dry: bool) -> lis
     return [_move_to_trash(path, home, dry, purge_records=True) for path in paths if path.exists() or path.is_symlink()]
 
 
+def _project_agents(root: Path | None, prefs: dict | None = None, detected_hosts: set[str] | None = None) -> list[str]:
+    if root is None or not root.is_dir():
+        return []
+    if isinstance(prefs, dict) and isinstance(prefs.get("agents"), list):
+        return [str(a) for a in prefs["agents"] if str(a) in HOSTS]
+    configured: list[str] = []
+    for host in HOSTS:
+        if detected_hosts is not None and host not in detected_hosts:
+            continue
+        for relative in _project_rule_paths(host):
+            if relative == "AGENTS.md" and host not in {"codex", "antigravity"}:
+                continue
+            candidate = root / relative
+            try:
+                if candidate.is_file() and RULE_START in candidate.read_text(encoding="utf-8", errors="ignore"):
+                    configured.append(host)
+                    break
+            except OSError:
+                continue
+    return configured
+
+
 def _projects(home: Path) -> list[dict]:
     path = home / ".trace" / "index.md"
     if not path.is_file(): return []
@@ -380,6 +402,7 @@ def _projects(home: Path) -> list[dict]:
         entries = load_index(path).get("projects", [])
     except (OSError, ValueError, TypeError):
         return []
+    detected = {name for name, row in detect_hosts(home).items() if row.get("detected") and not row.get("disabled")}
     rows = []
     for entry in entries:
         roots = entry.get("roots") or []
@@ -397,6 +420,7 @@ def _projects(home: Path) -> list[dict]:
                      "memory_log": entry.get("memory_log") or entry.get("memory_dir"),
                      "exists": root.is_dir() if root else False, "opt_out": bool(entry.get("opt_out")),
                      "mode": (prefs or {}).get("mode", entry.get("mode", "default")),
+                     "agents": _project_agents(root, prefs, detected),
                      "evidence": ["indexed"]})
     return rows
 
@@ -627,7 +651,8 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
             from .preferences import load_preferences
             matched = {"id": str(project), "name": project.name, "path": str(project), "roots": [str(project)],
                        "memory_dir": str(project / ".trace" / "memory"), "exists": project.is_dir(),
-                       "opt_out": False, "mode": load_preferences(project).get("mode", "default"), "evidence": ["requested"]}
+                       "opt_out": False, "mode": load_preferences(project).get("mode", "default"),
+                       "agents": _project_agents(project), "evidence": ["requested"]}
         projects = [matched]
         decisions = len(decisions_rows)
     app_preferences = _read_app_preferences(home)
@@ -1032,6 +1057,13 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
             else:
                 installer = _project_installer_module()
                 created_paths, created_dirs = installer._project_install_ownership(project)
+                keep_rule_paths = {rel for host in hosts for rel in _project_rule_paths(host)}
+                for other_host in HOSTS:
+                    if other_host in hosts:
+                        continue
+                    for rel in _project_rule_paths(other_host):
+                        if rel not in keep_rule_paths:
+                            remove_rule(project / rel)
                 actions.extend(_configure_project_rules(project, hosts))
                 script = Path(installer.__file__)
                 completed = subprocess.run([sys.executable, str(script), "--project", str(project), "--host", ",".join(hosts), "--mode", args.mode,
@@ -1040,6 +1072,8 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
                                            check=True, capture_output=args.json, text=args.json)
                 if args.json and completed.stdout.strip():
                     actions.append(completed.stdout.strip())
+                from .preferences import write_preferences
+                write_preferences(project, agents=hosts)
                 _register_project(home, project, args.mode)
                 actions.append(f"configured project: {project}")
         _emit("init", {"status": "dry-run" if args.dry_run else "installed", "hosts": detected, "actions": actions}, args.json); return 0

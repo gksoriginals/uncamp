@@ -106,6 +106,17 @@ def _legacy_suppressed(project_root: Path) -> list[dict[str, Any]]:
     return _normalize_suppressed(data.get("items") or data.get("suppressed_items"))
 
 
+def _normalize_agents(raw: Any) -> list[str] | None:
+    if not isinstance(raw, list):
+        return None
+    seen: list[str] = []
+    for item in raw:
+        val = str(item or "").strip().lower()
+        if val and val not in seen:
+            seen.append(val)
+    return seen
+
+
 def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[str, Any]:
     root = Path(project_root).expanduser()
     path = preferences_path(root)
@@ -121,6 +132,9 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
             "suppressed_items": _normalize_suppressed(data.get("suppressed_items")),
             "keep_workload_kinds": _normalize_keep_kinds(data.get("keep_workload_kinds")),
         }
+        agents = _normalize_agents(data.get("agents"))
+        if agents is not None:
+            prefs["agents"] = agents
         # Rewrite legacy discovery|full names when migrating.
         if migrate and raw_mode in {"discovery", "full"} and raw_mode != mode:
             try:
@@ -159,6 +173,7 @@ def write_preferences(
     suppressed_items: list[dict[str, Any]] | None = None,
     configured: bool | None = None,
     keep_workload_kinds: list[str] | None = None,
+    agents: list[str] | None = None,
 ) -> Path:
     root = Path(project_root).expanduser()
     current = load_preferences(root, migrate=False)
@@ -172,7 +187,8 @@ def write_preferences(
         else current["suppressed_items"]
     )
     next_configured = current.get("configured", True) if configured is None else bool(configured)
-    payload = {
+    next_agents = _normalize_agents(agents) if agents is not None else _normalize_agents(current.get("agents"))
+    payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "updated_at": _utc_now(),
         "mode": next_mode,
@@ -184,6 +200,8 @@ def write_preferences(
             else list(current.get("keep_workload_kinds") or [])
         ),
     }
+    if next_agents is not None:
+        payload["agents"] = next_agents
     path = _atomic_write(preferences_path(root), payload)
     # record_only → default: wake skills to reconcile Item / Actions (not Trash consent).
     if previous_mode == "record_only" and next_mode == "default":

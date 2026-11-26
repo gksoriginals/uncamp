@@ -44,33 +44,12 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            TracePageBar(height: 52) {
-                Text("Insights")
-                    .font(TraceType.section)
-                    .foregroundStyle(TraceColor.textPrimary)
-            } trailing: {
-                HStack(spacing: TraceSpace.sm) {
-                    filterMenus
-                    Button {
-                        Task { await store.refreshAutomatically() }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .frame(width: 27, height: 27)
-                            .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Refresh insights")
-                }
-            }
-            .overlay(alignment: .bottom) {
-                Divider().overlay(TraceColor.line)
-            }
+        GeometryReader { proxy in
+            let contentWidth = max(proxy.size.width - TraceSpace.windowPad * 2, 0)
+            let isWide = contentWidth >= 680
 
             ScrollView {
-                VStack(alignment: .leading, spacing: TraceSpace.lg) {
+                VStack(alignment: .leading, spacing: TraceSpace.md) {
                     if let error = store.loadError {
                         TraceStatusBanner(
                             kind: .error,
@@ -83,34 +62,46 @@ struct InsightsView: View {
 
                     if !snapshot.hasSessions && snapshot.kpis.isEmpty && store.insights == nil {
                         ContentUnavailableView("No session records", systemImage: "clock")
-                            .frame(maxWidth: .infinity, minHeight: 260)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        kpiStrip(snapshot.displayKPIs)
+                        kpiStrip(snapshot.displayKPIs, isWide: isWide)
 
-                        ViewThatFits(in: .horizontal) {
+                        if isWide {
                             HStack(alignment: .top, spacing: TraceSpace.md) {
-                                visualColumn(snapshot)
-                                    .frame(minWidth: 280, idealWidth: 320, maxWidth: 360, alignment: .top)
-                                recentOutcomes(snapshot.recent)
-                                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                                visualColumn(snapshot, fillHeight: true)
+                                    .frame(width: min(max(contentWidth * 0.36, 260), 480))
+                                    .frame(maxHeight: .infinity, alignment: .top)
+                                recentOutcomes(snapshot.recent, fillHeight: true)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             }
-                            .frame(minWidth: 720)
-
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        } else {
                             VStack(alignment: .leading, spacing: TraceSpace.md) {
-                                visualColumn(snapshot)
-                                recentOutcomes(snapshot.recent)
+                                visualColumn(snapshot, fillHeight: false)
+                                recentOutcomes(snapshot.recent, fillHeight: false)
                             }
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
                     }
                 }
                 .padding(.horizontal, TraceSpace.windowPad)
                 .padding(.vertical, TraceSpace.md)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: proxy.size.width, alignment: .topLeading)
+                .frame(minHeight: proxy.size.height, alignment: .top)
             }
-            .scrollIndicators(.never)
         }
+        .scrollIndicators(.never)
         .background(TraceColor.canvas)
-        .navigationTitle("")
+        .navigationTitle("Insights")
+        .toolbarBackground(TraceColor.canvas, for: .windowToolbar)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: TraceSpace.md) {
+                    filterMenus
+                }
+            }
+            .hideSharedToolbarBackground()
+        }
         .onAppear { recomputeCache() }
         .onChange(of: selectedProjectIDs) { _, _ in recomputeCache() }
         .onChange(of: selectedAgent) { _, _ in recomputeCache() }
@@ -212,22 +203,23 @@ struct InsightsView: View {
 
     // MARK: - KPI strip
 
-    private func kpiStrip(_ metrics: [InsightsSnapshot.KPI]) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: TraceSpace.md) {
-                ForEach(metrics) { metric in
-                    InsightKPICard(metric: metric)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+    private func kpiStrip(_ metrics: [InsightsSnapshot.KPI], isWide: Bool) -> some View {
+        Group {
+            if isWide {
+                HStack(alignment: .top, spacing: TraceSpace.md) {
+                    ForEach(metrics) { metric in
+                        InsightKPICard(metric: metric)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
-            }
-            .frame(minWidth: 720)
-
-            LazyVGrid(
-                columns: [GridItem(.flexible()), GridItem(.flexible())],
-                spacing: TraceSpace.md
-            ) {
-                ForEach(metrics) { metric in
-                    InsightKPICard(metric: metric)
+            } else {
+                LazyVGrid(
+                    columns: [GridItem(.flexible()), GridItem(.flexible())],
+                    spacing: TraceSpace.md
+                ) {
+                    ForEach(metrics) { metric in
+                        InsightKPICard(metric: metric)
+                    }
                 }
             }
         }
@@ -236,15 +228,16 @@ struct InsightsView: View {
     // MARK: - Visual column + table
 
     @ViewBuilder
-    private func visualColumn(_ snapshot: InsightsSnapshot) -> some View {
+    private func visualColumn(_ snapshot: InsightsSnapshot, fillHeight: Bool) -> some View {
         VStack(alignment: .leading, spacing: TraceSpace.md) {
             BaselineHealthCard(baseline: snapshot.displayBaseline)
-            AgentBreakdownCard(agents: snapshot.agents)
+            AgentBreakdownCard(agents: snapshot.agents, fillHeight: fillHeight)
         }
+        .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)
     }
 
-    private func recentOutcomes(_ rows: [InsightsSnapshot.SessionOutcome]) -> some View {
-        VStack(alignment: .leading, spacing: TraceSpace.sm) {
+    private func recentOutcomes(_ rows: [InsightsSnapshot.SessionOutcome], fillHeight: Bool) -> some View {
+        VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Recent Session Outcomes")
                     .font(TraceType.section)
@@ -254,27 +247,33 @@ struct InsightsView: View {
                     .font(TraceType.caption)
                     .foregroundStyle(TraceColor.textSecondary)
             }
+            .padding(.horizontal, TraceSpace.md)
+            .padding(.vertical, TraceSpace.md)
 
-            VStack(spacing: 0) {
-                SessionOutcomeHeader()
-                if rows.isEmpty {
-                    Text("No completed sessions in this filter.")
-                        .font(TraceType.body)
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .padding(TraceSpace.lg)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        SessionOutcomeRow(row: row)
-                        if index < rows.count - 1 {
-                            Divider().overlay(TraceColor.line)
-                        }
+            Divider().overlay(TraceColor.line)
+
+            SessionOutcomeHeader()
+            if rows.isEmpty {
+                Text("No completed sessions in this filter.")
+                    .font(TraceType.body)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .padding(TraceSpace.lg)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    SessionOutcomeRow(row: row)
+                    if index < rows.count - 1 {
+                        Divider().overlay(TraceColor.line)
                     }
                 }
             }
-            .background(TracePanelSurface(radius: 12))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            if fillHeight {
+                Spacer(minLength: 0)
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
+        .background(TracePanelSurface(radius: 0))
+        .clipShape(RoundedRectangle(cornerRadius: 0))
     }
 }
 
@@ -288,7 +287,7 @@ private struct InsightKPICard: View {
             HStack(spacing: TraceSpace.sm) {
                 Image(systemName: metric.symbol)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(TraceColor.safe)
+                    .foregroundStyle(TraceColor.textSecondary)
                     .accessibilityHidden(true)
                 Text(metric.title)
                     .font(TraceType.caption)
@@ -315,8 +314,8 @@ private struct InsightKPICard: View {
         }
         .padding(TraceSpace.md)
         .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
-        .background(TracePanelSurface(radius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(TracePanelSurface(radius: 0))
+        .clipShape(RoundedRectangle(cornerRadius: 0))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(metric.accessibility)
         .accessibilityValue([metric.value, metric.unit, metric.detail].joined(separator: ", "))
@@ -368,8 +367,8 @@ private struct BaselineHealthCard: View {
         }
         .padding(TraceSpace.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(TracePanelSurface(radius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(TracePanelSurface(radius: 0))
+        .clipShape(RoundedRectangle(cornerRadius: 0))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Mac Idle Baseline")
         .accessibilityValue("\(baseline.percent) percent. \(baseline.subtitle). \(baseline.isHealthy ? "Healthy" : "Needs review")")
@@ -378,6 +377,7 @@ private struct BaselineHealthCard: View {
 
 private struct AgentBreakdownCard: View {
     let agents: [InsightsSnapshot.AgentBreakdown]
+    var fillHeight = false
 
     private var maxSessions: Int {
         max(agents.map(\.sessionCount).max() ?? 1, 1)
@@ -420,7 +420,7 @@ private struct AgentBreakdownCard: View {
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(TraceColor.elevated)
                                     Capsule()
-                                        .fill(TraceColor.brand.opacity(0.85))
+                                        .fill(TraceColor.textPrimary.opacity(0.75))
                                         .frame(width: max(8, geo.size.width * CGFloat(agent.sessionCount) / CGFloat(maxSessions)))
                                 }
                             }
@@ -432,11 +432,14 @@ private struct AgentBreakdownCard: View {
                     .accessibilityValue(agent.meta)
                 }
             }
+            if fillHeight {
+                Spacer(minLength: 0)
+            }
         }
         .padding(TraceSpace.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(TracePanelSurface(radius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
+        .background(TracePanelSurface(radius: 0))
+        .clipShape(RoundedRectangle(cornerRadius: 0))
     }
 }
 
@@ -476,11 +479,16 @@ private struct SessionOutcomeRow: View {
             HStack(spacing: 6) {
                 if let kind = AgentKind(rawValue: row.agentKey) {
                     CodingAgentLogoView(agent: kind, size: 14)
+                    Text(row.agentTitle)
+                        .font(TraceType.caption)
+                        .foregroundStyle(TraceColor.textPrimary)
+                        .lineLimit(1)
+                } else {
+                    Text(row.agentKey == "unknown" ? "—" : row.agentTitle)
+                        .font(TraceType.caption)
+                        .foregroundStyle(row.agentKey == "unknown" ? TraceColor.textSecondary : TraceColor.textPrimary)
+                        .lineLimit(1)
                 }
-                Text(row.agentTitle)
-                    .font(TraceType.caption)
-                    .foregroundStyle(TraceColor.textPrimary)
-                    .lineLimit(1)
             }
             .frame(width: 110, alignment: .leading)
 
@@ -535,10 +543,9 @@ private struct FilterControlLabel: View {
         }
         .font(TraceType.caption)
         .foregroundStyle(TraceColor.textSecondary)
-        .padding(.horizontal, TraceSpace.sm)
-        .padding(.vertical, 6)
-        .background(TraceColor.elevated, in: Capsule())
-        .contentShape(Capsule())
+        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }
 

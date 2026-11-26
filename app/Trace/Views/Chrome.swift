@@ -44,8 +44,8 @@ struct AppChrome<Content: View>: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .background(TraceColor.sidebar.ignoresSafeArea())
-            .tint(TraceColor.brand)
-            .listItemTint(TraceColor.brand)
+            .tint(TraceColor.textSecondary)
+            .listItemTint(TraceColor.textSecondary)
             .navigationTitle("Trace")
             .navigationSplitViewColumnWidth(min: 165, ideal: 190, max: 245)
         } detail: {
@@ -53,8 +53,9 @@ struct AppChrome<Content: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationSplitViewStyle(.balanced)
-        .tint(TraceColor.brand)
+        .tint(TraceColor.textPrimary)
         .background(TraceColor.canvas)
+        .toolbarBackground(TraceColor.canvas, for: .windowToolbar)
         .onChange(of: model.store.projects.map(\.id)) { _, ids in
             if let selected = model.selectedProjectID, !ids.contains(selected) {
                 model.selectedProjectID = nil
@@ -75,5 +76,16 @@ private struct ProjectSidebarRow: View {
             }
         }
         .help(project.roots?.first ?? project.id)
+    }
+}
+
+extension ToolbarContent {
+    @ToolbarContentBuilder
+    func hideSharedToolbarBackground() -> some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            self.sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
     }
 }
