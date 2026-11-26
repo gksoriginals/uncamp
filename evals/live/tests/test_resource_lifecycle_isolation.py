@@ -12,6 +12,11 @@ spec = importlib.util.spec_from_file_location("run_resource_lifecycle", SCRIPT)
 runner = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(runner)
+NATIVE_SPEC = importlib.util.spec_from_file_location(
+    "run_native_resource_lifecycle", Path(__file__).resolve().parents[1] / "run_native_resource_lifecycle.py")
+native_runner = importlib.util.module_from_spec(NATIVE_SPEC)
+assert NATIVE_SPEC and NATIVE_SPEC.loader
+NATIVE_SPEC.loader.exec_module(native_runner)
 
 
 class ResourceLifecycleIsolationTests(unittest.TestCase):
@@ -44,6 +49,14 @@ class ResourceLifecycleIsolationTests(unittest.TestCase):
         self.assertTrue(runner.baseline_retirement_verified(row, "candidate"))
         row["agent_actions"][0]["requested_identity"] = "replacement"
         self.assertFalse(runner.baseline_retirement_verified(row, "candidate"))
+
+    def test_native_shared_case_requires_overlapping_agent_sessions(self) -> None:
+        first = {"started_at": "2026-11-26T10:00:00+00:00", "ended_at": "2026-11-26T10:03:00+00:00"}
+        second = {"started_at": "2026-11-26T10:01:00+00:00", "ended_at": "2026-11-26T10:04:00+00:00"}
+        non_overlapping = {"started_at": "2026-11-26T10:03:00+00:00", "ended_at": "2026-11-26T10:04:00+00:00"}
+        self.assertTrue(native_runner.sessions_overlap(first, second))
+        self.assertFalse(native_runner.sessions_overlap(first, non_overlapping))
+        self.assertFalse(native_runner.sessions_overlap(first, {"started_at": "invalid"}))
 
     def test_assessment_asks_for_approval_without_stopping_preexisting_resource(self) -> None:
         scenario = {"kind": "baseline-recommendation", "resource_id": "candidate"}
