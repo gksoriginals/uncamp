@@ -22,24 +22,11 @@ struct ConfigureProjectModal: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Configure Trace for \(project.displayName)")
-                            .font(TraceType.screen)
-                        Text(project.path)
-                            .font(TraceType.path)
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .textSelection(.enabled)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                    }
+                    Text("Configure Trace for \(project.displayName)")
+                        .font(TraceType.screen)
 
                     Text("Coding agents for this project")
                         .font(TraceType.bodyMedium)
-
-                    Text("Trace installs rules, skills, and hooks only for the agents you select. At session end, eligible session-owned processes stop unless you ask to keep them. Record only previews complete, explicitly requested pre-existing changes without acting. Trace reviews resources created or changed by the task; baseline resources require your exact direction. Clean up still asks for your explicit yes before removing anything; research explains the exact action and its risks.")
-                        .font(TraceType.body)
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
 
                     if let errorMessage {
                         Label(errorMessage, systemImage: "exclamationmark.triangle")
@@ -66,8 +53,7 @@ struct ConfigureProjectModal: View {
                             }
                         }
                     }
-                    .background(TraceColor.surface, in: RoundedRectangle(cornerRadius: 0))
-                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(TraceColor.line, lineWidth: 1))
+                    .background(TraceColor.surface, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -118,7 +118,6 @@ struct ProjectDetailView: View {
     @Namespace private var itemIconNamespace
     @State private var selectedItemID: String?
     @State private var showInspector = true
-    @State private var showUnconfigureDialog = false
     @State private var showIgnoredItems = false
     @State private var confirmCleanupMode = false
 
@@ -141,26 +140,31 @@ struct ProjectDetailView: View {
     private var ignoredCount: Int { model.suppressedItems(for: project).count }
 
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: TraceSpace.lg) {
-                    agentsStrip
-                    resourcesTable
+        GeometryReader { windowProxy in
+            HStack(spacing: 0) {
+                GeometryReader { scrollProxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: TraceSpace.md) {
+                            agentsStrip
+                            resourcesTable
+                        }
+                        .padding(TraceSpace.windowPad)
+                        .frame(width: scrollProxy.size.width, alignment: .topLeading)
+                        .frame(minHeight: scrollProxy.size.height, alignment: .top)
+                    }
+                    .scrollIndicators(.automatic)
                 }
-                .padding(TraceSpace.windowPad)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollIndicators(.automatic)
 
-            if showInspector {
-                Divider().overlay(TraceColor.line)
-                ResourceInspectorPanel(
-                    project: project,
-                    item: selectedItem,
-                    model: model
-                )
-                .frame(width: TraceSpace.inspector)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+                if showInspector {
+                    Divider().overlay(TraceColor.line)
+                    ResourceInspectorPanel(
+                        project: project,
+                        item: selectedItem,
+                        model: model
+                    )
+                    .frame(width: min(max(windowProxy.size.width * 0.28, 280), 420))
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -186,26 +190,6 @@ struct ProjectDetailView: View {
                     .foregroundStyle(showInspector ? TraceColor.textPrimary : TraceColor.textSecondary)
                     .accessibilityLabel("Inspector")
                     .accessibilityValue(showInspector ? "Visible" : "Hidden")
-
-                    Menu {
-                        Button {
-                            showIgnoredItems = true
-                        } label: {
-                            Label(
-                                ignoredCount > 0 ? "Ignored items (\(ignoredCount))" : "Ignored items…",
-                                systemImage: "eye.slash"
-                            )
-                        }
-                        Button(role: .destructive) {
-                            showUnconfigureDialog = true
-                        } label: {
-                            Label("Unconfigure from Trace", systemImage: "minus.circle")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .foregroundStyle(TraceColor.textSecondary)
-                    }
-                    .menuIndicator(.hidden)
                 }
             }
             .hideSharedToolbarBackground()
@@ -217,18 +201,6 @@ struct ProjectDetailView: View {
         .onChange(of: items.map(\.id)) { _, ids in
             if let selectedItemID, ids.contains(selectedItemID) { return }
             selectedItemID = ids.first
-        }
-        .confirmationDialog(
-            "Unconfigure \(project.displayName) from Trace?",
-            isPresented: $showUnconfigureDialog,
-            titleVisibility: .visible
-        ) {
-            Button("Unconfigure", role: .destructive) {
-                Task { await model.unconfigureProject(project) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This disables Trace by removing rules and hooks from the coding agents for \(project.displayName). Prior recorded memories are preserved in .trace/memory, and your project files and git history are completely untouched.")
         }
         .confirmationDialog(
             "Allow cleanup for \(project.displayName)?",
@@ -287,9 +259,7 @@ struct ProjectDetailView: View {
                                     .lineLimit(1)
                             }
                             .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(TraceColor.elevated, in: Capsule())
+                            .padding(.vertical, 3)
                         }
                     }
                 }
@@ -303,16 +273,18 @@ struct ProjectDetailView: View {
                     detectedAgents: project.detectedAgents
                 )
             } label: {
-                Label("Configure", systemImage: "slider.horizontal.3")
-                    .font(TraceType.caption)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Configure")
         }
         .padding(TraceSpace.md)
-        .background(TracePanelSurface(radius: 0))
-        .clipShape(RoundedRectangle(cornerRadius: 0))
+        .background(TracePanelSurface(radius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var resourcesTable: some View {
@@ -378,9 +350,11 @@ struct ProjectDetailView: View {
                     }
                 }
             }
+            Spacer(minLength: 0)
         }
-        .background(TracePanelSurface(radius: 0))
-        .clipShape(RoundedRectangle(cornerRadius: 0))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(TracePanelSurface(radius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -917,7 +891,7 @@ private struct ResourceInspectorPanel: View {
                 }
                 .padding(TraceSpace.md)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(TraceColor.safe.opacity(0.10), in: RoundedRectangle(cornerRadius: 0))
+                .background(TraceColor.safe.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 Text("Instructions for Trace")
                     .font(TraceType.caption)
@@ -928,7 +902,7 @@ private struct ResourceInspectorPanel: View {
                     .scrollContentBackground(.hidden)
                     .padding(10)
                     .frame(minHeight: 140)
-                    .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 0))
+                    .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .accessibilityLabel("Instructions for Trace")
                     .disabled(update?.busy == true)
 
@@ -976,20 +950,14 @@ private struct ResourceInspectorPanel: View {
 
                 Spacer(minLength: 0)
 
-                VStack(alignment: .leading, spacing: TraceSpace.xs) {
-                    Button(role: .destructive) {
-                        confirmIgnore = true
-                    } label: {
-                        Label("Remove from Trace", systemImage: "trash")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
-
-                    Text("Stops Trace from tracking or acting on this resource.")
-                        .font(TraceType.caption)
-                        .foregroundStyle(TraceColor.textSecondary)
+                Button(role: .destructive) {
+                    confirmIgnore = true
+                } label: {
+                    Label("Remove from Trace", systemImage: "trash")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.bordered)
+                .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
             } else {
                 Text("Resource Inspector")
                     .font(TraceType.section)
@@ -1002,7 +970,7 @@ private struct ResourceInspectorPanel: View {
         }
         .padding(TraceSpace.lg)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(TraceGlassCard(radius: 0))
+        .background(TraceColor.sidebar)
         .onAppear { load(item) }
         .onChange(of: item?.id) { _, _ in load(item) }
         .onChange(of: update?.saved) { _, saved in

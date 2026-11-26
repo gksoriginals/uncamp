@@ -30,8 +30,7 @@ struct SetupView: View {
 
     private var header: some View {
         TraceScreenHeader(
-            title: "Setup Trace",
-            subtitle: "Choose coding agents, project roots, and safety guardrails for Trace."
+            title: "Setup Trace"
         )
     }
 
@@ -90,15 +89,10 @@ struct SetupView: View {
 
     private var stepAgents: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Agents & skills")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(TraceColor.textPrimary)
-                    Text("Trace installs hygiene skills into your coding agents and keeps your Mac at its idle baseline while agents work.")
-                        .font(TraceType.body)
-                        .foregroundStyle(TraceColor.textSecondary)
-                }
+            HStack(alignment: .center) {
+                Text("Agents & skills")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(TraceColor.textPrimary)
                 Spacer()
                 Button {
                     Task { await redetect() }
@@ -108,6 +102,25 @@ struct SetupView: View {
                 .buttonStyle(.bordered)
                 .disabled(detecting)
             }
+
+            HStack(spacing: TraceSpace.md) {
+                Text("tracectl")
+                    .font(TraceType.bodyMedium)
+                    .foregroundStyle(TraceColor.textPrimary)
+                Text(model.tracectlStatusMessage ?? (model.isTracectlInstalled ? "Installed" : "Not installed"))
+                    .font(TraceType.caption)
+                    .foregroundStyle(model.isTracectlInstalled ? TraceColor.safe : TraceColor.review)
+                Spacer()
+                Button(model.isInstallingTracectl ? "Installing…" : (model.isTracectlInstalled ? "Reinstall" : "Install tracectl")) {
+                    Task {
+                        await model.installTracectl()
+                        await redetect()
+                    }
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.isInstallingTracectl)
+            }
+            .traceCard()
 
             let agents = draft.wrappedValue.enabledAgents.sorted { $0.rawValue < $1.rawValue }
             if agents.isEmpty {
@@ -193,14 +206,9 @@ struct SetupView: View {
 
     private var stepProjects: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Projects & scope")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(TraceColor.textPrimary)
-                Text("Select repository roots for Trace. Trace keeps your Mac at its idle baseline while agents work.")
-                    .font(TraceType.body)
-                    .foregroundStyle(TraceColor.textSecondary)
-            }
+            Text("Projects & scope")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(TraceColor.textPrimary)
 
             HStack(spacing: TraceSpace.sm) {
                 Button {
@@ -232,7 +240,6 @@ struct SetupView: View {
                         VStack(alignment: .leading) {
                             Text(URL(fileURLWithPath: path).lastPathComponent).fontWeight(.medium)
                             Text(path).font(.caption.monospaced()).foregroundStyle(TraceColor.textSecondary)
-                            Text("Evidence: local Git root").font(.caption2).foregroundStyle(TraceColor.textSecondary)
                         }
                     }
                     .traceCard()
@@ -269,14 +276,9 @@ struct SetupView: View {
 
     private var stepGuardrails: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Guardrails")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(TraceColor.textPrimary)
-                Text("Configure protected paths.")
-                    .font(TraceType.body)
-                    .foregroundStyle(TraceColor.textSecondary)
-            }
+            Text("Guardrails")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(TraceColor.textPrimary)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Never-touch folders")
@@ -306,14 +308,9 @@ struct SetupView: View {
 
     private var stepSave: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Save & Start")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(TraceColor.textPrimary)
-                Text("Saves configuration and opens project discovery in Projects.")
-                    .font(TraceType.body)
-                    .foregroundStyle(TraceColor.textSecondary)
-            }
+            Text("Save & Start")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(TraceColor.textPrimary)
 
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(draft.wrappedValue.enabledAgents.sorted { $0.rawValue < $1.rawValue }) { kind in
