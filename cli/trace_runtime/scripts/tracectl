@@ -281,7 +281,10 @@ def _meter(args, stdout_bytes: int, stderr_bytes: int) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    shim = _project_shim(args[1:])
+    # Host management must read the source/installed package selected by this
+    # CLI. Redirecting `init` through the current project's shim can load an
+    # older runtime and reinstall stale host-wide rules.
+    shim = None if args and args[0] in _APP_COMMANDS else _project_shim(args[1:])
     if shim and shim.resolve() != Path(__file__).resolve():
         expected = shim.parent.parent / "skills" / "trace_runtime" / "scripts" / TRACE_CLI_NAME
         if shim.resolve() == expected.resolve():
