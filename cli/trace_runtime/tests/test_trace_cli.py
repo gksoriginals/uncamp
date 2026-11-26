@@ -627,6 +627,45 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(payload["sessions"][0]["trashed_bytes"], 4321)
             self.assertEqual(payload["sessions"][0]["outcome"], "restored")
 
+    def test_project_agents_detection_and_removal_persists_selection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            (home / ".codex").mkdir(parents=True)
+            project = home / "projects" / "demo"
+            project.mkdir(parents=True)
+            (project / ".git").mkdir()
+            # Generic AGENTS.md with Trace rule should only attribute detected AGENTS.md hosts (codex/antigravity), not all 14.
+            (project / "AGENTS.md").write_text("<!-- trace-rule:start v=2.0 -->\nTrace rule\n<!-- trace-rule:end -->\n")
+            status_before = json.loads(self._contract_command("status", home, "--project", str(project), "--json").stdout)
+            demo = next(p for p in status_before["projects"] if p["path"] == str(project.resolve()))
+            self.assertIn("codex", demo["agents"])
+            self.assertNotIn("cursor", demo["agents"])
+            self.assertNotIn("kiro", demo["agents"])
+
+            # Configuring cursor + claude saves both and installs both project rules.
+            first = self._contract_command(
+                "init", home, "--project", str(project), "--host", "cursor,claude",
+                "--mode", "local", "--project-only", "--json",
+            )
+            self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
+            self.assertTrue((project / ".cursor/rules/trace.mdc").is_file())
+            self.assertTrue((project / ".claude/rules/trace.md").is_file())
+
+            # Reconfiguring with only claude removes cursor's rule and updates preferences.json agents.
+            second = self._contract_command(
+                "init", home, "--project", str(project), "--host", "claude",
+                "--mode", "local", "--project-only", "--json",
+            )
+            self.assertEqual(second.returncode, 0, second.stderr + second.stdout)
+            cursor_rule = project / ".cursor/rules/trace.mdc"
+            if cursor_rule.exists():
+                self.assertNotIn("trace-rule:start", cursor_rule.read_text())
+            self.assertTrue((project / ".claude/rules/trace.md").is_file())
+            prefs = json.loads((project / ".trace/preferences.json").read_text())
+            self.assertEqual(prefs["agents"], ["claude"])
+            status_after = json.loads(self._contract_command("status", home, "--project", str(project), "--json").stdout)
+            demo_after = next(p for p in status_after["projects"] if p["path"] == str(project.resolve()))
+            self.assertEqual(demo_after["agents"], ["claude"])
 
 
 if __name__ == "__main__":

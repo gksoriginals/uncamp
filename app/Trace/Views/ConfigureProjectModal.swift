@@ -66,8 +66,8 @@ struct ConfigureProjectModal: View {
                             }
                         }
                     }
-                    .background(TraceColor.surface, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(TraceColor.line, lineWidth: 1))
+                    .background(TraceColor.surface, in: RoundedRectangle(cornerRadius: 0))
+                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(TraceColor.line, lineWidth: 1))
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -86,11 +86,14 @@ struct ConfigureProjectModal: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(isSubmitting)
-                Button(isSubmitting ? "Configuring…" : "Configure Trace", systemImage: "checkmark") {
+                Button {
                     configure()
+                } label: {
+                    Label(isSubmitting ? "Configuring…" : "Configure Trace", systemImage: "checkmark")
+                        .foregroundStyle(TraceColor.primaryButtonFg)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(TraceColor.brand)
+                .tint(TraceColor.primaryButtonBg)
                 .keyboardShortcut(.defaultAction)
                 .disabled(selectedAgents.isEmpty || isSubmitting)
             }

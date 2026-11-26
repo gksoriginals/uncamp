@@ -141,30 +141,35 @@ struct ProjectDetailView: View {
     private var ignoredCount: Int { model.suppressedItems(for: project).count }
 
     var body: some View {
-        VStack(spacing: 0) {
-            TracePageBar(height: 52) {
-                HStack(spacing: TraceSpace.sm) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(TraceColor.brand.opacity(0.12))
-                        Image(systemName: "folder")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(TraceColor.brand)
-                    }
-                    .frame(width: 28, height: 28)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(project.displayName)
-                            .font(TraceType.bodyMedium)
-                            .foregroundStyle(TraceColor.textPrimary)
-                        Text(pathLabel)
-                            .font(TraceType.path)
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .lineLimit(1)
-                    }
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: TraceSpace.lg) {
+                    agentsStrip
+                    resourcesTable
                 }
-                .accessibilityElement(children: .combine)
-            } trailing: {
-                HStack(spacing: TraceSpace.sm) {
+                .padding(TraceSpace.windowPad)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollIndicators(.automatic)
+
+            if showInspector {
+                Divider().overlay(TraceColor.line)
+                ResourceInspectorPanel(
+                    project: project,
+                    item: selectedItem,
+                    model: model
+                )
+                .frame(width: TraceSpace.inspector)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(TraceColor.canvas)
+        .navigationTitle(project.displayName)
+        .toolbarBackground(TraceColor.canvas, for: .windowToolbar)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: TraceSpace.md) {
                     Picker("Project mode", selection: modeBinding) {
                         Text("Record Only").tag(ProjectMode.recordOnly)
                         Text("Cleanup").tag(ProjectMode.standard)
@@ -176,20 +181,9 @@ struct ProjectDetailView: View {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) { showInspector.toggle() }
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sidebar.trailing")
-                            Text("Inspector")
-                        }
-                        .font(TraceType.caption)
-                        .foregroundStyle(showInspector ? TraceColor.brand : TraceColor.textSecondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            showInspector ? TraceColor.brand.opacity(0.12) : TraceColor.elevated,
-                            in: Capsule()
-                        )
+                        Label("Inspector", systemImage: "sidebar.trailing")
                     }
-                    .buttonStyle(.plain)
+                    .foregroundStyle(showInspector ? TraceColor.textPrimary : TraceColor.textSecondary)
                     .accessibilityLabel("Inspector")
                     .accessibilityValue(showInspector ? "Visible" : "Hidden")
 
@@ -214,36 +208,8 @@ struct ProjectDetailView: View {
                     .menuIndicator(.hidden)
                 }
             }
-            .overlay(alignment: .bottom) {
-                Divider().overlay(TraceColor.line)
-            }
-
-            HStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: TraceSpace.lg) {
-                        agentsStrip
-                        resourcesTable
-                    }
-                    .padding(TraceSpace.windowPad)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .scrollIndicators(.automatic)
-
-                if showInspector {
-                    Divider().overlay(TraceColor.line)
-                    ResourceInspectorPanel(
-                        project: project,
-                        item: selectedItem,
-                        model: model
-                    )
-                    .frame(width: TraceSpace.inspector)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .hideSharedToolbarBackground()
         }
-        .background(TraceColor.canvas)
-        .navigationTitle("")
         .task {
             await model.loadSuppressedItems(for: project)
             if selectedItemID == nil { selectedItemID = items.first?.id }
@@ -300,24 +266,34 @@ struct ProjectDetailView: View {
             Text("Agents")
                 .font(TraceType.caption)
                 .foregroundStyle(TraceColor.textSecondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             if project.detectedAgents.isEmpty {
                 Text("None configured")
                     .font(TraceType.caption)
                     .foregroundStyle(TraceColor.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
             } else {
-                ForEach(project.detectedAgents) { agent in
-                    HStack(spacing: 6) {
-                        CodingAgentLogoView(agent: agent, size: 14)
-                        Text(agent.title)
-                            .font(TraceType.caption)
-                            .foregroundStyle(TraceColor.textPrimary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: TraceSpace.sm) {
+                        ForEach(project.detectedAgents) { agent in
+                            HStack(spacing: 6) {
+                                CodingAgentLogoView(agent: agent, size: 14)
+                                Text(agent.title)
+                                    .font(TraceType.caption)
+                                    .foregroundStyle(TraceColor.textPrimary)
+                                    .lineLimit(1)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(TraceColor.elevated, in: Capsule())
+                        }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(TraceColor.elevated, in: Capsule())
                 }
             }
-            Spacer(minLength: 0)
             Button {
                 model.configuringProject = DiscoveredProject(
                     id: project.id,
@@ -329,16 +305,18 @@ struct ProjectDetailView: View {
             } label: {
                 Label("Configure", systemImage: "slider.horizontal.3")
                     .font(TraceType.caption)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(.borderless)
         }
         .padding(TraceSpace.md)
-        .background(TracePanelSurface(radius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(TracePanelSurface(radius: 0))
+        .clipShape(RoundedRectangle(cornerRadius: 0))
     }
 
     private var resourcesTable: some View {
-        VStack(alignment: .leading, spacing: TraceSpace.sm) {
+        VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Tracked Resources & Trace Decisions (\(items.count))")
                     .font(TraceType.section)
@@ -353,6 +331,10 @@ struct ProjectDetailView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, TraceSpace.md)
+            .padding(.vertical, TraceSpace.md)
+
+            Divider().overlay(TraceColor.line)
 
             if items.isEmpty {
                 Text("No items recorded yet.")
@@ -360,48 +342,45 @@ struct ProjectDetailView: View {
                     .foregroundStyle(TraceColor.textSecondary)
                     .padding(TraceSpace.lg)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(TracePanelSurface(radius: 12))
             } else {
-                VStack(spacing: 0) {
-                    HStack(spacing: 12) {
-                        Text("Resource")
-                            .frame(width: 160, alignment: .leading)
-                        Text("Decided Action")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("Actions")
-                            .frame(width: 88, alignment: .trailing)
-                    }
-                    .font(TraceType.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-                    .padding(.horizontal, TraceSpace.md)
-                    .padding(.vertical, TraceSpace.sm)
+                HStack(spacing: 12) {
+                    Text("Resource")
+                        .frame(width: 160, alignment: .leading)
+                    Text("Decided Action")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Actions")
+                        .frame(width: 88, alignment: .trailing)
+                }
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+                .padding(.horizontal, TraceSpace.md)
+                .padding(.vertical, TraceSpace.sm)
 
-                    Divider().overlay(TraceColor.line)
+                Divider().overlay(TraceColor.line)
 
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        ItemActionRow(
-                            item: item,
-                            project: project,
-                            model: model,
-                            iconNamespace: itemIconNamespace,
-                            isSelected: selectedItem?.id == item.id,
-                            usesInspectorEdit: true,
-                            onSelect: {
-                                selectedItemID = item.id
-                                if !showInspector {
-                                    withAnimation(.easeInOut(duration: 0.18)) { showInspector = true }
-                                }
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    ItemActionRow(
+                        item: item,
+                        project: project,
+                        model: model,
+                        iconNamespace: itemIconNamespace,
+                        isSelected: selectedItem?.id == item.id,
+                        usesInspectorEdit: true,
+                        onSelect: {
+                            selectedItemID = item.id
+                            if !showInspector {
+                                withAnimation(.easeInOut(duration: 0.18)) { showInspector = true }
                             }
-                        )
-                        if index < items.count - 1 {
-                            Divider().padding(.leading, TraceSpace.xxl)
                         }
+                    )
+                    if index < items.count - 1 {
+                        Divider().padding(.leading, TraceSpace.xxl)
                     }
                 }
-                .background(TracePanelSurface(radius: 12))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
+        .background(TracePanelSurface(radius: 0))
+        .clipShape(RoundedRectangle(cornerRadius: 0))
     }
 }
 
@@ -798,17 +777,6 @@ private struct ItemActionRow: View {
                 .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name).font(TraceType.bodyMedium).lineLimit(2)
-                    if let anchor = item.anchor, !anchor.isEmpty {
-                        Text(anchor)
-                            .font(TraceType.caption)
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .lineLimit(1)
-                    } else if !item.path.isEmpty {
-                        Text(item.path)
-                            .font(TraceType.caption)
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .lineLimit(1)
-                    }
                     if item.memberPaths.count > 1 {
                         Text("\(item.memberPaths.count) locations")
                             .font(TraceType.caption)
@@ -853,7 +821,7 @@ private struct ItemActionRow: View {
                                 .frame(width: 16, height: 16)
                                 .contentShape(Rectangle())
                         }
-                        .foregroundStyle(TraceColor.critical)
+                        .foregroundStyle(TraceColor.textSecondary)
                         .accessibilityLabel("Ignore \(item.name)")
                         .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
                     } else {
@@ -877,7 +845,7 @@ private struct ItemActionRow: View {
                 }
                 .buttonStyle(.plain)
                 .font(TraceType.meta)
-                .foregroundStyle(TraceColor.brand)
+                .foregroundStyle(TraceColor.textSecondary)
                 .fixedSize(horizontal: true, vertical: false)
                 .layoutPriority(1)
             }
@@ -888,7 +856,14 @@ private struct ItemActionRow: View {
                 if usesInspectorEdit { onSelect?() }
             }
         }
-        .background(isSelected ? TraceColor.brand.opacity(0.08) : Color.clear)
+        .background(isSelected ? TraceColor.elevated.opacity(0.45) : Color.clear)
+        .overlay(alignment: .leading) {
+            if isSelected {
+                Rectangle()
+                    .fill(TraceColor.textPrimary)
+                    .frame(width: 3)
+            }
+        }
         .confirmationDialog(
             "Ignore \(item.name)?",
             isPresented: $confirmIgnore,
@@ -920,25 +895,15 @@ private struct ResourceInspectorPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TraceSpace.md) {
-            Text("Resource Inspector")
-                .font(TraceType.section)
-                .foregroundStyle(TraceColor.textPrimary)
-
             if let item {
-                HStack(alignment: .top, spacing: TraceSpace.sm) {
+                HStack(alignment: .center, spacing: TraceSpace.sm) {
                     Image(systemName: model.store.category(id: item.categoryId, for: project).symbol)
                         .foregroundStyle(model.store.category(id: item.categoryId, for: project).accent)
                         .frame(width: 22, height: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name)
-                            .font(TraceType.bodyMedium)
-                            .foregroundStyle(TraceColor.textPrimary)
-                        Text(item.anchor?.isEmpty == false ? item.anchor! : item.path)
-                            .font(TraceType.path)
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                    }
+                    Text(item.name)
+                        .font(TraceType.section)
+                        .foregroundStyle(TraceColor.textPrimary)
+                        .lineLimit(2)
                 }
 
                 VStack(alignment: .leading, spacing: TraceSpace.xs) {
@@ -952,7 +917,7 @@ private struct ResourceInspectorPanel: View {
                 }
                 .padding(TraceSpace.md)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(TraceColor.safe.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(TraceColor.safe.opacity(0.10), in: RoundedRectangle(cornerRadius: 0))
 
                 Text("Instructions for Trace")
                     .font(TraceType.caption)
@@ -963,7 +928,7 @@ private struct ResourceInspectorPanel: View {
                     .scrollContentBackground(.hidden)
                     .padding(10)
                     .frame(minHeight: 140)
-                    .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 0))
                     .accessibilityLabel("Instructions for Trace")
                     .disabled(update?.busy == true)
 
@@ -998,9 +963,10 @@ private struct ResourceInspectorPanel: View {
                         model.updateItem(base, project: project, action: nil, memory: text)
                     } label: {
                         Label("Save", systemImage: "checkmark")
+                            .foregroundStyle(TraceColor.primaryButtonFg)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(TraceColor.brand)
+                    .tint(TraceColor.primaryButtonBg)
                     .disabled(
                         model.itemUpdate?.busy == true
                             || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1025,6 +991,9 @@ private struct ResourceInspectorPanel: View {
                         .foregroundStyle(TraceColor.textSecondary)
                 }
             } else {
+                Text("Resource Inspector")
+                    .font(TraceType.section)
+                    .foregroundStyle(TraceColor.textPrimary)
                 Text("Select a tracked resource to inspect its instructions.")
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textSecondary)
@@ -1033,7 +1002,7 @@ private struct ResourceInspectorPanel: View {
         }
         .padding(TraceSpace.lg)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(TraceColor.surface)
+        .background(TraceGlassCard(radius: 0))
         .onAppear { load(item) }
         .onChange(of: item?.id) { _, _ in load(item) }
         .onChange(of: update?.saved) { _, saved in
@@ -1077,7 +1046,7 @@ private struct ItemGlyph: View {
     var body: some View {
         Image(systemName: category.symbol)
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(category.accent)
+            .foregroundStyle(TraceColor.textSecondary)
             .frame(width: size, height: size)
             .matchedGeometryEffect(id: item.id, in: namespace)
             .accessibilityLabel(item.name)
