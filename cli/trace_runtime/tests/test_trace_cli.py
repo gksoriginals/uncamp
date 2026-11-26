@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -103,6 +104,24 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             self.assertTrue((home / ".cursor/skills/trace_runtime/scripts/tracectl").is_file())
             self.assertTrue((home / ".cursor/plugins/local/trace/hooks/enqueue.py").is_file())
+
+    def test_global_init_does_not_route_through_a_project_runtime_shim(self) -> None:
+        canonical = (REPO / "agent-rules/project-rule.md").read_text(encoding="utf-8").strip()
+        marker = re.compile(r"<!-- trace-rule:start(?: v=[^>]*)? -->(.*?)<!-- trace-rule:end -->", re.S)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"; home.mkdir()
+            project = root / "project"; project.mkdir()
+            runtime_cli = project / ".trace/skills/trace_runtime/scripts/tracectl"
+            runtime_cli.parent.mkdir(parents=True)
+            runtime_cli.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
+            shim = project / ".trace/bin/tracectl"
+            shim.parent.mkdir(parents=True)
+            shim.symlink_to(runtime_cli)
+            result = self._contract_command("init", home, "--host", "claude", "--json", cwd=project)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            installed_rule = home / ".claude/CLAUDE.md"
+            self.assertEqual([value.strip() for value in marker.findall(installed_rule.read_text())], [canonical])
 
     def test_init_status_doctor_uninstall_contracts_and_rule_idempotency(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

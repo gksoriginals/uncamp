@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "cli"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from install_project import hook_files
+from sync_rules import sync as sync_rule_sources
 from trace_runtime.install_manifest import SKILLS, bundle_files
 
 PACKAGE_MANIFEST = json.loads((ROOT / "plugins/trace/trace-install.json").read_text(encoding="utf-8"))
@@ -104,7 +105,6 @@ def repository_artifacts(bundles: dict[Path, Artifact]) -> dict[Path, Artifact]:
         artifacts[AGENT_PLUGIN / path] = bundles[bundle_path("antigravity", path.as_posix())]
     rules = PLUGIN_SOURCE / "hosts/rules-src"
     artifacts[AGENT_PLUGIN / "rules/AGENTS.md"] = Artifact.read(rules / "agents-plugin.md")
-    artifacts[Path(".cursor/rules/trace.mdc")] = Artifact.read(rules / "project-cursor.mdc")
     artifacts[Path(".cursor/hooks.json")] = Artifact(
         bundles[bundle_path("cursor", "hooks/hooks.json")].content.replace(b"python3 hooks/", b"python3 plugins/trace/hooks/")
     )
@@ -187,6 +187,10 @@ def main() -> int:
     mode.add_argument("--unprotected-only", action="store_true", help="refresh bundles and repository mirrors outside .agents/ and .codex/")
     mode.add_argument("--out-patch", type=Path, help="write a git patch for the protected .agents/ and .codex/ mirrors")
     args = parser.parse_args()
+    # Keep generated host rule inputs fresh before packaging them. --check is
+    # intentionally read-only for source files; CI checks them with sync_rules.
+    if not args.check and not args.out_patch:
+        sync_rule_sources()
     artifacts = bundle_artifacts()
     extras = set().union(*(extra_hook_scripts(bundle / "hooks", artifacts) for bundle in BUNDLES))
     if args.bundles_only:

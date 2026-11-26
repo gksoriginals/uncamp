@@ -13,10 +13,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Generate plugin and repository mirrors
-        run: python3 scripts/sync_plugins.py
+      - name: Check canonical rule outputs
+        run: python3 scripts/sync_rules.py --check
       - name: Check generated plugins and repository mirrors
         run: python3 scripts/sync_plugins.py --check
+      - name: Generate plugin and repository mirrors
+        run: python3 scripts/sync_plugins.py
       - name: Stub evals
         run: HOME="$(mktemp -d)" python3 evals/run.py --agent stub
       - name: Historical reference checks
@@ -30,10 +32,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Generate plugin and repository mirrors
-        run: python3 scripts/sync_plugins.py
+      - name: Check canonical rule outputs
+        run: python3 scripts/sync_rules.py --check
       - name: Check generated plugins and repository mirrors
         run: python3 scripts/sync_plugins.py --check
+      - name: Generate plugin and repository mirrors
+        run: python3 scripts/sync_plugins.py
       - name: Trash-related unit tests
         run: |
           export HOME="$(mktemp -d)"
