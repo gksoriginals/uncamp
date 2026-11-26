@@ -311,10 +311,10 @@ def move_to_trash(
     allow_installed_artifacts: list[str] | None = None,
     allow_trace_records: bool = False,
 ) -> Path:
-    """Move one exact relative path to Trash under user approval or a researched decision.
+    """Move one exact relative path to Trash after explicit user approval.
 
-    Research authority requires exact current fingerprint, non-empty evidence ids,
-    and decision reasoning. It does not bypass any generic scope or safety check.
+    Research evidence records the decision basis but never substitutes for user
+    approval. Evidence does not bypass any generic scope or safety check.
     When expected_fingerprint is set, re-check identity immediately before the move.
     Discovery project mode refuses every Trash (not only worktrees).
     Linked worktrees and tracked git sources are refused so the coding agent enacts
@@ -325,8 +325,8 @@ def move_to_trash(
     research_reason = (decision_reasoning or "").strip()
     if research_authorized and (not research_ids or not research_reason or not expected_fingerprint):
         raise TrashError("research authorization requires evidence ids, decision reasoning, and expected fingerprint")
-    if not user_authorized and not research_authorized:
-        raise TrashError(f"not authorized for retirement: {relative_path}")
+    if not user_authorized:
+        raise TrashError(f"explicit user approval required for exact retirement: {relative_path}")
     if relative_path in (protected or []):
         raise TrashError(f"protected: {relative_path}")
     source = workspace / relative_path

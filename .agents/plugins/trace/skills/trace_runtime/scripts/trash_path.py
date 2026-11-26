@@ -31,9 +31,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--consent", "--user-consent", dest="user_consent", action="store_true",
                         help="The user explicitly authorized this exact operation")
     parser.add_argument("--research-evidence-id", action="append", default=[],
-                        help="Evidence source for a researched lifecycle decision; repeatable")
+                        help="Evidence source for the researched recommendation; repeatable")
     parser.add_argument("--decision-reasoning", default=None,
-                        help="Why current research establishes that this exact resource can be retired")
+                        help="Evidence and reasoning for this exact retirement recommendation")
     parser.add_argument(
         "--expected-fingerprint",
         required=True,
@@ -48,8 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     has_research = bool(args.research_evidence_id or args.decision_reasoning)
-    if args.user_consent == has_research:
-        print(json.dumps({"ok": False, "error": "provide either user consent or complete research evidence, not both"}))
+    if not args.user_consent:
+        print(json.dumps({"ok": False, "error": "explicit user approval (--consent) is required; research is not permission"}))
         return 2
     if has_research and (not args.research_evidence_id or not (args.decision_reasoning or "").strip()):
         print(json.dumps({"ok": False, "error": "research authorization requires evidence ids and decision reasoning"}))
@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         only_copy=args.only_copy,
         content_digest=digest_before,
         session_id=args.session_id,
-        authorization_basis="research" if has_research else "user",
+        authorization_basis="user",
         evidence_ids=args.research_evidence_id if has_research else None,
         decision_reasoning=args.decision_reasoning if has_research else None,
     )

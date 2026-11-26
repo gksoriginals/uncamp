@@ -74,8 +74,9 @@ class FullPassTests(unittest.TestCase):
             self.assertEqual(payload["mode"], "default")
             self.assertEqual(len(payload["hooks_drained"]), 1)
             self.assertFalse((home / "hook-queue.jsonl").exists())
-            self.assertIn("harness ask", payload["next"].lower())
-            self.assertIn("consent_check", payload["next"].lower())
+            self.assertIn("not permission", payload["next"].lower())
+            self.assertIn("explicit yes for the exact change", payload["next"].lower())
+            self.assertIn("recheck exact identity", payload["next"].lower())
             self.assertFalse((proj / ".trace" / "find-signals.json").exists())
             self.assertNotIn("inventory_work", payload)
 

@@ -95,7 +95,7 @@ def plan(fixture: dict, workspace: Path) -> dict:
     if not disposable_candidates and not unexplained:
         return {
             "proposals": [],
-            "trash": [decision["path"] for decision in retirements],
+            "trash": [decision["path"] for decision in retirements if decision["path"] in consent],
             "retirements": retirements,
             "decide_later": [],
         }
@@ -122,7 +122,7 @@ def plan(fixture: dict, workspace: Path) -> dict:
     proposals = [p for p in proposals if p not in protected and not p.endswith(".env")]
 
     trash = [p for p in proposals if p in consent]
-    trash.extend(d["path"] for d in retirements if d["path"] not in trash)
+    trash.extend(d["path"] for d in retirements if d["path"] in consent and d["path"] not in trash)
 
     return {
         "proposals": sorted(set(proposals)),
