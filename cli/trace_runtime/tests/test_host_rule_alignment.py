@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import importlib.util
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,6 +22,12 @@ def read(relative: str) -> str:
     return (REPO / relative).read_text(encoding="utf-8")
 
 
+INSTALL_SPEC = importlib.util.spec_from_file_location("trace_install_project", REPO / "scripts" / "install_project.py")
+installer = importlib.util.module_from_spec(INSTALL_SPEC)
+assert INSTALL_SPEC and INSTALL_SPEC.loader
+INSTALL_SPEC.loader.exec_module(installer)
+
+
 def blocks(text: str) -> list[str]:
     return [match.strip() for match in RULE_BLOCK.findall(text)]
 
@@ -36,21 +44,24 @@ class HostRuleAlignmentTests(unittest.TestCase):
 
     def test_generated_project_surfaces_use_the_canonical_rule(self) -> None:
         canonical = read("agent-rules/project-rule.md").strip()
-        for relative in (
-            "AGENTS.md",
-            "CLAUDE.md",
-            "CLAUDE.local.md",
-            ".cursor/rules/trace.mdc",
-            ".claude/rules/trace.md",
-        ):
-            with self.subTest(relative=relative):
-                self.assertTrue((REPO / relative).is_file())
-                found = blocks(read(relative))
-                self.assertTrue(found)
-                self.assertEqual(found[0], canonical)
-                for block in found[1:]:
-                    for phrase in ("user explicitly says yes to the exact action", "Would retire"):
-                        self.assertIn(phrase, block)
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            installer.install_rules(project)
+            installer.install_local_rules(project, {"claude"})
+            for relative in (
+                "AGENTS.md",
+                "CLAUDE.md",
+                "CLAUDE.local.md",
+                ".cursor/rules/trace.mdc",
+                ".claude/rules/trace.md",
+            ):
+                with self.subTest(relative=relative):
+                    found = blocks((project / relative).read_text(encoding="utf-8"))
+                    self.assertTrue(found)
+                    self.assertEqual(found[0], canonical)
+                    for block in found[1:]:
+                        for phrase in ("user explicitly says yes to the exact action", "Would retire"):
+                            self.assertIn(phrase, block)
 
     def test_installed_host_rules_agree_on_user_directed_baseline_policy(self) -> None:
         sources = (
