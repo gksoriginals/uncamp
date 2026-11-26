@@ -880,19 +880,6 @@ private struct ResourceInspectorPanel: View {
                         .lineLimit(2)
                 }
 
-                VStack(alignment: .leading, spacing: TraceSpace.xs) {
-                    Label("Last verified outcome", systemImage: "checkmark.shield")
-                        .font(TraceType.caption)
-                        .foregroundStyle(TraceColor.safe)
-                    Text(item.action)
-                        .font(TraceType.meta)
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(TraceSpace.md)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(TraceColor.safe.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
                 Text("Instructions for Trace")
                     .font(TraceType.caption)
                     .foregroundStyle(TraceColor.textPrimary)
