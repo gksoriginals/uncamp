@@ -1,16 +1,6 @@
 import Foundation
 import Combine
 
-@MainActor
-final class TraceRefreshIndicator: ObservableObject {
-    @Published private(set) var isRefreshing = false
-
-    fileprivate func setRefreshing(_ refreshing: Bool) {
-        guard isRefreshing != refreshing else { return }
-        isRefreshing = refreshing
-    }
-}
-
 /// Decodes the CLI status contract and keeps app-owned presentation state.
 @MainActor
 final class TraceStore: ObservableObject {
@@ -31,7 +21,6 @@ final class TraceStore: ObservableObject {
     @Published private(set) var statusTotals: TraceStatusTotals?
     private var categoriesByProject: [String: [String: ItemCategory]] = [:]
     private(set) var isRefreshing = false
-    let refreshIndicator = TraceRefreshIndicator()
 
     let database: AppDatabase
     let cliClient: TraceCLIClient
@@ -218,10 +207,8 @@ final class TraceStore: ObservableObject {
     func refreshAutomatically() async {
         guard !isRefreshing else { return }
         isRefreshing = true
-        refreshIndicator.setRefreshing(true)
         defer {
             isRefreshing = false
-            refreshIndicator.setRefreshing(false)
         }
         prepareRefresh(reloadSettings: true)
         await loadAppPreferences()

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Bespoke Developer Glyphs for Trace (Dr Doom Aesthetic, No Border Boxes)
+// MARK: - Bespoke developer glyphs for Trace
 
 /// Minimalist decision diamond aperture replacing generic bell.
 /// Represents a fork/decision point awaiting developer resolution.
