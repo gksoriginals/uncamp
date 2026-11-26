@@ -119,36 +119,14 @@ struct ProjectDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: TraceSpace.lg) {
-                VStack(alignment: .leading, spacing: TraceSpace.xs) {
-                    Text(project.displayName)
-                        .font(TraceType.screen)
-                        .foregroundStyle(TraceColor.textPrimary)
-                    if let path = project.roots?.first {
-                        Text(path)
-                            .font(TraceType.path)
-                            .foregroundStyle(TraceColor.textSecondary)
-                            .textSelection(.enabled)
-                    }
-                    HStack(spacing: TraceSpace.md) {
-                    Label(project.projectMode.detailTitle, systemImage: project.projectMode == .recordOnly ? "eye" : "checkmark.shield")
-                        if !project.detectedAgents.isEmpty {
-                            Label(project.detectedAgents.map(\.title).joined(separator: ", "), systemImage: "terminal")
-                        }
-                    }
-                    .font(TraceType.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-                    Text(project.projectMode.helpText)
-                        .font(TraceType.body)
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
+            VStack(alignment: .leading, spacing: TraceSpace.md) {
                 ProjectItemsCard(
                     project: project,
                     items: model.store.items(for: project),
                     isExpanded: $isExpanded,
-                    model: model
+                    model: model,
+                    showsProjectTitle: false,
+                    showsCardSurface: false
                 )
             }
             .padding(TraceSpace.windowPad)
@@ -172,20 +150,27 @@ struct ProjectItemsCard: View {
     let items: [ItemInstruction]
     @ObservedObject var model: AppModel
     @Binding private var isExpanded: Bool
+    private let showsProjectTitle: Bool
+    private let showsCardSurface: Bool
     @State private var showUnconfigureDialog = false
     @State private var showIgnoredItems = false
     @State private var confirmCleanupMode = false
+    @State private var showProjectInfo = false
 
     init(
         project: ProjectIndexRow,
         items: [ItemInstruction],
         isExpanded: Binding<Bool>,
-        model: AppModel
+        model: AppModel,
+        showsProjectTitle: Bool = true,
+        showsCardSurface: Bool = true
     ) {
         self.project = project
         self.items = items
         _isExpanded = isExpanded
         self.model = model
+        self.showsProjectTitle = showsProjectTitle
+        self.showsCardSurface = showsCardSurface
     }
 
     private var selectedMode: ProjectMode {
@@ -205,59 +190,77 @@ struct ProjectItemsCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isExpanded ? 14 : 0) {
+        VStack(alignment: .leading, spacing: isExpanded ? (showsCardSurface ? 14 : TraceSpace.xs) : 0) {
             HStack(spacing: 10) {
-                Button {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88)) {
-                        isExpanded.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        HStack(spacing: 9) {
-                            Text(project.displayName)
-                                .font(TraceType.section)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            if !isExpanded && !compactItems.isEmpty {
-                                ViewThatFits(in: .horizontal) {
-                                    ForEach((1...compactItems.count).reversed(), id: \.self) { visibleCount in
-                                        HStack(spacing: 5) {
-                                            ForEach(Array(compactItems.prefix(visibleCount))) { item in
-                                                ItemGlyph(
-                                                    item: item,
-                                                    category: model.store.category(id: item.categoryId, for: project),
-                                                    namespace: itemIconNamespace,
-                                                    size: 18
-                                                )
-                                            }
-                                            let hiddenItemCount = items.count - visibleCount
-                                            if hiddenItemCount > 0 {
-                                                Text("+\(hiddenItemCount)")
-                                                    .font(TraceType.meta.monospacedDigit())
-                                                    .foregroundStyle(TraceColor.textSecondary)
-                                                    .accessibilityLabel("and \(hiddenItemCount) more items")
+                if showsProjectTitle {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88)) {
+                            isExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            HStack(spacing: 9) {
+                                Text(project.displayName)
+                                    .font(TraceType.section)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                if !isExpanded && !compactItems.isEmpty {
+                                    ViewThatFits(in: .horizontal) {
+                                        ForEach((1...compactItems.count).reversed(), id: \.self) { visibleCount in
+                                            HStack(spacing: 5) {
+                                                ForEach(Array(compactItems.prefix(visibleCount))) { item in
+                                                    ItemGlyph(
+                                                        item: item,
+                                                        category: model.store.category(id: item.categoryId, for: project),
+                                                        namespace: itemIconNamespace,
+                                                        size: 18
+                                                    )
+                                                }
+                                                let hiddenItemCount = items.count - visibleCount
+                                                if hiddenItemCount > 0 {
+                                                    Text("+\(hiddenItemCount)")
+                                                        .font(TraceType.meta.monospacedDigit())
+                                                        .foregroundStyle(TraceColor.textSecondary)
+                                                        .accessibilityLabel("and \(hiddenItemCount) more items")
+                                                }
                                             }
                                         }
                                     }
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .transition(.opacity)
                                 }
-                                .fixedSize(horizontal: true, vertical: false)
-                                .transition(.opacity)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            AgentLogosRow(agents: project.detectedAgents, size: 16)
+                                .accessibilityHidden(true)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(TraceColor.textSecondary.opacity(0.8))
+                                .rotationEffect(.degrees(isExpanded ? 180 : 0))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        AgentLogosRow(agents: project.detectedAgents, size: 16)
-                            .accessibilityHidden(true)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(TraceColor.textSecondary.opacity(0.8))
-                            .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(project.displayName), items: \(items.map(\.name).joined(separator: ", "))")
+                    .accessibilityHint(isExpanded ? "Collapse project details" : "Expand project details")
+                    .accessibilityAddTraits(.isButton)
+                } else {
+                    Spacer(minLength: 0)
+                    Button {
+                        showProjectInfo = true
+                    } label: {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 14, weight: .medium))
+                            .frame(width: TraceSpace.hit, height: TraceSpace.hit)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .accessibilityLabel("Project details")
+                    .popover(isPresented: $showProjectInfo, arrowEdge: .top) {
+                        ProjectInfoPopover(project: project)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(project.displayName), items: \(items.map(\.name).joined(separator: ", "))")
-                .accessibilityHint(isExpanded ? "Collapse project details" : "Expand project details")
-                .accessibilityAddTraits(.isButton)
 
                 Menu {
                     Section("Project mode") {
@@ -294,24 +297,28 @@ struct ProjectItemsCard: View {
             }
 
             if isExpanded {
-                Group {
-                    if items.isEmpty {
-                        Text("No items recorded yet.")
-                            .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
-                    } else {
-                        ForEach(items) { item in
-                            ItemActionRow(item: item, project: project, model: model, iconNamespace: itemIconNamespace)
+                if items.isEmpty {
+                    Text("No items recorded yet.")
+                        .font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                } else {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        ItemActionRow(item: item, project: project, model: model, iconNamespace: itemIconNamespace)
+                        if !showsCardSurface && index < items.count - 1 {
+                            Divider().padding(.leading, TraceSpace.xxl)
                         }
                     }
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .top)),
+                        removal: .opacity
+                    ))
                 }
-                .transition(.asymmetric(
-                    insertion: .opacity.combined(with: .move(edge: .top)),
-                    removal: .opacity
-                ))
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(TraceGlassCard())
+        .padding(showsCardSurface ? 14 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if showsCardSurface { TraceGlassCard() }
+        }
         .task { await model.loadSuppressedItems(for: project) }
         .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: isExpanded)
         .confirmationDialog(
@@ -354,6 +361,52 @@ struct ProjectItemsCard: View {
         }
     }
 
+}
+
+private struct ProjectInfoPopover: View {
+    let project: ProjectIndexRow
+
+    private var agentNames: String {
+        let names = project.detectedAgents.map(\.title)
+        return names.isEmpty ? "None configured" : names.joined(separator: ", ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.md) {
+            Text(project.displayName)
+                .font(TraceType.section)
+                .foregroundStyle(TraceColor.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+
+            if let path = project.roots?.first {
+                Text(path)
+                    .font(TraceType.path)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: TraceSpace.xs) {
+                Label(project.projectMode.title,
+                      systemImage: project.projectMode == .recordOnly ? "eye" : "checkmark.shield")
+                    .font(TraceType.bodyMedium)
+                    .foregroundStyle(TraceColor.textPrimary)
+                Text(project.projectMode.helpText)
+                    .font(TraceType.caption)
+                    .foregroundStyle(TraceColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("Agents: \(agentNames)")
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+        }
+        .padding(TraceSpace.lg)
+        .frame(width: 320, alignment: .leading)
+        .background(TraceColor.canvas)
+    }
 }
 
 private struct IgnoredItemsSheet: View {

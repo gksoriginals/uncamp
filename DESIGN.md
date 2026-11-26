@@ -1,121 +1,162 @@
-# Trace macOS Design Direction
+# Trace macOS design system
 
-**Status:** Approved and implemented; acceptance gaps are listed in `docs/redesign-plan.md`
-**Scope:** Native macOS app shell and all current app surfaces
-**Product direction:** Insights is the first view. Projects remains the operational surface. `tracectl` remains the source of truth.
+**Status:** Current product direction, grounded in the shipped SwiftUI app and owner review, 26 November 2026.
+**Scope:** Main window, Insights, project details, setup, Settings, sheets, menus, and system states.
+**Product source:** [PRD](docs/prd.md). Historical decisions remain in [ADRs](docs/adr/README.md).
 
 ## Product identity
 
-Trace should feel like a quiet instrument for understanding whether coding work left the Mac at its idle baseline. Its confidence comes from clear evidence, careful language, and predictable macOS behavior. It is not a system monitor, a cleaner, or a dashboard that invents certainty from incomplete readings.
+Trace is a focused Mac companion for understanding session outcomes and project-specific resource instructions. Its UI should make evidence easy to scan and project actions easy to reach. It should feel native to macOS, use color to separate interaction from outcome, and avoid dashboard conventions that add reading without adding meaning.
 
-The interface should make three things easy to answer:
+Insights is the first view. This is deliberate and follows the PRD. It summarizes recorded gains. A project destination exposes the current Item / Actions and project controls. `tracectl` remains the source of truth; the app presents its data and invokes existing operations without taking over cleanup decisions.
 
-1. What happened across recent sessions?
-2. Which readings are reliable, partial, missing, or outside tolerance?
-3. What project instructions and recorded actions explain the result?
+## Audit findings and direction
 
-The app presents local CLI data and launches an agent when the user asks for a review. It does not independently decide whether resources are obsolete or enact cleanup.
+The current app is a SwiftUI `NavigationSplitView` with an Insights-first sidebar, a destination for each configured project, a four-step setup flow, native Settings, project configuration, detailed Item / Actions memory, ignored items, activity and error states. The visual audit used the running Release app and its accessibility tree for Insights and selected-project detail. Settings was inspected at runtime; Setup and configuration states were source-reviewed because setup is already complete and no unconfigured candidate was available. Several secondary-sheet states still require runtime acceptance.
 
-### Owner-directed sidebar refinement — 2026-11-26
+Highest-impact friction found:
 
-The owner's screenshot showed the native sidebar using the system's bright blue selection and icon tint against a charcoal surface that stood apart from Trace's near-black content canvas. Keep the native `NavigationSplitView` and its list selection, but make the sidebar feel continuous with Trace: use a green-neutral surface (`#F1F4F2` light, `#111512` dark), the app's emerald `AccentColor`, and emerald list-symbol tint. This keeps selected navigation legible while removing the unrelated blue accent and the large gray surface shift. The Release build succeeded and launched with the Insights-first accessibility tree intact. The computer-use screenshot was too small for a reliable color-by-color comparison, so visual color acceptance remains unverified.
+- Insights controls repeated values because the former selector presentation exposed both a chosen label and a second value control. Use one compact menu per filter, with one selected value each.
+- Insights cards stretched to consume the unused viewport height. Keep the two-column responsive grid, but size cards from their content with a consistent minimum. Do not expand a sparse page into giant empty panels.
+- Project identity appeared in the native title, a large in-page heading, and the list container. Keep the native window title as the one project name.
+- A full path and long cleanup-mode explanation occupied the primary project surface. Move path, configured agents, and mode details behind a named info button; leave the safety explanation at the exact confirmation where it matters.
+- Item / Actions rows were wrapped in a large enclosing card. Use the existing row content on the canvas with quiet separators and consistent leading/trailing columns.
+- Setup and configuration contain long explanatory paragraphs. Keep instructions only where the user must make a decision or recover from a state.
 
-## Audit snapshot
-
-The existing app is a native SwiftUI macOS app with an Insights-first main window, a Projects view, an Appearance and project Settings surface, a four-step first-run setup, project configuration confirmation, ignored-items sheet, and item-memory editor. The Xcode Debug build succeeded and the checkout-built app launched on macOS. Runtime inspection covered Insights, the Projects list and expanded project details, Settings, the item-memory sheet, and the period filter. Setup and project-configuration states were reviewed in source because the installed app has already completed setup and has no unconfigured project candidate.
-
-The checkout and installed app both showed Insights first, consistent with the PRD and the owner's correction. `app/README.md` still describes the older Home-first model, so the PRD is the design authority for this work.
-
-### Findings
-
-- **Insights has a clear contract but a long scan.** It leads with combined per-session baseline status and the four scored readings, then continues into setup, workload, Trash, footprint, and token charts. The current equal-weight chart grid makes the most important status compete with secondary outcomes and requires substantial scrolling.
-- **Evidence states need stronger hierarchy.** Partial, missing, and unscored values exist in the model, but the first screen should make them as visible as success and failure. Chart labels alone do not give VoiceOver users equivalent access to chart values.
-- **Projects combines several jobs in one card.** A project row expands into Item / Actions, while a separate menu holds mode, ignored items, and unconfigure. The hierarchy, current mode, and one next action should be easier to scan without weakening consent or safety explanations.
-- **Settings has competing window patterns.** The app declares a native `Settings` scene, but the visible gear and menu route to a custom centered overlay. Settings also contains appearance, agent skills, project roots, discoveries, guardrails, and privacy in one long grouped form.
-- **Navigation labels drift.** The current top-level control is Insights / Projects, while the app menu still says Home. Setup copy also says project discovery launches on Home.
-- **The visual system has more decoration than the data needs.** Custom hidden-title-bar chrome, floating controls, gradient green card strokes, glows, and a custom button style appear across the app. Status and measurement content would benefit from flatter surfaces, a single restrained accent, and more deliberate grouping.
-- **The current window is usable but has not been tested across sizes.** The source sets a 920 × 700 default and a 720 × 560 minimum. The audit did not verify small-window, full-screen, light-mode, or dark-mode layouts.
-- **Keyboard behavior is thin.** The main app menu offers Home, Settings, and Stop agent but no declared shortcuts for switching the two main sections. A keyboard-only walkthrough was not completed.
-- **Loading and failure states exist in code.** Refresh, agent activity, ignored-items loading, status banners, and save errors are present, but their visual and interaction behavior still needs a systematic runtime pass.
+The refinement removes repeated labels and containers while preserving the sidebar, hierarchy, and established actions. The owner has since asked to replace the earlier Dr Doom green theme because it felt dull. The new color direction is recorded in [ADR-0092](docs/adr/0092-ink-and-signal-color-system.md).
 
 ## Design principles
 
-1. **Evidence before interpretation.** Label outcomes using the product's actual scored contract. Never turn partial or missing readings into passes or zeroes.
-2. **One clear primary question per view.** Insights answers “how did sessions affect baseline?” Projects answers “what does this project know and what can I do next?”
-3. **Keep safety visible at the decision.** State who acts, what is affected, and what is preserved beside changes to project mode, ignored items, and unconfiguration.
-4. **Use native Mac behavior.** Prefer the standard title bar, toolbar, sidebar/list/detail navigation, Settings window, menu bar commands, and sheets for bounded detail.
-5. **Show useful detail without stacking containers.** Use whitespace, alignment, rules, and restrained surface changes to organize content. Reserve bordered groups for content that benefits from separation.
-6. **Preserve the CLI boundary.** SwiftUI formats and navigates data; `tracectl` owns project reads and changes. A redesign must not move business decisions or cleanup authority into the app.
-7. **Motion explains state.** Use short selection, disclosure, and progress transitions. Respect Reduce Motion and keep every state change understandable without animation.
+1. **Say each fact once.** The native title carries project identity. A filter has one selected value. A metric has one number, unit, and at most one supporting line.
+2. **Let content set height.** Avoid filling the viewport with tall cards when the data is sparse. Use the window width efficiently and let scrolling handle additional outcomes.
+3. **Keep controls close to their object.** Project administration stays in its project menu; item actions stay on their row; detail belongs in an info popover or sheet.
+4. **Use containers only when they group independent content.** Prefer alignment and subtle separators for a single project list. Avoid nesting a list inside a decorative card.
+5. **Protect decisions at the point of action.** Keep explicit confirmation and the relevant safety/preservation facts in the confirmation dialog. Remove general policy narration from the browsing surface.
+6. **Preserve the product's evidence contract.** Exact values keep units and scope. Moved-to-Trash bytes never imply reclaimed disk space. Missing and partial readings are not gains.
+7. **Use macOS interaction patterns.** Keep the native window, sidebar, menu bar Settings, menus, keyboard shortcuts, sheets and confirmations.
+8. **Make every action accessible.** Icon-only controls need a clear accessible name. Focus follows reading order, selection is not color-only, and Reduce Motion is respected.
 
-## Visual system
+## Visual language
 
-### Typography
+### Color
 
-- Use the system San Francisco family for interface text and headings.
-- Use SF Mono only for paths, identifiers, and exact measurements where fixed-width digits improve comparison.
-- Keep headings compact: page title about 20 pt, section title 15–16 pt, body 13–14 pt, supporting text 11–12 pt. Use a larger numeric style only for a small number of key baseline summaries.
-- Prefer system text styles or scalable equivalents so Larger Text and accessibility settings remain usable.
-- Use tabular digits for counts and measurements; show units and measurement scope in text.
+Use existing dynamic Trace tokens in `app/Trace/Theme.swift`. Do not introduce a parallel palette. The updated direction is **Ink and Signal**: cool paper and ink surfaces carry dense evidence; cobalt blue marks interaction; cool teal, amber, and coral keep distinct outcome meanings. The blue is deliberately more vivid than the previous emerald accent, while status colors remain confined to actual status and outcome data.
 
-### Semantic color
+| Role | Light | Dark |
+| --- | --- | --- |
+| Canvas | `#F3F5FA` | `#11141C` |
+| Sidebar | `#EBEFF7` | `#151A25` |
+| Surface | `#FFFFFF` | `#1B202B` |
+| Elevated/control | `#E8ECF4` | `#252B39` |
+| Primary text | `#151A26` | `#F4F6FB` |
+| Secondary text | `#566074` | `#ADB6C7` |
+| Divider | `#D9DFEA` | `#323A49` |
+| Cobalt interaction/selection | `#4259C4` | `#8FA3FF` |
+| Focus ring | `#334EBB` | `#AAB8FF` |
+| Text/icon on cobalt | `#FFFFFF` | `#141A2C` |
+| Verified positive (cool teal) | `#087C83` | `#55C6C9` |
+| Review needed | `#9C650E` | `#F0B958` |
+| Critical | `#B43B47` | `#FF777B` |
+| Cache category | `#A36B13` | `#EDB451` |
+| Build category | `#315EB0` | `#82A9FF` |
+| Worktree category | `#7452BA` | `#B29CF2` |
+| Container category | `#14758A` | `#67BFD2` |
+| Model category | `#596479` | `#A8B2C4` |
 
-Use system-adaptive canvas, primary/secondary labels, and separators. Keep Trace's existing emerald green as the brand accent; the approved decision is to refine its use, not replace the identity. Apply it sparingly to selected navigation, primary actions, focus, and the positive “within tolerance” state. Reserve amber for partial/review, red for explicit errors or out-of-tolerance state, and secondary gray for missing, unscored, or neutral information. Pair every status color with a word or symbol. Avoid gradient status scales, colored card borders, ambient glow, and color-only distinctions.
+Use cobalt only for interactive and selected states. Cool teal means a verified positive outcome, amber means review, and coral means critical. Resource-category colors identify a category and are not a health score. Pair every semantic color with a text label, glyph, or accessible value. Surfaces stay neutral and mostly opaque. Do not add a glow or decorative gradient.
 
-The sidebar uses a near-canvas green-neutral surface (`#F1F4F2` light, `#111512` dark), the target-level `AccentColor` asset uses Trace emerald for native selection and controls, and `listItemTint` keeps project/navigation symbols in the same emerald instead of the system-blue default.
+Token contrast acceptance (sRGB relative luminance, rounded) is checked against the intended base surface:
 
-### Spacing and density
+| Pair | Light ratio | Dark ratio |
+| --- | ---: | ---: |
+| Primary text / canvas | 15.9:1 | 17.0:1 |
+| Secondary text / canvas | 5.8:1 | 9.0:1 |
+| Cobalt / canvas | 5.6:1 | 7.8:1 |
+| On-cobalt text / cobalt | 6.1:1 | 7.3:1 |
+| Positive / surface | 5.0:1 | 8.0:1 |
+| Review / surface | 4.9:1 | 9.2:1 |
+| Critical / surface | 5.7:1 | 6.4:1 |
 
-Use a 4 pt base rhythm: 4 pt for related inline items, 8 pt within controls, 12–16 pt between related groups, and 24 pt between major sections. Keep chart axes, labels, and data legible at the minimum window size. Prefer more useful values in a stable list or accessible table over adding more chart tiles.
+These are token-level calculations, not a claim of rendered compliance. Verify actual text, symbols, controls, selected states, and Increase Contrast in both appearances. Never rely on color alone.
 
-### Iconography
+### Type and numbers
 
-Use SF Symbols for navigation, disclosure, settings, state, and standard actions. Keep resource-category marks secondary to names. Do not rely on decorative logos or custom glyphs to carry meaning that should be in text.
+Use the system San Francisco family. Use SF Mono for paths and exact identifiers only. Use tabular digits for counts and measurements.
 
-## Component anatomy
+| Role | Current scale | Use |
+| --- | --- | --- |
+| Main metric | 36 pt semibold | One key number inside an outcome card |
+| Screen title | 20 pt semibold | Native title context or a screen title, not both |
+| Section / row title | 15 pt semibold | Group and item names |
+| Body | 13 pt regular or medium | Essential content and controls |
+| Supporting | 12 pt | Secondary factual details |
+| Compact control | 11 pt medium | Short filter labels; retain system scaling/accessibility |
 
-- **Window shell:** standard resizable titled window with native traffic lights and a toolbar. The toolbar contains primary navigation context, relevant filters/actions, and a predictable Settings command.
-- **Navigation:** a macOS sidebar on the green-neutral near-canvas surface, with emerald selected-state accent and project symbols. Include Insights and one selectable destination per tracked project; collapse it at compact widths. Each project row opens that project's detail so selected project context persists and long Item / Actions content has room. Do not add a separate Projects overview destination.
-- **Insight summary:** a concise baseline summary with reliable completed counts and explicit partial/missing counts, followed by the combined per-session status visualization.
-- **Metric section:** four scored baseline metrics grouped together with comparable scales and visible units. Provide a compact data-list/table equivalent for every chart.
-- **Secondary outcomes:** setup cues, workloads, Trash, outside-project footprint, and token exposure remain visible lower in Insights, grouped by meaning and clearly separated from scored baseline status.
-- **Project detail:** project name, mode and configured agents first; Item / Actions rows below; recent session/activity context where the existing model provides it. Keep row actions close to their row and less frequent project administration in a context menu.
-- **Settings:** use the native Settings window with focused groups for Appearance, Agents & Skills, Projects & Scope, Guardrails, and Privacy. Preserve the existing staged Apply behavior for preference changes and distinguish it from immediate appearance changes.
-- **First-run setup:** a focused setup window with a clear step title, short progress indicator, one primary task per step, and persistent Back / Continue actions. Keep the four existing stages and their semantics.
-- **State components:** use consistent inline loading, empty, error, and success patterns. Errors explain recovery and preserve diagnostic text selection.
+Do not repeat a screen title in the content. Avoid tiny all-caps eyebrows and instructional copy that narrates an obvious control.
 
-## Interaction and window behavior
+### Spacing, shape, and density
 
-- Use selection and disclosure for navigation and detail; use a sheet for bounded editors and ignored-item management. Settings stays in the standard app menu and does not need a duplicate toolbar gear.
-- Use native confirmation dialogs when an action changes project wiring, enables cleanup, or suppresses a resource. Explain the consequences in direct, compact language.
-- Keep resource cleanup decisions and disk operations outside the app; show recorded actions as history and hand off agent-led review only on explicit request.
-- Add menu-bar commands for Insights, Projects, Settings, and any active-run controls. Provide standard shortcuts for section switching and Settings, and keep Escape/Return behavior scoped to the active sheet or dialog.
-- Keep critical actions reachable when windows shrink. Let the sidebar collapse before chart labels or project details become cramped. Support full-screen and standard window resizing.
-- Keep animation brief and state-led. Honor Reduce Motion. Do not use glass as a default surface treatment.
+Use the existing 4 pt rhythm: 4, 8, 12, 16, 24, 32. Existing 2, 6, 10, and 14 pt values are acceptable inside controls where they align the content. Window padding is 24 pt. Keep control hit targets usable and do not shrink them to gain density.
 
-## Accessibility requirements
+Use 8 pt control and panel corners, 12 pt bounded surfaces, and capsules only for compact filters/pills. Use hairline dividers for long row groups. Avoid nested containers, repeated outlines, heavy shadows, gradient borders, and card heights derived from spare viewport height.
 
-- Every control has a meaningful VoiceOver label, role, value, and hint where needed; keyboard focus order follows visual reading order.
-- Every chart has a text summary and accessible rows with exact values, units, reliability, and before/after context.
-- Partial, missing, and unscored states are distinguishable without color and are never announced as successful baseline outcomes.
-- Support full keyboard navigation, visible focus, standard menu shortcuts, and non-pointer access to context actions.
-- Respect system appearance, increased contrast, Reduce Motion, and text-size/accessibility settings. Avoid clipping paths and labels at compact widths.
-- Maintain readable contrast for body text and status labels in light and dark appearances.
+### Icons and motion
 
-## Platform references
+Use SF Symbols to identify navigation, resource categories, or actions. The icon should add meaning beyond the adjacent label. Avoid a decorative icon beside every metric when it only repeats the title. Icon-only buttons need VoiceOver names and standard hover/focus affordances.
 
-- [Apple HIG: Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
-- [Apple HIG: Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)
-- [Apple HIG: Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)
-- [Apple HIG: The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)
-- [Apple HIG: Windows](https://developer.apple.com/design/human-interface-guidelines/windows)
-- [Apple HIG: Settings](https://developer.apple.com/design/human-interface-guidelines/settings)
+Motion should clarify disclosure, selection, or progress. Respect Reduce Motion. Do not animate numbers, add reveal-on-scroll effects, or use overshoot for simple state changes.
 
-## Approved decisions
+## Window and navigation
 
-- Insights remains the first view, as required by `docs/prd.md` and confirmed by the owner.
-- Keep the existing emerald brand color. Use it in selected/primary/positive states and use amber, red, and gray for partial/review, critical/off-tolerance, and missing/unscored states.
-- Use the native sidebar plus project list/detail navigation.
-- Remove the Projects overview row. Keep Insights as the only aggregate destination and show each tracked project directly under a “Projects” sidebar section.
-- Keep the system `NavigationSplitView` selection behavior while matching the sidebar surface and accent to Trace; do not rely on the host's unrelated blue accent for Trace navigation.
-- Keep the combined baseline status visualization and add a concise count summary and exact-reading disclosure for keyboard, VoiceOver, and precise inspection.
+- Keep the native resizable macOS window and `NavigationSplitView`.
+- Insights remains the first sidebar destination. Each tracked project is its own destination under Projects. There is no aggregate Projects overview.
+- Preserve the existing Insights, project, and Settings commands. Settings opens from the app menu/standard Settings command; do not add a duplicate in-content destination.
+- Allow the sidebar to collapse. Keep content usable at the current minimum window size and avoid fixed-width content that clips when resized.
+- Keep the Ink and Signal palette, sidebar surface, and project icon colors consistent across both appearances. Use the matching target-level `AccentColor` asset so native selection and controls follow cobalt.
+
+## Surface patterns
+
+### Insights
+
+- Answers: what positive session outcomes were reliably recorded?
+- One compact row contains Project, Period, and Agent menus. Each menu shows one value; do not pair it with a duplicate picker.
+- Outcome cards show a short title, exact number and unit, and at most one concise detail line. Keep the two-column layout at comfortable widths and collapse to one column when narrow. A final unpaired card may span both columns.
+- Card height follows content with a modest consistent minimum. No charts, helper paragraphs, persistent refresh spinner, or filler to occupy unused space.
+- Empty states say what is missing once. Errors state the issue and offer the existing retry.
+- Keep the distinction between moved-to-Trash bytes and freed disk space in the accessible description/help.
+
+### Project detail
+
+- The native window title is the project's single visible identity in the main window.
+- Put the info control beside the project controls. Its popover contains the full path, configured agents, current mode, and mode explanation.
+- Present Item / Actions directly on the canvas. Use quiet separators, aligned icon/name/action columns, and existing row controls. Do not wrap the whole list in a large card.
+- Keep project mode, ignored-item restore, and unconfigure in the project menu. Keep consequential mode changes and unconfiguration behind existing confirmations.
+- Keep full Item / Actions text and row operations available. Reduce surrounding narration, not the user-authored instruction.
+
+### Setup, Settings, and sheets
+
+- Setup remains a four-step flow. Show the current step, relevant choices, field constraints, and recovery actions. Keep progress navigation compact and keyboard-operable.
+- Settings remains grouped by Appearance, Agents & Skills, Projects & Scope, Unconfigured Projects, Guardrails, and Privacy. Keep visible field labels and staged Apply behavior where it exists.
+- Configure-project sheets distinguish selected agents from detected agents. Empty/error/loading states remain direct and actionable.
+- Item-memory editing keeps scope, the editable memory, save/cancel, busy/cancel, error, usage, and saved state. Do not remove necessary status or safety text.
+- Ignored-items keeps the restore operation, an empty state, and loading/error feedback.
+
+## Accessibility and acceptance
+
+- Verify light and dark appearance, compact/default/wide window sizes, and increased contrast where supported.
+- Verify keyboard navigation, menu shortcuts, default/cancel behavior in dialogs, and focus return after sheets/popovers.
+- Verify VoiceOver names/values for filters, project info, project menu, Item / Actions controls, and card values.
+- Respect Reduce Motion and Reduce Transparency.
+- Compare screenshots of the actual running app with this system after every major change. Build success alone is not visual acceptance.
+
+## Audit scope limits
+
+Runtime inspection confirms the Insights and selected-project accessibility structures in the installed app. Settings was inspected through its accessibility tree. The setup wizard and project-configuration sheet were source-reviewed only because the current account is already configured and has no unconfigured candidate. Do not describe those unvisited states as visually verified. Capture and inspect them when a safe representative state is available.
+
+## References
+
+- [Apple Human Interface Guidelines: Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)
+- [Apple Human Interface Guidelines: Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)
+- [Unslop UI skill](https://github.com/felipebasurto/unslop-ui)
+- [Insights decision, ADR-0090](docs/adr/0090-insights-outcome-cards.md)
+- [Project detail decision, ADR-0091](docs/adr/0091-compact-project-detail.md)

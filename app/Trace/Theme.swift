@@ -58,40 +58,34 @@ extension Color {
     }
 }
 
-/// Dynamic forest, charcoal, and developer steel tokens adapting to Light and Dark mode.
+/// Dynamic ink, slate, and signal-blue tokens adapting to Light and Dark mode.
 enum TraceColor {
-    // Canvas (Window background): Clean neutral developer dark #0E1013 (NO green!), crisp neutral off-white #F8F9FA
-    static let canvas = Color.dynamic(lightHex: "F8F9FA", darkHex: "0E1013")
-    // Sidebar is only one quiet step from the canvas, with a restrained green-neutral cast.
-    static let sidebar = Color.dynamic(lightHex: "F1F4F2", darkHex: "111512")
-    // Surface (Card background): Clean neutral dark surface #16181D (NO green!), pure crisp white #FFFFFF
-    static let surface = Color.dynamic(lightHex: "FFFFFF", darkHex: "16181D")
-    // Elevated (Inputs, secondary surfaces): Neutral elevated #202228, clean gray #EDF0F2
-    static let elevated = Color.dynamic(lightHex: "EDF0F2", darkHex: "202228")
-    // Pure white in dark mode, pure black in light mode
-    static let textPrimary = Color.dynamic(lightHex: "000000", darkHex: "FFFFFF")
-    // High-contrast clean cool gray secondary
-    static let textSecondary = Color.dynamic(lightHex: "525866", darkHex: "9DA4AF")
-    static let line = Color.dynamic(lightHex: "E2E4E8", darkHex: "282A31")
+    // Cool paper and ink keep the reading surfaces quiet while the action color stays distinct.
+    static let canvas = Color.dynamic(lightHex: "F3F5FA", darkHex: "11141C")
+    static let sidebar = Color.dynamic(lightHex: "EBEFF7", darkHex: "151A25")
+    static let surface = Color.dynamic(lightHex: "FFFFFF", darkHex: "1B202B")
+    static let elevated = Color.dynamic(lightHex: "E8ECF4", darkHex: "252B39")
+    static let textPrimary = Color.dynamic(lightHex: "151A26", darkHex: "F4F6FB")
+    static let textSecondary = Color.dynamic(lightHex: "566074", darkHex: "ADB6C7")
+    static let line = Color.dynamic(lightHex: "D9DFEA", darkHex: "323A49")
 
-    // Preserve Trace's existing emerald identity; use one stable accent, not a gradient.
-    static let brand = Color.dynamic(lightHex: "0D6636", darkHex: "12884A")
+    // Cobalt marks interaction and selection. Positive green remains reserved for outcomes.
+    static let brand = Color.dynamic(lightHex: "4259C4", darkHex: "8FA3FF")
     static let brandFlowStart = brand
     static let brandFlowMid = brand
     static let brandFlowEnd = brand
 
-    // Text on prominent brand button: Pure white #FFFFFF on deep Dr Doom emerald
-    static let onBrand = Color.dynamic(lightHex: "FFFFFF", darkHex: "FFFFFF")
-    static let focus = Color.dynamic(lightHex: "0E703B", darkHex: "18A85C")
-    static let safe = Color.dynamic(lightHex: "0D6636", darkHex: "14924F")
-    static let review = Color.dynamic(lightHex: "B45309", darkHex: "F59E0B")
-    static let critical = Color.dynamic(lightHex: "DC2626", darkHex: "F87171")
-    static let freed = Color.dynamic(lightHex: "0D6636", darkHex: "169A53")
-    static let caches = Color.dynamic(lightHex: "B45309", darkHex: "FBBF24")
-    static let builds = Color.dynamic(lightHex: "1D4ED8", darkHex: "3B82F6")
-    static let worktrees = Color.dynamic(lightHex: "6D28D9", darkHex: "8B5CF6")
-    static let containers = Color.dynamic(lightHex: "0E7490", darkHex: "06B6D4")
-    static let models = Color.dynamic(lightHex: "4B5563", darkHex: "9CA3AF")
+    static let onBrand = Color.dynamic(lightHex: "FFFFFF", darkHex: "141A2C")
+    static let focus = Color.dynamic(lightHex: "334EBB", darkHex: "AAB8FF")
+    static let safe = Color.dynamic(lightHex: "087C83", darkHex: "55C6C9")
+    static let review = Color.dynamic(lightHex: "9C650E", darkHex: "F0B958")
+    static let critical = Color.dynamic(lightHex: "B43B47", darkHex: "FF777B")
+    static let freed = safe
+    static let caches = Color.dynamic(lightHex: "A36B13", darkHex: "EDB451")
+    static let builds = Color.dynamic(lightHex: "315EB0", darkHex: "82A9FF")
+    static let worktrees = Color.dynamic(lightHex: "7452BA", darkHex: "B29CF2")
+    static let containers = Color.dynamic(lightHex: "14758A", darkHex: "67BFD2")
+    static let models = Color.dynamic(lightHex: "596479", darkHex: "A8B2C4")
 
     // Retained for the custom Trace glyph API; no ambient glow is drawn.
     static let glow = Color.clear
@@ -144,6 +138,7 @@ enum TraceType {
     static let outcome = Font.system(size: 28, weight: .semibold).monospacedDigit()
     static let screen = Font.system(size: 20, weight: .semibold)
     static let section = Font.system(size: 15, weight: .semibold)
+    static let metric = Font.system(size: 36, weight: .semibold).monospacedDigit()
     static let body = Font.system(size: 13, weight: .regular)
     static let bodyMedium = Font.system(size: 13, weight: .medium)
     static let path = Font.system(size: 12, weight: .regular, design: .monospaced)

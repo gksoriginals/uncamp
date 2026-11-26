@@ -1,0 +1,123 @@
+{
+  "name": "Trace",
+  "version": "0.1.0",
+  "surfaces": [
+    "Insights",
+    "Project detail"
+  ],
+  "setupStatus": "usable_partial",
+  "setupPolicy": {
+    "minimumUsableEvidence": "source_reviewed"
+  },
+  "setupScope": {
+    "description": "Feedback-led guidance for Insights and selected-project detail only.",
+    "selection": "host_selected",
+    "repositoryApps": [
+      "Trace macOS app"
+    ],
+    "products": [
+      "Trace"
+    ],
+    "exclusions": [
+      "A full product sweep",
+      "Setup wizard",
+      "Settings",
+      "Project configuration and secondary sheets"
+    ],
+    "coverageTarget": "Preserve settled Trace visual identity while reducing repeated content and unnecessary surface area.",
+    "requiredCoverage": [
+      "macos.insights",
+      "macos.project-detail"
+    ]
+  },
+  "coverage": [
+    {
+      "id": "macos.insights",
+      "app": "Trace macOS app",
+      "surface": "Insights",
+      "journey": "Inspect filter row and outcome-card composition",
+      "status": "rendered",
+      "statesObserved": ["populated"],
+      "evidence": [
+        {
+          "type": "source_reviewed",
+          "reference": "app/Trace/Views/InsightsGainsView.swift",
+          "checkedAt": "2026-11-26",
+            "note": "Filter menus, metric eligibility, outcome-card layout and accessibility values; apply the linked Insights guidance. Source reviewed; rendered behavior explicitly unverified."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "DESIGN.md",
+          "checkedAt": "2026-11-26",
+          "note": "Current design rules and audited Insights findings."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/prd.md",
+          "checkedAt": "2026-11-26",
+          "note": "Insights-first product decision and gains-only contract."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0092-ink-and-signal-color-system.md",
+          "checkedAt": "2026-11-26",
+          "note": "Owner-approved dynamic palette and semantic color roles."
+        },
+        {
+          "type": "rendered",
+          "reference": "app/Trace/Views/InsightsGainsView.swift",
+          "checkedAt": "2026-11-26",
+          "note": "Release app inspected with populated local outcome data in light and dark appearances; appearance restored to System."
+        }
+      ],
+      "guidanceFiles": [
+        "skills/product-design/SKILL.md",
+        "skills/product-design/references/insights-and-project-detail.md"
+      ]
+    },
+    {
+      "id": "macos.project-detail",
+      "app": "Trace macOS app",
+      "surface": "Project detail",
+      "journey": "Inspect selected project identity, project controls, and Item / Actions list",
+      "status": "rendered",
+      "statesObserved": ["populated"],
+      "evidence": [
+        {
+          "type": "source_reviewed",
+          "reference": "app/Trace/Views/HomeView.swift",
+          "checkedAt": "2026-11-26",
+            "note": "Project detail composition, actions, confirmations and item rows; apply the linked project-detail guidance. Source reviewed; rendered behavior explicitly unverified."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "DESIGN.md",
+          "checkedAt": "2026-11-26",
+          "note": "Project-detail hierarchy and density rules."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0091-compact-project-detail.md",
+          "checkedAt": "2026-11-26",
+          "note": "Owner-approved project-detail presentation decision."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "docs/adr/0092-ink-and-signal-color-system.md",
+          "checkedAt": "2026-11-26",
+          "note": "Current dynamic app palette and semantic color roles."
+        },
+        {
+          "type": "rendered",
+          "reference": "app/Trace/Views/HomeView.swift",
+          "checkedAt": "2026-11-26",
+          "note": "Release app inspected with populated project Item / Actions content and project title; no path text in the main surface."
+        }
+      ],
+      "guidanceFiles": [
+        "skills/product-design/SKILL.md",
+        "skills/product-design/references/insights-and-project-detail.md"
+      ]
+    }
+  ]
+}

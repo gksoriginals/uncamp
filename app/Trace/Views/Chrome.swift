@@ -51,15 +51,6 @@ struct AppChrome<Content: View>: View {
         } detail: {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .toolbar {
-                    ToolbarItem(placement: .automatic) {
-                        if model.store.refreshIndicator.isRefreshing || model.isScanningForProjects {
-                            ProgressView()
-                                .controlSize(.small)
-                                .accessibilityLabel("Refreshing Trace data")
-                        }
-                    }
-                }
         }
         .navigationSplitViewStyle(.balanced)
         .tint(TraceColor.brand)

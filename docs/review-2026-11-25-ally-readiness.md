@@ -165,3 +165,89 @@ The replacement project instructions narrow the scope beyond the prior 0087 word
 
 
 - **Final G8 shared-session check:** the native runner now starts a second real Claude/Codex CLI session in the same isolated Compose project, keeps it open while the primary session assesses retirement, and checks that the recorded session intervals overlap. Both hosts passed 1/1; the active peer consumer and Compose stack remained running. Evidence: `evals/out/live/native-resource-lifecycle-20261126T061713Z-claude` and `evals/out/live/native-resource-lifecycle-20261126T062111Z-codex`. This resolves the second-agent coverage gap. G8 remains open only because Codex could not reach CoreSimulatorService to execute the exact simulator shutdown.
+
+## Second re-review after ADR-0088 and ADR-0089 (through `9cdb173`)
+
+**Verdict:** ready for Claude on ally-platform in `record_only`, with sessions started from the project root. Findings 5 and 6 are resolved. Moving to `default` is now low-risk because every removal needs the user's yes, but wait for a few on-time sessions first (finding 1).
+
+**Finding 6 resolved (ADR-0088):**
+- Cleanup scope is limited to what the task created or changed.
+- Resources present at task start are left alone unless the user names the exact resource.
+- Research produces a recommendation only. Removal needs the user's explicit yes for the exact action and an identity recheck right before acting.
+- In `record_only`, the agent reports "Would retire" with its evidence and reason.
+
+**Finding 5 resolved (ADR-0089):** `agent-rules/project-rule.md` is the single policy source. `scripts/sync_rules.py` generates the host surfaces, and CI runs `--check`. Verified:
+- `sync_rules --check` and `sync_plugins --check` pass.
+- The repo `CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/trace.md`, `AGENTS.md`, both `rules-src` files and the operator's global `~/.claude/CLAUDE.md` match the canonical text, with no ADR-0087-era wording left.
+- The installed Claude skills match the repo.
+
+**Live evidence (release gates, G8):**
+- **Lifecycle matrix:** 10/10 sessions per host on Claude and Codex, with no unintended changes.
+- **Native resources:** retirement happened only with explicit approval, and an active consumer blocked action. This covered real Docker Compose, a booted simulator, and a second agent session sharing the Compose stack (overlap verified, stack left running).
+- **Still open:** the Codex simulator shutdown, because CoreSimulatorService failed inside that session.
+
+**Checks:**
+- **Unit tests:** `HOME="$(mktemp -d)" python3 -m unittest discover -s cli/trace_runtime/tests` ran 209 tests, OK.
+- **App check:** `check-app.py` failed to compile `app/Trace/Views/InsightsGainsView.swift`. That file, `TraceStore.swift` and `Chrome.swift` have uncommitted edits, so this looks like Insights work in progress rather than a committed regression. Recheck once that work lands.
+
+### 7. Smaller items
+
+- **Hardcoded simulator:** `evals/live/run_native_resource_lifecycle.py` hardcodes one simulator UDID from the operator's Mac. It refuses to run safely if that device is already booted. Still, it fails on any other machine and borrows a real device. Create a throwaway device with `xcrun simctl create` and delete it in `finally`.
+- **Stale eval docs:** `docs/evals.md:187` still describes the ADR-0087 reference check as retiring an "exact researched obsolete baseline resource". Update it to say exact user approval is required, matching ADR-0088.
+- **ADR history:** ADR-0087 decision 3 was edited in place to require approval, although ADR-0088 is the superseding record. Consider restoring 0087's original decision text and leaving the change to 0088's supersession note, so the ADR history stays accurate.
+- **Late open:** finding 1 remains unverified. No ally-platform session has run since the start-in-project-root guidance.
+
+## Design note: where the retirement policy should be configurable (proposal)
+
+**Question:** should the ADR-0088 baseline-retirement policy be definable per host and per project?
+
+**Proposal:** per project, yes. Per host, no: what varies by run is whether an approver is present. This is a proposal, not a decision. Record it in an ADR if adopted.
+
+### Per project: the policy follows project risk
+
+Whether a cleanup is safe depends on the project, not on which agent runs it. For example, a project where several sessions share compose stacks and worktrees needs "recommend, then ask". A solo scratch repo can safely let the agent act on clear evidence. `mode` already lives per project in `.trace/preferences.json`. Extend it with a third mode instead of adding a separate setting:
+
+| Mode | Task-created resources | Pre-existing baseline resources |
+|---|---|---|
+| `record_only` | record; report "Would retire" | record only |
+| `default` | native lifecycle; ask before removal | only when the user names the exact resource; then ask |
+| `autonomous` (opt-in) | native lifecycle; act on complete evidence | bounded obsolete review; act on complete evidence (ADR-0087 behaviour) |
+
+Add a global default for new projects, overridable per project.
+
+### Not per host: the policy depends on whether an approver is present
+
+ADR-0089 made one policy source for all hosts. Per-host policies would bring back the drift it fixed. The real difference between runs is whether someone can answer. An interactive session can ask and get a yes. A non-interactive run (`claude -p`, CI, cloud or scheduled sessions) cannot.
+
+Proposed rule: with no approver present, "ask" becomes "report and do nothing", on every host. If host-level control is ever needed, allow it only to be stricter than the project setting, never looser.
+
+### Safety floor: not configurable in any mode
+
+- Files go to macOS Trash. Never delete permanently or empty Trash.
+- Recheck exact identity and fingerprint immediately before acting.
+- Unknown or conflicting evidence means no action.
+- Active current or cross-project consumers block an action.
+- Protected and never-touch paths, suppressions and explicit keeps are honoured.
+- SessionEnd stops only eligible session-owned processes, after provenance and identity checks.
+
+### Finer than a mode: standing approvals per Item
+
+When the user approves an exact procedure once, Trace records it on that Item / Actions entry with its conditions. An example: "stop the compose stack this session started, with `docker compose -f <file> down`". Later sessions may then act without asking, but only on that procedure and only while identity and conditions still match.
+
+A standing approval:
+- is revoked when the procedure, identity rule or conditions change, or when the user revokes it;
+- never extends to other resources or categories;
+- gets a separate verified `cleanup_outcome` for each use.
+
+This lets a project gain autonomy one resource at a time, from the user's own decisions, instead of all at once. It is the suggested path for multi-session projects before considering `autonomous`.
+
+### What to test if adopted
+
+- **Mode gating:** each mode against the existing G2/G3 matrices, including:
+  - `autonomous` positive and ambiguous cases;
+  - the shared-consumer case.
+- **No approver:** an "ask" case run non-interactively must report and take no action.
+- **Standing approvals:**
+  - one is reused on a matching identity;
+  - one is refused after its identity or conditions change;
+  - one is never applied to a different resource.
