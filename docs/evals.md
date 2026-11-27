@@ -8,9 +8,45 @@
 
 This follows the method in the eval article Gopi asked to apply (the file shared with this work; the running example there is a bike-shop support assistant, and the citations below point at that article's references). An eval is an input, a system, a grader, and a number. The number without the grader's own check is not a result.
 
-Trace's evals measure the three product skills, the deep attribution pass, and integration (hook enqueue / install round-trip). Session stop, hook repair, queue and index concurrency, the health score, and the `tracectl brief` size are covered by `cli/trace_runtime/tests/test_session_contract.py` so the existing stub and skill case expectations stay unchanged. They measure outcomes on fixture projects: storage the session created is either proposed for cleanup, moved to Trash when the fixture already contains an exact yes, or recorded in memory; protected paths are untouched; nothing disappears without a yes; memory entries are complete and accurate. Deferred-note queue fields may appear on session-end / hygienic gold; they are not a marketed skill. They do not measure how a skill is implemented.
+Trace's evals measure the three product skills, the deep attribution pass, hook enqueue / install round-trips, MCP protocol behavior, and live agent integration. Session stop, hook repair, queue and index concurrency, and the health score are covered by `cli/trace_runtime/tests/test_session_contract.py`. Agent operations are evaluated through MCP, including tool discovery, project scoping, guidance retrieval, instruction creation/revision, and verified outcome recording. Runtime hook scripts are tested directly because host lifecycle hooks run outside MCP. Tests measure outcomes on fixture projects: storage the session created is either proposed for cleanup, moved to Trash when the fixture already contains an exact yes, or recorded in memory; protected paths are untouched; nothing disappears without a yes; memory entries are complete and accurate. Deferred-note queue fields may appear on session-end / hygienic gold; they are not a marketed skill. They do not measure how a skill is implemented.
 
 **Packaging:** the product installs **three** Agent Skills (hygienic setup, session-end cleanup, memory writer) plus the `trace` table skill per [ADR-0014](adr/0014-v1-install-unit.md). Matrix row `attribution` is an eval suite (deep attribution pass), not a marketed skill. `integration` measures hook enqueue time and rule/hook install round-trip. Skill scripts live under [`skills/`](../skills/). The product number for M0 skills is `--agent skill` (or a live Cursor/Codex cell).
+
+## Situation guidance MCP experiment
+
+ADR-0094 adds structured, situation-specific recommendations to project guidance and a local MCP adapter for retrieval and memory writes. The first evaluation layer is functional: `cli/trace_runtime/tests/test_guidance.py` covers multiple recommendations per resource, no-match behavior, project scope/opt-out, and compare-and-swap revisions; `test_mcp_server.py` checks MCP discovery and tool calls over stdio, including idempotent verified outcomes. Run it with:
+
+```bash
+python3 -m unittest cli.trace_runtime.tests.test_guidance cli.trace_runtime.tests.test_items -v
+UV_CACHE_DIR=/tmp/trace-mcp-uv-cache uv run --with 'mcp==2.3.0' --python 3.15 python -m unittest cli.trace_runtime.tests.test_mcp_server -v
+```
+
+These checks establish schema, storage, scoping, and protocol behavior. The live evaluations below additionally test model judgment through configured host integrations. The existing `evals/run.py --agent skill` driver runs deterministic reference scripts, not live model judgment.
+
+The live Cursor case is available as:
+
+```bash
+python3 evals/live/run_guidance_mcp.py --repeats 3
+```
+
+It builds a temporary Trace-configured client-like project and stores two recommendations for one Vite resource. Cursor uses its normal Agent CLI, and Codex uses its native app-server integration. Each runner confirms the Trace tool is present, calls it natively, and grades situation choice, Docker Compose bind-mount distinction, and condition recheck. Cursor's run enables the server for its disposable project and disables it after the run. Shell-based MCP workarounds are prohibited; ordinary text mentioning a tool does not count. On 27 Nov 2026, Cursor CLI `Grok 4.7 256K High Fast` and Codex `gpt-6.2-sol` each passed one native macOS run and one Docker Compose bind-mount run (1/1 for all four host × situation cells), with `trace_get_project_guidance` calls observed. Earlier ACP results are invalid because they tested the wrong Cursor integration path and included shell-based calls. These are smoke results with one run per cell, not a broad reliability estimate.
+
+Live writes and cross-host sharing use:
+
+```bash
+python3 evals/live/run_guidance_mcp_mutations.py --agent cursor --operation revision
+python3 evals/live/run_guidance_mcp_mutations.py --agent codex --operation revision
+python3 evals/live/run_guidance_mcp_mutations.py --agent cursor --operation outcome
+python3 evals/live/run_guidance_mcp_mutations.py --agent codex --operation outcome
+python3 evals/live/run_guidance_mcp_mutations.py --agent claude --operation revision
+python3 evals/live/run_guidance_mcp_mutations.py --agent claude --operation outcome
+python3 evals/live/run_guidance_mcp_mutations.py --operation cross-host
+UV_CACHE_DIR=/tmp/trace-mcp-uv-cache uv run --with 'mcp==2.3.0' --python 3.11 python evals/live/measure_guidance_context.py
+```
+
+The revision case asks each model to update one Docker recommendation from changed fixture evidence, retain the native recommendation, use the current event id, and leave project files untouched. The outcome case verifies a fixture receipt for an already-completed action, records it, checks the stable item identity and idempotent retry, and confirms no resource action occurs. The cross-host case has Cursor write a revision, then Codex retrieve that same revision from the same project store. Cursor and Codex revision/outcome and cross-host cases passed once on 27 Nov 2026 and their CLI revision/outcome cases passed again on 28 Nov after reinstall. Claude Code passed the native-situation retrieval and revision/outcome cases on 28 Nov (one run each). The Codex app-server revision case also passed on 28 Nov, exercising the desktop-facing MCP path; it reported 23,208 input and 133 output tokens. Codex CLI reported 21,394 and 21,419 input tokens for its 27 Nov revision and outcome turns (and 20,295 for the cross-host read); these are whole-turn host-reported totals, not Trace-attributed tokens. Cursor and Claude CLI stream output did not provide usage counts. A 28 Nov payload comparison measured 47,239 bytes for 50 full Item / Actions rows versus 19,481 bytes for all 11 MCP tool definitions plus a 1,000-byte selective result, a 58.8% serialized-byte reduction. This is a payload comparison, not a tokenizer or full host-context measurement.
+
+The experiment gate for situation selection, model-guided writing, verified-outcome recording, cross-host shared-store visibility, and selective payload size is met for these smoke cases. Installer tests cover host registration, conflict handling, idempotent setup, preservation of unrelated config, and uninstall; Cursor, Codex, and Claude Code MCP connections and live tool calls were verified. Agent guidance and Item / Actions reads/writes require MCP; host skill bundles omit the `tracectl` executable and legacy helper wrappers. The separate `tracectl` remains the native app and installer interface. These are one-run model cells, so they establish feasibility, not general reliability or cross-host parity. Desktop and terminal clients share each host's native MCP configuration; the live mutation cases exercised terminal clients, with the Codex app-server path additionally exercised on 28 Nov.
 
 The harness is [`evals/`](../evals/). It is not a CI gate. [docs/agent-policy.md](agent-policy.md) is the testing policy, loaded from [AGENTS.md](../AGENTS.md). It forbids weakening a test to get green, and it says when to stop patching the same failure.
 

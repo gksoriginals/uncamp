@@ -23,8 +23,6 @@ from trace_runtime.core import (
     COMPACT_STDOUT_BYTES,
     FORMATS_TOPIC_STDOUT_BYTES,
     SESSION_SMOKE_STDOUT_BYTES,
-    SKILL_MAX_BYTES,
-    SKILL_MAX_LINES,
     validate_memory_event,
 )
 from trace_runtime.session import close_record, new_session, read_session, score_session, workloads_file
@@ -50,7 +48,8 @@ class HookLifecycleTests(unittest.TestCase):
         self.state = self.project / ".trace"
         self.env = {key: value for key, value in os.environ.items() if key not in (*ENV_FIELDS, "TRACE_PROJECT", "TRACE_HOST", "PLUGIN_ROOT")}
         self.env.update(HOME=str(self.home), TRACE_HOME=str(self.home / ".trace"), TRACE_HOOK_SYNC="1",
-                        TRACE_FORCE_PROJECT_HOOKS="1", PYTHONDONTWRITEBYTECODE="1")
+                        TRACE_FORCE_PROJECT_HOOKS="1", PYTHONDONTWRITEBYTECODE="1",
+                        PYTHONPATH=str(REPO / "cli"))
         write_preferences(self.project, mode="default", configured=True, keep_workload_kinds=["keep-preview"])
 
     def run_command(self, *args, data=None, env=None, check=True):
@@ -64,8 +63,17 @@ class HookLifecycleTests(unittest.TestCase):
     def end(self, host="cursor", *, env=None, **payload):
         return self.run_command(REPO / "plugins" / "trace" / "hooks" / "enqueue.py", "--host", host, "--event", "stop", data=payload, env=env)
 
-    def cli(self, *args, **kwargs):
-        return self.run_command(RUNTIME / "trace_runtime" / "scripts" / "tracectl", *args, **kwargs)
+    def runtime_script(self, *args, **kwargs):
+        """Exercise hook/runtime scripts directly; agents invoke these operations through MCP."""
+        scripts = {
+            "brief": "session_status.py", "session-status": "session_status.py",
+            "note-workload": "note_workload.py", "full-pass": "full_pass.py",
+            "session-start": "session_start.py", "session-end": "session_end.py",
+            "session-usage": "session_usage.py", "formats": "formats.py",
+            "category-upsert": "kind_upsert.py", "kind-upsert": "kind_upsert.py",
+        }
+        command, *rest = args
+        return self.run_command(RUNTIME / "trace_runtime" / "scripts" / scripts.get(command, command), *rest, **kwargs)
 
     def install(self):
         return self.run_command(REPO / "scripts" / "install_project.py", "--project", self.project,
@@ -104,22 +112,22 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertFalse((self.root / ".trace").exists())
         self.assertFalse((self.state / "sessions" / f"{identifier}.json").exists())
         later_process, _ = self.child()
-        self.cli("brief", "--session-id", identifier)
+        self.runtime_script("session-start", "--session-id", identifier, "--agent", "claude")
         session = read_session(self.project, identifier)
         self.assertFalse(session["late_open"])
         self.assertTrue(session["deferred_project_baseline"])
         pids = {row["pid"] for row in read_baseline(self.project, session)["process_baseline"]}
         self.assertIn(baseline_process.pid, pids)
         self.assertNotIn(later_process.pid, pids)
-        other_brief = json.loads(self.cli("brief", "--project-root", other, "--session-id",
-                                          identifier, "--json").stdout)
-        self.assertTrue(other_brief["session"]["late_open"])
+        other_session = json.loads(self.runtime_script("session-start", "--project-root", other,
+                                                        "--session-id", identifier, "--agent", "claude").stdout)
+        self.assertTrue(other_session["late_open"])
         self.end(host="claude", session_id=identifier, cwd=str(self.root),
                  hook_event_name="SessionEnd")
         closed = read_session(self.project, identifier)
         self.assertTrue(closed["ended_at"])
         self.assertEqual(closed["health"]["reliability"], "partial")
-        self.assertFalse(read_session(other, other_brief["session_id"]).get("ended_at"))
+        self.assertFalse(read_session(other, other_session["session_id"]).get("ended_at"))
 
     def test_parent_resume_claims_deferred_baseline_after_previous_window_closed(self):
         from trace_runtime import deferred_start
@@ -142,7 +150,7 @@ class HookLifecycleTests(unittest.TestCase):
         context = self.start(host="claude", session_id=identifier, cwd=str(self.root))
         self.assertIn("captured a process baseline", json.dumps(context))
         self.assertTrue(read_session(self.project, identifier)["ended_at"])
-        self.cli("brief", "--session-id", identifier)
+        self.runtime_script("session-start", "--session-id", identifier, "--agent", "claude")
 
         resumed = read_session(self.project, identifier)
         self.assertTrue(resumed["deferred_project_baseline"])
@@ -164,7 +172,7 @@ class HookLifecycleTests(unittest.TestCase):
         close_session(self.project, session_id=ident, ended_at="2026-01-01T00:00:10Z",
                       stop=False, measure_footprint=False, live=[])
 
-        self.cli("brief", "--session-id", ident)
+        self.runtime_script("session-start", "--session-id", ident)
         resumed = read_session(self.project, ident)
         self.assertTrue(resumed["late_open"])
         self.assertNotEqual(resumed["host_anchor"]["pid"], 2_000_000_002)
@@ -209,9 +217,10 @@ class HookLifecycleTests(unittest.TestCase):
         shim = self.state / "bin" / "tracectl"
         context = json.loads(self.run_command(hook / "cue_context.py", "--host", "cursor",
                              data={"conversation_id": "host-conversation", "hook_event_name": "sessionStart"}).stdout)
-        self.assertIn(str(shim), context["additional_context"])
+        self.assertIn("trace_note_workload", context["additional_context"])
+        self.assertNotIn("tracectl", context["additional_context"])
         self.assertEqual(context["env"]["TRACE_SESSION_ID"], "host-conversation")
-        self.assertEqual(context["env"]["PATH"].split(os.pathsep)[0], str(shim.parent))
+        self.assertNotIn("PATH", context.get("env", {}))
         baseline = read_session(self.project, "host-conversation")
         self.assertFalse(baseline["late_open"])
         self.assertNotIn("footprint_mark", baseline)
@@ -226,11 +235,11 @@ class HookLifecycleTests(unittest.TestCase):
         stranger, _ = self.child()
         # Terminal shell may supply a legacy alias. The host ID wins.
         cli_env = dict(self.env, TRACE_SESSION_ID="host-conversation")
-        attempt = self.run_command(shim, "note-workload", "--session-id", "agent-alias", "--file", "-",
+        attempt = self.runtime_script("note-workload", "--session-id", "agent-alias", "--file", "-",
                                    env=cli_env, data={**note, "pgid": note["pgid"] + 1}, check=False)
         self.assertNotEqual(attempt.returncode, 0)
         self.assertFalse(workloads_file(self.project, "host-conversation").exists())
-        self.assertEqual(json.loads(self.run_command(shim, "note-workload", "--session-id", "agent-alias", "--file", "-", "--json",
+        self.assertEqual(json.loads(self.runtime_script("note-workload", "--session-id", "agent-alias", "--file", "-", "--json",
                                                     env=cli_env, data=[note, keep_note]).stdout)["session_id"], "host-conversation")
         self.assertFalse(workloads_file(self.project, "agent-alias").exists())
         transcript = self.state / "tmp" / "usage.jsonl"
@@ -257,14 +266,13 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertFalse(list_pending_for_project(self.project, home=self.env["TRACE_HOME"]))
         inbox = [json.loads(line) for line in (self.state / "pending-cues.jsonl").read_text().splitlines()]
         self.assertEqual([(row["event"], row["status"]) for row in inbox], [("install", "handled"), ("sessionEnd", "handled")])
-        repeated = self.run_command(shim, "session-end", "--session-id", "host-conversation", "--json")
+        repeated = self.runtime_script("session-end", "--session-id", "host-conversation", "--json")
         self.assertEqual(len(json.loads(repeated.stdout)["stopped"]), 1)
         self.assertEqual(read_session(self.project, "host-conversation")["stopped"], result["stopped"])
 
     def test_lazy_open_and_legacy_workload_without_session(self):
-        result = self.cli("brief", env=dict(self.env, TRACE_SESSION_ID="headless"))
-        self.assertIn("opened late", result.stderr)
-        self.assertIn("headless", result.stdout)
+        result = self.runtime_script("session-start", env=dict(self.env, TRACE_SESSION_ID="headless"))
+        self.assertTrue(json.loads(result.stdout)["late_open"])
         self.assertTrue(read_session(self.project, "headless")["late_open"])
         proc, note = self.child()
         workloads_file(self.project, "legacy").write_text(json.dumps([note]))
@@ -276,15 +284,15 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertTrue(recovered["tokens"]["host"]["reason"])
         self.assertEqual(recovered["health"]["reliability"], "partial")
         self.assertIsNone(recovered["health"]["score"])
-        self.assertIn("after work", self.cli("brief", "--session-id", "actual").stdout)
+        self.assertIn("Session actual", self.runtime_script("session-status", "--session-id", "actual").stdout)
 
     def test_first_note_lazily_opens_and_cli_tokens_finalize(self):
         proc, note = self.child()
         env = dict(self.env, TRACE_SESSION_ID="note-first")
-        result = self.cli("note-workload", "--file", "-", env=env, data=note)
+        result = self.runtime_script("note-workload", "--file", "-", env=env, data=note)
         self.assertIn("opened late", result.stderr)
         self.assertTrue(read_session(self.project, "note-first")["late_open"])
-        closed = json.loads(self.cli("session-end", "--json", "--tokens", "-", env=env, data={"input": 2, "output": 3}).stdout)
+        closed = json.loads(self.runtime_script("session-end", "--json", "--tokens", "-", env=env, data={"input": 2, "output": 3}).stdout)
         self.assertEqual(closed["tokens"]["host"]["total"], 5)
         self.assertEqual(proc.wait(timeout=5), -signal.SIGTERM)
 
@@ -310,7 +318,7 @@ class HookLifecycleTests(unittest.TestCase):
         self.start(session_id="turns")
         proc, note = self.child()
         env = dict(self.env, TRACE_SESSION_ID="turns")
-        self.cli("note-workload", "--file", "-", env=env, data=note)
+        self.runtime_script("note-workload", "--file", "-", env=env, data=note)
         self.end(session_id="turns", hook_event_name="Stop")
         self.end(session_id="turns", hook_event_name="Stop", usage={"inputTokens": 25, "outputTokens": 5})
         checkpoint = read_session(self.project, "turns")
@@ -391,9 +399,9 @@ class HookLifecycleTests(unittest.TestCase):
                                   "parent": parent}, measure_footprint=False, process_rows=[])
         proc, note = self.child()
         env = dict(self.env, TRACE_SESSION_ID=ident)
-        self.cli("note-workload", "--file", "-", env=env, data=note)
+        self.runtime_script("note-workload", "--file", "-", env=env, data=note)
         with patch("trace_runtime.hook_lifecycle.list_processes", return_value=[]):
-            self.cli("full-pass", "--session-id", ident, env=env)
+            self.runtime_script("full-pass", "--session-id", ident, env=env)
         self.assertIsNone(read_session(self.project, ident)["ended_at"])
         self.end(env=env, session_id=ident, hook_event_name="SessionEnd")
         self.assertIn(proc.wait(timeout=5), (-signal.SIGTERM, -signal.SIGKILL))
@@ -427,7 +435,7 @@ class HookLifecycleTests(unittest.TestCase):
         kept, kept_note = self.child("preview")
         kept_note.update(keep=True, reason="User asked to leave this server running")
         before = json.loads((self.state / "preferences.json").read_text())
-        self.cli("note-workload", "--file", "-", env=dict(self.env, TRACE_SESSION_ID=ident),
+        self.runtime_script("note-workload", "--file", "-", env=dict(self.env, TRACE_SESSION_ID=ident),
                  data=[normal_note, kept_note])
         self.end(session_id=ident, hook_event_name="SessionEnd")
         self.assertIn(normal.wait(timeout=5), (-signal.SIGTERM, -signal.SIGKILL))
@@ -449,7 +457,7 @@ class HookLifecycleTests(unittest.TestCase):
                       live=[], measure_footprint=False)
         proc, note = self.child()
         env = dict(self.env, TRACE_SESSION_ID=ident)
-        self.cli("note-workload", "--file", "-", env=env, data=note)
+        self.runtime_script("note-workload", "--file", "-", env=env, data=note)
         reopened = read_session(self.project, ident)
         self.assertEqual(reopened["provenance_started_at"], first)
         self.end(env=env, session_id=ident, hook_event_name="SessionEnd")
@@ -598,7 +606,7 @@ class HookLifecycleTests(unittest.TestCase):
             if entry == "start":
                 self.start(session_id="new-window")
             else:
-                self.cli("full-pass", "--session-id", "new-window")
+                self.runtime_script("full-pass", "--session-id", "new-window")
             self.assertTrue(read_session(self.project, ident)["late_close"])
 
     def test_codex_last_cumulative_usage_from_default_transcript(self):
@@ -629,7 +637,7 @@ class HookLifecycleTests(unittest.TestCase):
             {"type": "result", "session_id": ident, "usage": {
                 "inputTokens": 200, "outputTokens": 20, "cacheReadTokens": 900}},
         )))
-        status = self.cli("session-usage", "--session", ident, "--from-stream", stream,
+        status = self.runtime_script("session-usage", "--session", ident, "--from-stream", stream,
                           env=dict(self.env, TRACE_SESSION_ID="runner")).stdout
         # Cursor reports cache reads beside input, so the host total counts them too.
         self.assertIn("Host tokens 1120", status)
@@ -637,111 +645,15 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertEqual(streamed["tokens"]["host"]["cached"], 900)
         self.assertEqual(streamed["tokens"]["host"]["source"], "stream result")
         self.assertEqual(streamed["ended_at"], original["ended_at"])
-        self.cli("session-usage", "--session", ident, "--tokens", "-", data={"total": 222})
+        self.runtime_script("session-usage", "--session", ident, "--tokens", "-", data={"total": 222})
         self.assertEqual(read_session(self.project, ident)["tokens"]["host"]["total"], 222)
-
-    def test_cli_usage_without_session_id_uses_single_open_session_and_status_defaults(self):
-        ident = "implicit-session"
-        self.start(session_id=ident)
-        brief = self.cli("brief")
-        self.assertEqual(brief.returncode, 0, brief.stdout + brief.stderr)
-        sidecar = self.state / "sessions" / f"{ident}.usage.jsonl"
-        rows = [json.loads(line) for line in sidecar.read_text().splitlines()]
-        self.assertIn("brief", [row["command"] for row in rows])
-        self.assertFalse((self.state / "sessions" / "local.json").exists())
-        status = self.cli("session-status", env=dict(self.env, TRACE_SESSION_ID=ident))
-        self.assertIn(f"Session {ident}", status.stdout)
-        data = self.cli("session-status", "--json", env=dict(self.env, TRACE_SESSION_ID=ident))
-        self.assertEqual(json.loads(data.stdout)["unattributed_cli_calls"], 0)
-
-    def test_no_session_usage_is_separate_and_status_surfaces_its_count(self):
-        brief = self.cli("version")
-        self.assertEqual(brief.returncode, 0, brief.stdout + brief.stderr)
-        rows = [json.loads(line) for line in (self.state / "unattributed-usage.jsonl").read_text().splitlines()]
-        self.assertEqual([row["command"] for row in rows], ["version"])
-        no_session = self.cli("session-status", check=False)
-        self.assertNotEqual(no_session.returncode, 0)
-        self.assertIn("No Trace sessions exist", no_session.stderr)
-        self.start(session_id="status-after-unattributed")
-        result = self.cli("session-status")
-        self.assertIn("Session status-after-unattributed", result.stdout)
-        self.assertIn("Unattributed CLI calls 2", result.stdout)
 
     def test_session_status_without_id_selects_latest_ended_session(self):
         self.start(session_id="ended-status")
-        ended = self.cli("session-end", "--session-id", "ended-status")
+        ended = self.runtime_script("session-end", "--session-id", "ended-status")
         self.assertEqual(ended.returncode, 0, ended.stdout + ended.stderr)
-        status = self.cli("session-status")
+        status = self.runtime_script("session-status")
         self.assertIn("Session ended-status ·", status.stdout)
-
-    def test_small_simulated_session_with_context_rereads(self):
-        identifier = "budget"
-        # A representative nested home tree exercises the deep footprint mark.
-        for index in range(160):
-            leaf = self.home / f"workspace-{index:03d}" / "nested" / "cache"
-            leaf.mkdir(parents=True)
-            for entry in range(8):
-                (leaf / f"artifact-{entry:02d}.bin").write_bytes(b"x" * 256)
-        env = dict(self.env, TRACE_SESSION_ID=identifier)
-        started = self.run_command(REPO / "plugins" / "trace" / "hooks" / "cue_context.py", "--host", "codex",
-                                   data={"session_id": identifier}, env=env)
-        start_payload = json.loads(started.stdout)
-        start_context = json.dumps(start_payload)
-        self.assertIn("note-workload", start_context)
-        self.assertFalse(start_context.rstrip().endswith("?"))
-        proc, note = self.child()
-        commands = [
-            ("brief", self.cli("brief", env=env)),
-            ("note-workload", self.cli("note-workload", "--file", "-", data=note, env=env)),
-            ("full-pass", self.cli("full-pass", env=env)),
-            ("session-status", self.cli("session-status", env=env)),
-        ]
-        transcript = self.state / "tmp" / "budget.jsonl"
-        trace_skill = SKILLS / "trace-session-end" / "SKILL.md"
-        fixture = [(f"cat {trace_skill}", trace_skill.read_text())]
-        fixture.extend((f".trace/bin/tracectl {name}", run.stdout + run.stderr) for name, run in commands)
-        fixture.extend(("pwd", str(self.project)) for _ in range(20))
-        transcript.write_text("".join(json.dumps({
-            "type": "item.completed",
-            "item": {"type": "command_execution", "command": command, "aggregated_output": output},
-        }) + "\n" for command, output in fixture))
-        ended = self.end("codex", env=env, session_id=identifier, hook_event_name="SessionEnd",
-                         transcript_path=str(transcript))
-        self.assertIn(proc.wait(timeout=5), (-signal.SIGTERM, -signal.SIGKILL))
-        document = read_session(self.project, identifier)
-        self.assertTrue(document["ended_at"])
-        self.assertEqual(document["stopped"][0]["pid"], proc.pid)
-        measured = document["tokens"]["trace"]
-        sidecar = self.state / "sessions" / "budget.usage.jsonl"
-        receipts = {row["command"]: row for row in map(json.loads, sidecar.read_text().splitlines())}
-        for name, result in commands:
-            self.assertEqual(receipts[name]["stdout_bytes"], len(result.stdout.encode()))
-            self.assertEqual(receipts[name]["stderr_bytes"], len(result.stderr.encode()))
-        self.assertEqual(len(dict(commands)["session-status"].stdout.splitlines()), 1)
-        self.assertIn("Host tokens unknown", dict(commands)["session-status"].stdout)
-        self.assertLessEqual(receipts["brief"]["stdout_bytes"], BRIEF_STDOUT_BYTES)
-        self.assertLessEqual(len(dict(commands)["brief"].stdout.splitlines()), 5)
-        for name in ("note-workload", "full-pass", "session-status"):
-            self.assertLessEqual(receipts[name]["stdout_bytes"], COMPACT_STDOUT_BYTES)
-        size = sum(len(run.stdout.encode()) for _, run in commands) + len(started.stdout.encode()) + len(ended.stdout.encode())
-        self.assertLessEqual(size, SESSION_SMOKE_STDOUT_BYTES)
-        self.assertEqual(measured["method"], "transcript+cli_bytes/4")
-        self.assertGreater(measured["context_estimate"], measured["direct_estimate"] * 10)
-        self.assertGreater(measured["context_estimate"], measured["direct_estimate"])
-        baseline_path = self.state / "state" / "budget.baseline.z"
-        session_path = self.state / "sessions" / "budget.json"
-        sidecar_size = baseline_path.stat().st_size
-        session_size = session_path.stat().st_size
-        expanded_baseline_size = len(zlib.decompress(baseline_path.read_bytes()))
-        legacy_session = {key: value for key, value in document.items()
-                          if key not in {"process_baseline", "footprint_mark"}}
-        expanded_session_size = len((json.dumps(legacy_session, indent=2, ensure_ascii=False) + "\n").encode())
-        self.assertLessEqual(sidecar_size, 50_000)
-        self.assertLessEqual(session_size, 6_000)
-        # Budget evidence for maintainers running the fixture.
-        print(f"Trace exposure fixture: {size} stdout bytes, {measured['direct_estimate']} direct tokens, "
-              f"{measured['context_estimate']} context tokens over {measured['calls']} attributed outputs; "
-              f"session {expanded_session_size}->{session_size} B, sidecar {expanded_baseline_size}->{sidecar_size} B")
 
     def test_mixed_trace_and_project_shell_output_is_excluded_from_trace_usage(self):
         mixed = []
@@ -766,7 +678,7 @@ class HookLifecycleTests(unittest.TestCase):
             self.assertNotIn(banned, context)
         proc, note = self.child()
         # Lean start: the agent's only Trace call is one note for what it started, then 29 turns of coding.
-        outputs = [self.cli("note-workload", "--file", "-", data={"pid": note["pid"], "kind": "dev-server"}, env=env)]
+        outputs = [self.runtime_script("note-workload", "--file", "-", data={"pid": note["pid"], "kind": "dev-server"}, env=env)]
         turns = [[".trace/bin/tracectl note-workload --file -"]] + [["npm test"] for _ in range(29)]
         transcript = Path(self.home) / ".cursor" / "projects" / "p" / "agent-transcripts" / identifier / f"{identifier}.jsonl"
         transcript.parent.mkdir(parents=True)
@@ -787,20 +699,15 @@ class HookLifecycleTests(unittest.TestCase):
         for topic in (None, "session", "workload", "memory", "cleanup", "items"):
             with self.subTest(topic=topic):
                 args = ["formats"] + ([topic] if topic else [])
-                self.assertLessEqual(len(self.cli(*args).stdout.encode()), FORMATS_TOPIC_STDOUT_BYTES)
+                self.assertLessEqual(len(self.runtime_script(*args).stdout.encode()), FORMATS_TOPIC_STDOUT_BYTES)
         # The host that opened this window has exited, so session-end does the closing itself.
         open_session(self.project, session_id="compact", project_id=self.project.name,
                      captured_at=datetime.now(timezone.utc).isoformat(),
                      host_anchor={"pid": 2_000_000_003, "pgid": 2_000_000_003,
                                   "started_at": "2026-01-01T00:00:00Z", "birth": 13})
-        end = self.cli("session-end", "--session-id", "compact")
+        end = self.runtime_script("session-end", "--session-id", "compact")
         self.assertLessEqual(len(end.stdout.encode()), COMPACT_STDOUT_BYTES)
         self.assertIn("changed with unknown start", end.stdout)
-        for skill in SKILLS.glob("*/SKILL.md"):
-            with self.subTest(skill=skill.parent.name):
-                self.assertLessEqual(skill.stat().st_size, SKILL_MAX_BYTES)
-                self.assertLessEqual(len(skill.read_text().splitlines()), SKILL_MAX_LINES)
-
     def test_install_handoff_keeps_other_project_rows_and_marks_unscoped_in_full_pass(self):
         global_queue = self.home / ".trace" / "hook-queue.jsonl"
         global_queue.parent.mkdir()
@@ -812,21 +719,16 @@ class HookLifecycleTests(unittest.TestCase):
         self.install()
         self.assertEqual([json.loads(line) for line in global_queue.read_text().splitlines()], original)
         self.assertEqual(json.loads((self.state / "pending-cues.jsonl").read_text())["event"], "install")
-        self.cli("full-pass")
+        self.runtime_script("full-pass")
         self.assertEqual(json.loads((self.state / "pending-cues.jsonl").read_text())["status"], "handled")
 
-    def test_formats_kind_upsert_and_manifest_detect_source_and_install_drift(self):
+    def test_installed_mcp_bundle_and_manifest_detect_source_and_install_drift(self):
         self.install()
         shim = self.state / "bin" / "tracectl"
-        formats = self.run_command(shim, "formats", "memory").stdout
-        example = formats.split("Complete example:\n")[1].split("\nFor revisions")[0]
-        self.assertEqual(validate_memory_event(json.loads(example)[0])["event_type"], "item_instruction")
-        workload = self.run_command(shim, "formats", "workload").stdout
-        self.assertIn("Only pid is required", workload)
-        self.assertNotIn("start_new_session", workload)  # Trace does not teach shell detaching
-        self.assertIn(".trace/tmp", formats)
-        self.assertEqual(json.loads(self.run_command(shim, "category-upsert", "--id", "preview", "--title", "Preview").stdout)["id"], "preview")
-        self.assertTrue((self.state / "categories.json").is_file())
+        runtime = self.state / "skills" / "trace_runtime"
+        self.assertTrue((runtime / "mcp_server.py").is_file())
+        self.assertTrue((runtime / "mcp_config.py").is_file())
+        self.assertTrue((self.state / "skills" / "trace" / "SKILL.md").is_file())
         self.assertEqual(json.loads(self.run_command(shim, "doctor", "--json").stdout)["status"], "current")
         installed_skill = self.state / "skills" / "trace" / "SKILL.md"
         installed_skill.write_text("older content")

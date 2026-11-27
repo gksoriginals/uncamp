@@ -10,7 +10,7 @@ Skills run **in-session** or via **app-composed prompts** to Cursor/Codex ([ADR-
 | --- | --- |
 | Hygienic setup / session-end / memory writer + Item / Actions | `evals/run.py --agent skill` |
 | Install unit (skills, rule, enqueue hooks, Cursor local plugin) | `./scripts/install-skills.sh --project …` ([ADR-0014](adr/0014-v1-install-unit.md), [ADR-0050](adr/0050-product-shape-after-dogfood.md)) |
-| Full drain → walk → enact | `shared/scripts/full_pass.py` + session-end skill ([ADR-0049](adr/0049-full-plugin-enact-loop.md)) |
+| Agent project review | Trace MCP `trace_review_project` + session-end skill; the old `full_pass.py` CLI handoff is retired by [ADR-0094](adr/0094-situation-based-shared-project-guidance.md) |
 
 Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, optional deferred `decide-later.md`.
 

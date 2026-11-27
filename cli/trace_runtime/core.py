@@ -211,6 +211,7 @@ def event_to_frontmatter(event: dict) -> tuple[dict[str, Any], str]:
         "can_go_when": event.get("can_go_when"),
         "evidence_ids": event.get("evidence_ids") or [],
         "correction_of": event.get("correction_of"),
+        "recommendations": event.get("recommendations") or [],
     }
     if what.get("runtime_identity") is not None:
         meta["what.runtime_identity"] = what["runtime_identity"]
@@ -264,6 +265,7 @@ def frontmatter_to_event(meta: dict[str, Any], body: str) -> dict:
         "can_go_when": meta.get("can_go_when"),
         "evidence_ids": meta.get("evidence_ids") or [],
         "correction_of": meta.get("correction_of"),
+        "recommendations": meta.get("recommendations") or [],
         "review": meta.get("review"),
         "resource_observation": meta.get("resource_observation"),
         "proposal": meta.get("proposal"),
@@ -441,6 +443,22 @@ def validate_memory_event(event: dict) -> dict:
                     raise SchemaError("approvals[].path is required")
                 if not str(entry.get("fingerprint") or entry.get("expected_fingerprint") or "").strip():
                     raise SchemaError("approvals[].fingerprint is required")
+        recommendations = event.get("recommendations", [])
+        require_list(recommendations, "recommendations")
+        for index, recommendation in enumerate(recommendations):
+            label = f"recommendations[{index}]"
+            recommendation = require_mapping(recommendation, label)
+            require_nonempty_str(recommendation.get("situation"), f"{label}.situation")
+            require_nonempty_str(recommendation.get("recommendation"), f"{label}.recommendation")
+            require_nonempty_str(recommendation.get("scope"), f"{label}.scope")
+            for field in ("conditions", "rechecks", "evidence_ids"):
+                values = require_list(recommendation.get(field, []), f"{label}.{field}")
+                for value_index, value in enumerate(values):
+                    require_nonempty_str(value, f"{label}.{field}[{value_index}]")
+            if not recommendation.get("evidence_ids"):
+                raise SchemaError(f"{label}.evidence_ids must be non-empty")
+    elif event.get("recommendations"):
+        raise SchemaError("recommendations belong to item_instruction events")
 
     if event_type == "resource_behavior":
         words = what["kind"].replace("_", " ").replace("-", " ").split()
@@ -656,8 +674,6 @@ TRACE_TMP_LOG_MAX_BYTES = 256 * 1024
 BRIEF_STDOUT_BYTES = 4096
 FORMATS_TOPIC_STDOUT_BYTES = 2048
 COMPACT_STDOUT_BYTES = 1024
-SKILL_MAX_LINES = 60
-SKILL_MAX_BYTES = 2048
 # SessionStart context stays in every later model turn, so it has its own cap.
 WAKE_CONTEXT_BYTES = 512
 SESSION_SMOKE_STDOUT_BYTES = 8 * 1024

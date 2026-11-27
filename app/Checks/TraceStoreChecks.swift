@@ -69,6 +69,8 @@ struct TraceStoreChecks {
         precondition(store.category(id: "custom", for: project).title == "Custom resource",
                      "Project categories are loaded into the in-memory projection")
         precondition(store.events(for: project.id).count == 1, "Events map to the normalized project root")
+        precondition(store.events(for: project.id).first?.what?.id == "36811",
+                     "Historical numeric process IDs normalize to strings at the app boundary")
         let afterReadCalls = try logURL.readToString().split(separator: "\n").map(String.init)
         precondition(afterReadCalls.filter { $0 == "status --json" }.count == statusCallCount,
                      "Reading the expanded card projection must not launch another CLI command")
@@ -88,11 +90,25 @@ struct TraceStoreChecks {
                 && $0.contains("--base-event-id event-build-cache --json --action Review --memory Keep while tests still need it.")
         }, "Item edits use the versioned CLI memory command and current event id")
 
-        // A broken contract is surfaced to Home as an error and clears stale cards.
+        // A broken refresh is visible without discarding the last known-good projection.
+        let projectsBeforeFailure = store.projects
+        let eventsBeforeFailure = store.events(for: project.id)
         try Data("not-json".utf8).write(to: statusURL)
         await store.refreshAutomatically()
-        precondition(store.loadError != nil && store.projects.isEmpty && !store.isRefreshing,
-                     "Invalid CLI output produces a visible refresh error instead of stale data")
+        precondition(store.loadError != nil && store.projects == projectsBeforeFailure
+                     && store.events(for: project.id) == eventsBeforeFailure && !store.isRefreshing,
+                     "Invalid CLI output shows a refresh error while preserving the last good data")
+
+        try writeStatus(to: statusURL, projectRoot: projectRoot.path, action: "Review")
+        var malformedStatus = try JSONSerialization.jsonObject(with: Data(contentsOf: statusURL)) as! [String: Any]
+        var malformedActivity = malformedStatus["activity"] as! [[String: Any]]
+        malformedActivity[0]["resource_id"] = ["unexpected"]
+        malformedStatus["activity"] = malformedActivity
+        try JSONSerialization.data(withJSONObject: malformedStatus).write(to: statusURL, options: .atomic)
+        await store.refreshAutomatically()
+        precondition(store.loadError?.contains("activity[0].resource_id") == true
+                     && store.projects == projectsBeforeFailure,
+                     "Status decode errors identify the invalid field and preserve the last good data")
         print("TraceStore and Activity acceptance checks passed")
     }
 
@@ -122,7 +138,7 @@ struct TraceStoreChecks {
             "activity": [[
                 "event_id": "event-build-cache", "event_type": "item_instruction", "action": action,
                 "at": "2026-11-24T00:00:00Z", "path": "/fixture/build-cache", "project": projectRoot,
-                "resource_id": "build-cache", "resource_kind": "custom",
+                "resource_id": 36811, "resource_kind": "custom",
             ]],
             "totals": ["back_to_baseline": 0, "sessions": 0, "processes_stopped": 0,
                        "disk_reclaimed": 0, "avg_trace_tokens": 0.0],

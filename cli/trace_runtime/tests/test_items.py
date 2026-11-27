@@ -1,6 +1,7 @@
 """Item revisions preserve context/history without an action parser or new consent gate."""
 import copy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -38,6 +39,58 @@ class ItemTests(unittest.TestCase):
         self.assertEqual(result['what']['name'], 'Release build')
         self.assertEqual(current_items([result])[0]['action'], self.event['action'])
 
+    def test_situation_recommendations_round_trip(self):
+        event = copy.deepcopy(self.event)
+        event['recommendations'] = [{
+            'situation': 'After acceptance checks finish',
+            'recommendation': 'Consider moving the generated directory to Trash.',
+            'scope': 'This project and this exact generated path.',
+            'conditions': ['No active process uses the directory.'],
+            'rechecks': ['Confirm the current path and fingerprint immediately before moving.'],
+            'evidence_ids': ['check-script'],
+        }, {
+            'situation': 'While a release build is active',
+            'recommendation': 'Keep the protected Release product in place.',
+            'scope': 'This project and the protected Release product.',
+            'conditions': ['The current release product is present.'],
+            'rechecks': ['Verify the exact product path.'],
+            'evidence_ids': ['release-path'],
+        }]
+        write_events_markdown(self.memory, [event])
+        loaded = read_events(self.memory)[0]
+        self.assertEqual(loaded['recommendations'], event['recommendations'])
+        self.assertEqual(current_items([loaded])[0]['recommendations'], event['recommendations'])
+
+    def test_situation_recommendation_text_is_redacted_before_storage(self):
+        event = copy.deepcopy(self.event)
+        event['recommendations'] = [{
+            'situation': 'When token=sk-secret-token is configured',
+            'recommendation': 'Use the documented setup.', 'scope': 'This project.',
+            'conditions': [], 'rechecks': [], 'evidence_ids': ['source'],
+        }]
+        write_events_markdown(self.memory, [event])
+        serialized = next(self.memory.glob('*.md')).read_text()
+        self.assertNotIn('sk-secret-token', serialized)
+        self.assertIn('[redacted]', serialized)
+
+    def test_situation_recommendations_require_evidence_and_do_not_apply_to_other_events(self):
+        event = copy.deepcopy(self.event)
+        event['recommendations'] = [{
+            'situation': 'After checks', 'recommendation': 'Move to Trash', 'scope': 'This project',
+            'conditions': [], 'rechecks': [], 'evidence_ids': [],
+        }]
+        with self.assertRaises(SchemaError):
+            write_events_markdown(self.memory, [event])
+        valid = copy.deepcopy(self.event)
+        valid['recommendations'] = [{
+            'situation': 'After checks', 'recommendation': 'Move to Trash', 'scope': 'This project',
+            'conditions': [], 'rechecks': [], 'evidence_ids': ['check-script'],
+        }]
+        outcome = copy.deepcopy(valid)
+        outcome.update(event_id='outcome', event_type='cleanup_outcome')
+        with self.assertRaises(SchemaError):
+            write_events_markdown(self.memory, [outcome])
+
     def test_revision_preserves_history_and_rejects_stale_editor(self):
         write_events_markdown(self.memory, [self.event])
         revised = copy.deepcopy(self.event)
@@ -69,13 +122,11 @@ class ItemTests(unittest.TestCase):
         old['cleanup'] = {'outcome': 'moved', 'operation_id': 'op', 'trash_destination': '/Trash/build'}
         self.assertEqual(current_items([old]), [], "Outcome history must not create current item rows")
 
-    def test_cli_and_current_projection_match_without_writes(self):
+    def test_current_projection_reads_without_writes(self):
         write_events_markdown(self.memory, [self.event])
         before = {p: p.read_bytes() for p in self.memory.iterdir() if p.is_file()}
-        script = Path(__file__).resolve().parents[1] / 'scripts/items.py'
-        result = subprocess.run([sys.executable, str(script), '--project-root', str(self.root), '--json'], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), current_items(read_events(self.memory)))
+        rows = current_items(read_events(self.memory))
+        self.assertEqual(rows[0]['id'], 'release-build')
         self.assertEqual(before, {p: p.read_bytes() for p in before})
 
     def test_groups_and_uncertainty_are_free_plain_text(self):
@@ -93,10 +144,31 @@ class ItemTests(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(package_file, destination)
         write_events_markdown(self.memory, [self.event])
-        command = [sys.executable, str(installed/'trace_runtime/scripts/items.py'), '--project-root', str(self.root)]
-        self.assertIn('| Release build |', subprocess.run(command, capture_output=True, text=True).stdout)
+        from trace_runtime.project_root import upsert_project
+        home = self.root / 'home'
+        home.mkdir()
+        upsert_project(home / '.trace/index.md', project_id='fixture', memory_dir=self.memory,
+                       roots=[str(self.root)])
+        code = """
+import json, sys
+from pathlib import Path
+from trace_runtime.memory import current_items, read_events
+from trace_runtime.project_root import skills_may_act
+root = Path(sys.argv[1])
+if not skills_may_act(root):
+    print('opted out')
+else:
+    print(json.dumps(current_items(read_events(root / '.trace/memory'))))
+"""
+        env = dict(os.environ, HOME=str(home), PYTHONPATH=str(installed))
+        command = [sys.executable, '-c', code, str(self.root)]
+        output = subprocess.run(command, capture_output=True, text=True, env=env)
+        self.assertEqual(output.returncode, 0, output.stderr)
+        self.assertIn('Release build', output.stdout)
         (self.root/'.trace/opt-out').write_text('opt-out')
-        self.assertIn('opted out', subprocess.run(command, capture_output=True, text=True).stdout)
+        opted_out = subprocess.run(command, capture_output=True, text=True, env=env)
+        self.assertEqual(opted_out.returncode, 0, opted_out.stderr)
+        self.assertIn('opted out', opted_out.stdout)
 
     def test_existing_project_record_does_not_rewrite_global_index(self):
         from trace_runtime.project_root import upsert_project

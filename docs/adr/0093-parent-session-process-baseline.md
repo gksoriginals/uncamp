@@ -1,5 +1,7 @@
 # ADR-0093 Parent session process baseline
 
+> **Agent interface update:** The child-project cue now directs agents to Trace MCP, as specified in [ADR-0094](0094-situation-based-shared-project-guidance.md), instead of `tracectl brief`.
+
 - **Status:** accepted
 - **Date:** 2026-11-26
 - **Related:** [ADR-0073](0073-hook-owned-session-lifecycle.md), [ADR-0088](0088-user-directed-baseline-resource-scope.md)
@@ -10,7 +12,7 @@ Claude may start in a workspace folder above several configured repositories. Tr
 
 ## Decision
 
-When a host provides an exact session ID and SessionStart runs above an indexed, eligible project, capture process identities and the host anchor in local Trace state. The start cue gives the session ID to pass to the child project’s `tracectl brief`. The first eligible child to open that session claims it. Stop and SessionEnd from the original parent route to that child. Independent projects and concurrent sessions have separate boundaries.
+When a host provides an exact session ID and SessionStart runs above an indexed, eligible project, capture process identities and the host anchor in local Trace state. The start cue directs the agent to use Trace MCP in the child project. The first eligible child to open that session claims it. Stop and SessionEnd from the original parent route to that child. Independent projects and concurrent sessions have separate boundaries.
 
 If a resumed host presents the same session ID after its prior project record has closed, a late project open reopens the record when an unclaimed parent baseline exists for that project, or when the host process identity differs from the closed record. The first case claims the parent baseline; the second records a new late-open window because no trustworthy parent baseline is available. An unchanged host with no unclaimed parent baseline does not reopen the closed record. A claimed deferred record is never reused as a new baseline.
 

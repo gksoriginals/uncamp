@@ -14,10 +14,32 @@ SKILLS = ("trace-hygienic-setup", "trace-session-end", "trace-memory-writer", "t
 # Folder names before skill folders matched their `name:` fields; old installs are moved to Trash.
 LEGACY_SKILLS = {"hygienic-setup": "trace-hygienic-setup", "session-end-cleanup": "trace-session-end",
                  "memory-writer": "trace-memory-writer"}
+OBSOLETE_AGENT_HELPER_SCRIPTS = (
+    "brief.py", "consent_check.py", "coverage_report.py", "drain_hooks.py", "formats.py",
+    "full_pass.py", "items.py", "kind_upsert.py", "note_workload.py", "project_root.py",
+    "record.py", "rescue_paths.py", "session_end.py", "session_start.py", "session_status.py",
+    "session_usage.py", "setup_change_cue.py", "space_account.py", "tracectl", "trash_check.py",
+    "trash_path.py", "trash_risks.py", "trash_worktree.py",
+)
+
+
+def obsolete_helper_copies(installed_runtime: Path, source_runtime: Path, *,
+                           preserve_cli_shim: bool = False) -> Iterator[tuple[Path, bool]]:
+    """Yield obsolete agent helper/CLI copies and whether they match source."""
+    import hashlib
+
+    names = [name for name in OBSOLETE_AGENT_HELPER_SCRIPTS
+             if not (preserve_cli_shim and name == "tracectl")]
+    for name in names:
+        installed = installed_runtime / "scripts" / name
+        source = source_runtime / "scripts" / name
+        if installed.is_file() and not installed.is_symlink():
+            matches = source.is_file() and hashlib.sha256(installed.read_bytes()).digest() == hashlib.sha256(source.read_bytes()).digest()
+            yield installed, matches
 
 
 def bundle_files(root: Path, names, *, shared: str = "cli/trace_runtime",
-                 skills_root: str | None = "skills") -> Iterator[tuple[str, Path]]:
+                 skills_root: str | None = "skills", include_cli_shim: bool = True) -> Iterator[tuple[str, Path]]:
     for name in ("trace_runtime", *names):
         if name == "trace_runtime":
             subtree = root / shared
@@ -27,6 +49,14 @@ def bundle_files(root: Path, names, *, shared: str = "cli/trace_runtime",
             relative = path.relative_to(subtree)
             if (any(part in {"tests", "__pycache__"} or part.startswith(".") for part in relative.parts)
                     or path.name == NAME or path.suffix == ".pyc" or not path.is_file()):
+                continue
+            # Legacy helper CLIs were replaced by MCP tools. Do not ship them
+            # beside skills where an agent could continue invoking the old
+            # shell protocol. Keep only the installer/app CLI and its loader.
+            if (name == "trace_runtime" and relative.parts[:1] == ("scripts",)
+                    and relative.name not in {"_runtime_path.py", "tracectl"}):
+                continue
+            if name == "trace_runtime" and relative.name == "tracectl" and not include_cli_shim:
                 continue
             if name != "trace_runtime" or skills_root is None:
                 yield f"{name}/{relative.as_posix()}", path

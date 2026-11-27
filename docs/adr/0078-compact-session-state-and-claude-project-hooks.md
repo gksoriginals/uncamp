@@ -1,5 +1,7 @@
 # ADR-0078: Compact session state and Claude project hooks
 
+> **Agent interface update:** Session inspection examples using `tracectl` below are superseded by [ADR-0094](0094-situation-based-shared-project-guidance.md). Use Trace MCP from agents; lifecycle hooks remain direct runtime adapters.
+
 - **Status:** Accepted
 - **Date:** 2026-11-23
 - **Supersedes:** No prior decision
@@ -14,4 +16,4 @@ Store baseline marks and verbose session receipts in a compressed `.trace/state/
 
 ## Consequences
 
-The session reader transparently merges sidecar state for lifecycle operations and reads the prior JSON sidecar format during upgrade. Agent guidance must route session inspection through `tracectl session-status` or `tracectl brief`. Large-home budget coverage checks both compressed state and readable session-file sizes.
+The session reader transparently merges sidecar state for lifecycle operations and reads the prior JSON sidecar format during upgrade. Agent guidance routes session inspection through Trace MCP under ADR-0094. Large-home budget coverage checks both compressed state and readable session-file sizes.

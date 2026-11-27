@@ -1,5 +1,7 @@
 # ADR-0073: Host hooks own the Trace session lifecycle
 
+> **Agent interface update:** References below to `tracectl brief` and `tracectl formats` describe the former agent workflow and are superseded by [ADR-0094](0094-situation-based-shared-project-guidance.md). Host hooks remain outside MCP and use shared runtime code directly.
+
 - **Status:** accepted
 - **Date:** 2026-11-22
 - **Deciders:** Gopi
@@ -23,7 +25,7 @@ Late and short windows have partial health with a reason and no numeric score. S
 
 ## Consequences
 
-Trace needs no monitor or extra model turn at teardown. The harness still discovers resources, notes detached workloads, maintains Item / Actions and governs disk cleanup. `tracectl brief` and `tracectl formats` are the supported agent entry points. Project wiring puts the CLI in `.trace/bin` and uses `.trace/tmp` for inputs and logs. `doctor` compares installed content and CLI against the installation manifest and available source. Older session records remain readable.
+Trace needs no monitor or extra model turn at teardown. The harness still discovers resources, notes detached workloads through MCP, maintains Item / Actions and governs disk cleanup. The former helper CLI examples are retired by ADR-0094. Project wiring keeps `.trace/tmp` for runtime inputs and logs. `doctor` compares installed content and the native app/installer CLI against the installation manifest and available source. Older session records remain readable.
 
 CLI output receipts bind to the host session when its exact ID resolves, or to the only open session in the project. If neither resolves, receipts go to a separate unattributed log rather than creating a synthetic session. `session-status` defaults to the host-bound or most recent project session and reports the unattributed receipt count. Footprint reliability only becomes partial when an incomplete measurement is attributable to the session; unrelated unknown-start paths remain context.
 

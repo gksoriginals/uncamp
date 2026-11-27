@@ -48,6 +48,16 @@ def validate_event(event: dict, *, redact: bool = True) -> dict:
     payload.pop("decision_reasoning", None)
     if redact and isinstance(payload.get("why"), str):
         payload["why"] = redact_text(payload["why"])
+    if redact and isinstance(payload.get("recommendations"), list):
+        for recommendation in payload["recommendations"]:
+            if not isinstance(recommendation, dict):
+                continue
+            for field in ("situation", "recommendation", "scope", "conditions", "rechecks"):
+                value = recommendation.get(field)
+                if isinstance(value, str):
+                    recommendation[field] = redact_text(value)
+                elif isinstance(value, list):
+                    recommendation[field] = [redact_text(item) if isinstance(item, str) else item for item in value]
     return validate_memory_event(payload)
 
 
@@ -302,6 +312,7 @@ def current_items(events, project_root=None):
             "why": (event.get("why") or "").strip(),
             "claim": event.get("claim"),
             "agent": (event.get("agent") or {}).get("harness"),
+            "recommendations": event.get("recommendations") or [],
         }
         if what.get("anchor"):
             result["anchor"] = what["anchor"]

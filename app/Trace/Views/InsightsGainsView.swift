@@ -61,8 +61,17 @@ struct InsightsView: View {
                     }
 
                     if !snapshot.hasSessions && snapshot.kpis.isEmpty && store.insights == nil {
-                        ContentUnavailableView("No session records", systemImage: "clock")
+                        if store.loadError == nil {
+                            ContentUnavailableView("No session records", systemImage: "clock")
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            ContentUnavailableView(
+                                "Insights unavailable",
+                                systemImage: "chart.xyaxis.line",
+                                description: Text("Trace could not load its current data. Use Try again above to refresh.")
+                            )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     } else {
                         kpiStrip(snapshot.displayKPIs, isWide: isWide)
 

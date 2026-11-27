@@ -26,25 +26,17 @@ The skill packages live in `../skills/`. The canonical Python runtime is in `../
 
 Check `--help` for supported hosts and current options. The app's project setup uses local wiring by default (hooks and `.trace` state); the installer also supports standard removable project guidance. Installation changes host/project files, so review its scope.
 
-Project wiring installs SessionStart and Stop or SessionEnd adapters and an executable `.trace/bin/tracectl`. SessionStart captures the baseline and supplies the exact host ID and absolute CLI path. At end, a detached worker stops session-owned workloads unless the user chose to keep them, records the result and handles the matching cue. Codex requires hook trust in the host UI.
+Project wiring installs SessionStart and Stop or SessionEnd adapters. SessionStart captures the baseline and supplies the exact host session ID. At end, a detached hook worker stops eligible session-owned workloads unless the user chose to keep them, records the result and handles the matching cue. Hooks call shared Trace runtime code directly; they run outside MCP. Codex requires hook trust in the host UI. Agent-invoked Trace data operations use the configured MCP server.
 
 ```bash
-tracectl brief
-tracectl formats
-tracectl full-pass --project-root PATH
-tracectl session-end --session-id ID --tokens .trace/tmp/usage.json
 tracectl doctor
 ```
 
-Use the command path and ID from hook context. Without that context, start with `brief`, take the ID it prints and expect a late-open warning if no host baseline exists. Use `.trace/tmp` for JSON and logs. `doctor` checks installed skills and the CLI against the install manifest and shows the exact reinstall command for stale copies.
+Use the session ID supplied in host context. MCP exposes project/session status and workload bookkeeping to the agent. `doctor` checks installed skills and host registration against the install manifest and shows the exact reinstall command for stale copies.
 
 ## Local records
 
-- `~/.trace/index.md` (legacy `index.json` can be read by the app).
-- `<project>/.trace/memory/` — append-only event files.
-- `<project>/.trace/decide-later.md` or legacy JSON — unresolved choices.
-- `<project>/.trace/preferences.json` — project mode and suppressions.
-- `<project>/.trace/hook-queue.jsonl` — project-local hook cues.
+- Trace stores its project index, append-only memory events, preferences and hook cues locally. The app and hooks use their documented storage interfaces; agents access project data through MCP instead of reading these paths directly.
 
 The app maintains a separate database under `~/Library/Application Support/Trace/`. Skills do not write that database. Read [the shared item-memory contract](../cli/trace_runtime/item-memory.md) and each skill's `SKILL.md` before changing the memory format or lifecycle.
 

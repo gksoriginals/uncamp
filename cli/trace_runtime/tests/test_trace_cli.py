@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -50,13 +51,17 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(detected["claude"]["config_dir"], str(home / ".claude"))
             self.assertIn(str(user_app), detected["zed"]["apps"])
 
-    def test_source_cli_dispatches_skill_helpers(self) -> None:
+    def test_source_cli_exposes_only_app_and_installer_commands(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             for command in ("items", "record"):
                 result = subprocess.run([sys.executable, str(CLI_SRC), command, "--help"],
                                         cwd=tmp, capture_output=True, text=True, check=False)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("usage:", result.stdout)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Agent operations use the Trace MCP server", result.stderr)
+            help_text = subprocess.run([sys.executable, str(CLI_SRC), "--help"],
+                                       capture_output=True, text=True, check=True, cwd=tmp).stdout
+            self.assertNotIn("full-pass", help_text)
+            self.assertIn("init, status, doctor, uninstall, projects, memory", help_text)
 
     def test_app_action_routes_use_trace_cli_commands(self) -> None:
         app = SHARED.parents[1] / "app" / "Trace"
@@ -102,7 +107,8 @@ class TraceCliTests(unittest.TestCase):
             project = root / "project"; project.mkdir()
             result = self._contract_command("init", home, "--host", "cursor", "--json", cwd=project)
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            self.assertTrue((home / ".cursor/skills/trace_runtime/scripts/tracectl").is_file())
+            self.assertFalse((home / ".cursor/skills/trace_runtime/scripts/tracectl").exists())
+            self.assertTrue((home / ".local/bin/tracectl").is_file())
             self.assertTrue((home / ".cursor/plugins/local/trace/hooks/enqueue.py").is_file())
 
     def test_global_init_does_not_route_through_a_project_runtime_shim(self) -> None:
@@ -143,7 +149,8 @@ class TraceCliTests(unittest.TestCase):
             installed = json.loads(init.stdout)
             self._assert_schema("init", installed)
             self.assertEqual((installed["contract"], installed["contract_version"]), ("trace.cli/init", CONTRACT_VERSION))
-            self.assertTrue((home / ".cursor" / "skills" / "trace_runtime" / "scripts" / "tracectl").is_file())
+            self.assertFalse((home / ".cursor" / "skills" / "trace_runtime" / "scripts" / "tracectl").exists())
+            self.assertTrue((home / ".local" / "bin" / "tracectl").is_file())
             self.assertTrue((project / ".trace" / "bin" / "tracectl").is_symlink())
             hook_config = home / ".codex" / "hooks.json"; hook_config.parent.mkdir(parents=True, exist_ok=True)
             hook_config.write_text('{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"user-command"}]}]}}\n')
@@ -293,6 +300,37 @@ class TraceCliTests(unittest.TestCase):
                                                 or not path.read_text(errors="ignore").strip())]
             self.assertEqual(leftovers, [])
             self.assertFalse((home / ".trace" / "hooks" / "enqueue.py").exists())
+
+    def test_uninstall_keeps_identical_mcp_entry_that_preceded_trace_install(self) -> None:
+        from trace_runtime.mcp_config import configure
+        uv = shutil.which("uv")
+        if not uv:
+            self.skipTest("uv is not available")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            with mock.patch("trace_runtime.mcp_config.shutil.which", return_value=uv):
+                self.assertIn("configured", configure("codex", home))
+                installed = self._contract_command("init", home, "--host", "codex", "--json")
+                self.assertEqual(installed.returncode, 0, installed.stderr + installed.stdout)
+                manifest = json.loads((home / ".trace/install-manifest.json").read_text())
+                self.assertNotIn("codex", manifest["mcp_hosts"])
+                removed = self._contract_command("uninstall", home, "--host", "codex", "--json")
+                self.assertEqual(removed.returncode, 0, removed.stderr + removed.stdout)
+            config = tomllib.loads((home / ".codex/config.toml").read_text())
+            self.assertIn("trace_runtime.mcp_server", config["mcp_servers"]["trace"]["args"])
+
+    def test_mcp_prerequisite_fails_before_writing_host_install(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            with mock.patch("trace_runtime.mcp_config.shutil.which", return_value=None):
+                with self.assertRaisesRegex(RuntimeError, "requires uv"):
+                    init_hosts(["claude"], home, dry_run=False)
+            self.assertFalse((home / ".claude/skills").exists())
+            self.assertFalse((home / ".claude.json").exists())
+            self.assertFalse((home / ".trace/install-manifest.json").exists())
 
     def test_project_uninstall_keeps_index_readable(self) -> None:
         from trace_runtime.cli_contract import _unregister_project
@@ -460,8 +498,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertFalse(json.loads(self._contract_command("status", home, "--json").stdout)["projects"])
             self.assertFalse((home / ".local" / "bin" / "tracectl").exists())
 
-    def test_installed_cli_resolves_helpers_from_host_skills(self) -> None:
-        """Simulate ~/.local/bin/tracectl without sibling full_pass.py (the live bug)."""
+    def test_installed_cli_rejects_agent_helper_commands(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             local_bin = home / ".local" / "bin"
@@ -469,15 +506,16 @@ class TraceCliTests(unittest.TestCase):
             dest = local_bin / "tracectl"
             shutil.copy2(CLI_SRC, dest)
             dest.chmod(0o755)
-            # Host skill tree with real helpers (not next to the CLI).
+            # Runtime and skills are installed in the host tree, but agent operations use MCP.
             scripts = home / ".claude" / "skills" / "trace_runtime" / "scripts"
             scripts.mkdir(parents=True)
-            for name in ("full_pass.py", "_runtime_path.py"):
+            for name in ("_runtime_path.py",):
                 shutil.copy2(SHARED / "scripts" / name, scripts / name)
             # Private CLI package for the installed helper imports.
             skills_root = home / ".claude" / "skills"
             from trace_runtime.install_manifest import bundle_files
-            for relative, source in bundle_files(REPO, ("trace-hygienic-setup", "trace-session-end", "trace-memory-writer", "trace")):
+            for relative, source in bundle_files(REPO, ("trace-hygienic-setup", "trace-session-end", "trace-memory-writer", "trace"),
+                                                include_cli_shim=False):
                 target = skills_root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
@@ -485,28 +523,18 @@ class TraceCliTests(unittest.TestCase):
             env = os.environ.copy()
             env["HOME"] = str(home)
             env["PATH"] = f"{Path(sys.executable).parent}:{local_bin}:{env.get('PATH', '')}"
-            # Project fixture
             project = home / "proj"
             project.mkdir()
-            from trace_runtime.preferences import write_preferences
-
-            write_preferences(project, mode="record_only", configured=True)
-            (project / "dist").mkdir()
-            (project / "dist" / "a.bin").write_bytes(b"\0" * 1024)
             proc = subprocess.run(
-                [str(dest), "full-pass", "--json", "--project-root", str(project), "--no-drain"],
+                [str(dest), "items", "--json"],
                 capture_output=True,
                 text=True,
                 env=env,
+                cwd=home,
                 check=False,
             )
-            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
-            self.assertNotIn("missing helper script", proc.stderr)
-            payload = json.loads(proc.stdout)
-            self.assertTrue(payload["ok"])
-            self.assertNotIn("needs_inventory", payload)
-            self.assertNotIn("inventory_work", payload)
-            self.assertIn("harness's available tools", payload.get("next", ""))
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("Agent operations use the Trace MCP server", proc.stderr)
 
     def test_persistent_host_disable_enable_and_user_removed_install(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
