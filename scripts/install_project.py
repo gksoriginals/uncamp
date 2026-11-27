@@ -295,8 +295,9 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
         dest.chmod(0o755)
     enqueue = dest_dir / "enqueue.py"
     cue = dest_dir / "cue_context.py"
-    command = f"python3 {shlex.quote(str(enqueue.resolve()))}"
-    start_command = f"python3 {shlex.quote(str(cue.resolve()))}"
+    python = shlex.quote(sys.executable)
+    command = f"{python} {shlex.quote(str(enqueue.resolve()))}"
+    start_command = f"{python} {shlex.quote(str(cue.resolve()))}"
     has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
 
     if not has_agents_filter or "cursor" in agents or "windsurf" in agents or "copilot" in agents:

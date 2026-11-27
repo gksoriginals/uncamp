@@ -146,6 +146,10 @@ class TraceCliTests(unittest.TestCase):
             self.assertFalse((project / ".trace").exists())
             init = self._contract_command("init", home, "--host", "cursor", "--project", str(project), "--json")
             self.assertEqual(init.returncode, 0, init.stderr)
+            project_hooks = json.loads((project / ".cursor" / "hooks.json").read_text())
+            self.assertIn(sys.executable, json.dumps(project_hooks))
+            global_hooks = json.loads((home / ".cursor" / "hooks.json").read_text())
+            self.assertIn(sys.executable, json.dumps(global_hooks))
             installed = json.loads(init.stdout)
             self._assert_schema("init", installed)
             self.assertEqual((installed["contract"], installed["contract_version"]), ("trace.cli/init", CONTRACT_VERSION))
@@ -606,6 +610,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(goose["hooks"]["SessionStart"][0]["hooks"][0]["type"], "command")
             opencode = (home / ".config/opencode/plugins/trace.js").read_text()
             self.assertIn("ctx.event.subscribe", opencode)
+            self.assertIn(sys.executable, opencode)
             _configure_project_rules(project, list(HOSTS))
             for host in HOSTS:
                 for relative in __import__("trace_runtime.cli_contract", fromlist=["_project_rule_paths"])._project_rule_paths(host):

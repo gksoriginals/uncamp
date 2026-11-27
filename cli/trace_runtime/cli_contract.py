@@ -826,7 +826,7 @@ def _write_hook_shim(home: Path) -> str:
                     "if script=='enqueue.py': args += ['--event',a.event]\n"
                     "raise SystemExit(subprocess.call(args))\n", encoding="utf-8")
     shim.chmod(0o755)
-    return f"python3 {shlex.quote(str(shim))}"
+    return f"{shlex.quote(sys.executable)} {shlex.quote(str(shim))}"
 
 
 def _install_host_hooks(host: str, home: Path) -> None:
@@ -887,7 +887,7 @@ def _install_host_hooks(host: str, home: Path) -> None:
             path.chmod(0o755)
     elif host == "amp":
         config.write_text("import { spawnSync } from 'node:child_process';\n"
-                          "const call = (name, payload) => spawnSync('python3', [" + json.dumps(str(_global_hook_shim(home))) + ", '--host', 'amp', '--event', name], {input: JSON.stringify(payload), encoding: 'utf8'});\n"
+                          "const call = (name, payload) => spawnSync(" + json.dumps(sys.executable) + ", [" + json.dumps(str(_global_hook_shim(home))) + ", '--host', 'amp', '--event', name], {input: JSON.stringify(payload), encoding: 'utf8'});\n"
                           "export default function (amp) {\n"
                           "  amp.on('session.start', (event) => call('session.start', event));\n"
                           "  amp.on('agent.end', (event) => call('agent.end', event));\n"
@@ -895,7 +895,7 @@ def _install_host_hooks(host: str, home: Path) -> None:
     elif host == "opencode":
         config.write_text("import { Plugin } from '@opencode/plugin';\n"
                           "import { spawnSync } from 'node:child_process';\n"
-                          "const call = (event) => spawnSync('python3', [" + json.dumps(str(_global_hook_shim(home))) + ", '--host', 'opencode', '--event', event.type], {input: JSON.stringify(event), encoding: 'utf8'});\n"
+                          "const call = (event) => spawnSync(" + json.dumps(sys.executable) + ", [" + json.dumps(str(_global_hook_shim(home))) + ", '--host', 'opencode', '--event', event.type], {input: JSON.stringify(event), encoding: 'utf8'});\n"
                           "export default Plugin.define({ id: 'trace.lifecycle', async setup(ctx) {\n"
                           "  const controller = new AbortController();\n"
                           "  void (async () => { for await (const event of ctx.event.subscribe({types:['session.created','session.execution.succeeded','session.execution.failed','session.execution.interrupted'], signal:controller.signal})) call(event); })();\n"
