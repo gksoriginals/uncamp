@@ -23,6 +23,9 @@ def _server_command(home: Path, host: str) -> dict:
         "env": {
             "PYTHONPATH": str(skills_root),
             "UV_CACHE_DIR": str(home / "Library/Caches/Trace/uv"),
+            # Avoid probing broken system Python installs before selecting the
+            # pinned 3.11 runtime (common on machines with legacy framework Pythons).
+            "UV_PYTHON_PREFERENCE": "only-managed",
         },
     }
 
