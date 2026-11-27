@@ -45,13 +45,13 @@ final class TraceStore: ObservableObject {
             let response = try await cliClient.status()
             try applyStatus(data: response.data)
             await loadSessionInsights()
+            loadError = nil
         } catch {
             applyRefreshError(error)
         }
     }
 
     private func prepareRefresh(reloadSettings: Bool) {
-        if loadError != nil { loadError = nil }
         let nextJournal = database.loadJournal()
         if journal != nextJournal { journal = nextJournal }
         let nextRunHistory = database.loadRunHistory()
@@ -64,7 +64,12 @@ final class TraceStore: ObservableObject {
 
     private func applyStatus(data: Data) throws {
         let decoder = JSONDecoder()
-        let status = try decoder.decode(TraceStatusResponse.self, from: data)
+        let status: TraceStatusResponse
+        do {
+            status = try decoder.decode(TraceStatusResponse.self, from: data)
+        } catch let error as DecodingError {
+            throw TraceStatusPayloadError(error)
+        }
         let nextProjects = uniqueProjects(status.projects)
         if projects != nextProjects { projects = nextProjects }
         if statusTotals != status.totals { statusTotals = status.totals }
@@ -146,18 +151,10 @@ final class TraceStore: ObservableObject {
     }
 
     private func applyRefreshError(_ error: Error) {
-        loadError = error.localizedDescription
-        projects = []
-        categoriesByProject = [:]
-        eventsByProject = [:]
-        itemsByProject = [:]
-        itemsByProjectRoot = [:]
-        decideLater = []
-        activity = ActivitySummary.make(events: [], journal: journal)
-        sessionsByProject = [:]
-        latestTraceChangeAtByProject = [:]
-        statusTotals = nil
-        insights = nil
+        let hasLastGoodData = !projects.isEmpty || insights != nil || !eventsByProject.isEmpty
+        loadError = hasLastGoodData
+            ? "Showing the last loaded data. \(error.localizedDescription)"
+            : error.localizedDescription
     }
 
     func uniqueProjects(_ candidates: [ProjectIndexRow]) -> [ProjectIndexRow] {
@@ -235,13 +232,13 @@ final class TraceStore: ObservableObject {
             if !isBackgroundTick || sessionsByProject.isEmpty {
                 await loadSessionInsights()
             }
+            loadError = nil
         } catch {
             applyRefreshError(error)
         }
     }
 
     private func prepareRefreshAsync(reloadSettings: Bool) async {
-        if loadError != nil { loadError = nil }
         let db = database
         let loaded = await Task.detached(priority: .utility) {
             (
@@ -267,6 +264,46 @@ final class TraceStore: ObservableObject {
         if let root = project.roots?.first, !root.isEmpty { return root }
         let memory = project.memory_log
         return URL(fileURLWithPath: memory).deletingLastPathComponent().deletingLastPathComponent().path
+    }
+}
+
+private struct TraceStatusPayloadError: LocalizedError {
+    let decodingError: DecodingError
+
+    init(_ decodingError: DecodingError) {
+        self.decodingError = decodingError
+    }
+
+    var errorDescription: String? {
+        let path: [any CodingKey]
+        let problem: String
+        switch decodingError {
+        case .keyNotFound(let key, let context):
+            path = context.codingPath + [key]
+            problem = "is missing"
+        case .typeMismatch(_, let context):
+            path = context.codingPath
+            problem = "has an unexpected value type"
+        case .valueNotFound(_, let context):
+            path = context.codingPath
+            problem = "is missing a required value"
+        case .dataCorrupted(let context):
+            path = context.codingPath
+            problem = "contains invalid data"
+        @unknown default:
+            return "Trace returned status data the app couldn't read. Try again."
+        }
+
+        let location = path.reduce(into: "") { result, key in
+            if let index = key.intValue {
+                result += "[\(index)]"
+            } else {
+                if !result.isEmpty { result += "." }
+                result += key.stringValue
+            }
+        }
+        let field = location.isEmpty ? "the status response" : "`\(location)`"
+        return "Trace returned status data the app couldn't read: \(field) \(problem). Try again; if it persists, update the Trace app and its installer together."
     }
 }
 
@@ -306,7 +343,7 @@ private struct StatusActivity: Decodable {
     let path: String?
     let project: String?
     let project_id: String?
-    let resource_id: String?
+    let resource_id: StatusResourceID?
     let resource_kind: String?
     let bytes: Int?
     let completeness: String?
@@ -321,7 +358,7 @@ private struct StatusActivity: Decodable {
         MemoryEvent(
             schema_version: nil, event_id: event_id, event_type: event_type, action: action,
             status: status,
-            what: MemoryEvent.What(id: resource_id, kind: resource_kind, location: path,
+            what: MemoryEvent.What(id: resource_id?.value, kind: resource_kind, location: path,
                                    bytes: bytes, completeness: completeness,
                                    runtime_identity: runtime_identity),
             why: why, claim: claim,
@@ -332,6 +369,27 @@ private struct StatusActivity: Decodable {
             attribution: nil, cleanup: cleanup, proposal: proposal, review: review,
             resource_observation: nil
         )
+    }
+}
+
+/// Historical process receipts may serialize a numeric PID as the resource ID.
+/// Normalize JSON string and integer identifiers at the app boundary.
+private struct StatusResourceID: Decodable {
+    let value: String
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let string = try? container.decode(String.self) {
+            value = string
+        } else if let integer = try? container.decode(Int64.self) {
+            value = String(integer)
+        } else {
+            throw DecodingError.typeMismatch(
+                String.self,
+                DecodingError.Context(codingPath: decoder.codingPath,
+                                      debugDescription: "Expected a string or integer resource identifier")
+            )
+        }
     }
 }
 
