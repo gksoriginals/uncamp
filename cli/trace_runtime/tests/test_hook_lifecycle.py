@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from trace_runtime.storage import prune_trace_tmp, snapshot_scratch
-from trace_runtime.hook_lifecycle import close_abandoned, close_session, open_session, read_host_session
+from trace_runtime.hook_lifecycle import close_abandoned, close_session, finish, open_session, read_host_session
 from trace_runtime.hook_queue import list_pending_for_project
 from trace_runtime.preferences import write_preferences
 from trace_runtime.core import (
@@ -120,6 +120,84 @@ class HookLifecycleTests(unittest.TestCase):
         self.assertTrue(closed["ended_at"])
         self.assertEqual(closed["health"]["reliability"], "partial")
         self.assertFalse(read_session(other, other_brief["session_id"]).get("ended_at"))
+
+    def test_parent_resume_claims_deferred_baseline_after_previous_window_closed(self):
+        from trace_runtime import deferred_start
+        from trace_runtime.session import session_file
+
+        index = self.home / ".trace" / "index.json"
+        index.parent.mkdir()
+        index.write_text(json.dumps({"schema_version": 1, "projects": [
+            {"id": self.project.name, "roots": [str(self.project)],
+             "memory_log": str(self.project / ".trace" / "memory")}
+        ]}))
+        identifier = "resumed-parent-session"
+        original = "2026-01-01T00:00:00Z"
+        open_session(self.project, session_id=identifier, project_id="p", captured_at=original,
+                     measure_footprint=False, process_rows=[])
+        close_session(self.project, session_id=identifier, ended_at="2026-01-01T00:00:10Z",
+                      stop=False, measure_footprint=False, live=[])
+
+        baseline_process, _ = self.child()
+        context = self.start(host="claude", session_id=identifier, cwd=str(self.root))
+        self.assertIn("captured a process baseline", json.dumps(context))
+        self.assertTrue(read_session(self.project, identifier)["ended_at"])
+        self.cli("brief", "--session-id", identifier)
+
+        resumed = read_session(self.project, identifier)
+        self.assertTrue(resumed["deferred_project_baseline"])
+        self.assertFalse(resumed["late_open"])
+        self.assertEqual(resumed["agent"], "claude")
+        pids = {row["pid"] for row in read_baseline(self.project, resumed)["process_baseline"]}
+        self.assertIn(baseline_process.pid, pids)
+        history = session_file(self.project, identifier).with_suffix(".windows.jsonl")
+        self.assertEqual(json.loads(history.read_text().splitlines()[0])["ended_at"],
+                         "2026-01-01T00:00:10Z")
+
+    def test_ended_window_reopens_late_when_host_process_changes(self):
+        ident = "resumed-host-process"
+        started = "2026-01-01T00:00:00Z"
+        open_session(self.project, session_id=ident, project_id="p", captured_at=started,
+                     host_anchor={"pid": 2_000_000_002, "pgid": 2_000_000_002,
+                                  "started_at": started, "birth": 12},
+                     measure_footprint=False, process_rows=[])
+        close_session(self.project, session_id=ident, ended_at="2026-01-01T00:00:10Z",
+                      stop=False, measure_footprint=False, live=[])
+
+        self.cli("brief", "--session-id", ident)
+        resumed = read_session(self.project, ident)
+        self.assertTrue(resumed["late_open"])
+        self.assertNotEqual(resumed["host_anchor"]["pid"], 2_000_000_002)
+
+    def test_project_agent_allowlist_gates_start_end_and_parent_hooks(self):
+        from trace_runtime import deferred_start
+        from trace_runtime.session import session_file
+
+        write_preferences(self.project, agents=["codex"])
+        identifier = "disabled-claude-session"
+        self.assertEqual(self.start(host="claude", session_id=identifier), {})
+        self.end(host="claude", session_id=identifier, hook_event_name="SessionEnd")
+        self.assertFalse(session_file(self.project, identifier).exists())
+        self.assertFalse((self.home / ".trace" / "hook-queue.jsonl").exists())
+
+        index = self.home / ".trace" / "index.json"
+        index.parent.mkdir(exist_ok=True)
+        index.write_text(json.dumps({"schema_version": 1, "projects": [
+            {"id": self.project.name, "roots": [str(self.project)],
+             "memory_log": str(self.project / ".trace" / "memory")}
+        ]}))
+        parent_identifier = "disabled-claude-parent-session"
+        context = self.start(host="claude", session_id=parent_identifier, cwd=str(self.root))
+        self.assertEqual(context, {})
+        self.assertFalse(session_file(self.project, parent_identifier).exists())
+        self.assertFalse(deferred_start.has_unclaimed(self.project, parent_identifier, "claude"))
+
+        enabled = self.start(host="codex", session_id="enabled-codex-session")
+        self.assertTrue(enabled)
+        enabled_id = "enabled-codex-session"
+        write_preferences(self.project, agents=[])
+        self.assertEqual(finish({"project": str(self.project), "host": "codex"}), {})
+        self.assertIsNone(read_session(self.project, enabled_id).get("ended_at"))
 
     def test_installed_hooks_stop_real_workload_keep_preference_and_handle_cue(self):
         self.install()

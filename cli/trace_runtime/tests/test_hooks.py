@@ -223,6 +223,12 @@ class HookTests(unittest.TestCase):
             cmd = claude["hooks"]["Stop"][0]["hooks"][0]["command"]
             self.assertIn("--event Stop", cmd)
             self.assertIn("--host claude", cmd)
+            codex_path = project / ".codex" / "hooks.json"
+            codex = json.loads(codex_path.read_text(encoding="utf-8"))
+            codex["hooks"]["UserPromptSubmit"] = [{"hooks": [
+                {"type": "command", "command": "python3 user-codex-hook.py"}
+            ]}]
+            codex_path.write_text(json.dumps(codex), encoding="utf-8")
             # Reinstall is idempotent and retains unrelated user settings.
             claude["permissions"] = {"defaultMode": "acceptEdits"}
             (project / ".claude" / "settings.json").write_text(json.dumps(claude), encoding="utf-8")
@@ -234,11 +240,29 @@ class HookTests(unittest.TestCase):
             self.assertEqual(again["permissions"], claude["permissions"])
             for event in ("SessionStart", "Stop", "SessionEnd"):
                 self.assertEqual(len(again["hooks"][event]), 1)
+            codex_after = json.loads(codex_path.read_text(encoding="utf-8"))
+            self.assertIn("user-codex-hook.py", json.dumps(codex_after))
+            self.assertNotIn(".trace/hooks", json.dumps(codex_after))
+
+            # Disabling Claude removes its stale Trace entries but keeps its other settings/hooks.
+            again["hooks"]["UserPromptSubmit"] = [{"hooks": [
+                {"type": "command", "command": "python3 user-claude-hook.py"}
+            ]}]
+            (project / ".claude" / "settings.json").write_text(json.dumps(again), encoding="utf-8")
+            subprocess.run([sys.executable, str(installer), "--project", str(project), "--agents", "codex",
+                            "--mode", "standard"], check=True,
+                           env=dict(os.environ, HOME=str(project / "home"), TRACE_HOME=str(project / "trace-home"),
+                                    TRACE_FORCE_PROJECT_HOOKS="1"))
+            claude_after = json.loads((project / ".claude" / "settings.json").read_text(encoding="utf-8"))
+            self.assertEqual(claude_after["permissions"], claude["permissions"])
+            self.assertIn("user-claude-hook.py", json.dumps(claude_after))
+            self.assertNotIn(".trace/hooks", json.dumps(claude_after))
             subprocess.run([sys.executable, str(installer), "--project", str(project), "--uninstall"],
                            check=True, env=self.install_env(project))
-            self.assertEqual(json.loads((project / ".claude" / "settings.json").read_text())["permissions"],
-                             claude["permissions"])
-            self.assertNotIn("hooks", json.loads((project / ".claude" / "settings.json").read_text()))
+            after_uninstall = json.loads((project / ".claude" / "settings.json").read_text())
+            self.assertEqual(after_uninstall["permissions"], claude["permissions"])
+            self.assertIn("user-claude-hook.py", json.dumps(after_uninstall))
+            self.assertNotIn(".trace/hooks", json.dumps(after_uninstall))
 
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)

@@ -241,7 +241,7 @@ def _strip_commands(data: dict) -> dict:
         if not isinstance(groups, list):
             continue
         if groups and isinstance(groups[0], dict) and "command" in groups[0] and "hooks" not in groups[0]:
-            hooks[event] = [item for item in groups if not _is_ours(str(item.get("command", "")))]
+            kept = [item for item in groups if not _is_ours(str(item.get("command", "")))]
         else:
             kept = []
             for group in groups:
@@ -253,9 +253,27 @@ def _strip_commands(data: dict) -> dict:
                     group = dict(group)
                     group["hooks"] = inner
                     kept.append(group)
+        if kept:
             hooks[event] = kept
+        else:
+            hooks.pop(event, None)
     data["hooks"] = hooks
     return data
+
+
+def _remove_trace_hooks(path: Path) -> None:
+    """Remove only Trace-owned hook entries while preserving the host's other settings."""
+    if not path.is_file():
+        return
+    original = _load_json(path)
+    if not isinstance(original.get("hooks"), dict):
+        return
+    cleaned = _strip_commands(original)
+    if cleaned == original:
+        return
+    if not any(cleaned.get("hooks", {}).values()):
+        cleaned.pop("hooks", None)
+    _atomic_write(path, json.dumps(cleaned, indent=2) + "\n")
 
 
 def hook_files(source: Path) -> list[Path]:
@@ -317,6 +335,19 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
                 )
                 + "\n",
             )
+
+    if has_agents_filter:
+        if not {"cursor", "windsurf", "copilot"}.intersection(agents):
+            _remove_trace_hooks(project / ".cursor" / "hooks.json")
+        if not {"codex", "antigravity"}.intersection(agents):
+            _remove_trace_hooks(project / ".codex" / "hooks.json")
+        if "claude" not in agents:
+            _remove_trace_hooks(project / ".claude" / "settings.local.json")
+            _remove_trace_hooks(project / ".claude" / "settings.json")
+        elif mode == "local":
+            _remove_trace_hooks(project / ".claude" / "settings.json")
+        else:
+            _remove_trace_hooks(project / ".claude" / "settings.local.json")
 
 
 def remove_hooks(project: Path) -> None:

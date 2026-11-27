@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from .core import atomic_write_text, exclusive_lock
+from .preferences import host_enabled
 from .project_root import default_index_path, load_index, skills_may_act, trace_project_root
 
 MAX_AGE = timedelta(days=1)
@@ -27,7 +28,7 @@ def _read(path):
     return None
 
 
-def eligible_roots(parent):
+def eligible_roots(parent, host=None):
     index = default_index_path()
     roots = set()
     for item in load_index(index)["projects"]:
@@ -35,7 +36,8 @@ def eligible_roots(parent):
             continue
         for entry in item.get("roots", []):
             child = Path(entry).expanduser().resolve()
-            if parent in child.parents and child.is_dir() and skills_may_act(child, index_path=index):
+            if (parent in child.parents and child.is_dir() and skills_may_act(child, index_path=index)
+                    and (host is None or host_enabled(child, host))):
                 roots.add(str(trace_project_root(child)))
     return sorted(roots)
 
@@ -60,6 +62,13 @@ def capture(parent, roots, identifier, host, captured_at, rows, anchor):
 def can_attach(root, identifier):
     row = _read(_path(identifier))
     return bool(row and str(root) in row["roots"] and row.get("project") in (None, str(root)))
+
+
+def has_unclaimed(root, identifier, host):
+    """True only for an eligible deferred start that has not attached to a project yet."""
+    row = _read(_path(identifier))
+    return bool(row and host in ("unknown", row.get("host"))
+                and str(root) in row["roots"] and not row.get("project"))
 
 
 def claim(root, identifier, host):
