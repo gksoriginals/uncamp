@@ -372,6 +372,28 @@ def _purge_record_actions(home: Path, project: Path | None, *, dry: bool) -> lis
     return [_move_to_trash(path, home, dry, purge_records=True) for path in paths if path.exists() or path.is_symlink()]
 
 
+def _project_agents(root: Path | None, prefs: dict | None = None, detected_hosts: set[str] | None = None) -> list[str]:
+    if root is None or not root.is_dir():
+        return []
+    if isinstance(prefs, dict) and isinstance(prefs.get("agents"), list):
+        return [str(a) for a in prefs["agents"] if str(a) in HOSTS]
+    configured: list[str] = []
+    for host in HOSTS:
+        if detected_hosts is not None and host not in detected_hosts:
+            continue
+        for relative in _project_rule_paths(host):
+            if relative == "AGENTS.md" and host not in {"codex", "antigravity"}:
+                continue
+            candidate = root / relative
+            try:
+                if candidate.is_file() and RULE_START in candidate.read_text(encoding="utf-8", errors="ignore"):
+                    configured.append(host)
+                    break
+            except OSError:
+                continue
+    return configured
+
+
 def _projects(home: Path) -> list[dict]:
     path = home / ".trace" / "index.md"
     if not path.is_file(): return []
@@ -380,6 +402,7 @@ def _projects(home: Path) -> list[dict]:
         entries = load_index(path).get("projects", [])
     except (OSError, ValueError, TypeError):
         return []
+    detected = {name for name, row in detect_hosts(home).items() if row.get("detected") and not row.get("disabled")}
     rows = []
     for entry in entries:
         roots = entry.get("roots") or []
@@ -397,6 +420,7 @@ def _projects(home: Path) -> list[dict]:
                      "memory_log": entry.get("memory_log") or entry.get("memory_dir"),
                      "exists": root.is_dir() if root else False, "opt_out": bool(entry.get("opt_out")),
                      "mode": (prefs or {}).get("mode", entry.get("mode", "default")),
+                     "agents": _project_agents(root, prefs, detected),
                      "evidence": ["indexed"]})
     return rows
 
@@ -569,6 +593,8 @@ def _project_surface(root: Path) -> tuple[list[dict], list[dict], list[dict], li
 
 
 def status_payload(home: Path, project: Path | None = None) -> dict:
+    from .insights import compose_insights
+
     projects = _projects(home)
     roots = [project] if project else [Path(row["path"]) for row in projects if row["path"] and Path(row["path"]).is_dir()]
     items, activity, detailed_sessions, decisions_rows = [], [], [], []
@@ -589,7 +615,8 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
             if doc.get("session_id") != file.stem: continue
             health = doc.get("health") or {}; tokens = doc.get("tokens") or {}
             sessions.append({"project": str(root), "session_id": doc.get("session_id"), "host": doc.get("agent"),
-                "started_at": doc.get("started_at"), "health": health.get("label"), "back_to_baseline": health.get("passed"),
+                "started_at": doc.get("started_at"), "ended_at": doc.get("ended_at"),
+                "health": health.get("label"), "back_to_baseline": health.get("passed"),
                 "baseline_reliable": health.get("reliability") == "reliable" and health.get("score") is not None,
                 "stopped": len(doc.get("stopped", [])), "kept": len(doc.get("kept", [])),
                 "disk_reclaimed": None,
@@ -624,14 +651,38 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
             from .preferences import load_preferences
             matched = {"id": str(project), "name": project.name, "path": str(project), "roots": [str(project)],
                        "memory_dir": str(project / ".trace" / "memory"), "exists": project.is_dir(),
-                       "opt_out": False, "mode": load_preferences(project).get("mode", "default"), "evidence": ["requested"]}
+                       "opt_out": False, "mode": load_preferences(project).get("mode", "default"),
+                       "agents": _project_agents(project), "evidence": ["requested"]}
         projects = [matched]
         decisions = len(decisions_rows)
     app_preferences = _read_app_preferences(home)
     activity.sort(key=lambda row: row.get("at") or "", reverse=True)
+    project_names = {
+        str(Path(row["path"])): (row.get("name") or Path(row["path"]).name)
+        for row in projects if row.get("path")
+    }
+    insights = compose_insights([root for root in roots if root.is_dir()], project_names=project_names)
+    outcome_by_session = {
+        (row["project_root"], row["session_id"]): row
+        for row in insights.get("session_outcomes", [])
+    }
+
+    def _apply_insight_fields(row: dict, *, project_key: str) -> None:
+        match = outcome_by_session.get((project_key, str(row.get("session_id"))))
+        if not match:
+            return
+        row["outcome"] = match.get("outcome")
+        row["impact"] = match.get("impact")
+        row["trashed_bytes"] = match.get("trashed_bytes")
+
+    for session in sessions:
+        _apply_insight_fields(session, project_key=session["project"])
+    for session in detailed_sessions:
+        _apply_insight_fields(session, project_key=str(session.get("project_root") or session.get("project") or ""))
     return {"status": "ready", "hosts": detect_hosts(home), "projects": projects, "sessions": (detailed_sessions if project else sessions)[:50],
         "items": items, "decide_later": decisions_rows, "activity": activity[:200],
         "discoveries": _discover_projects(home), "app_preferences": app_preferences,
+        "insights": insights,
         "open_sessions": sum(s["open"] for s in sessions), "decide_later_count": decisions,
         "totals": {"back_to_baseline": sum(bool(s["back_to_baseline"]) for s in finished), "sessions": len(finished),
             "processes_stopped": sum(s["stopped"] for s in sessions), "disk_reclaimed": disk_reclaimed,
@@ -1006,6 +1057,13 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
             else:
                 installer = _project_installer_module()
                 created_paths, created_dirs = installer._project_install_ownership(project)
+                keep_rule_paths = {rel for host in hosts for rel in _project_rule_paths(host)}
+                for other_host in HOSTS:
+                    if other_host in hosts:
+                        continue
+                    for rel in _project_rule_paths(other_host):
+                        if rel not in keep_rule_paths:
+                            remove_rule(project / rel)
                 actions.extend(_configure_project_rules(project, hosts))
                 script = Path(installer.__file__)
                 completed = subprocess.run([sys.executable, str(script), "--project", str(project), "--host", ",".join(hosts), "--mode", args.mode,
@@ -1014,6 +1072,8 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
                                            check=True, capture_output=args.json, text=args.json)
                 if args.json and completed.stdout.strip():
                     actions.append(completed.stdout.strip())
+                from .preferences import write_preferences
+                write_preferences(project, agents=hosts)
                 _register_project(home, project, args.mode)
                 actions.append(f"configured project: {project}")
         _emit("init", {"status": "dry-run" if args.dry_run else "installed", "hosts": detected, "actions": actions}, args.json); return 0

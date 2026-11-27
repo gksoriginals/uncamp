@@ -32,6 +32,7 @@ from .storage import (
     snapshot_tmp_baseline,
 )
 from .hook_queue import append_record, consume_pending, enqueue_hook, hook_event, is_checkpoint, is_end
+from .preferences import host_enabled
 from .project_root import skills_may_act, trace_project_root
 from .session import (
     bind_host,
@@ -222,6 +223,22 @@ def _open_session(
     root = Path(project_root)
     prune_trace_tmp(root)
     previous = read_session(root, session_id) if session_file(root, session_id).exists() else None
+    if previous and previous.get("ended_at") and late_open and not reopen:
+        deferred_pending = deferred_start.has_unclaimed(root, session_id, agent)
+        old_anchor = previous.get("host_anchor")
+        new_anchor = host_anchor
+        host_changed = bool(
+            isinstance(old_anchor, dict) and isinstance(new_anchor, dict)
+            and old_anchor.get("pid") is not None and new_anchor.get("pid") is not None
+            and (
+                old_anchor.get("pid") != new_anchor.get("pid")
+                or (old_anchor.get("started_at") and new_anchor.get("started_at")
+                    and old_anchor.get("started_at") != new_anchor.get("started_at"))
+                or (old_anchor.get("birth") is not None and new_anchor.get("birth") is not None
+                    and old_anchor.get("birth") != new_anchor.get("birth"))
+            )
+        )
+        reopen = deferred_pending or host_changed
     if previous and (not reopen or not previous.get("ended_at")):
         if cache_paths and not previous.get("ended_at"):
             stored = _path_list(previous.get("cache_paths"))
@@ -574,7 +591,7 @@ def start(payload: dict, configured_host: str, adapter: Path | None = None) -> d
     if not configured:
         if not explicit or (root / ".trace" / "opt-out").is_file():
             return {}
-        eligible = deferred_start.eligible_roots(work)
+        eligible = deferred_start.eligible_roots(work, host)
         if not eligible:
             return {}
         rows = list_processes()
@@ -587,6 +604,8 @@ def start(payload: dict, configured_host: str, adapter: Path | None = None) -> d
             "run its project-local .trace/bin/tracectl brief --session-id "
             f"{shlex.quote(identifier)} from that project.")
     else:
+        if not host_enabled(root, host):
+            return {}
         if adapter is not None and _defer_to_project_adapter(root, adapter, host):
             return {}
         rows = list_processes()
@@ -640,6 +659,8 @@ def enqueue(payload: dict, configured_host: str, event: str, adapter: Path) -> N
             return
         root = routed
     elif _defer_to_project_adapter(root, adapter, host):
+        return
+    if not host_enabled(root, host):
         return
     local_adapter = adapter.resolve().is_relative_to(root / ".trace" / "hooks")
     if local_adapter and configured_host:
@@ -707,7 +728,7 @@ def _record_hook(root: Path, record: dict) -> bool:
 
 def finish(packet: dict) -> dict:
     root = Path(packet["project"])
-    if not skills_may_act(root):
+    if not skills_may_act(root) or not host_enabled(root, packet["host"]):
         return {}
     cue = packet["cue"]
     _record_hook(root, cue)

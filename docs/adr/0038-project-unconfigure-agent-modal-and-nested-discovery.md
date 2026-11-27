@@ -27,6 +27,7 @@
    - When clicking "Configure Trace…" on a discovered candidate project, present a centered modal overlay window (`ConfigureProjectModal`).
    - Display a checklist of coding agents (Cursor, Claude Code, Codex, Antigravity, Windsurf, Copilot) with vector brand logos, pre-checking detected harnesses.
    - Upon submission, wire rules and hooks strictly for the designated agents (`--agents <agents>`).
+   - Persisted project agents are the runtime allowlist for session hooks. Reconfiguration removes stale Trace registrations for unselected hosts, and the runtime allowlist prevents an old registration from opening, enqueueing, or completing a Trace session.
 3. **Lightweight Discovery & Deferred First Run**:
    - Recursively search up to depth 3 under developer roots to find repositories without doing heavy storage calculations.
    - For each repo, detect the coding agents present and surface the card with its stack and agent badges.
@@ -41,4 +42,5 @@
 - Instantaneous, zero-lag project discovery without heavy disk load.
 - Silky smooth scrolling on Home with `LazyVStack` and lightweight card rendering.
 - Coding agents are only activated when explicitly chosen by the user for that project.
+- The configured-agent list gates lifecycle hooks at runtime as well as determining installed project wiring. Legacy projects without an agent list retain allow-all behavior.
 - Users can unconfigure and reconfigure repositories safely without losing historical memories.

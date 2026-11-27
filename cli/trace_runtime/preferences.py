@@ -214,6 +214,14 @@ def read_mode(project_root: Path | str) -> Mode:
     return normalize_mode(load_preferences(project_root)["mode"])
 
 
+def host_enabled(project_root: Path | str, host: str) -> bool:
+    """Check a project's configured hook hosts; missing legacy settings allow all hosts."""
+    agents = load_preferences(project_root).get("agents")
+    if agents is None:
+        return True
+    return str(host or "").strip().lower() in agents
+
+
 def write_mode(project_root: Path | str, mode: str) -> Path:
     return write_preferences(project_root, mode=mode)
 
