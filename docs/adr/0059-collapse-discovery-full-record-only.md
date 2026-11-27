@@ -5,7 +5,7 @@
 - **Deciders:** Gopi
 - **Related:** [ADR-0039](0039-project-discovery-vs-full-mode.md), [ADR-0049](0049-full-plugin-enact-loop.md), [ADR-0053](0053-find-rescue-consent-space-fingerprints.md), [ADR-0058](0058-harness-owned-consent-no-app-execute.md)
 
-> **Partial supersession:** SessionStart signal-diff wakes and automatic signal refresh in `full_pass` are superseded by [ADR-0064](0064-harness-owned-discovery-and-resource-scope.md). Routine review of pre-existing baseline resources is narrowed by [ADR-0088](0088-user-directed-baseline-resource-scope.md); a user-directed removal still requires explicit approval. `record_only` previews complete, explicitly directed pre-existing changes and takes no action.
+> **Supersession:** The `tracectl full-pass` agent workflow described below is retired by [ADR-0094](0094-situation-based-shared-project-guidance.md). Agent-invoked Trace operations use MCP. Host lifecycle hooks may call shared runtime code directly; the resource-scope and consent decisions in this ADR remain subject to ADR-0064 and ADR-0088.
 
 ## Context
 
@@ -26,7 +26,7 @@ Live installed-product runs showed Discovery was read as “do nothing” (0/3 r
 - Standing approvals live on `item_instruction.approvals` and round-trip through markdown frontmatter; `consent_check` loads them from memory by default.
 - Live scenarios retarget modes; SessionStart adapters call shared `wake.assess_project_wake` and emit dual Claude/Cursor JSON shapes when cues, cheap signal diffs, or a first-run empty Item / Actions table need attention (Codex/Antigravity wake still enqueue-only until those hosts expose an equivalent).
 - Missing `find-signals.json` writes a baseline without waking; SessionStart uses `profile=cheap` (worktrees/lockfiles only); `full_pass` refreshes with `profile=full`. Standing approvals load only from `current_items` heads.
-- Wake copy states why it fired and one thin-helper command (packaging; prefer `tracectl full-pass`, else `python3` + absolute script — never `sys.executable` or macOS `/usr/bin/trace`; ADR-0060). First-run inventory is skill-led: wake says it is not about the current edit and that Trace does not prescribe folder names; session-end / trace-hygienic-setup instruct the harness to find existing storage freely (ADR-0054). Running the helper is not finished work.
+- Historical wake-copy behavior described this helper command. Under ADR-0094, agent operations now use MCP; first-run inventory and project-resource judgment remain harness-led as described in ADR-0054.
 - Cheap lockfile discovery uses `git ls-files` plus top-level lockfile basenames — no tree walk and no per-ecosystem skip list.
 
 ## What would change it

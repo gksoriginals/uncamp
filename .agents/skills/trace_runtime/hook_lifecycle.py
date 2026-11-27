@@ -554,11 +554,6 @@ def effective_host(configured: str, payload: dict) -> str:
     return configured or os.environ.get("TRACE_HOST") or "unknown"
 
 
-def cli_path(root: Path) -> Path:
-    local = root / ".trace" / "bin" / "tracectl"
-    return local if local.is_file() else Path(__file__).parent / "scripts" / "tracectl"
-
-
 def _defer_to_project_adapter(root: Path, adapter: Path, host: str) -> bool:
     """A global adapter yields when this host's project hook config already runs the project-local adapter."""
     local = root / ".trace" / "hooks"
@@ -601,8 +596,8 @@ def start(payload: dict, configured_host: str, adapter: Path | None = None) -> d
         identifier = explicit
         rendered = format_wake_hook_output(
             "Trace captured a process baseline. When working in a configured child project, "
-            "run its project-local .trace/bin/tracectl brief --session-id "
-            f"{shlex.quote(identifier)} from that project.")
+            "use Trace MCP to inspect the session and project guidance from that project "
+            f"(session_id={shlex.quote(identifier)}).")
     else:
         if not host_enabled(root, host):
             return {}
@@ -621,11 +616,8 @@ def start(payload: dict, configured_host: str, adapter: Path | None = None) -> d
         consumed = consume_pending(root, include_unscoped=True)
         if consumed:
             record_pass(root, drained=consumed, host=host, source="session-start")
-        rendered = format_wake_hook_output(session_cue(identifier, shlex.quote(str(cli_path(root))),
-                                                       late=bool(document.get("late_open"))))
+        rendered = format_wake_hook_output(session_cue(identifier, late=bool(document.get("late_open"))))
     session_env = {"TRACE_SESSION_ID": identifier}
-    if configured:
-        session_env["PATH"] = str(cli_path(root).parent) + os.pathsep + os.environ.get("PATH", "")
     if host == "cursor":
         rendered["env"] = session_env
     elif host == "claude" and os.environ.get("CLAUDE_ENV_FILE"):

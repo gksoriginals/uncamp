@@ -1,6 +1,6 @@
 # `tracectl` CLI and JSON contract
 
-This reference follows the command parser and response schemas implemented in `cli/trace_runtime/cli_contract.py` and the helper dispatch table in `cli/trace_runtime/scripts/tracectl`.
+This reference covers the native Trace app and installer command interface implemented in `cli/trace_runtime/cli_contract.py`. Agent operations use the Trace MCP interface documented in [mcp-interface.md](mcp-interface.md).
 
 ## Contract envelope
 
@@ -78,10 +78,6 @@ tracectl prefs app-set --key KEY --value JSON [--json]
 
 `record_only` is a project preference that allows recording while refusing cleanup operations. Suppression can be keyed to an item, location, member paths, or kind scope. Keep-workload records a harness-chosen kind without assigning meaning to it in the runtime.
 
-### `note-workload`
-
-`tracectl note-workload --session-id ID --file FILE|- [--json]` accepts one workload, a list, or `{"workloads":[...]}`. Each workload needs only a live `pid`; Trace fills `pgid` and `ps` `started_at` from the process table, and a sandboxed shell that cannot read `ps` is recorded as unverified for SessionEnd to check. Optional `cwd`, `command`, and harness-chosen `kind` describe the note. A user-requested keep for this session only uses `"keep": true` and optional `"reason": "..."`; SessionEnd verifies that the pid is a workload this session owns before keeping its tree. This is recorded as `kept_requested` at SessionEnd and does not alter project preferences. Standing `keep_workload_kinds` preferences apply only when the user wants that kind always kept. SessionStart's only Trace context is one line pointing at this command ([ADR-0083](adr/0083-lean-session-start.md)). The input schema is `NOTE_WORKLOAD_SCHEMA` in `cli/trace_runtime/contracts.py`.
-
 ### `memory`
 
 ```text
@@ -89,24 +85,12 @@ tracectl memory set --project PATH --item ID [--base-event-id ID]
                     [--action TEXT] [--memory TEXT] [--json]
 ```
 
-`memory set` changes the current action and/or memory text by appending an event. If `--base-event-id` is supplied and the item has changed since it was read, the command rejects the stale edit.
+`memory set` is retained for the native app's detailed-memory editor. It changes the current action and/or memory text by appending an event. If `--base-event-id` is supplied and the item has changed since it was read, the command rejects the stale edit. Agent skills use MCP for instruction creation and revision.
 
-## Helper commands
-
-The thin dispatcher routes helper commands to `cli/trace_runtime/scripts/`. These commands do not all use the `trace.cli/*` envelope; check their own `--help` and `formats` output.
-
-```text
-full-pass, find-signals, drain-hooks, consent-check, trash-check,
-trash-path, trash-worktree, rescue-paths, space-account, coverage-report,
-project-root, setup-change-cue, session-start, session-end,
-session-status, session-usage, note-workload, brief, formats,
-kind-upsert, record, items
-```
-
-`tracectl formats` publishes input formats for `session`, `workload`, `memory`, `cleanup`, and `items`. JSON/file inputs are passed by file or standard input; the skills direct agents to keep transient inputs and logs in the project's `.trace/tmp/`.
+The CLI intentionally exposes no helper dispatch for agent workflows. Commands such as item lookup/record, session status, workload notes and project review are provided by MCP so hosts do not need to follow a shell command protocol. Session lifecycle hooks call shared runtime code directly.
 
 ## Compatibility
 
 `app/Trace/Services/TraceCLIClient.swift` requires valid JSON containing `contract`, `contract_version`, and a version whose major number is `1`. It checks the expected contract name on status, projects, and supported typed calls. Exit status must be zero for a successful response. Error JSON is decoded for the displayed message when a command exits nonzero.
 
-The response schemas are defined by `CLI_CONTRACT_SCHEMAS` in `cli/trace_runtime/cli_contract.py`. That definition is the source for required success fields and the common error shape. Standalone helper outputs are implemented by their respective scripts and are not covered by those app-facing schemas.
+The response schemas are defined by `CLI_CONTRACT_SCHEMAS` in `cli/trace_runtime/cli_contract.py`. That definition is the source for required success fields and the common error shape. Agent operations are MCP tools and are documented separately in [the MCP interface](mcp-interface.md); their results do not use this CLI envelope.

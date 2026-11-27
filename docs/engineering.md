@@ -1,14 +1,15 @@
 # Trace engineering guide
 
-This guide describes the implementation in this repository: the macOS app, the `tracectl` command surface, the private Python runtime package, host adapters, project records, and the main lifecycle flows.
+This guide describes the implementation in this repository: the macOS app, agent-facing MCP server, shared Python runtime, host adapters, project records, and main lifecycle flows.
 
 ## System shape
 
 Trace has three cooperating layers:
 
 1. **Agent-facing layer:** the `trace`, `trace-hygienic-setup`, `trace-session-end`, and `trace-memory-writer` skills provide instructions to the coding-agent harness. Host adapters receive lifecycle events and enqueue small cues.
-2. **Local runtime:** `cli/trace_runtime/` contains the CLI contract and the Python code for project state, session lifecycle, measurements, resource identities, approval checks, Trash, recovery, and memory records. The project-local `.trace/bin/tracectl` shim resolves the project's installed runtime.
+2. **Local runtime:** `cli/trace_runtime/` contains the MCP server, app CLI contract, and Python code for project state, session lifecycle, measurements, resource identities, safety checks, recovery, and memory records.
 3. **macOS app:** `app/Trace/` is a SwiftUI window app. Its `TraceCLIClient` calls `tracectl` with JSON, and `TraceStore` projects the response into UI models. The app owns its own settings and presentation database; it is not the writer for project memory or session records.
+4. **Agent MCP interface:** `cli/trace_runtime/mcp_server.py` exposes project status, session status, insights, review, workload bookkeeping, preferences, setup cues and shared guidance/outcome recording to Codex, Cursor and Claude Code desktop and terminal clients. Resource actions stay with the agent's native tools. Host lifecycle hooks call shared runtime code directly.
 
 The runtime is deliberately not a resource classifier. The coding-agent harness decides which resources matter, investigates unfamiliar resources, reads user context, and chooses any proposed action. The runtime supplies measurements, lifecycle provenance, stable identities, policy checks, and recordkeeping.
 
@@ -17,13 +18,13 @@ The runtime is deliberately not a resource classifier. The coding-agent harness 
 ### Source layout and generated bundles
 
 - `skills/` contains the four portable Agent Skill packages: each skill's `SKILL.md` and its skill-specific scripts or references. A host loads these task workflows when relevant; they hold the detailed steps, safety procedure, and any supporting tools for a Trace task.
-- `cli/trace_runtime/` is the canonical Python runtime, CLI, schemas, and runtime reference contracts. Installers place its files directly in a `trace_runtime/` package alongside workflow skill folders, including helper scripts, the package manifest, and agent-rule text.
+- `cli/trace_runtime/` is the canonical Python runtime, native app CLI, MCP server, schemas, and runtime reference contracts. Host skill bundles include the shared runtime and MCP server but omit both legacy helper wrappers and the `tracectl` executable. The native installer separately installs `~/.local/bin/tracectl`; project installs retain their app-facing `.trace/bin/tracectl` shim.
 - `plugins/trace/trace-install.json` defines package components, host capability profiles, and host package outputs; `plugins/trace/hooks/` and `plugins/trace/hosts/` contain the canonical hook and host package inputs. `scripts/sync_plugins.py` generates host bundles in ignored `build/plugins/` and refreshes checked-in Trace mirrors.
 - `agent-rules/` contains the canonical short, always-on project rules for coding-agent hosts. Both the project installer and CLI host-rule installer consume `project-rule.md`; generated runtime mirrors package that same source. Keep rules concise and put full workflows in `skills/`.
 - `scripts/` contains the host and project installers, bundle generator, and app packaging tools. `cli/trace_runtime/tests/` exercises runtime and installer contracts.
 - `build/plugins/` contains generated host package outputs. Do not edit them by hand; regenerate with `python3 scripts/sync_plugins.py --bundles-only`. Trace-owned `.agents/` files and project hook/rule files are generated mirrors from the canonical skills and `plugins/trace/` package inputs.
 
-The source folders are intentionally separate from install output. A project install produces `.trace/skills/trace_runtime/` plus the four skill folders, `.trace/hooks/` adapters, and the `.trace/bin/tracectl` shim. A host install uses the same `trace_runtime/` package alongside the selected skills. Python imports resolve from the parent skills directory, so hooks and skills share one installed runtime without a nested runtime directory or a separate `trace-shared` bundle name.
+The source folders are intentionally separate from install output. A project install produces `.trace/skills/trace_runtime/` plus the four skill folders, `.trace/hooks/` adapters, and the app-facing `.trace/bin/tracectl` shim. A host install places the shared `trace_runtime/` package (without `tracectl`) beside the selected skills and registers its MCP server in that host's configuration. The host MCP process uses a Trace-owned uv cache under `~/Library/Caches/Trace/uv`, isolated from uv's shared cache. Python imports resolve from the parent skills directory, so hooks and skills share one installed runtime.
 
 ### macOS app
 
@@ -38,17 +39,9 @@ The app can configure a discovered project, set its mode, suppress or restore it
 
 ### Shared runtime and CLI
 
-`cli/trace_runtime/contracts.py` defines the versioned JSON schemas (`trace.cli/*`, currently contract version 1.3); `cli/trace_runtime/cli_contract.py` implements app-facing commands: `init`, `status`, `projects`, `doctor`, `uninstall`, `prefs`, and `memory`. Contract errors use a command envelope with an error code and message. The thin `cli/trace_runtime/scripts/tracectl` dispatches other commands to their helper scripts.
+`cli/trace_runtime/contracts.py` defines the versioned JSON schemas (`trace.cli/*`, currently contract version 1.4); `cli/trace_runtime/cli_contract.py` implements the native app and installer commands: `init`, `status`, `projects`, `doctor`, `uninstall`, `prefs`, and `memory`. Contract errors use a command envelope with an error code and message. The `tracectl` command rejects agent operation commands; coding agents use MCP.
 
-The helper command surface includes:
-
-- Project and installation: `init`, `status`, `projects`, `doctor`, `uninstall`, `project-root`.
-- Session lifecycle and usage: `session-start`, `session-end`, `session-status`, `session-usage`, `note-workload`, `brief`.
-- Resource review: `full-pass`, `find-signals`, `coverage-report`, `drain-hooks`, `kind-upsert`.
-- Memory and decisions: `items`, `record`, `formats`, `setup-change-cue`.
-- Guarded disk operations and accounting: `consent-check`, `trash-check`, `trash-path`, `trash-worktree`, `rescue-paths`, `space-account`.
-
-`--json` is supported by the contract commands and lifecycle reports where implemented. The app validates the JSON envelope and contract major version; it does not import Python modules or read private session files.
+Agent project operations are MCP tools defined in `mcp_server.py`. The CLI remains limited to installation, app projection, and app preference/memory editing. Host lifecycle hooks call runtime functions directly; no agent-facing plugin command protocol is installed or invoked. The app validates the CLI JSON envelope and contract major version; it does not import Python modules or read private session files.
 
 ### Skills, installation and host adapters
 
@@ -56,7 +49,7 @@ The helper command surface includes:
 
 `plugins/trace/trace-install.json` holds host detection and capability data. `cli/trace_runtime/host_profiles.py` loads those profiles; `cli_contract.py` applies them during detection, configuration, and status operations. Standard mode uses the tracked rule surfaces supported by each host; local mode writes local rule files. Project opt-out prevents project wiring. Host opt-out state is stored separately from the install manifest.
 
-The repository includes adapters/configuration for Codex, Claude, Cursor, Antigravity, Gemini, Copilot, Devin/Windsurf, Cline, Roo, Amp, OpenCode, Aider, Goose, Kiro, Zed, Junie, and Factory. Detection and lifecycle support differ by host. Host names and capability tiers are data in `plugins/trace/trace-install.json`; they are not equivalent promises that every host fires every event.
+The repository includes adapters/configuration for Codex, Claude, Cursor, Antigravity, Gemini, Copilot, Devin/Windsurf, Cline, Roo, Amp, OpenCode, Aider, Goose, Kiro, Zed, Junie, and Factory. Detection and lifecycle support differ by host. MCP registration and live evaluation currently cover Codex, Claude Code, and Cursor; other hosts do not receive agent data operations until native MCP registration is implemented. Host names and capability tiers are data in `plugins/trace/trace-install.json`; they are not equivalent promises that every host fires every event.
 
 Canonical hook implementations live in `plugins/trace/hooks/`. `scripts/sync_plugins.py` propagates those sources into host bundles. Hook adapters resolve the shared runtime and project root, normalize host payloads, and call the lifecycle functions. Project hooks enqueue lifecycle cues; draining and agent review are performed by the runtime/harness flow.
 
@@ -88,7 +81,7 @@ Host install manifests, opt-outs, CLI run handles, and global app preferences li
 2. `hook_lifecycle.start()` validates that the project is configured and not opted out, maps the host identity to a stable session ID, and creates or resumes a session window.
 3. The runtime captures point readings for workload counts, memory, CPU and storage, plus a bounded storage footprint mark. The ports field is currently unprobed and remains zero. It stores the compact session document separately from a compressed baseline sidecar.
 4. The baseline process facts and timestamp support later provenance checks. The host anchor and binding help separate concurrent agent sessions in a shared checkout.
-5. `brief` returns the exact project CLI and session ID plus the commands and safety context for the active session.
+5. The hook provides the project/session context needed for the agent to call Trace MCP tools.
 
 A SessionStart above indexed projects can save a process baseline in the active Trace home. The first eligible child to open the exact host session claims that baseline, and parent lifecycle hooks route there. Project storage measurements start at attachment and the overall baseline stays partial. See [ADR-0093](adr/0093-parent-session-process-baseline.md).
 
@@ -98,8 +91,8 @@ If a host only provides a late stop/end cue, the runtime can create a late sessi
 
 - The harness can note a workload with PID, process group, start time, cwd, command and a harness-chosen kind. The runtime records these facts for later identity matching.
 - Hooks enqueue setup, checkpoint and end cues. Queue operations deduplicate and associate cues with project and session identity. They do not decide what resources count or perform disk cleanup.
-- The harness runs `full-pass` when setup, reconciliation or inventory work warrants it. Resource discovery, external research and decisions remain with the harness.
-- `record` validates and writes memory events. The memory writer may revise Item / Actions or append observed outcomes while retaining prior event history.
+- The harness uses `trace_review_project` to reconcile queued setup cues and inspect current guidance, coverage, preferences, and safety risks.
+- MCP guidance tools validate and write shared project instructions and verified outcomes while retaining prior event history.
 
 ### End and stop policy
 
@@ -137,7 +130,7 @@ Linked-worktree review includes checks for active processes, unpushed commits an
 
 ## App flow
 
-On launch, `TraceStore` loads app settings and app-owned journals, reads global `tracectl status`, and projects projects, compact activity, current items, decide-later records and totals. It reads status for each project to populate detailed session history. Project setup and preference mutations call CLI commands and refresh the projection.
+On launch, `TraceStore` loads app settings and app-owned journals, reads the app-facing `tracectl status` contract, and projects projects, compact activity, current items, decide-later records and totals. It reads status for each project to populate detailed session history. Project setup and preference mutations call the app/installer CLI and refresh the projection. Coding-agent operations use MCP instead.
 
 ## Project setup, opt-out and uninstall
 

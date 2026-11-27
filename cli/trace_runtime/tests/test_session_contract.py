@@ -727,12 +727,13 @@ class FootprintProvenanceTests(unittest.TestCase):
 
 
 class TokenBudgetTests(unittest.TestCase):
-    def test_brief_reports_unconfigured_without_creating_state(self):
+    def test_agent_helper_cli_is_rejected_without_creating_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = subprocess.run([sys.executable, str(CLI), "brief"], cwd=tmp,
-                                  capture_output=True, text=True, check=True, env=dict(os.environ, HOME=tmp))
-        self.assertIn("not Trace-configured", proc.stdout)
-        self.assertFalse(proc.stderr)
+                                  capture_output=True, text=True, check=False, env=dict(os.environ, HOME=tmp))
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("Agent operations use the Trace MCP server", proc.stderr)
+            self.assertFalse((Path(tmp) / ".trace").exists())
 
     def test_unknown_cache_size_without_provenance_is_context(self):
         report = diff_footprint(

@@ -111,7 +111,7 @@ def repository_artifacts(bundles: dict[Path, Artifact]) -> dict[Path, Artifact]:
     artifacts[Path(".codex/hooks.json")] = Artifact(
         bundles[bundle_path("codex", "hooks/hooks.json")].content.replace(b"${PLUGIN_ROOT}/hooks/", b"plugins/trace/hooks/")
     )
-    for name, path in bundle_files(ROOT, SKILLS):
+    for name, path in bundle_files(ROOT, SKILLS, include_cli_shim=False):
         artifact = Artifact.read(path)
         artifacts[AGENT_SKILLS / name] = artifact
         artifacts[AGENT_PLUGIN / "skills" / name] = artifact
@@ -128,11 +128,23 @@ def extra_hook_scripts(directory: Path, artifacts: dict[Path, Artifact]) -> set[
 def extra_repository_files(artifacts: dict[Path, Artifact]) -> set[Path]:
     extras = extra_hook_scripts(AGENT_PLUGIN / "hooks", artifacts)
     for root in (AGENT_SKILLS, AGENT_PLUGIN / "skills"):
-        for name, path in bundle_files(ROOT / root, SKILLS, shared="trace_runtime", skills_root=None):
-            rel = root / name
-            # Generated skill payloads only. Leave host-local files alone.
-            if rel not in artifacts and (path.suffix in {".py", ".md"} or path.name.endswith(".schema.json")):
-                extras.add(rel)
+        # Walk the generated mirrors directly so files excluded from the new
+        # bundle manifest (including the retired CLI and helper scripts) are
+        # still detected and removed. Enumerating with bundle_files here would
+        # hide precisely the stale generated files that need cleanup.
+        for name in ("trace_runtime", *SKILLS):
+            subtree = ROOT / root / name
+            if not subtree.is_dir():
+                continue
+            for path in subtree.rglob("*"):
+                if not path.is_file():
+                    continue
+                rel = path.relative_to(ROOT)
+                # Generated skill payloads only. Leave host-local files alone.
+                if rel not in artifacts and (path.suffix in {".py", ".md"}
+                                             or path.name.endswith(".schema.json")
+                                             or path.name == "tracectl"):
+                    extras.add(rel)
         obsolete = ROOT / root / "trace-shared"
         if obsolete.is_dir():
             extras.update(path.relative_to(ROOT) for path in obsolete.rglob("*") if path.is_file())

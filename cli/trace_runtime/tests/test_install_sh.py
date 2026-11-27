@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,14 +64,23 @@ class InstallShTests(unittest.TestCase):
             self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
             skills = home / ".cursor" / "skills"
             self.assertTrue((skills / "trace-session-end" / "SKILL.md").is_file())
-            self.assertTrue((skills / "trace_runtime" / "scripts" / "full_pass.py").is_file())
+            self.assertTrue((skills / "trace_runtime" / "mcp_server.py").is_file())
+            self.assertFalse((skills / "trace_runtime" / "scripts" / "full_pass.py").exists())
+            self.assertFalse((skills / "trace_runtime" / "scripts" / "tracectl").exists())
             plugin = home / ".cursor" / "plugins" / "local" / "trace"
             self.assertTrue((plugin / ".cursor-plugin" / "plugin.json").is_file())
             self.assertTrue((plugin / "hooks" / "enqueue.py").is_file())
-            self.assertTrue((skills / "trace_runtime" / "scripts" / "trash_check.py").is_file())
+            self.assertFalse((skills / "trace_runtime" / "scripts" / "trash_check.py").exists())
             self.assertTrue((skills / "trace_runtime" / "scripts" / "_runtime_path.py").is_file())
             self.assertTrue((skills / "trace_runtime" / "cli_contract.py").is_file())
             self.assertTrue((home / ".trace" / "skills_source.txt").is_file())
+            # Simulate an upgrade from the previous helper-CLI package. The
+            # unchanged legacy wrapper is retired to Trash during reinstall.
+            stale = skills / "trace_runtime" / "scripts" / "full_pass.py"
+            stale.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO / "cli" / "trace_runtime" / "scripts" / "full_pass.py", stale)
+            stale_cli = skills / "trace_runtime" / "scripts" / "tracectl"
+            shutil.copy2(REPO / "cli" / "trace_runtime" / "scripts" / "tracectl", stale_cli)
             # Idempotent second install
             r2 = subprocess.run(
                 ["bash", str(INSTALL), "--host", "cursor"],
@@ -80,6 +90,8 @@ class InstallShTests(unittest.TestCase):
                 env=env,
             )
             self.assertEqual(r2.returncode, 0, r2.stderr + r2.stdout)
+            self.assertFalse(stale.exists())
+            self.assertFalse(stale_cli.exists())
             self.assertTrue((skills / "trace_runtime").is_dir())
             # Uninstall removes skills + shared + plugin + source marker
             r3 = subprocess.run(
@@ -118,7 +130,9 @@ class InstallShTests(unittest.TestCase):
             home = Path(tmp) / "home"
             home.mkdir()
             # Avoid depending on real codex/claude CLIs in PATH for registration.
-            env = fixture_env(home, path="/usr/bin:/bin")
+            uv = shutil.which("uv")
+            self.assertIsNotNone(uv, "MCP host installation requires uv")
+            env = fixture_env(home, path=f"{Path(uv).parent}:/usr/bin:/bin")
             r1 = subprocess.run(
                 ["bash", str(INSTALL), "--host", "codex"],
                 capture_output=True,

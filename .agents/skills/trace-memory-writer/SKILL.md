@@ -5,11 +5,14 @@ description: Record evidence-backed project resource instructions and verified s
 
 # Trace memory writer
 
-Use project-local `tracectl brief` for SessionStart ID; read preferences and Item / Actions. Use `formats memory` and `cleanup`. Write JSON in `.trace/tmp` or stdin; never submit empty input.
+Use Trace MCP tools for all Trace Item / Actions reads and writes. Call `trace_get_project_guidance` with the project root, resource and situation; judge evidence, scope, conditions and rechecks yourself. A no-match is a search miss: use project sources and current evidence with your own reasoning. If a required Trace MCP tool is unavailable, report that Trace memory access is unavailable; do not switch to the CLI or another memory store.
 
-- Research exact purpose, scope/identity, native lifecycle, supersession, consumers, source-of-truth/recreation risk, conditions and evidence. Record the decision and verified action separately. A keep requires an explicit user request and exact scope.
-- Research supports a retirement recommendation but is not permission. Remove only after the user explicitly approves the exact action; recheck identity and consumers immediately before it. Unknown stays unknown; age alone never authorizes action.
-- Record each verified action as a new `cleanup_outcome`, even when reusing an instruction. Use the current `session-status` ID. Agent stops use `outcome: stopped`, unique `operation_id`, and matching identity/location in `what` and `cleanup`; `stopped_default` is for Trace SessionEnd. Never report an unclear attempt as success.
-- Every event needs non-empty `why` and `can_go_when`, `correction_of` (null for new), and a one/two-word `action`. One-task keeps use `cleanup.outcome: kept` and omit `cleanup.runtime_identity`.
-- Record supersession, dependencies, project lifecycle, decision/outcome and regret. Link obsolete reviews, decisions and outcomes by evidence IDs; include inspected/unreviewed coverage. Measure impact only with a reliable source, method, units and scope.
-- Revise with a fresh event ID and prior head in `correction_of`. Memory is context. Use only `brief`, `formats` and `session-status`; never read runtime internals.
+Use `trace_record_project_guidance` for evidence-backed additions or revisions. Revisions pass the latest `event_id` as `base_event_id`; on stale-write error, retrieve again. `trace_record_verified_outcome` records only completed, verified actions and requires a unique `cleanup.operation_id`. Tools write memory; they never enact actions.
+
+Use Trace MCP for all agent-invoked reads and writes, including project review, status, preferences, workload bookkeeping and memory. Host lifecycle hooks are a separate adapter and call shared Trace code directly; agents do not invoke lifecycle CLI commands. If MCP is missing, report an integration failure rather than switching interfaces.
+
+- Research identity/scope, purpose, lifecycle, supersession, consumers, source-of-truth/recreation risk and conditions. Record guidance separately from outcomes. A keep requires explicit user direction.
+- Research is not permission. Remove only after approval for that exact action and immediate identity/consumer rechecks. Unknown stays unknown; age alone proves nothing.
+- Record each completed action as a new `cleanup_outcome` with current session ID and unique operation ID. Agent stops use `outcome: stopped` and matching identity/location; `stopped_default` is for Trace SessionEnd. Never report an unclear attempt as success.
+- Events need `why`, `can_go_when`, `correction_of` (null for new), and a one/two-word `action`. One-task keeps use `cleanup.outcome: kept` without `cleanup.runtime_identity`.
+- Link evidence IDs, record reviewed/unreviewed coverage, and quantify impact only with reliable source, method, units and scope. Revise with a fresh event ID and prior head. Memory is context; never read runtime internals.

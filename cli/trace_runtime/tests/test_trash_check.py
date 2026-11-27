@@ -107,8 +107,8 @@ class TrashCheckTests(unittest.TestCase):
             self.assertTrue(payload["ok"])
             self.assertEqual(payload["fingerprint"], fp)
 
-    def test_installed_layout_imports(self) -> None:
-        """A host skills bundle places the private package beside its entry scripts."""
+    def test_installed_layout_imports_runtime_trash_ledger(self) -> None:
+        """Installed MCP review code can read the shared Trash ledger module."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             skills = home / ".cursor" / "skills"
@@ -120,30 +120,21 @@ class TrashCheckTests(unittest.TestCase):
                 destination = skills / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)
-            script = skills / "trace_runtime" / "scripts" / "trash_check.py"
             proj = Path(tmp) / "proj"
             proj.mkdir()
-            (proj / ".trace").mkdir()
-            write_preferences(proj, mode="default", configured=True)
-            target = proj / "a.txt"
-            target.write_text("a\n", encoding="utf-8")
+            ledger = proj / ".trace" / "trash-ledger.jsonl"
+            ledger.parent.mkdir()
+            ledger.write_text("", encoding="utf-8")
+            code = "from trace_runtime.trash import open_only_copy_risks; import json, sys; print(json.dumps(open_only_copy_risks(sys.argv[1])))"
             completed = subprocess.run(
-                [
-                    sys.executable,
-                    str(script),
-                    "--path",
-                    str(target),
-                    "--project-root",
-                    str(proj),
-                    "--expected-fingerprint",
-                    fingerprint(target),
-                ],
+                [sys.executable, "-c", code, str(proj)],
                 capture_output=True,
                 text=True,
                 check=False,
-                env=dict(os.environ),
+                env=dict(os.environ, PYTHONPATH=str(skills)),
             )
             self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            self.assertEqual(json.loads(completed.stdout)["count"], 0)
 
 
 if __name__ == "__main__":

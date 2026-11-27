@@ -1,6 +1,6 @@
 # ADR-0004: Skills first, not a plugin
 
-- **Status:** superseded in part by [ADR-0014](0014-v1-install-unit.md) (hooks are on by default, and the plugin bundle is the install unit). The three skills, the project rule, and no MCP still stand.
+- **Status:** historical and superseded by [ADR-0014](0014-v1-install-unit.md) and [ADR-0094](0094-situation-based-shared-project-guidance.md). This record explains the earlier skills-only architecture; it is not current implementation guidance.
 - **Date:** 2026-11-11
 - **Deciders:** Gopi
 
@@ -16,11 +16,11 @@ Add one line to each project's `AGENTS.md`, Cursor rule, or `CLAUDE.md` saying w
 
 Hooks are optional, opt-in, and per host. A hook is a stop or session-end hook. It only calls the same helper or queues work. It is not required for the skill to run. Write memory during the work or at the end of a turn, not only inside a hook.
 
-No MCP for now. Versioned files with atomic writes are enough. A plugin comes later, and only as a thin wrapper for marketplace install or team policy.
+At the time of this decision, Trace used versioned files without MCP. ADR-0094 replaces that boundary with MCP as the required agent interface for shared project guidance and memory writes.
 
 ## Consequences
 
-One skill source serves Cursor, Codex, and, later, Claude. Safety rules are not rewritten per host. Install has two parts: the skills folder, and the one line that tells the model when to run them. A hook cannot be the only writer of memory. Trace does not ship an MCP server, and it does not register one as required for a session to start. Marketplace distribution, if M2 wants it, wraps this layout. It does not replace it.
+This ADR records the earlier skills-only consequences. The current supported installation and MCP requirements are defined by ADR-0014 and ADR-0094.
 
 ## What would change it
 

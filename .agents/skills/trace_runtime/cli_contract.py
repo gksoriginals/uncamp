@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 
 from .core import dump_frontmatter
-from .install_manifest import LEGACY_SKILLS, SKILLS, bundle_files
+from .install_manifest import LEGACY_SKILLS, SKILLS, bundle_files, obsolete_helper_copies
+from .mcp_config import configure as configure_mcp, remove as remove_mcp
 from .host_profiles import load_host_profiles
 
 from .contracts import (
@@ -39,6 +40,7 @@ RULE_BLOCK = f"{RULE_START}\n{RULE_TEXT}\n{RULE_END}"
 
 # Host detection and capability differences are package data, not resource policy.
 HOSTS = load_host_profiles()
+MCP_HOSTS = {"cursor", "codex", "claude"}
 
 def contract(name: str, **data) -> dict:
     return {"contract": f"trace.cli/{name}", "contract_version": CONTRACT_VERSION, **data}
@@ -202,6 +204,12 @@ def _global_owned_files(host: str) -> list[str]:
     owned = list(HOSTS[host]["rules"])
     if HOSTS[host].get("hook") and HOSTS[host].get("hook_path"):
         owned.append(HOSTS[host]["hook_path"])
+    if host == "cursor":
+        owned.append(".cursor/mcp.json")
+    elif host == "codex":
+        owned.append(".codex/config.toml")
+    elif host == "claude":
+        owned.append(".claude.json")
     if host == "aider":
         owned.append(".aider.conf.yml")
     return owned
@@ -252,6 +260,17 @@ def _is_trace_skill(folder: Path) -> bool:
 
 def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str] | None = None) -> list[str]:
     source, actions, installed_hosts = _source_root(), [], []
+    manifest = home / ".trace" / "install-manifest.json"
+    try:
+        prior = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError, AttributeError):
+        prior = {}
+    mcp_hosts = set(prior.get("mcp_hosts", []))
+    for host in sorted(set(hosts) & MCP_HOSTS):
+        result = configure_mcp(host, home, dry_run=True)
+        if not result.startswith(("would configure ", "Cursor Trace MCP already configured:",
+                                  "Codex Trace MCP already configured:", "Claude Trace MCP already configured:")):
+            raise RuntimeError(result)
     selected_skills = [LEGACY_SKILLS.get(name, name) for name in (SKILLS if skills is None else skills)]
     unknown_skills = set(selected_skills) - set(SKILLS)
     if unknown_skills:
@@ -271,7 +290,12 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
         for relative in _skills_roots(host):
             target = home / relative
             if not dry_run:
-                for package_file, source_file in bundle_files(source, selected_skills):
+                for obsolete, unchanged in obsolete_helper_copies(target / "trace_runtime", source / "cli" / "trace_runtime"):
+                    if unchanged:
+                        actions.append(_move_to_trash(obsolete, home, False))
+                    else:
+                        actions.append(f"left user-modified obsolete helper in place: {obsolete}")
+                for package_file, source_file in bundle_files(source, selected_skills, include_cli_shim=False):
                     destination = target / package_file
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(source_file, destination)
@@ -292,6 +316,16 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
                 if f"read: {home / '.aider/AGENTS.md'}" not in current:
                     config.write_text(current.rstrip() + ("\n" if current else "") + f"read: {path}\n", encoding="utf-8")
             actions.append(f"{'would configure' if dry_run else 'configured'} aider rule include -> {config}")
+        if host in MCP_HOSTS:
+            result = configure_mcp(host, home, dry_run=dry_run)
+            if not result.startswith(("configured ", "would configure ", "Cursor Trace MCP already configured:",
+                                      "Codex Trace MCP already configured:", "Claude Trace MCP already configured:")):
+                raise RuntimeError(result)
+            actions.append(result)
+            if not dry_run and result.startswith("configured "):
+                mcp_hosts.add(host)
+        else:
+            actions.append(f"{host}: Trace MCP registration is not implemented; Item / Actions access is unavailable for this host")
     source_cli = _runtime_root(source) / "scripts" / "tracectl"
     cli_dest = home / ".local" / "bin" / "tracectl"
     if not dry_run:
@@ -326,18 +360,14 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
             actions.append(f"registered global {host} lifecycle hooks -> {config}")
         if host == "cline": actions.append("enable Hooks in Cline settings to activate the installed lifecycle hooks")
     if not dry_run:
-        manifest = home / ".trace" / "install-manifest.json"
         manifest.parent.mkdir(parents=True, exist_ok=True)
-        prior = {}
-        if manifest.is_file():
-            try: prior = json.loads(manifest.read_text(encoding="utf-8"))
-            except (OSError, ValueError): prior = {}
         created = prior.get("created") if isinstance(prior.get("created"), dict) else {}
         for key, relatives in created_now.items():
             if key == "_shared" or key in installed_hosts:
                 created[key] = sorted(set(created.get(key, [])) | set(relatives))
         prior.update({"version": "1.0", "hosts": sorted(set(prior.get("hosts", [])) | set(installed_hosts)),
-                      "source": str(source), "skill_names": selected_skills, "created": created})
+                      "source": str(source), "skill_names": selected_skills, "created": created,
+                      "mcp_hosts": sorted(mcp_hosts)})
         manifest.write_text(json.dumps(prior, indent=2) + "\n", encoding="utf-8")
     return actions
 
@@ -923,17 +953,17 @@ def _emit(name: str, data: dict, as_json: bool) -> None:
 def _doctor_state(home: Path, detected: dict) -> dict:
     cli = home / ".local" / "bin" / "tracectl"
     roots = [home / relative for host in HOSTS for relative in _skills_roots(host)]
-    helper = next((root / "trace_runtime" / "scripts" / "full_pass.py" for root in roots
-                   if (root / "trace_runtime" / "scripts" / "full_pass.py").is_file()), None)
+    runtime = next((root / "trace_runtime" for root in roots
+                    if (root / "trace_runtime" / "mcp_server.py").is_file()), None)
     python = shutil.which("python3")
-    current = bool(cli.is_file() and helper and python)
+    current = bool(cli.is_file() and runtime and python)
     existing = [name for name, row in detected.items() if row["detected"] and not row["disabled"]]
     missing = [f"{name}: {entry}" for name, row in detected.items() for entry in row["missing"]]
     if not cli.is_file(): missing.append("tracectl CLI missing from ~/.local/bin/tracectl")
-    if not helper: missing.append("Trace shared helper bundle missing from host skills")
+    if not runtime: missing.append("Trace shared runtime bundle missing from host skills")
     if not python: missing.append("python3 is not on PATH")
     fixes = [f"tracectl init --host {name}" for name in existing if detected[name]["missing"]]
-    if not cli.is_file() or not helper:
+    if not cli.is_file() or not runtime:
         fixes.append("python3 cli/trace_runtime/scripts/tracectl init --host auto")
     advice = ["Harness allow-rule: permit `tracectl` once."]
     advice.extend(f"{name} is disabled ({row['disabled_reason']}); use tracectl init --enable-host {name}, then tracectl init --host {name}."
@@ -942,7 +972,7 @@ def _doctor_state(home: Path, detected: dict) -> dict:
             "hosts": detected, "missing": missing, "fixes": sorted(set(fixes)), "advice": advice,
             "allow_rule": "tracectl", "cli_name": "tracectl", "version": (_runtime_root() / "VERSION").read_text().strip(),
             "python3": python, "tracectl_installed": str(cli) if cli.is_file() else None,
-            "helpers_scripts_dir": str(helper.parent) if helper else None,
+            "runtime_dir": str(runtime) if runtime else None,
             "local_bin_on_path": any(Path(p).expanduser().resolve() == cli.parent.resolve() for p in os.environ.get("PATH", "").split(os.pathsep) if p)}
 
 
@@ -1047,7 +1077,10 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         hosts = [n for n, row in detected.items() if row["detected"] and not row["disabled"]] if args.host == "auto" else list(HOSTS) if args.host == "all" else [name for name in args.host.split(",") if name]
         if any(n not in HOSTS for n in hosts): parser.error("unknown host")
         selected_skills = [value for value in args.skills.split(",") if value] if args.skills else None
-        actions = [] if args.project_only else init_hosts(hosts, home, dry_run=args.dry_run, skills=selected_skills)
+        try:
+            actions = [] if args.project_only else init_hosts(hosts, home, dry_run=args.dry_run, skills=selected_skills)
+        except (RuntimeError, ValueError) as exc:
+            parser.error(str(exc))
         actions.extend(f"skipped {name}: Trace host opt-out is active" for name, row in detected.items()
                        if row["detected"] and row["disabled"] and args.host in {"auto", "all", name})
         if args.project:
@@ -1102,6 +1135,7 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
     except (OSError, ValueError, AttributeError):
         prior_manifest, installed_hosts = {}, set() if project_only else set(hosts)
     created = prior_manifest.get("created") if isinstance(prior_manifest.get("created"), dict) else {}
+    mcp_hosts = set(prior_manifest.get("mcp_hosts", []))
     remaining_hosts = installed_hosts if project_only else installed_hosts - set(hosts)
     actions = []
     if args.purge_records:
@@ -1110,6 +1144,10 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         else:
             actions.extend(_purge_record_actions(home, args.project.expanduser().resolve() if args.project else None, dry=False))
     for host in hosts:
+        if host in mcp_hosts:
+            actions.append(remove_mcp(host, home, dry_run=args.dry_run))
+        elif host in MCP_HOSTS:
+            actions.append(f"{host}: MCP entry was not installed by Trace; left unchanged")
         for relative_rule in HOSTS[host]["rules"]:
             rule_path = home / relative_rule
             if args.dry_run:
@@ -1132,6 +1170,7 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         if HOSTS[host].get("hook"):
             if args.dry_run: actions.append(f"would remove Trace {host} hook registrations from {_host_hook_path(host, home)}")
             else: _remove_global_hooks(host, home)
+        mcp_hosts.discard(host)
     if "cursor" in hosts and "cursor" not in remaining_hosts: actions.append(_move_to_trash(home / ".cursor" / "plugins" / "local" / "trace", home, args.dry_run))
     if any(name in hosts for name in ("codex", "claude")) and not any(name in remaining_hosts for name in ("codex", "claude")):
         actions.append(_move_to_trash(home / ".trace-plugins" / "marketplace", home, args.dry_run))
@@ -1148,7 +1187,8 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         marker = home / ".trace" / "skills_source.txt"
         if marker.is_file(): actions.append(_move_to_trash(marker, home, False, installed_metadata=True))
     elif not args.dry_run and not project_only and manifest.is_file():
-        prior_manifest.update({"version": "1.0", "hosts": sorted(remaining_hosts), "created": created})
+        prior_manifest.update({"version": "1.0", "hosts": sorted(remaining_hosts), "created": created,
+                               "mcp_hosts": sorted(mcp_hosts)})
         manifest.write_text(json.dumps(prior_manifest, indent=2) + "\n", encoding="utf-8")
     if args.project:
         if args.dry_run: actions.append(f"would remove project Trace wiring: {args.project}")

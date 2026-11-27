@@ -11,6 +11,14 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class PluginSyncTests(unittest.TestCase):
+    def test_host_skill_mirrors_do_not_ship_tracectl_or_legacy_helper_commands(self):
+        for root in (ROOT / ".agents/skills/trace_runtime",
+                     ROOT / ".agents/plugins/trace/skills/trace_runtime"):
+            scripts = root / "scripts"
+            self.assertTrue((root / "mcp_server.py").is_file(), str(root))
+            files = sorted(path.name for path in scripts.iterdir() if path.is_file())
+            self.assertEqual(files, ["_runtime_path.py"], str(root))
+
     def test_generated_artifacts_are_current_or_in_protected_patch(self):
         with tempfile.TemporaryDirectory() as directory:
             patch = Path(directory) / "protected.patch"

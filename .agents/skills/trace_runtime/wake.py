@@ -11,12 +11,11 @@ import shlex
 from typing import Any
 
 
-def session_cue(identifier: str, cli: str, *, late: bool = False) -> str:
+def session_cue(identifier: str, cli: str = "", *, late: bool = False) -> str:
     """The one SessionStart line, identical for every host."""
     session = shlex.quote(identifier)
-    note = json.dumps({"pid": "PID"}).replace('"PID"', "PID")
     line = (f"Trace session {identifier}: record any process that may outlive this session with "
-            f"`{cli} note-workload --session-id {session} --file -` and {note}. Add \"keep\": true only if "
+            f"the Trace MCP tool `trace_note_workload` (session_id={session}, pid=PID). Set keep=true only if "
             "the user asks. If work changes a persistent resource, use Trace's session-end skill before "
             "finishing to review it with the project docs; hooks handle eligible processes only.")
     return line + (" This session opened late." if late else "")
