@@ -26,6 +26,8 @@ class MCPConfigTests(unittest.TestCase):
                 self.assertIn("trace_runtime.mcp_server", data["mcpServers"]["trace"]["args"])
                 self.assertEqual(data["mcpServers"]["trace"]["env"]["UV_CACHE_DIR"],
                                  str(home / "Library/Caches/Trace/uv"))
+                self.assertEqual(data["mcpServers"]["trace"]["env"]["UV_PYTHON_PREFERENCE"],
+                                 "only-managed")
                 self.assertIn("removed", remove("cursor", home))
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(data["mcpServers"], {"other":{"url":"https://example.test/mcp"}})
@@ -55,6 +57,8 @@ class MCPConfigTests(unittest.TestCase):
                 self.assertEqual(path.read_text(encoding="utf-8"), first)
                 parsed = tomllib.loads(first)
                 self.assertIn("trace_runtime.mcp_server", parsed["mcp_servers"]["trace"]["args"])
+                self.assertEqual(parsed["mcp_servers"]["trace"]["env"]["UV_PYTHON_PREFERENCE"],
+                                 "only-managed")
                 self.assertIn("removed", remove("codex", home))
             final = path.read_text(encoding="utf-8")
             self.assertEqual(tomllib.loads(final), tomllib.loads(initial))
@@ -69,6 +73,8 @@ class MCPConfigTests(unittest.TestCase):
                 self.assertIn("configured", configure("claude", home))
                 first = json.loads(path.read_text(encoding="utf-8"))
                 self.assertIn("trace_runtime.mcp_server", first["mcpServers"]["trace"]["args"])
+                self.assertEqual(first["mcpServers"]["trace"]["env"]["UV_PYTHON_PREFERENCE"],
+                                 "only-managed")
                 self.assertIn("already configured", configure("claude", home))
                 self.assertIn("removed", remove("claude", home))
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), original)
