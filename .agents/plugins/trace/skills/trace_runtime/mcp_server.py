@@ -1,12 +1,14 @@
-"""Local stdio MCP adapter for Trace agent workflows.
+"""Local stdio MCP adapter for Trace agent workflows and project records.
 
-The server exposes retrieval and validated memory writes only. It does not
-select an applicable recommendation or execute a project resource action.
+Project setup and memory lifecycle tools manage Trace-owned project state.
+The agent still uses native OS tools for project resource actions.
 """
 
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,9 +24,10 @@ from .memory import current_items, read_events
 mcp = MCPServer(
     "Trace",
     instructions=(
-        "Trace provides project status, session/workload bookkeeping, preferences, review, and "
-        "shared project guidance. Use these tools for Trace records. Resource actions remain "
-        "with the agent's native OS tools. No Trace tool performs or authorizes resource actions."
+        "Trace provides project setup/removal, project status, session/workload bookkeeping, "
+        "preferences, review, and shared project guidance. Use these tools for Trace records. "
+        "The memory-clear tool moves only the explicitly named project's memory directory to "
+        "macOS Trash. Other project resource actions remain with the agent's native OS tools."
     ),
 )
 
@@ -135,6 +138,18 @@ class SetupCueResponse(BaseModel):
     changed_path: str | None = None
 
 
+class ProjectLifecycleResponse(BaseModel):
+    ok: bool
+    project_path: str
+    status: str
+    actions: list[str] = Field(default_factory=list)
+    retained_records: list[str] = Field(default_factory=list)
+    trash_path: str | None = None
+
+
+MCPHost = Literal["codex", "cursor", "claude"]
+
+
 class PreferenceUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["default", "record_only"] | None = None
@@ -143,6 +158,70 @@ class PreferenceUpdate(BaseModel):
     suppress_item_id: str | None = None
     unsuppress_location: str | None = None
     unsuppress_item_id: str | None = None
+
+
+@mcp.tool(name="trace_setup_project", title="Set up Trace for a project",
+          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
+def trace_setup_project(project_path: str, agent: MCPHost, mode: Literal["local", "standard"] = "local") -> ProjectLifecycleResponse:
+    """Install Trace's project rule, session hooks and project registration for the current agent.
+
+    This does not install or change global coding-agent plugins. Use the app's
+    Setup instructions for that first-time host installation.
+    """
+    try:
+        from .cli_contract import configure_project
+        from .project_root import default_index_path
+        root = Path(project_path).expanduser().resolve(strict=True)
+        actions = configure_project(Path.home(), root, [agent], mode, index_path=default_index_path())
+        return ProjectLifecycleResponse(ok=True, project_path=str(root), status="configured", actions=actions)
+    except (SchemaError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(name="trace_remove_project", title="Remove Trace from a project",
+          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+def trace_remove_project(project_path: str) -> ProjectLifecycleResponse:
+    """Remove Trace's project wiring and app registration; keep project memories and session history."""
+    try:
+        from .cli_contract import unconfigure_project
+        from .project_root import default_index_path
+        root, _, _ = _configured_project(project_path)
+        actions = unconfigure_project(Path.home(), root, index_path=default_index_path())
+        return ProjectLifecycleResponse(
+            ok=True, project_path=str(root), status="removed",
+            actions=actions, retained_records=[str(root / ".trace" / "memory"), str(root / ".trace" / "sessions")],
+        )
+    except (SchemaError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(name="trace_clear_project_memory", title="Clear project memories",
+          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+def trace_clear_project_memory(project_path: str) -> ProjectLifecycleResponse:
+    """Move only this configured project's Item / Actions memory directory to macOS Trash.
+
+    Project setup, preferences, session history, global Trace records, and other
+    projects are preserved. The request must explicitly ask to clear this
+    project's memories; the tool never permanently deletes the directory.
+    """
+    try:
+        from .trash import fingerprint, move_to_trash
+        root, entry, memory = _configured_project(project_path)
+        expected = root / ".trace" / "memory"
+        if memory != expected.resolve():
+            raise SchemaError("memory is stored at a nonstandard project path; refusing to clear an ambiguous location")
+        relative = ".trace/memory"
+        if not expected.exists() and not expected.is_symlink():
+            return ProjectLifecycleResponse(ok=True, project_path=str(root), status="already_clear")
+        destination = move_to_trash(
+            root, relative, consent=[relative], expected_fingerprint=fingerprint(expected),
+            mode="macos", enforce_project_mode=False, enforce_git_guards=False, allow_trace_records=True,
+        )
+        return ProjectLifecycleResponse(ok=True, project_path=str(root), status="moved_to_trash",
+                                        actions=[f"moved project memory to macOS Trash: {expected}"],
+                                        trash_path=str(destination))
+    except (SchemaError, OSError, ValueError, RuntimeError) as exc:
+        raise ToolError(str(exc)) from exc
 
 
 @mcp.tool(name="trace_record_setup_change", title="Record setup change",

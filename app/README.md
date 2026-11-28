@@ -1,8 +1,24 @@
 # Trace.app
 
-Native SwiftUI macOS app; minimum target macOS 14. The app is a local project and memory browser, setup surface, and agent-assisted review client. It does not authorize or perform cleanup.
+Trace.app is the first-run setup and ongoing project/insights surface for Trace on macOS 14+. Its build embeds the installer payload in `Contents/Resources/TraceInstaller`; first launch does not require a separate Trace checkout or a preinstalled Trace CLI. The app installs selected agent skills and MCP configuration, then configures selected projects. Coding agents use Trace MCP for project operations; the app uses the local versioned `tracectl` JSON contract for its own read model and settings.
 
-## Build
+## First launch
+
+1. Install and open Trace.app. Setup detects Codex, Cursor, and Claude Code.
+2. Select the agents and Trace workflows to install. `/trace` is always included because it provides setup, insights, clear-memory, and remove-project operations.
+3. Select projects and guardrails, then choose **Save & Start**. Setup installs the agent integration and adds each project. An error remains visible in Setup so installation can be retried.
+4. Restart selected agent clients when requested. In a project, invoke `/trace` for setup, guidance, insights, memory clearing, or removal. Use Trace.app for the project list and Insights.
+
+The installer configures each host's native MCP settings. It reports missing `uv`, unsupported MCP registration, or a conflicting host configuration as setup errors rather than claiming the agent is connected. There is no `tracectl` fallback in the skills. The app can also copy a project-specific setup prompt for a coding-agent terminal/app when the agent must perform project setup itself.
+
+## Project operations
+
+- **Add/connect:** use Setup or the project `+` action. Select the agent integrations, then configure the exact project.
+- **Remove Trace from a project:** disconnects project rules/hooks and app registration. Project memory and session history remain so the project can be reconnected.
+- **Clear project memories:** available only when explicitly requested for the exact project. The MCP tool moves only `.trace/memory` to macOS Trash; it preserves setup, preferences, sessions, and other projects.
+- **Insights and management:** the app displays local project/session insights, configured agents, preferences, and project actions. It does not execute project resource cleanup.
+
+## Build and install
 
 ```bash
 cd app
@@ -11,47 +27,12 @@ xcodegen generate
 open Trace.xcodeproj    # Run (⌘R) on My Mac
 ```
 
-For local dogfood installation or packaging, see `scripts/install-app.sh` and `scripts/package-dmg.sh` at the repository root. An approved install moves the exact prior build Products directory and `/Applications/Trace.app` bundle to macOS Trash after fingerprint checks, then installs and launches the new version. Rebuilding a DMG moves only its prior exact staging directory and DMG file to Trash before replacing them. `TRACE_BUILD_DIR` selects the DMG output directory. The shared never-delete rule still protects all other Applications and paths inside the Trace bundle ([ADR-0061](../docs/adr/0061-trash-managed-trace-app-updates.md)).
-
-## First launch
-
-Install the Trace CLI and selected skills before opening the app. From a Trace checkout, run `./scripts/install-skills.sh --host auto` (or select a host explicitly). Then open Trace: Setup detects supported agents, lets you choose skills and project roots, and uses the same `tracectl init` installer to configure them. If an install step fails, Setup stays open and shows the error so you can fix it and retry.
-
-## Current surfaces
-
-### User action inventory and CLI migration
-
-The app retains its existing user actions while `tracectl` owns the project read model and resource operations. Swift decodes contract JSON and presents it; it does not scan project roots, parse memory Markdown, mirror mode, or persist suppressions.
-
-| Action | Before CLI migration | `tracectl` route | Status |
-| --- | --- | --- | --- |
-| Select agents, skills, project roots, protected paths, and background review | `SetupDraft`, `ProjectDiscovery`, and Swift settings persistence | `tracectl init --host HOST --skills LIST --json`; `tracectl prefs app-set --key KEY --value JSON --json` | Migrated via tracectl |
-| Configure or unconfigure a selected project | Swift project installer and direct project index writes | `tracectl init --project PATH --project-only --host HOST --mode local --json`; `tracectl uninstall --project PATH --json` | Migrated via tracectl |
-| Read Home projects, Item / Actions, sessions, activity, Decide-later, and totals | Swift Markdown/JSONL parsers and local activity projection | `tracectl status --json` (or `tracectl status --project PATH --json`) | Migrated via tracectl |
-| Scan for project suggestions and unconfigured discoveries | Swift `ProjectDiscovery` filesystem scanner | `tracectl projects scan --json` | Migrated via tracectl |
-| Dismiss, restore, or stop tracking a project | Swift discovery state and index writes | `tracectl projects dismiss|restore|untrack --path PATH --json` | Migrated via tracectl |
-| Change a project's Record only / Clean up mode | Swift project preference mirror and reconciliation writes | `tracectl prefs set-mode --project PATH --mode MODE --json`; project wiring through `tracectl init` | Migrated via tracectl |
-| Ignore an Item / Actions row, restore it, or view ignored rows | Swift suppression-key expansion and preference-file reads/writes | `tracectl prefs suppress-item|unsuppress|get --project PATH ... --json` | Migrated via tracectl |
-| Keep a workload kind | Swift project preference writer | `tracectl prefs keep-workload --project PATH --kind KIND --json` | Migrated via tracectl |
-| Read item memory and revise its instruction | Swift memory parser and writer | `tracectl status --project PATH --json`; `tracectl memory set --project PATH --item ID --base-event-id EVENT_ID --json` | Migrated via tracectl |
-| Inspect cleanup proposals and outcomes | Informational UI assembled from local memory files | `tracectl status --json`; consent and enactment remain harness-owned under ADR-0058 | Migrated via tracectl |
-| Change app appearance | `AppDatabase` setting | No CLI route; appearance is local UI state | app-only UI (appearance) |
-
-The current CLI boundary is `TraceCLIClient`: it resolves the installed `~/.local/bin/tracectl` first, accepts `TRACECTL_PATH` as an explicit fallback, applies a timeout, ignores unknown JSON fields, and rejects unsupported contract major versions. Native SwiftUI remains the presentation layer. The app does not carry ACP/app-server review adapters, project discovery/file parsing, duplicated mode or suppression writes, or app-side Trash execution.
-
-- **Setup:** four-step setup for agents and their skills, project roots, guardrails, and saving configuration. It has no fixed storage-category selector; agent memory determines tracked items.
-- **Projects:** each tracked project has a direct sidebar destination. The native window title identifies the selected project. Item / Actions appear directly on the canvas with quiet separators rather than one enclosing card. Project path, configured agents, and mode explanation appear in the project-info popover. Mode changes, ignored-item restoration, unconfigure, detailed memory, and row actions remain available. Unconfigured discoveries stay in Settings. Project behavior follows [ADR-0091](../docs/adr/0091-compact-project-detail.md).
-- **Insights:** reads the composed `insights` block from `tracectl status` and shows the design layout: KPI strip, Mac Idle Baseline ring, sessions-by-agent bars, and a recent session outcomes table. Project, Period, and Agent filters stay in one compact row. Gains remain reliable baseline returns, in-tolerance readings, stopped session-owned workloads, and approved known-size Trash moves. Misses, partial/unscored sessions, kept workloads, setup cues, footprint readings, and token estimates stay out. Trash volume is labeled as moved to Trash, never as free space gained.
-- **Local refresh:** calls `tracectl projects scan --json` for suggestions/discoveries and `tracectl status --json` for Home while the app is active. These are local CLI reads and do not invoke an agent. Refresh runs quietly without a persistent toolbar spinner; failures retain an explicit retry state.
-- **Item editing:** each row opens its detailed memory for reading and editing through the selected agent, which appends an item-memory revision. The Home action summary is read-only; the app does not directly edit skill-owned memory.
-- **Settings:** appearance (System, Light, Dark), selected roots and opt-outs, an Unconfigured projects discovery list, agent and per-agent skill preferences, and protected paths. Retention and decide-later notification controls are not exposed because no corresponding runtime behavior is implemented.
-- **Window controls:** Insights is the first sidebar destination; each project opens directly from the Projects section. Settings is available through the app menu and standard macOS Settings command. Automatic refresh stays quiet without a persistent toolbar spinner; failures retain the last known-good view and provide an explicit retry action. With no prior snapshot, the app shows an unavailable state instead of reporting no records. Status decoding errors identify the failing field, and historical numeric process IDs normalize to strings. Keep sidebar selection and symbols on Trace's cobalt accent. Scrollable surfaces use system scroll behavior.
+The Xcode build stages the installer payload using `scripts/stage_app_installer.py`. For local dogfood installation or packaging, see `scripts/install-app.sh` and `scripts/package-dmg.sh` at the repository root. Replacing the managed app bundle moves that exact prior bundle to macOS Trash after fingerprint checks. `TRACE_DERIVED_DATA` selects a separate Xcode build directory for app installation; `TRACE_BUILD_DIR` selects the DMG output directory.
 
 ## Data ownership
 
-- Inputs: `~/.trace/index.md` (or legacy `index.json`) and each configured project's `.trace/memory/` and deferred-choice file.
-- App-owned state: `~/Library/Application Support/Trace/`, including SQLite settings, journals, and run history.
-- Project skills own Item / Actions memory and project index updates. The app owns its database; neither writer should overwrite the other's records.
-- `.trace/` is local project state and is not a cleanup target.
+- Project instructions and session records live under each project's `.trace/` directory.
+- App presentation settings and journals live under `~/Library/Application Support/Trace/`.
+- The app bundle contains executable installer/runtime source, not project data. Uninstalling the app does not remove agent integrations or project records; remove those through the agent integration or the dedicated host uninstall flow.
 
-Current behavior is implemented across `TraceStore` (contract decoding), `TraceCLIClient`, `SessionSupervisor`, and the services listed in the action inventory. Product history and superseded designs are indexed in [ADRs](../docs/adr/README.md).
+The app's native read boundary is `TraceCLIClient`; agent project operations use the MCP server in `cli/trace_runtime/mcp_server.py`. `scripts/check-app.py` compiles and runs the Swift acceptance checks with an isolated fixture.

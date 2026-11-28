@@ -78,7 +78,7 @@ final class AppModel: ObservableObject {
         let supervisor = SessionSupervisor()
         self.store = store
         self.supervisor = supervisor
-        self.destination = store.hasCompletedSetup ? .home : .setup
+        self.destination = store.hasCompletedSetup && TraceCLIClient.executablePath() != nil ? .home : .setup
         self.setupDraft = SetupDraft.from(store: store)
 
         store.objectWillChange.sink { [weak self] _ in
@@ -133,6 +133,12 @@ final class AppModel: ObservableObject {
         for window in NSApp.windows {
             window.makeKeyAndOrderFront(nil)
         }
+    }
+
+    func openSetup() {
+        setupDraft = SetupDraft.from(store: store)
+        setupDraft.step = 0
+        destination = .setup
     }
 
     /// Scans for unconfigured repositories with heavy storage footprints.
@@ -366,15 +372,8 @@ final class AppModel: ObservableObject {
         isInstallingTracectl = true
         defer { isInstallingTracectl = false }
         tracectlStatusMessage = nil
-
-        if let installed = TraceCLIClient.executablePath() {
-            do {
-                _ = try await TraceCLIClient(pathOverride: installed).runJSON(["init", "--host", "auto", "--json"], timeout: 120)
-                tracectlStatusMessage = "Installed"
-                await store.refreshAutomatically()
-            } catch {
-                tracectlStatusMessage = error.localizedDescription
-            }
+        guard !setupDraft.enabledAgents.isEmpty else {
+            tracectlStatusMessage = "Select at least one supported agent first."
             return
         }
 
@@ -383,25 +382,31 @@ final class AppModel: ObservableObject {
             return
         }
 
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Install"
-        panel.begin { [weak self] response in
-            guard response == .OK, let url = panel.url, let self else { return }
-            let candidate = url.appendingPathComponent("cli/tracectl").path
-            Task { @MainActor in
-                if FileManager.default.isExecutableFile(atPath: candidate) || FileManager.default.fileExists(atPath: candidate) {
-                    await self.runTracectlInstaller(at: candidate)
-                } else {
-                    self.tracectlStatusMessage = "Could not find cli/tracectl in selected folder."
+        if let installed = TraceCLIClient.executablePath() {
+            do {
+                for agent in setupDraft.enabledAgents.sorted(by: { $0.rawValue < $1.rawValue }) {
+                    let skills = ["trace"] + (setupDraft.skillsByAgent[agent]?.skillDirectoryNames ?? [])
+                    _ = try await TraceCLIClient(pathOverride: installed).runJSON(
+                        ["init", "--host", agent.cliHost, "--skills", skills.joined(separator: ","), "--json"],
+                        timeout: 120
+                    )
                 }
+                tracectlStatusMessage = "Installed"
+                await store.refreshAutomatically()
+            } catch {
+                tracectlStatusMessage = error.localizedDescription
             }
+            return
         }
+
+        tracectlStatusMessage = "Trace's bundled installer could not be found. Reinstall Trace.app."
     }
 
     private func findLocalTracectlSource() -> String? {
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("TraceInstaller/cli/tracectl").path,
+           FileManager.default.fileExists(atPath: bundled) {
+            return bundled
+        }
         var candidates: [String] = store.settings.selectedRoots
         let home = NSHomeDirectory()
         candidates.append("\(home)/projects/trace")
@@ -421,24 +426,30 @@ final class AppModel: ObservableObject {
     }
 
     private func runTracectlInstaller(at scriptPath: String) async {
+        let plans = setupDraft.enabledAgents.sorted { $0.rawValue < $1.rawValue }.map { agent in
+            (agent, ["trace"] + (setupDraft.skillsByAgent[agent]?.skillDirectoryNames ?? []))
+        }
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let process = Process()
-                    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-                    process.arguments = ["python3", scriptPath, "init", "--host", "auto", "--json"]
-                    let errPipe = Pipe()
-                    process.standardOutput = Pipe()
-                    process.standardError = errPipe
                     do {
-                        try process.run()
-                        process.waitUntilExit()
-                        if process.terminationStatus == 0 {
-                            continuation.resume()
-                        } else {
-                            let msg = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Install failed"
-                            continuation.resume(throwing: NSError(domain: "TraceCLI", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: msg]))
+                        for (agent, skills) in plans {
+                            let process = Process()
+                            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                            process.arguments = ["python3", scriptPath, "init", "--host", agent.cliHost,
+                                                 "--skills", skills.joined(separator: ","), "--json"]
+                            let errPipe = Pipe()
+                            process.standardOutput = FileHandle.nullDevice
+                            process.standardError = errPipe
+                            try process.run()
+                            process.waitUntilExit()
+                            guard process.terminationStatus == 0 else {
+                                let msg = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "Install failed"
+                                continuation.resume(throwing: NSError(domain: "TraceCLI", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: msg]))
+                                return
+                            }
                         }
+                        continuation.resume()
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -535,7 +546,7 @@ final class AppModel: ObservableObject {
                 _ = try await TraceCLIClient().runJSON(["init", "--host", "auto", "--json"], timeout: 120)
             } else {
                 for agent in draft.enabledAgents {
-                    let skills = draft.skillsByAgent[agent]?.skillDirectoryNames ?? []
+                    let skills = ["trace"] + (draft.skillsByAgent[agent]?.skillDirectoryNames ?? [])
                     var install = ["init", "--host", agent.cliHost, "--json"]
                     install += ["--skills", skills.joined(separator: ",")]
                     _ = try await TraceCLIClient().runJSON(install, timeout: 120)
@@ -645,7 +656,7 @@ struct SetupDraft {
         codexVersion = codex.0
         codexStatus = codex.1
         for kind in AgentKind.allCases {
-            if status(for: kind) != .unsupported {
+            if AgentKind.traceMCPHosts.contains(kind), status(for: kind) != .unsupported {
                 enabledAgents.insert(kind)
             }
         }
@@ -660,7 +671,7 @@ struct SetupDraft {
         d.skillsByAgent[.cursor] = store.skillsOptIn[.cursor]
         d.skillsByAgent[.codex] = store.skillsOptIn[.codex]
         let saved = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
-        d.enabledAgents = Set(saved.isEmpty ? AgentKind.allCases : saved)
+        d.enabledAgents = Set((saved.isEmpty ? Array(AgentKind.traceMCPHosts) : saved).filter(AgentKind.traceMCPHosts.contains))
         d.preferredAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
         d.projectPaths = store.settings.selectedRoots
         d.neverTouch = store.settings.neverTouch
@@ -711,6 +722,8 @@ extension Notification.Name {
 }
 
 extension AgentKind {
+    static let traceMCPHosts: Set<AgentKind> = [.codex, .cursor, .claude]
+
     var cliHost: String {
         switch self {
         case .windsurf: return "devin"

@@ -56,14 +56,34 @@ struct InsightsView: View {
                             title: "Could not load local files",
                             detail: error,
                             primaryTitle: "Try again",
-                            primaryAction: { Task { await store.refreshAutomatically() } }
+                            primaryAction: { Task { await store.refreshAutomatically() } },
+                            secondaryTitle: "Open setup",
+                            secondaryAction: { model.openSetup() }
                         )
                     }
 
                     if !snapshot.hasSessions && snapshot.kpis.isEmpty && store.insights == nil {
                         if store.loadError == nil {
-                            ContentUnavailableView("No session records", systemImage: "clock")
+                            if store.projects.isEmpty {
+                                VStack(spacing: TraceSpace.md) {
+                                    ContentUnavailableView(
+                                        "Add your first project",
+                                        systemImage: "folder.badge.plus",
+                                        description: Text("Choose a project to connect it to your coding agents and start collecting project insights.")
+                                    )
+                                    Button {
+                                        model.addNewProjectFromSidebar()
+                                    } label: {
+                                        Label("Add project", systemImage: "plus")
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(TraceColor.brand)
+                                }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                ContentUnavailableView("No session records", systemImage: "clock")
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            }
                         } else {
                             ContentUnavailableView(
                                 "Insights unavailable",

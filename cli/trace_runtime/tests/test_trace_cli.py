@@ -35,7 +35,7 @@ class TraceCliTests(unittest.TestCase):
     def _fixture_trash_path(self, home: Path) -> str:
         tools = home / "test-tools"; tools.mkdir(exist_ok=True)
         swift = tools / "swift"
-        swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute()\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+        swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).resolve()\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
         swift.chmod(0o755)
         return f"{tools}:{os.environ.get('PATH', '')}"
 
@@ -189,7 +189,7 @@ class TraceCliTests(unittest.TestCase):
             # The fake `swift` boundary redirects the macOS Trash operation into this fixture.
             fakebin = home / "test-tools"; fakebin.mkdir()
             swift = fakebin / "swift"
-            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).resolve(); assert s.resolve().is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
             swift.chmod(0o755)
             uninstall = self._contract_command("uninstall", home, "--host", "cursor", "--project", str(project), "--json", path=f"{fakebin}:{os.environ.get('PATH','')}")
             self.assertEqual(uninstall.returncode, 0, uninstall.stderr + uninstall.stdout)
@@ -245,7 +245,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertTrue((project / ".trace" / "skills" / "trace_runtime" / "scripts" / "tracectl").is_file())
             fakebin = home / "test-tools"; fakebin.mkdir()
             swift = fakebin / "swift"
-            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).resolve(); assert s.resolve().is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
             swift.chmod(0o755)
             removed = self._contract_command("uninstall", home, "--project", str(project), "--json",
                                              path=f"{fakebin}:{os.environ.get('PATH','')}")
@@ -633,7 +633,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertTrue(record.exists())
             fakebin = home / "test-tools"; fakebin.mkdir()
             swift = fakebin / "swift"
-            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).absolute(); assert s.is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
+            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).resolve(); assert s.resolve().is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
             swift.chmod(0o755)
             purge = self._contract_command("uninstall", home, "--purge-records", "--yes", "--json", path=f"{fakebin}:{os.environ.get('PATH','')}")
             self.assertEqual(purge.returncode, 0, purge.stderr + purge.stdout)

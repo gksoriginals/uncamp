@@ -4,12 +4,14 @@ This guide describes the implementation in this repository: the macOS app, agent
 
 ## System shape
 
-Trace has three cooperating layers:
+Trace has four cooperating layers:
 
 1. **Agent-facing layer:** the `trace`, `trace-hygienic-setup`, `trace-session-end`, and `trace-memory-writer` skills provide instructions to the coding-agent harness. Host adapters receive lifecycle events and enqueue small cues.
 2. **Local runtime:** `cli/trace_runtime/` contains the MCP server, app CLI contract, and Python code for project state, session lifecycle, measurements, resource identities, safety checks, recovery, and memory records.
 3. **macOS app:** `app/Trace/` is a SwiftUI window app. Its `TraceCLIClient` calls `tracectl` with JSON, and `TraceStore` projects the response into UI models. The app owns its own settings and presentation database; it is not the writer for project memory or session records.
-4. **Agent MCP interface:** `cli/trace_runtime/mcp_server.py` exposes project status, session status, insights, review, workload bookkeeping, preferences, setup cues and shared guidance/outcome recording to Codex, Cursor and Claude Code desktop and terminal clients. Resource actions stay with the agent's native tools. Host lifecycle hooks call shared runtime code directly.
+4. **Agent MCP interface:** `cli/trace_runtime/mcp_server.py` exposes project setup/removal, exact project-memory clearing, project status, session status, insights, review, workload bookkeeping, preferences, setup cues and shared guidance/outcome recording to Codex, Cursor and Claude Code desktop and terminal clients. Project memory clearing moves only `.trace/memory` to macOS Trash; other resource actions stay with the agent's native tools. Host lifecycle hooks call shared runtime code directly.
+
+Trace.app embeds the installer source under `Contents/Resources/TraceInstaller`, so first-run setup does not depend on a separate checkout. Setup installs the always-available `/trace` workflow and the selected workflows, registers MCP with the chosen supported hosts, and then connects selected projects. The app continues to use the versioned CLI contract for its own read model and settings. Agents do not use that CLI.
 
 The runtime is deliberately not a resource classifier. The coding-agent harness decides which resources matter, investigates unfamiliar resources, reads user context, and chooses any proposed action. The runtime supplies measurements, lifecycle provenance, stable identities, policy checks, and recordkeeping.
 
@@ -41,7 +43,7 @@ The app can configure a discovered project, set its mode, suppress or restore it
 
 `cli/trace_runtime/contracts.py` defines the versioned JSON schemas (`trace.cli/*`, currently contract version 1.4); `cli/trace_runtime/cli_contract.py` implements the native app and installer commands: `init`, `status`, `projects`, `doctor`, `uninstall`, `prefs`, and `memory`. Contract errors use a command envelope with an error code and message. The `tracectl` command rejects agent operation commands; coding agents use MCP.
 
-Agent project operations are MCP tools defined in `mcp_server.py`. The CLI remains limited to installation, app projection, and app preference/memory editing. Host lifecycle hooks call runtime functions directly; no agent-facing plugin command protocol is installed or invoked. The app validates the CLI JSON envelope and contract major version; it does not import Python modules or read private session files.
+Agent project operations are MCP tools defined in `mcp_server.py`, including `trace_setup_project`, `trace_remove_project`, and `trace_clear_project_memory`. The CLI remains limited to installation, app projection, and app preference/memory editing. Host lifecycle hooks call runtime functions directly; skills do not invoke `tracectl`. The app validates the CLI JSON envelope and contract major version; it does not import Python modules or read private session files.
 
 ### Skills, installation and host adapters
 

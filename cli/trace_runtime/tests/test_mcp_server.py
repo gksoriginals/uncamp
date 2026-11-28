@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,11 +24,17 @@ from trace_runtime.project_root import upsert_project
 @unittest.skipIf(Client is None, "install cli/trace_runtime/mcp-requirements.txt for MCP protocol checks")
 class MCPServerTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        build = Path(__file__).resolve().parents[3] / "build"
+        build.mkdir(exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(dir=build, prefix="mcp-fixture-")
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
         self.root = self.base / "project"
         self.root.mkdir()
+        subprocess.run(["git", "init", "--quiet", str(self.root)], check=True)
+        (self.root / ".trace").mkdir()
+        (self.root / ".trace" / "preferences.json").write_text(
+            '{"schema_version":1,"configured":true,"mode":"default"}\n', encoding="utf-8")
         self.trace_home = self.base / "trace-home"
         self.trace_home.mkdir()
         self.memory = self.root / ".trace" / "memory"
@@ -35,13 +42,29 @@ class MCPServerTests(unittest.TestCase):
         upsert_project(self.index, project_id="mcp-fixture", memory_dir=self.memory,
                        display_name="MCP fixture", roots=[str(self.root)])
         self.project_source = Path(__file__).resolve().parents[2]
+        self.fake_bin = self.base / "bin"
+        self.fake_bin.mkdir()
+        self.fake_trash = self.base / "trash"
+        fake_swift = self.fake_bin / "swift"
+        fake_swift.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, shutil, sys\n"
+            f"target = pathlib.Path({str(self.fake_trash)!r}) / pathlib.Path(sys.argv[2]).name\n"
+            "target.parent.mkdir(parents=True, exist_ok=True)\n"
+            "shutil.move(sys.argv[2], target)\n"
+            "print(target)\n",
+            encoding="utf-8",
+        )
+        fake_swift.chmod(0o755)
 
     def client(self):
         server = StdioServerParameters(
             command=sys.executable,
             args=["-m", "trace_runtime.mcp_server"],
             env={
+                "HOME": str(self.trace_home),
                 "TRACE_HOME": str(self.trace_home),
+                "PATH": f"{self.fake_bin}:{os.environ.get('PATH', '')}",
                 "PYTHONPATH": str(self.project_source),
             },
         )
@@ -58,6 +81,7 @@ class MCPServerTests(unittest.TestCase):
                     "trace_get_project_insights", "trace_record_setup_change",
                     "trace_get_project_guidance", "trace_record_project_guidance",
                     "trace_record_verified_outcome",
+                    "trace_setup_project", "trace_remove_project", "trace_clear_project_memory",
                 })
                 (self.root / ".trace").mkdir(exist_ok=True)
                 (self.root / ".trace" / "preferences.json").write_text(
@@ -104,6 +128,60 @@ class MCPServerTests(unittest.TestCase):
                 })
                 self.assertFalse(missing.is_error)
                 self.assertEqual(missing.structured_content["results"], [])
+        asyncio.run(run())
+
+    def test_project_setup_clear_and_remove_via_mcp(self):
+        async def run():
+            async with self.client() as client:
+                setup = await client.call_tool("trace_setup_project", {
+                    "project_path": str(self.root), "agent": "codex", "mode": "local",
+                })
+                self.assertFalse(setup.is_error, setup.content)
+                self.assertEqual(setup.structured_content["status"], "configured")
+                self.assertTrue((self.root / "AGENTS.local.md").is_file())
+                self.assertTrue((self.root / ".codex/hooks.json").is_file())
+                self.assertTrue((self.root / ".trace" / "preferences.json").is_file())
+
+                memory = self.root / ".trace" / "memory"
+                memory.mkdir(parents=True, exist_ok=True)
+                (memory / "events.jsonl").write_text('{"type":"fixture"}\n', encoding="utf-8")
+                cleared = await client.call_tool("trace_clear_project_memory", {"project_path": str(self.root)})
+                self.assertFalse(cleared.is_error, cleared.content)
+                self.assertEqual(cleared.structured_content["status"], "moved_to_trash")
+                self.assertFalse(memory.exists())
+                self.assertTrue((self.fake_trash / "memory" / "events.jsonl").is_file())
+                self.assertTrue((self.root / ".trace" / "preferences.json").is_file())
+
+                memory.mkdir(parents=True)
+                (memory / "events.jsonl").write_text("retained\n", encoding="utf-8")
+                sessions = self.root / ".trace" / "sessions"
+                sessions.mkdir(parents=True, exist_ok=True)
+                (sessions / "fixture.json").write_text("{}\n", encoding="utf-8")
+                removed = await client.call_tool("trace_remove_project", {"project_path": str(self.root)})
+                self.assertFalse(removed.is_error, removed.content)
+                self.assertEqual(removed.structured_content["status"], "removed")
+                self.assertTrue((memory / "events.jsonl").is_file())
+                self.assertTrue((sessions / "fixture.json").is_file())
+                self.assertFalse((self.root / "AGENTS.local.md").exists())
+                self.assertFalse((self.root / ".codex" / "hooks.json").exists())
+
+                for host in ("cursor", "claude"):
+                    project = self.base / f"project-{host}"
+                    project.mkdir()
+                    subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+                    configured = await client.call_tool("trace_setup_project", {
+                        "project_path": str(project), "agent": host, "mode": "local",
+                    })
+                    self.assertFalse(configured.is_error, configured.content)
+                    expected_rule = project / (".cursor/rules/trace.mdc" if host == "cursor" else "CLAUDE.local.md")
+                    self.assertTrue(expected_rule.is_file(), f"{host} project rule installed")
+                    disconnected = await client.call_tool("trace_remove_project", {"project_path": str(project)})
+                    self.assertFalse(disconnected.is_error, disconnected.content)
+                    self.assertTrue(
+                        not expected_rule.exists()
+                        or "trace-rule:start" not in expected_rule.read_text(encoding="utf-8"),
+                        f"{host} project rule removed",
+                    )
         asyncio.run(run())
 
     def test_record_and_compare_and_swap_revision_through_tool_calls(self):

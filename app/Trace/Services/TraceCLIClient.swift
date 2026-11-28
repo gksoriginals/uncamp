@@ -26,7 +26,7 @@ struct TraceCLIClient: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "Trace setup can't find tracectl. Run ./scripts/install-skills.sh --host auto from the Trace folder, then reopen Setup."
+            case .unavailable: return "Trace's bundled installer is missing. Reinstall Trace.app, then open Setup again."
             case .timedOut: return "tracectl did not respond before the timeout."
             case .cancelled: return "The tracectl request was cancelled."
             case .failed(let status, let detail): return detail.isEmpty ? "tracectl failed (\(status))." : detail
@@ -48,7 +48,8 @@ struct TraceCLIClient: Sendable {
         if let override = environment["TRACECTL_PATH"], FileManager.default.isExecutableFile(atPath: override) {
             return override
         }
-        return AgentPath.resolve("tracectl")
+        if let path = AgentPath.resolve("tracectl") { return path }
+        return Bundle.main.resourceURL?.appendingPathComponent("TraceInstaller/cli/tracectl").path
     }
 
     func runJSON(_ arguments: [String], timeout: TimeInterval = TraceCLIClient.timeout) async throws -> Response {

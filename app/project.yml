@@ -14,6 +14,13 @@ targets:
     platform: macOS
     sources:
       - Trace
+    preBuildScripts:
+      - name: Bundle Trace installer
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          python3 "$PROJECT_DIR/../scripts/stage_app_installer.py" \
+            "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/TraceInstaller"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.trace.Trace

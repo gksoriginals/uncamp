@@ -6,7 +6,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/app"
-DERIVED="$ROOT/build/DerivedData"
+DERIVED="${TRACE_DERIVED_DATA:-$ROOT/build/DerivedData}"
 PRODUCTS="$DERIVED/Build/Products"
 APP_SRC="$PRODUCTS/Release/Trace.app"
 APP_DST="/Applications/Trace.app"

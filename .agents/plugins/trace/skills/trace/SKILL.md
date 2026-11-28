@@ -1,13 +1,37 @@
 ---
 name: trace
-description: Show or discuss the project's Item / Actions table with /trace, inspect an item's full memory, and compose revised instructions with the user.
+description: Manage Trace for the current project, including setup, insights and guidance, clearing project memories, or removing Trace from the project.
 ---
 
-# Trace Item / Actions
+# Trace project workflow
 
-Use Trace's MCP tools for all Trace Item / Actions reads and writes. Do not read Trace internals (`.trace/`, `~/.*/skills/trace_runtime`) or use a second interface for Trace memory.
-Workloads and keep requests: see the session-end skill (`trace_note_workload`, `keep=true` only on explicit request).
-Call `trace_get_project_guidance` with the project path and a description of the resource and current situation. Review every returned candidate's situation, scope, conditions, rechecks and evidence; the tool does not decide which one applies. A no-match result means continue from project sources and current evidence.
-When a user correction or verified project learning changes guidance, use `trace_record_project_guidance`. Pass the `event_id` from retrieval as `base_event_id` when revising an existing item. For a verified action that has already happened, use `trace_record_verified_outcome`; it records the receipt and never performs the action.
-Trace MCP is required for Item / Actions access. If a required MCP tool is unavailable, report that Trace memory access is unavailable; do not switch to the CLI or another memory store. A no-match result is a search miss: use project sources and current evidence with your own reasoning. An instruction edit or outcome record does not run cleanup.
-Honor project opt-out and the shared state of linked worktrees.
+Use Trace MCP for every Trace project operation. Do not read `.trace/` or Trace runtime internals, and do not use `tracectl` or another memory store as a fallback. If a required tool is missing, tell the user to open Trace.app and follow Setup; stop the Trace operation.
+
+## Set up this project
+
+When the user asks to connect or set up Trace for this project:
+
+1. Establish the current project root from the coding agent's workspace context and verify it is the intended repository.
+2. Identify the current host from your own runtime (Codex, Cursor, or Claude Code). Do not guess a different host.
+3. Call `trace_setup_project` with the exact root and host. Setup is idempotent and configures this project only; global agent/plugin installation is handled by Trace.app.
+4. Report the project path and the completed integration. Ask the user to restart the host only if it reports that a restart is needed.
+
+## View project guidance and insights
+
+For Item / Actions, call `trace_get_project_guidance` with the current project path and the resource/situation. Treat results as candidates: verify situation, scope, conditions, rechecks, and current project evidence. A no-match is a search miss; use project sources and your own reasoning.
+
+For project health or outcomes, use `trace_get_project_insights` or `trace_review_project`. For session or workload questions, use `trace_get_session_status` and `trace_note_workload`. For preferences, use `trace_get_project_preferences` and `trace_update_project_preferences`.
+
+When a user correction or verified project learning changes guidance, use `trace_record_project_guidance`. Pass the retrieved `event_id` as `base_event_id` when revising an existing item. For a completed, verified action, use `trace_record_verified_outcome`; it records the receipt and does not perform the action.
+
+## Clear this project's memories
+
+Only do this when the user explicitly asks to clear memories for this exact project. Call `trace_clear_project_memory` for the verified current project root. The tool moves only `.trace/memory` to macOS Trash. It preserves project setup, preferences, session history, global Trace records, and other projects. Report the Trash result. Do not clear broader Trace state unless the user names that scope.
+
+## Remove Trace from this project
+
+When the user asks to remove or disconnect Trace from the current project, call `trace_remove_project`. This removes Trace's project wiring and project registration but retains the project memory and session history so the user can reconnect later. Do not clear memories unless the user explicitly requests both operations.
+
+## Safety and missing tools
+
+Trace tools manage Trace setup and records only; native OS tools perform project resource actions. Guidance is advisory and never authorizes cleanup. Follow the hygienic-setup and session-end skills for resource work. If any required Trace MCP tool is unavailable, report an integration failure and do not switch to a CLI or another storage path.

@@ -5,6 +5,7 @@ import AppKit
 struct SetupView: View {
     @ObservedObject var model: AppModel
     @State private var detecting = false
+    @State private var copiedProjectPrompt = false
 
     private var draft: Binding<SetupDraft> { $model.setupDraft }
 
@@ -104,14 +105,19 @@ struct SetupView: View {
             }
 
             HStack(spacing: TraceSpace.md) {
-                Text("tracectl")
-                    .font(TraceType.bodyMedium)
-                    .foregroundStyle(TraceColor.textPrimary)
-                Text(model.tracectlStatusMessage ?? (model.isTracectlInstalled ? "Installed" : "Not installed"))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Trace for your coding agents")
+                        .font(TraceType.bodyMedium)
+                        .foregroundStyle(TraceColor.textPrimary)
+                    Text("Trace includes its installer. This connects MCP and installs `/trace` plus the workflows you select.")
+                        .font(TraceType.caption)
+                        .foregroundStyle(TraceColor.textSecondary)
+                }
+                Text(model.tracectlStatusMessage ?? (model.isTracectlInstalled ? "Installer ready" : "Setup needed"))
                     .font(TraceType.caption)
                     .foregroundStyle(model.isTracectlInstalled ? TraceColor.safe : TraceColor.review)
                 Spacer()
-                Button(model.isInstallingTracectl ? "Installing…" : (model.isTracectlInstalled ? "Reinstall" : "Install tracectl")) {
+                Button(model.isInstallingTracectl ? "Installing…" : "Install / repair selected agents") {
                     Task {
                         await model.installTracectl()
                         await redetect()
@@ -122,9 +128,15 @@ struct SetupView: View {
             }
             .traceCard()
 
+            Text("Select the agents you use, install Trace once, then restart those agents. In an agent session, use `/trace` to set up, review, or remove Trace for the current project. This app remains the place to view insights and manage your project list.")
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .traceCard(elevated: true)
+
             let agents = draft.wrappedValue.enabledAgents.sorted { $0.rawValue < $1.rawValue }
             if agents.isEmpty {
-                Text("No coding agents detected yet. Install a CLI, then click Re-detect.")
+                Text("No supported coding agent detected. Install and sign in to Codex, Cursor, or Claude Code, then choose Re-detect.")
                     .font(.caption)
                     .foregroundStyle(TraceColor.textSecondary)
                     .traceCard(elevated: true)
@@ -210,6 +222,11 @@ struct SetupView: View {
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(TraceColor.textPrimary)
 
+            Text("Choose the projects you want to connect. Trace configures each selected project for the agents you chose and keeps its records with that project.")
+                .font(TraceType.caption)
+                .foregroundStyle(TraceColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             HStack(spacing: TraceSpace.sm) {
                 Button {
                     Task { draft.wrappedValue.suggestedPaths = await AgentProbe.suggestProjectRoots() }
@@ -247,8 +264,23 @@ struct SetupView: View {
             }
 
             if !draft.wrappedValue.projectPaths.isEmpty {
-                Text("Selected roots")
-                    .font(.system(size: 15, weight: .semibold))
+                HStack {
+                    Text("Selected roots")
+                        .font(.system(size: 15, weight: .semibold))
+                    Spacer()
+                    if draft.wrappedValue.projectPaths.count == 1, let path = draft.wrappedValue.projectPaths.first {
+                        Button {
+                            let prompt = "Set up Trace for this project at \(path). Use the Trace MCP tool `trace_setup_project` for the current coding agent. If Trace MCP is unavailable, stop and direct me to Trace.app Setup; do not use tracectl or another memory store."
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(prompt, forType: .string)
+                            copiedProjectPrompt = true
+                        } label: {
+                            Label(copiedProjectPrompt ? "Copied" : "Copy agent prompt",
+                                  systemImage: copiedProjectPrompt ? "checkmark" : "doc.on.doc")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
                 ForEach(draft.wrappedValue.projectPaths, id: \.self) { path in
                     HStack {
                         Image(systemName: "folder")

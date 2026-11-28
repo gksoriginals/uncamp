@@ -8,7 +8,7 @@ struct TraceStoreChecks {
     static func main() async throws {
         try ActivityChecks.run()
         precondition(TraceCLIClient.ClientError.unavailable.errorDescription?.contains(
-            "./scripts/install-skills.sh --host auto"
+            "Reinstall Trace.app"
         ) == true, "A missing CLI tells users how to complete the required bootstrap install")
 
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)

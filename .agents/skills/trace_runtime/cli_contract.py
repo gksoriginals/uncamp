@@ -517,13 +517,13 @@ def _mirror_project_mode(home: Path, root: Path, mode: str) -> None:
         _write_project_index(path, index["projects"])
 
 
-def _register_project(home: Path, root: Path, mode: str) -> None:
+def _register_project(home: Path, root: Path, mode: str, *, index_path: Path | None = None) -> None:
     import hashlib
     from .project_root import default_index_path, upsert_project
     root = root.expanduser().resolve()
     digest = hashlib.sha256(str(root).encode()).hexdigest()[:8]
     memory = root / ".trace" / "memory"
-    upsert_project(default_index_path(home / ".trace"), project_id=f"{root.name}-{digest}",
+    upsert_project(index_path or default_index_path(home / ".trace"), project_id=f"{root.name}-{digest}",
                    memory_dir=memory, display_name=root.name, roots=[str(root)])
     from .preferences import write_preferences
     current = write_preferences(root, configured=True)
@@ -535,10 +535,70 @@ def _read_project_mode(root: Path) -> str:
     return load_preferences(root).get("mode", "default")
 
 
-def _unregister_project(home: Path, root: Path) -> None:
+def configure_project(home: Path, project: Path, hosts: list[str], mode: str = "local",
+                      *, index_path: Path | None = None) -> list[str]:
+    """Configure one project without installing or changing any global host integration."""
+    project = project.expanduser().resolve(strict=True)
+    if not project.is_dir():
+        raise ValueError(f"project root is not a directory: {project}")
+    if mode not in {"local", "standard"}:
+        raise ValueError("project mode must be local or standard")
+    selected = sorted(set(hosts))
+    unknown = set(selected) - set(HOSTS)
+    if unknown:
+        raise ValueError("unknown host(s): " + ", ".join(sorted(unknown)))
+    if (project / ".trace" / "opt-out").exists():
+        raise ValueError(f"Trace is opted out for this project: {project}")
+
+    installer = _project_installer_module()
+    created_paths, created_dirs = installer._project_install_ownership(project)
+    actions = []
+    keep_rule_paths = {rel for host in selected for rel in _project_rule_paths(host)}
+    for other_host in HOSTS:
+        if other_host in selected:
+            continue
+        for relative in _project_rule_paths(other_host):
+            if relative not in keep_rule_paths:
+                remove_rule(project / relative)
+    actions.extend(_configure_project_rules(project, selected))
+    script = Path(installer.__file__)
+    completed = subprocess.run(
+        [sys.executable, str(script), "--project", str(project), "--host", ",".join(selected),
+         "--mode", mode, "--created-paths-json", json.dumps(created_paths),
+         "--created-dirs-json", json.dumps(created_dirs)],
+        check=True, capture_output=True, text=True,
+    )
+    if completed.stdout.strip():
+        actions.append(completed.stdout.strip())
+    from .preferences import write_preferences
+    write_preferences(project, agents=selected)
+    _register_project(home, project, mode, index_path=index_path)
+    actions.append(f"configured project: {project}")
+    return actions
+
+
+def unconfigure_project(home: Path, project: Path, *, index_path: Path | None = None) -> list[str]:
+    """Remove Trace wiring and app registration while retaining project records."""
+    project = project.expanduser().resolve(strict=True)
+    if not project.is_dir():
+        raise ValueError(f"project root is not a directory: {project}")
+    actions = _configure_project_rules(project, list(HOSTS), remove=True)
+    installer = _project_installer_module()
+    subprocess.run([sys.executable, str(Path(installer.__file__)), "--project", str(project), "--uninstall"],
+                   check=True, stdout=subprocess.DEVNULL)
+    _unregister_project(home, project, index_path=index_path)
+    prefs = _read_app_preferences(home)
+    prefs["project_roots"] = [value for value in prefs.get("project_roots", [])
+                              if str(Path(value).expanduser().resolve()) != str(project)]
+    _write_app_preferences(home, prefs)
+    actions.append(f"removed Trace wiring; retained project records: {project}")
+    return actions
+
+
+def _unregister_project(home: Path, root: Path, *, index_path: Path | None = None) -> None:
     from .project_root import default_index_path, load_index
     root = root.expanduser().resolve()
-    path = default_index_path(home / ".trace")
+    path = index_path or default_index_path(home / ".trace")
     index = load_index(path)
     projects = [row for row in index.get("projects", [])
                 if str(root) not in [str(Path(value).expanduser().resolve()) for value in row.get("roots") or []]]
@@ -1088,27 +1148,7 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
             if (project / ".trace" / "opt-out").exists(): actions.append(f"skipped opted-out project: {project}")
             elif args.dry_run: actions.append(f"would configure project rules/hooks/state: {project}")
             else:
-                installer = _project_installer_module()
-                created_paths, created_dirs = installer._project_install_ownership(project)
-                keep_rule_paths = {rel for host in hosts for rel in _project_rule_paths(host)}
-                for other_host in HOSTS:
-                    if other_host in hosts:
-                        continue
-                    for rel in _project_rule_paths(other_host):
-                        if rel not in keep_rule_paths:
-                            remove_rule(project / rel)
-                actions.extend(_configure_project_rules(project, hosts))
-                script = Path(installer.__file__)
-                completed = subprocess.run([sys.executable, str(script), "--project", str(project), "--host", ",".join(hosts), "--mode", args.mode,
-                                            "--created-paths-json", json.dumps(created_paths),
-                                            "--created-dirs-json", json.dumps(created_dirs)],
-                                           check=True, capture_output=args.json, text=args.json)
-                if args.json and completed.stdout.strip():
-                    actions.append(completed.stdout.strip())
-                from .preferences import write_preferences
-                write_preferences(project, agents=hosts)
-                _register_project(home, project, args.mode)
-                actions.append(f"configured project: {project}")
+                actions.extend(configure_project(home, project, hosts, args.mode))
         _emit("init", {"status": "dry-run" if args.dry_run else "installed", "hosts": detected, "actions": actions}, args.json); return 0
     if args.command == "status":
         _emit("status", status_payload(home, args.project.expanduser().resolve() if args.project else None), args.json); return 0
@@ -1193,18 +1233,7 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
     if args.project:
         if args.dry_run: actions.append(f"would remove project Trace wiring: {args.project}")
         else:
-            actions.extend(_configure_project_rules(args.project.expanduser().resolve(), hosts, remove=True))
-            script = Path(_project_installer_module().__file__)
-            if not script.is_file():
-                marker = home / ".trace" / "skills_source.txt"
-                try:
-                    script = Path(marker.read_text(encoding="utf-8").strip()).expanduser() / "scripts" / "install_project.py"
-                except OSError:
-                    pass
-            subprocess.run([sys.executable, str(script), "--project", str(args.project), "--uninstall"], check=True,
-                           stdout=subprocess.DEVNULL if args.json else None)
-            _unregister_project(home, args.project.expanduser().resolve())
-            actions.append(f"removed host references; retained protected .trace state: {args.project}")
+            actions.extend(unconfigure_project(home, args.project))
     _emit("uninstall", {"status": "dry-run" if args.dry_run else "uninstalled", "actions": actions}, args.json); return 0
 
 
