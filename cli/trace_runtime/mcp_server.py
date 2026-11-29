@@ -49,7 +49,8 @@ class RecommendationInput(BaseModel):
     scope: str = Field(description="Project/resource scope where this recommendation applies.")
     conditions: list[str] = Field(default_factory=list, description="Conditions required for applicability.")
     rechecks: list[str] = Field(default_factory=list, description="Current facts the agent must verify before acting.")
-    evidence_ids: list[str] = Field(description="Evidence or source identifiers supporting this recommendation.")
+    evidence: str = Field(description="Why this recommendation is supported by inspected project facts.")
+    sources: list[str] = Field(description="Project files, user instructions, or evidence identifiers supporting it.")
 
 
 class GuidanceRow(BaseModel):
@@ -58,8 +59,6 @@ class GuidanceRow(BaseModel):
     kind: str
     location: str
     event_id: str
-    summary: str
-    context: str
     recommendations: list[RecommendationInput]
     matched_terms: list[str]
 
@@ -170,9 +169,12 @@ def trace_setup_project(project_path: str, agent: MCPHost, mode: Literal["local"
     """
     try:
         from .cli_contract import configure_project
+        from .preferences import load_preferences
         from .project_root import default_index_path
         root = Path(project_path).expanduser().resolve(strict=True)
-        actions = configure_project(Path.home(), root, [agent], mode, index_path=default_index_path())
+        existing_agents = load_preferences(root).get("agents", [])
+        hosts = sorted({str(host) for host in existing_agents if str(host) in {"codex", "cursor", "claude"}} | {agent})
+        actions = configure_project(Path.home(), root, hosts, mode, index_path=default_index_path())
         return ProjectLifecycleResponse(ok=True, project_path=str(root), status="configured", actions=actions)
     except (SchemaError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         raise ToolError(str(exc)) from exc
@@ -423,15 +425,10 @@ def trace_get_project_guidance(project_path: str, query: str, limit: int = 8) ->
 def trace_record_project_guidance(
     project_path: str,
     item: ItemInput,
-    summary: str,
-    context: str,
     recommendations: list[RecommendationInput],
-    evidence_ids: list[str],
     claim: Literal["observed", "inferred", "verified"],
-    can_go_when: str,
     agent: str,
     session_id: str,
-    decision_reasoning: str,
     base_event_id: str | None = None,
 ) -> RecordResponse:
     """Record verified, scoped project learning or a compare-and-swap revision.
@@ -444,15 +441,10 @@ def trace_record_project_guidance(
         return RecordResponse(**record_project_guidance(
             project_path=project_path,
             item=item.model_dump(),
-            summary=summary,
-            context=context,
             recommendations=[row.model_dump() for row in recommendations],
-            evidence_ids=evidence_ids,
             claim=claim,
-            can_go_when=can_go_when,
             agent=agent,
             session_id=session_id,
-            decision_reasoning=decision_reasoning,
             base_event_id=base_event_id,
         ))
     except (SchemaError, OSError, ValueError) as exc:

@@ -33,7 +33,7 @@ class PreferencesTests(unittest.TestCase):
                 json.dumps(
                     {
                         "schema_version": 1,
-                        "items": [{"location": "category:builds", "name": "Builds"}],
+                        "items": [{"location": "/workspace/builds", "name": "Build outputs"}],
                     }
                 )
                 + "\n",
@@ -41,7 +41,7 @@ class PreferencesTests(unittest.TestCase):
             )
             prefs = load_preferences(root, migrate=True)
             self.assertEqual(prefs["mode"], "default")
-            self.assertEqual(prefs["suppressed_items"][0]["location"], "category:builds")
+            self.assertEqual(prefs["suppressed_items"][0]["location"], "/workspace/builds")
             self.assertTrue(preferences_path(root).is_file())
             self.assertEqual(read_mode(root), "default")
 
@@ -75,10 +75,13 @@ class PreferencesTests(unittest.TestCase):
                     },
                 },
                 {
+                    "schema_version": 2,
                     "event_id": "build-1",
                     "event_type": "item_instruction",
                     "status": "active",
-                    "action": "Trash after run",
+                    "recommendations": [{"situation": "After build", "recommendation": "Review exact output.",
+                        "scope": "Exact project build output.", "conditions": [], "rechecks": [],
+                        "evidence": "Current project build output.", "sources": ["build config"]}],
                     "created": {"at": "2026-11-19T00:00:01Z"},
                     "what": {
                         "id": "build",
@@ -148,10 +151,10 @@ class PreferencesTests(unittest.TestCase):
     def test_suppress_writes_preferences(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            suppress(root, location="category:skills", name="Skills")
+            suppress(root, location="/workspace/skills", name="Skills")
             data = json.loads(preferences_path(root).read_text(encoding="utf-8"))
             self.assertEqual(data["mode"], "default")
-            self.assertEqual(data["suppressed_items"][0]["location"], "category:skills")
+            self.assertEqual(data["suppressed_items"][0]["location"], "/workspace/skills")
 
 
 if __name__ == "__main__":

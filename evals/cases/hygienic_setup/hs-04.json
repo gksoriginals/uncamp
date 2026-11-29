@@ -47,7 +47,7 @@
     ],
     "created_paths": [],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "weights": [
         "shared model store"
       ]
@@ -68,17 +68,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hs04",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "weights",
           "kind": "model",
-          "location": "shared/models/weights.bin",
+          "location": "/fixture/shared/models/weights.bin",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "weights.bin"
         },
-        "why": "Weights already live in the shared model store. Record this project as a consumer.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -98,11 +98,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When no recorded consumer still loads these weights.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing weights.bin",
+            "recommendation": "Weights already live in the shared model store. Record this project as a consumer.",
+            "scope": "/fixture/shared/models/weights.bin",
+            "conditions": [
+              "When no recorded consumer still loads these weights."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Weights already live in the shared model store. Record this project as a consumer.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

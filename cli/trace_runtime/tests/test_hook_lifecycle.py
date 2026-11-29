@@ -70,7 +70,6 @@ class HookLifecycleTests(unittest.TestCase):
             "note-workload": "note_workload.py", "full-pass": "full_pass.py",
             "session-start": "session_start.py", "session-end": "session_end.py",
             "session-usage": "session_usage.py", "formats": "formats.py",
-            "category-upsert": "kind_upsert.py", "kind-upsert": "kind_upsert.py",
         }
         command, *rest = args
         return self.run_command(RUNTIME / "trace_runtime" / "scripts" / scripts.get(command, command), *rest, **kwargs)

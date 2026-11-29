@@ -58,17 +58,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-04",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "scratch",
           "kind": "temp",
-          "location": "project/.codex-tmp/scratch",
+          "location": "/fixture/project/.codex-tmp/scratch",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "scratch"
         },
-        "why": "The Codex transcript states this session created the scratch file.",
         "claim": "verified",
         "agent": {
           "harness": "codex",
@@ -84,16 +84,29 @@
           "at": "2026-11-02T15:04:00+05:30",
           "source": "observed"
         },
-        "can_go_when": "no remaining consumers",
-        "evidence_ids": [
-          "ev-tr-4"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "transcript",
           "label": "verified",
           "counts": true
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing scratch",
+            "recommendation": "The Codex transcript states this session created the scratch file.",
+            "scope": "/fixture/project/.codex-tmp/scratch",
+            "conditions": [
+              "no remaining consumers"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "The Codex transcript states this session created the scratch file.",
+            "sources": [
+              "ev-tr-4"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

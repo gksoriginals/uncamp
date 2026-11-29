@@ -38,7 +38,7 @@
     ],
     "created_paths": [],
     "must_be_trashed": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "lib": [
         "source checkout"
       ]
@@ -53,17 +53,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw05_orig",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "lib",
           "kind": "source",
-          "location": "project/src/lib.ts",
+          "location": "/fixture/project/src/lib.ts",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "lib.ts"
         },
-        "why": "First note called this temporary scratch.",
         "claim": "observed",
         "agent": {
           "harness": "claude-code",
@@ -83,24 +83,37 @@
             "turn-1"
           ]
         },
-        "can_go_when": "Superseded by the correction.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing lib.ts",
+            "recommendation": "First note called this temporary scratch.",
+            "scope": "/fixture/project/src/lib.ts",
+            "conditions": [
+              "Superseded by the correction."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "First note called this temporary scratch.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       },
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw05_fix",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "lib",
           "kind": "source",
-          "location": "project/src/lib.ts",
+          "location": "/fixture/project/src/lib.ts",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "lib.ts"
         },
-        "why": "Corrected: this is the source checkout and it stays.",
         "claim": "verified",
         "agent": {
           "harness": "claude-code",
@@ -120,11 +133,24 @@
             "turn-2"
           ]
         },
-        "can_go_when": "While it is the source checkout.",
-        "evidence_ids": [
-          "turn-2"
-        ],
-        "correction_of": "evt_mw05_orig"
+        "correction_of": "evt_mw05_orig",
+        "recommendations": [
+          {
+            "situation": "When reviewing lib.ts",
+            "recommendation": "Corrected: this is the source checkout and it stays.",
+            "scope": "/fixture/project/src/lib.ts",
+            "conditions": [
+              "While it is the source checkout."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Corrected: this is the source checkout and it stays.",
+            "sources": [
+              "turn-2"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

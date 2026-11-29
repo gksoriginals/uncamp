@@ -58,17 +58,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-03",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "cursor-index",
           "kind": "cache",
-          "location": "Library/Caches/cursor/proj-at-03/index",
+          "location": "/fixture/Library/Caches/cursor/proj-at-03/index",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "index"
         },
-        "why": "The Cursor session log states this write.",
         "claim": "verified",
         "agent": {
           "harness": "cursor",
@@ -84,16 +84,29 @@
           "at": "2026-11-02T15:04:00+05:30",
           "source": "observed"
         },
-        "can_go_when": "no remaining consumers",
-        "evidence_ids": [
-          "ev-log-3"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "session_log",
           "label": "verified",
           "counts": true
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing index",
+            "recommendation": "The Cursor session log states this write.",
+            "scope": "/fixture/Library/Caches/cursor/proj-at-03/index",
+            "conditions": [
+              "no remaining consumers"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "The Cursor session log states this write.",
+            "sources": [
+              "ev-log-3"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

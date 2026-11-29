@@ -31,22 +31,30 @@ class CleanupRecordsTests(unittest.TestCase):
         self.assertEqual(result["cleanup"], event["cleanup"])
         self.assertEqual(result["what"]["bytes"], 100)
 
-    def test_anchor_and_runtime_identity_survive_markdown(self):
+    def test_guidance_uses_stable_resource_id_without_anchor(self):
         event = self.event()
         event["event_type"] = "item_instruction"
-        event["action"] = "Ask before stopping."
+        event["schema_version"] = 2
+        event["recommendations"] = [{"situation": "Before stopping", "recommendation": "Check current ownership first.",
+            "scope": "Exact runtime resource.", "conditions": [], "rechecks": [],
+            "evidence": "The project configuration identifies this workload.", "sources": ["compose.yaml"]}]
+        event.pop("action", None)
+        event.pop("why", None)
+        event.pop("can_go_when", None)
+        event.pop("evidence_ids", None)
         event.pop("cleanup")
         event["what"].update(
             id="container-abc123", kind="containers", name="API container",
             location="runtime://container/abc123", bytes=None, completeness="unknown",
-            anchor="compose.services.api",
             runtime_identity={"kind": "container", "id": "abc123", "name": "API container"},
         )
         validate_memory_event(event)
         meta, body = event_to_frontmatter(event)
         result = frontmatter_to_event(*load_frontmatter(dump_frontmatter(meta, body)))
-        self.assertEqual(result["what"]["anchor"], "compose.services.api")
+        self.assertNotIn("anchor", result["what"])
         self.assertEqual(result["what"]["runtime_identity"], event["what"]["runtime_identity"])
+        event["what"]["anchor"] = "compose.services.api"
+        with self.assertRaises(SchemaError): validate_memory_event(event)
 
     def test_incomplete_review_cannot_claim_nothing_to_clean(self):
         event = self.event()

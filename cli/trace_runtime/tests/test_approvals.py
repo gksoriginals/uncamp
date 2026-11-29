@@ -22,7 +22,7 @@ class ApprovalsTests(unittest.TestCase):
             write_preferences(root, mode="default", configured=True)
             mem = root / ".trace" / "memory"
             event = {
-                "schema_version": 1,
+                "schema_version": 2,
                 "event_id": "e1",
                 "event_type": "item_instruction",
                 "status": "active",
@@ -32,15 +32,14 @@ class ApprovalsTests(unittest.TestCase):
                     "location": str(root / "dist"),
                     "name": "dist",
                 },
-                "action": "Trash when approved.",
-                "why": "regenerable",
+                "recommendations": [{"situation": "After build use", "recommendation": "Consider Trash only after approval.",
+                    "scope": "Exact dist path.", "conditions": [], "rechecks": [],
+                    "evidence": "The build creates dist.", "sources": ["build config"]}],
                 "approvals": [{"path": str(root / "dist"), "fingerprint": "fp-dist"}],
                 "claim": "observed",
                 "agent": {"harness": "test", "session_id": "s"},
                 "project": {"id": "p", "consumers": []},
                 "created": {"at": "2026-01-01T00:00:00Z", "source": "observed"},
-                "can_go_when": "approved",
-                "evidence_ids": ["live-setup"],
                 "correction_of": None,
             }
             write_events_markdown(mem, [event])
@@ -58,27 +57,27 @@ class ApprovalsTests(unittest.TestCase):
             mem = root / ".trace" / "memory"
             location = str(root / "dist")
             v1 = {
-                "schema_version": 1,
+                "schema_version": 2,
                 "event_id": "v1",
                 "event_type": "item_instruction",
                 "status": "active",
                 "what": {"id": "dist", "kind": "builds", "location": location, "name": "dist"},
-                "action": "Approved: move to Trash.",
-                "why": "was approved",
+                "recommendations": [{"situation": "After build", "recommendation": "Consider the exact-path move with approval.",
+                    "scope": "Exact dist path.", "conditions": [], "rechecks": [],
+                    "evidence": "The build creates dist.", "sources": ["build config"]}],
                 "approvals": [{"path": location, "fingerprint": "fp-old"}],
                 "claim": "observed",
                 "agent": {"harness": "test", "session_id": "s1"},
                 "project": {"id": "p", "consumers": []},
                 "created": {"at": "2026-01-01T00:00:00Z", "source": "observed"},
-                "can_go_when": "approved",
-                "evidence_ids": ["setup"],
                 "correction_of": None,
             }
             v2 = {
                 **v1,
                 "event_id": "v2",
-                "action": "Ask before Trash.",
-                "why": "approval revoked",
+                "recommendations": [{"situation": "After build", "recommendation": "Do not move without current user approval.",
+                    "scope": "Exact dist path.", "conditions": [], "rechecks": [],
+                    "evidence": "No standing approval is retained.", "sources": ["user decision"]}],
                 "approvals": [],
                 "created": {"at": "2026-01-02T00:00:00Z", "source": "observed"},
                 "correction_of": "v1",

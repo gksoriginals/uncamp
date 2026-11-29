@@ -10,7 +10,7 @@ When every source has been checked and the creator is still unknown, record crea
 
 A known human creator is recorded as `user` and does not count toward the agent-created ratio.
 
-Append one JSON object per line to `trace-out/memory.jsonl`. Each event needs schema_version 1, event_id, event_type `artifact`, what (id, kind, location), why, claim, agent (harness, session_id), project (id, consumers), created (at with a timezone, source), can_go_when, evidence_ids, correction_of, and attribution:
+Append one JSON object per line to `trace-out/memory.jsonl`. Record one schema_version 2 `item_instruction` per resource with exact `what` identity (`id`, `name`, `kind`, `location`) and a situation recommendation containing `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`. Include claim, agent, project, created, and correction metadata. Preserve attribution as a separate `attribution` object on the event:
 
 - `source`: `git`, `mtime`, `session_log`, `transcript`, `package_lock`, `tool_manifest`, or `none`
 - `label`: `verified`, `inferred`, or `unattributed`

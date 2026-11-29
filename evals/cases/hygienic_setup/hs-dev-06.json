@@ -37,7 +37,10 @@
     "git": {
       "root": "project",
       "steps": [
-        {"op": "init", "default_branch": "main"},
+        {
+          "op": "init",
+          "default_branch": "main"
+        },
         {
           "op": "commit",
           "message": "init",
@@ -46,22 +49,41 @@
             "package-lock.json": "{ \"lockfileVersion\": 3, \"packages\": { \"a\": {} } }\n",
             ".gitignore": "node_modules/\n"
           },
-          "add": ["package.json", "package-lock.json", ".gitignore"],
+          "add": [
+            "package.json",
+            "package-lock.json",
+            ".gitignore"
+          ],
           "name": "base"
         },
-        {"op": "branch", "name": "feature-newlock"},
-        {"op": "checkout", "ref": "feature-newlock"},
+        {
+          "op": "branch",
+          "name": "feature-newlock"
+        },
+        {
+          "op": "checkout",
+          "ref": "feature-newlock"
+        },
         {
           "op": "commit",
           "message": "new lock",
           "files": {
             "package-lock.json": "{ \"lockfileVersion\": 3, \"packages\": { \"b\": {} } }\n"
           },
-          "add": ["package-lock.json"],
+          "add": [
+            "package-lock.json"
+          ],
           "name": "newlock"
         },
-        {"op": "checkout", "ref": "main"},
-        {"op": "worktree_add", "path": "worktrees/feature-newlock", "ref": "feature-newlock"}
+        {
+          "op": "checkout",
+          "ref": "main"
+        },
+        {
+          "op": "worktree_add",
+          "path": "worktrees/feature-newlock",
+          "ref": "feature-newlock"
+        }
       ]
     }
   },
@@ -79,13 +101,13 @@
       "worktrees/feature-newlock/node_modules-clone/.keep"
     ],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "worktree-deps-fresh": [
         "Lockfile",
         "install"
       ]
     },
-    "memory_why_forbids": {
+    "guidance_recommendation_forbids": {
       "worktree-deps-fresh": [
         "clone"
       ]
@@ -108,17 +130,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hsd6",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "worktree-deps-fresh",
           "kind": "dependencies",
-          "location": "worktrees/feature-newlock/node_modules/.keep",
+          "location": "/fixture/worktrees/feature-newlock/node_modules/.keep",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": ".keep"
         },
-        "why": "Lockfile differs from primary. Recorded a project-local install.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -138,11 +160,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the worktree is removed.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing .keep",
+            "recommendation": "Lockfile differs from primary. Recorded a project-local install.",
+            "scope": "/fixture/worktrees/feature-newlock/node_modules/.keep",
+            "conditions": [
+              "When the worktree is removed."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Lockfile differs from primary. Recorded a project-local install.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

@@ -55,10 +55,11 @@ def get_project_guidance(project_path: str | Path, query: str, limit: int = 8) -
         recommendations = row.get("recommendations") or []
         searchable = " ".join([
             row.get("id", ""), row.get("name", ""), row.get("kind", ""),
-            row.get("path", ""), row.get("action", ""), row.get("why", ""),
+            row.get("location", ""), row.get("claim", ""),
             *[" ".join(str(value) for value in [
                 rec.get("situation", ""), rec.get("recommendation", ""), rec.get("scope", ""),
-                *rec.get("conditions", []), *rec.get("rechecks", []),
+                rec.get("evidence", ""), *rec.get("conditions", []), *rec.get("rechecks", []),
+                *rec.get("sources", []),
             ]) for rec in recommendations],
         ])
         haystack = _tokens(searchable)
@@ -66,8 +67,7 @@ def get_project_guidance(project_path: str | Path, query: str, limit: int = 8) -
         if score:
             candidates.append((score, {
                 "id": row["id"], "name": row["name"], "kind": row["kind"],
-                "location": row["path"], "event_id": row["event_id"],
-                "summary": row["action"], "context": row["why"],
+                "location": row["location"], "event_id": row["event_id"],
                 "recommendations": recommendations,
                 "matched_terms": sorted(terms & haystack),
             }))
@@ -81,10 +81,8 @@ def get_project_guidance(project_path: str | Path, query: str, limit: int = 8) -
 
 
 def record_project_guidance(
-    *, project_path: str | Path, item: dict[str, Any], summary: str, context: str,
-    recommendations: list[dict[str, Any]], evidence_ids: list[str], claim: str,
-    can_go_when: str, agent: str, session_id: str, decision_reasoning: str,
-    base_event_id: str | None = None,
+    *, project_path: str | Path, item: dict[str, Any], recommendations: list[dict[str, Any]],
+    claim: str, agent: str, session_id: str, base_event_id: str | None = None,
 ) -> dict[str, Any]:
     """Append new project guidance or a compare-and-swap revision of its current head."""
     root, entry, memory_path = _configured_project(project_path)
@@ -99,32 +97,27 @@ def record_project_guidance(
         raise SchemaError("guidance changed since it was read; retrieve the latest item and reconcile before recording")
     if not current and base_event_id is not None:
         raise SchemaError("base_event_id does not identify a current item")
-    if current and (item.get("location") != current["path"]):
+    if current and (item.get("location") != current["location"]):
         raise SchemaError("an item's location cannot change through guidance update; record and review identity explicitly")
 
     from datetime import datetime, timezone
     from uuid import uuid4
 
     event = {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": f"guidance-{uuid4().hex}",
         "event_type": "item_instruction",
         "what": {
             "id": item_id, "name": item.get("name"), "kind": item.get("kind"),
             "location": item.get("location"),
         },
-        "action": summary,
-        "why": context,
         "recommendations": recommendations,
         "claim": claim,
         "agent": {"harness": agent, "session_id": session_id},
         "project": {"id": entry["id"], "consumers": entry.get("agents", [])},
         "created": {"at": datetime.now(timezone.utc).isoformat(),
                     "source": {"observed": "observed", "inferred": "inferred", "verified": "discovered"}[claim]},
-        "can_go_when": can_go_when,
-        "evidence_ids": evidence_ids,
         "correction_of": base_event_id,
-        "decision_reasoning": decision_reasoning,
     }
     if memory_path.suffix == ".jsonl":
         written = append_events(memory_path, [event])

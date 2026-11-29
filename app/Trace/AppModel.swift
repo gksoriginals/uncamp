@@ -7,7 +7,6 @@ import SwiftUI
 @MainActor
 final class AppModel: ObservableObject {
     enum Destination: Hashable {
-        case setup
         case home
         case settings
     }
@@ -32,7 +31,7 @@ final class AppModel: ObservableObject {
 
     struct ItemMemoryPresentation: Identifiable {
         let id = UUID()
-        let item: ItemInstruction
+        let item: ResourceGuidance
         let project: ProjectIndexRow
     }
     @Published var itemMemoryPresentation: ItemMemoryPresentation?
@@ -57,8 +56,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    @Published var setupDraft = SetupDraft()
-    @Published private(set) var isFinishingSetup = false
     @Published var isInstallingTracectl = false
     @Published var tracectlStatusMessage: String?
     @Published var activeRunProjectId: String?
@@ -66,7 +63,6 @@ final class AppModel: ObservableObject {
     @Published var lastRunOutcome: String?
     @Published var pendingExpandActivityId: String?
     @Published var showDecisionsPopover = false
-    @Published var configuringProject: DiscoveredProject? = nil
 
     let store: TraceStore
     let supervisor: SessionSupervisor
@@ -78,8 +74,7 @@ final class AppModel: ObservableObject {
         let supervisor = SessionSupervisor()
         self.store = store
         self.supervisor = supervisor
-        self.destination = store.hasCompletedSetup && TraceCLIClient.executablePath() != nil ? .home : .setup
-        self.setupDraft = SetupDraft.from(store: store)
+        self.destination = .home
 
         store.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
@@ -99,18 +94,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func showItemMemory(_ item: ItemInstruction, project: ProjectIndexRow) {
+    func showItemMemory(_ item: ResourceGuidance, project: ProjectIndexRow) {
         itemMemoryPresentation = ItemMemoryPresentation(item: item, project: project)
     }
 
-    func updateItem(_ item: ItemInstruction, project: ProjectIndexRow, action: String?, memory: String?) {
+    func updateItem(_ item: ResourceGuidance, project: ProjectIndexRow, recommendations: [MemoryEvent.SituationRecommendation]) {
         guard !supervisor.isBusy, itemUpdate?.busy != true else { return }
         let update = ItemMemoryUpdate(item: item, project: project, store: store,
                                      agent: AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor)
         itemUpdate = update
         itemUpdateSubscription = update.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         Task {
-            await update.run(action: action, memory: memory)
+            await update.run(recommendations: recommendations)
         }
     }
 
@@ -133,12 +128,6 @@ final class AppModel: ObservableObject {
         for window in NSApp.windows {
             window.makeKeyAndOrderFront(nil)
         }
-    }
-
-    func openSetup() {
-        setupDraft = SetupDraft.from(store: store)
-        setupDraft.step = 0
-        destination = .setup
     }
 
     /// Scans for unconfigured repositories with heavy storage footprints.
@@ -179,17 +168,23 @@ final class AppModel: ObservableObject {
         }
 
         // 1. Determine specific coding agents chosen or detected for this project
-        let defaultAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
         let projectAgents: [AgentKind]
         if let agents, !agents.isEmpty {
             projectAgents = agents
-        } else if !project.detectedAgents.isEmpty {
-            projectAgents = project.detectedAgents
         } else {
-            projectAgents = [defaultAgent]
+            projectAgents = await detectedTraceAgents()
+        }
+        guard !projectAgents.isEmpty else {
+            store.loadError = "Install Codex, Cursor, or Claude Code to add a Trace project."
+            return false
         }
 
         do {
+            await installTracectl()
+            guard tracectlStatusMessage == "Installed" else {
+                throw NSError(domain: "TraceInstall", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: tracectlStatusMessage ?? "Could not install Trace for the selected coding agent."])
+            }
             _ = try await TraceCLIClient().updateDiscovery("restore", path: project.path)
             var roots = store.settings.selectedRoots
             if !roots.contains(project.path) { roots.append(project.path) }
@@ -214,22 +209,16 @@ final class AppModel: ObservableObject {
         // 6. In-place transition out of discoveredProjects and dismiss modal
         withAnimation(.spring) {
             discoveredProjects.removeAll { $0.id == project.id }
-            if configuringProject?.id == project.id {
-                configuringProject = nil
-            }
         }
         return true
     }
 
     /// Hide an item from Home and stop skills from acting on it (`.trace/suppressed-items.json`).
-    func suppressItem(_ item: ItemInstruction, project: ProjectIndexRow) async {
+    func suppressItem(_ item: ResourceGuidance, project: ProjectIndexRow) async {
         let root = store.projectRoot(for: project)
         do {
-            var args = ["prefs", "suppress-item", "--project", root, "--item-id", item.id,
-                        "--location", item.path, "--kind", item.categoryId, "--name", item.name, "--json"]
-            for path in item.memberPaths { args += ["--member-path", path] }
-            if item.isKindScoped { args.append("--kind-scoped") }
-            if item.isLegacy, let id = item.event.what?.id { args += ["--what-id", id] }
+            let args = ["prefs", "suppress-item", "--project", root, "--item-id", item.id,
+                        "--location", item.location, "--name", item.name, "--json"]
             _ = try await TraceCLIClient().runJSON(args)
             await store.refresh(reloadSettings: false)
             await loadSuppressedItems(for: project, force: true)
@@ -345,10 +334,6 @@ final class AppModel: ObservableObject {
                 URL(fileURLWithPath: $0.path).standardizedFileURL.path.compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame
                     || $0.id == project.id
             }
-            if let configuring = configuringProject,
-               URL(fileURLWithPath: configuring.path).standardizedFileURL.path.compare(normalized, options: [.caseInsensitive, .literal]) == .orderedSame {
-                configuringProject = nil
-            }
         }
         dismissedDiscoveries = Array(Set(dismissedDiscoveries + [project.path])).sorted()
     }
@@ -372,8 +357,9 @@ final class AppModel: ObservableObject {
         isInstallingTracectl = true
         defer { isInstallingTracectl = false }
         tracectlStatusMessage = nil
-        guard !setupDraft.enabledAgents.isEmpty else {
-            tracectlStatusMessage = "Select at least one supported agent first."
+        let agents = await detectedTraceAgents()
+        guard !agents.isEmpty else {
+            tracectlStatusMessage = "No supported coding agent found. Install Codex, Cursor, or Claude Code, then try again."
             return
         }
 
@@ -384,8 +370,8 @@ final class AppModel: ObservableObject {
 
         if let installed = TraceCLIClient.executablePath() {
             do {
-                for agent in setupDraft.enabledAgents.sorted(by: { $0.rawValue < $1.rawValue }) {
-                    let skills = ["trace"] + (setupDraft.skillsByAgent[agent]?.skillDirectoryNames ?? [])
+                for agent in agents {
+                    let skills = ["trace"]
                     _ = try await TraceCLIClient(pathOverride: installed).runJSON(
                         ["init", "--host", agent.cliHost, "--skills", skills.joined(separator: ","), "--json"],
                         timeout: 120
@@ -426,9 +412,8 @@ final class AppModel: ObservableObject {
     }
 
     private func runTracectlInstaller(at scriptPath: String) async {
-        let plans = setupDraft.enabledAgents.sorted { $0.rawValue < $1.rawValue }.map { agent in
-            (agent, ["trace"] + (setupDraft.skillsByAgent[agent]?.skillDirectoryNames ?? []))
-        }
+        let agents = await detectedTraceAgents()
+        let plans = agents.map { ($0, ["trace"]) }
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -462,14 +447,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Pick a project folder from the sidebar `+` button and open ConfigureProjectModal for it.
+    /// Pick a folder, install Trace for detected hosts, and configure the project in one step.
     func addNewProjectFromSidebar() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Configure"
-        panel.message = "Choose a project folder to configure with Trace."
+        panel.prompt = "Add Project"
+        panel.message = "Choose a project folder. Trace will install its agent skill and connect this project."
         panel.begin { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
             Task { @MainActor in
@@ -477,13 +462,10 @@ final class AppModel: ObservableObject {
                 let existing = self.store.projects.first {
                     ($0.roots ?? []).contains { URL(fileURLWithPath: $0).standardizedFileURL.path == normalized }
                 }
-                self.configuringProject = DiscoveredProject(
-                    id: normalized,
-                    path: normalized,
+                let project = DiscoveredProject(id: normalized, path: normalized,
                     displayName: existing?.displayName ?? url.lastPathComponent,
-                    stack: "Repository",
-                    detectedAgents: existing?.detectedAgents ?? []
-                )
+                    stack: "Repository", detectedAgents: existing?.detectedAgents ?? [])
+                _ = await self.configureDiscoveredProject(project)
             }
         }
     }
@@ -500,17 +482,10 @@ final class AppModel: ObservableObject {
             guard response == .OK, let self else { return }
             Task { @MainActor in
                 for url in panel.urls {
-                    do {
-                        _ = try await TraceCLIClient().configureProject(url.path,
-                            hosts: self.store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:)).map(\.cliHost),
-                            mode: "local", projectOnly: true)
-                        var roots = self.store.settings.selectedRoots
-                        if !roots.contains(url.path) { roots.append(url.path) }
-                        _ = try await TraceCLIClient().appPreference("project_roots", value: roots)
-                        self.store.settings.selectedRoots = roots
-                    } catch {
-                        self.store.loadError = "Could not add project root: \(error.localizedDescription)"
-                    }
+                    let path = url.standardizedFileURL.path
+                    let project = DiscoveredProject(id: path, path: path,
+                        displayName: url.lastPathComponent, stack: "Repository", detectedAgents: [])
+                    _ = await self.configureDiscoveredProject(project)
                 }
             }
         }
@@ -534,52 +509,16 @@ final class AppModel: ObservableObject {
         } catch { store.loadError = "Could not remove project root: \(error.localizedDescription)" }
     }
 
-    func finishSetup() async {
-        guard !isFinishingSetup else { return }
-        isFinishingSetup = true
-        defer { isFinishingSetup = false }
-        let draft = setupDraft
-        do {
-            try await applySetupDraft(draft)
-            let enabled = draft.enabledAgents.map(\.cliHost)
-            if enabled.isEmpty {
-                _ = try await TraceCLIClient().runJSON(["init", "--host", "auto", "--json"], timeout: 120)
-            } else {
-                for agent in draft.enabledAgents {
-                    let skills = ["trace"] + (draft.skillsByAgent[agent]?.skillDirectoryNames ?? [])
-                    var install = ["init", "--host", agent.cliHost, "--json"]
-                    install += ["--skills", skills.joined(separator: ",")]
-                    _ = try await TraceCLIClient().runJSON(install, timeout: 120)
-                }
-            }
-            let projectsToWire = draft.projectPaths.filter { !draft.optedOutProjects.contains($0) }
-            for project in projectsToWire {
-                _ = try await TraceCLIClient().configureProject(project, hosts: enabled, mode: "local", projectOnly: true)
-            }
-        } catch {
-            setupDraft.lastMessage = error.localizedDescription
-            return
+    private func detectedTraceAgents() async -> [AgentKind] {
+        if !store.settings.enabledAgents.isEmpty {
+            let saved = store.settings.enabledAgents.compactMap { AgentKind(rawValue: $0) }
+                .filter(AgentKind.traceMCPHosts.contains)
+            if !saved.isEmpty { return saved.sorted { $0.rawValue < $1.rawValue } }
         }
-        await store.markSetupComplete()
-        destination = .home
-
-        // S4: Launch initial discovery scan on Home
-        await scanForProjects()
-    }
-
-    private func applySetupDraft(_ draft: SetupDraft) async throws {
-        store.skillsOptIn = draft.skillsOptIn
-        store.settings.preferredAgent = draft.preferredAgent.rawValue
-        store.settings.selectedRoots = draft.projectPaths
-        store.settings.neverTouch = draft.neverTouch
-        store.settings.optedOutProjects = draft.optedOutProjects
-        store.settings.enabledAgents = draft.enabledAgents.map(\.rawValue).sorted()
-        _ = try await TraceCLIClient().appPreference("project_roots", value: draft.projectPaths)
-        _ = try await TraceCLIClient().appPreference("opted_out_projects", value: draft.optedOutProjects)
-        _ = try await TraceCLIClient().appPreference("preferred_agent", value: draft.preferredAgent.rawValue)
-        _ = try await TraceCLIClient().appPreference("enabled_agents", value: draft.enabledAgents.map(\.cliHost).sorted())
-        _ = try await TraceCLIClient().appPreference("skills_by_agent", value: draft.skillsByAgent.mapValues(\.skillDirectoryNames))
-        _ = try await TraceCLIClient().appPreference("never_touch", value: draft.neverTouch)
+        guard let response = try? await TraceCLIClient().runJSON(["status", "--json"]),
+              let hosts = response.object["hosts"] as? [String: [String: Any]] else { return [] }
+        return AgentKind.traceMCPHosts.filter { hosts[$0.cliHost]?["detected"] as? Bool == true }
+            .sorted { $0.rawValue < $1.rawValue }
     }
 }
 
@@ -606,78 +545,6 @@ struct DiscoveredProject: Identifiable, Hashable {
     let stack: String
     let detectedAgents: [AgentKind]
     var isConfiguring: Bool = false
-}
-
-struct SetupDraft {
-    var step = 0
-    var skillsByAgent: [AgentKind: AgentSkillsOptIn] = [
-        .cursor: AgentSkillsOptIn(),
-        .codex: AgentSkillsOptIn(),
-    ]
-    /// Agents the user has added (detected or kept). Unavailable adapters stay out until Add agent finds them.
-    var enabledAgents: Set<AgentKind> = []
-    var preferredAgent: AgentKind = .cursor
-    var cursorStatus: AgentAuthStatus = .unknown
-    var codexStatus: AgentAuthStatus = .unknown
-    var cursorVersion: String?
-    var codexVersion: String?
-    var projectPaths: [String] = []
-    var suggestedPaths: [String] = []
-    var neverTouch: [String] = []
-    var optedOutProjects: [String] = []
-    var lastMessage = ""
-
-    var skillsOptIn: SkillsOptIn {
-        SkillsOptIn(agents: Dictionary(uniqueKeysWithValues: skillsByAgent.map { ($0.key.rawValue, $0.value) }))
-    }
-
-    func status(for kind: AgentKind) -> AgentAuthStatus {
-        switch kind {
-        case .cursor: return cursorStatus
-        case .codex: return codexStatus
-        case .claude: return AgentPath.isAvailable("claude") ? .ready : .unsupported
-        case .antigravity: return AgentPath.isAvailable("agy") ? .ready : .unsupported
-        case .windsurf: return AgentPath.isAvailable("windsurf") ? .ready : .unsupported
-        case .copilot: return AgentPath.isAvailable("gh") ? .ready : .unsupported
-        }
-    }
-
-    func version(for kind: AgentKind) -> String? {
-        switch kind {
-        case .cursor: return cursorVersion
-        case .codex: return codexVersion
-        default: return nil
-        }
-    }
-
-    mutating func applyProbe(cursor: (String?, AgentAuthStatus), codex: (String?, AgentAuthStatus)) {
-        cursorVersion = cursor.0
-        cursorStatus = cursor.1
-        codexVersion = codex.0
-        codexStatus = codex.1
-        for kind in AgentKind.allCases {
-            if AgentKind.traceMCPHosts.contains(kind), status(for: kind) != .unsupported {
-                enabledAgents.insert(kind)
-            }
-        }
-        if !enabledAgents.contains(preferredAgent), let first = enabledAgents.sorted(by: { $0.rawValue < $1.rawValue }).first {
-            preferredAgent = first
-        }
-    }
-
-    @MainActor
-    static func from(store: TraceStore) -> SetupDraft {
-        var d = SetupDraft()
-        d.skillsByAgent[.cursor] = store.skillsOptIn[.cursor]
-        d.skillsByAgent[.codex] = store.skillsOptIn[.codex]
-        let saved = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
-        d.enabledAgents = Set((saved.isEmpty ? Array(AgentKind.traceMCPHosts) : saved).filter(AgentKind.traceMCPHosts.contains))
-        d.preferredAgent = AgentKind(rawValue: store.settings.preferredAgent) ?? .cursor
-        d.projectPaths = store.settings.selectedRoots
-        d.neverTouch = store.settings.neverTouch
-        d.optedOutProjects = store.settings.optedOutProjects
-        return d
-    }
 }
 
 enum StorageCategory: String, CaseIterable, Identifiable {

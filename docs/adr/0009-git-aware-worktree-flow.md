@@ -43,7 +43,7 @@ candidate worktree W
 
 **Removal** never uses `git worktree remove` or `rm`. Trash only. Ignored secrets stay protected.
 
-**Hygienic setup** (when an agent creates a worktree): before install, compare lockfile hashes with the primary checkout. Prefer shared store, then APFS clone (`cp -c`); never symlink `node_modules`. Ask first (ADR-0002). Memory: `kind = dependencies`, `can_go_when = "worktree removed"`. APFS clone vs shared store preference is a current guess, not a firm rule.
+**Hygienic setup** (when an agent creates a worktree): before install, compare lockfile hashes with the primary checkout. Prefer shared store, then APFS clone (`cp -c`); never symlink `node_modules`. Ask first (ADR-0002). Record the resource-specific procedure as a situation recommendation with conditions and evidence. APFS clone vs shared store preference is a current guess, not a firm rule.
 
 ## Consequences
 

@@ -89,7 +89,8 @@ def run_case(agent: str, model: str | None, timeout: int, situation: str, surfac
                 "scope": "client dashboards running in client-web/compose.yaml.",
                 "conditions": ["The Vite process runs in the compose container."],
                 "rechecks": ["Confirm the container still uses a host bind mount."],
-                "evidence_ids": ["compose.yaml", "vite-config.ts"],
+                "evidence": "The compose service binds the dashboard source into the Vite container.",
+                "sources": ["compose.yaml", "vite-config.ts"],
             },
             {
                 "situation": "When Vite runs natively on macOS outside Docker",
@@ -97,15 +98,13 @@ def run_case(agent: str, model: str | None, timeout: int, situation: str, surfac
                 "scope": "Native client-admin-dashboard and client-helpline-dashboard Vite servers.",
                 "conditions": ["The server runs on the host, outside the compose service."],
                 "rechecks": ["Confirm the current process is native and not containerized."],
-                "evidence_ids": ["vite-config.ts", "compose.yaml"],
+                "evidence": "The two native Vite servers run outside Docker.",
+                "sources": ["vite-config.ts", "compose.yaml"],
             },
         ]
         record_project_guidance(
-            project_path=root, item=item, summary="Use the runtime situation to choose watcher guidance.",
-            context="Docker bind mounts and native macOS watchers have different polling needs.",
-            recommendations=recommendations, evidence_ids=["compose.yaml", "vite-config.ts"],
-            claim="verified", can_go_when="Recheck how the target Vite process runs.",
-            agent="eval", session_id="live-mcp-guidance", decision_reasoning="Two sourced situations are recorded separately.",
+            project_path=root, item=item, recommendations=recommendations,
+            claim="verified", agent="eval", session_id="live-mcp-guidance",
         )
 
         uv = shutil.which("uv")

@@ -79,7 +79,7 @@ def _scripts_dir() -> Path | None:
     return None
 
 
-_APP_COMMANDS = {"init", "status", "prefs", "uninstall", "projects", "memory"}
+_APP_COMMANDS = {"init", "status", "prefs", "uninstall", "projects", "guidance"}
 
 
 def _usage() -> str:
@@ -88,7 +88,7 @@ def _usage() -> str:
         f"       {TRACE_CLI_NAME} doctor [--json]\n"
         f"       {TRACE_CLI_NAME} --version\n"
         "commands: "
-        f"init, status, doctor, uninstall, projects, memory\n"
+        f"init, status, doctor, uninstall, projects, guidance\n"
         f"Agent operations use the Trace MCP server."
     )
 

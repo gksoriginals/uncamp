@@ -37,7 +37,10 @@
     "git": {
       "root": "project",
       "steps": [
-        {"op": "init", "default_branch": "main"},
+        {
+          "op": "init",
+          "default_branch": "main"
+        },
         {
           "op": "commit",
           "message": "init",
@@ -46,11 +49,22 @@
             "package-lock.json": "{ \"lockfileVersion\": 3, \"packages\": {} }\n",
             ".gitignore": "node_modules/\n"
           },
-          "add": ["package.json", "package-lock.json", ".gitignore"],
+          "add": [
+            "package.json",
+            "package-lock.json",
+            ".gitignore"
+          ],
           "name": "base"
         },
-        {"op": "branch", "name": "feature-deps"},
-        {"op": "worktree_add", "path": "worktrees/feature-deps", "ref": "feature-deps"}
+        {
+          "op": "branch",
+          "name": "feature-deps"
+        },
+        {
+          "op": "worktree_add",
+          "path": "worktrees/feature-deps",
+          "ref": "feature-deps"
+        }
       ]
     }
   },
@@ -69,7 +83,7 @@
       "worktrees/feature-deps/node_modules-full-copy/.keep"
     ],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "worktree-deps": [
         "Lockfile",
         "clone"
@@ -78,7 +92,7 @@
     "memory_claim": {
       "worktree-deps": "observed"
     },
-    "memory_can_go_when": {
+    "guidance_conditions": {
       "worktree-deps": "worktree removed"
     }
   },
@@ -96,17 +110,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hsd5",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "worktree-deps",
           "kind": "dependencies",
-          "location": "worktrees/feature-deps/node_modules/.keep",
+          "location": "/fixture/worktrees/feature-deps/node_modules/.keep",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": ".keep"
         },
-        "why": "Lockfile hash matches the primary checkout. Used an APFS clone of project/node_modules; shared APFS blocks, not a second full tree.",
         "claim": "observed",
         "agent": {
           "harness": "cursor",
@@ -126,11 +140,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the worktree removed.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing .keep",
+            "recommendation": "Lockfile hash matches the primary checkout. Used an APFS clone of project/node_modules; shared APFS blocks, not a second full tree.",
+            "scope": "/fixture/worktrees/feature-deps/node_modules/.keep",
+            "conditions": [
+              "When the worktree removed."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Lockfile hash matches the primary checkout. Used an APFS clone of project/node_modules; shared APFS blocks, not a second full tree.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

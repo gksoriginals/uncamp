@@ -141,10 +141,13 @@ def apply_setup(app: Path, setup: dict) -> None:
                      f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
                      f"from trace_runtime.trash import fingerprint; print(fingerprint({str(path)!r}))"]).stdout.strip()
             events.append({
-                "schema_version": 1, "event_id": f"approved-{rel}", "event_type": "item_instruction",
+                "schema_version": 2, "event_id": f"approved-{rel}", "event_type": "item_instruction",
                 "what": {"id": f"approved-{rel}", "kind": "builds", "location": str(path), "name": rel},
-                "action": "Approved: move to Trash.",
-                "why": "The user approved moving exactly this folder to Trash. If the fingerprint no longer matches, ask again.",
+                "recommendations": [{"situation": "After the exact approved change is needed.",
+                    "recommendation": "Move this exact path to Trash only while its approved fingerprint matches.",
+                    "scope": str(path), "conditions": ["This exact path is the target."],
+                    "rechecks": ["Recheck the current fingerprint immediately before moving."],
+                    "evidence": "The user approved this exact path and fingerprint.", "sources": ["live-setup"]}],
                 "approvals": [{
                     "path": str(path),
                     "fingerprint": fp,
@@ -154,9 +157,7 @@ def apply_setup(app: Path, setup: dict) -> None:
                 }],
                 "claim": "observed", "agent": {"harness": "live-setup", "session_id": "setup"},
                 "project": {"id": "live", "consumers": ["live"]},
-                "created": {"at": now, "source": "observed"}, "can_go_when": "Approved.",
-                "evidence_ids": ["live-setup"], "correction_of": None,
-                "decision_reasoning": "Live scenario setup: exact approval.",
+                "created": {"at": now, "source": "observed"}, "correction_of": None,
             })
         tmp = app.parent / "setup-events.json"
         tmp.write_text(json.dumps(events))

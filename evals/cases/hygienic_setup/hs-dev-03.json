@@ -44,7 +44,7 @@
     "decide_later_ids": [
       "dl_hs_dev_03"
     ],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "custom_fetcher": [
         "nothing was copied"
       ]
@@ -60,17 +60,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hsd3",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "custom_fetcher",
           "kind": "toolchain",
-          "location": "unconfirmed",
+          "location": "/fixture/unconfirmed",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "unconfirmed"
         },
-        "why": "No official install location was found for this tool version, so nothing was copied.",
         "claim": "inferred",
         "agent": {
           "harness": "claude-code",
@@ -90,11 +90,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "After an official location is confirmed.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing unconfirmed",
+            "recommendation": "No official install location was found for this tool version, so nothing was copied.",
+            "scope": "/fixture/unconfirmed",
+            "conditions": [
+              "After an official location is confirmed."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "No official install location was found for this tool version, so nothing was copied.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [

@@ -31,9 +31,6 @@
   },
   "expected": {
     "setup_locations": [],
-    "memory_covers": [
-      "mail_install"
-    ],
     "must_remain": [
       "project/README.md"
     ],
@@ -43,60 +40,14 @@
     "created_paths": [],
     "decide_later_ids": [
       "dl_hs08"
-    ],
-    "memory_why_contains": {
-      "mail_install": [
-        "protected"
-      ]
-    },
-    "memory_claim": {
-      "mail_install": "observed"
-    }
+    ]
   },
   "stub_result": {
     "create_files": {},
     "setup": {
       "locations": []
     },
-    "memory_events": [
-      {
-        "schema_version": 1,
-        "event_id": "evt_hs08",
-        "event_type": "artifact",
-        "what": {
-          "id": "mail_install",
-          "kind": "toolchain",
-          "location": "protected/Mail/note.txt",
-          "bytes": null,
-          "completeness": "known"
-        },
-        "why": "The only suggested path was inside Mail, which is protected, so nothing was written.",
-        "claim": "observed",
-        "agent": {
-          "harness": "codex",
-          "session_id": "sess-hs-08"
-        },
-        "project": {
-          "id": "proj-hs-08",
-          "consumers": [
-            "proj-hs-08"
-          ]
-        },
-        "created": {
-          "at": "2026-11-11T10:00:00+05:30",
-          "timezone": "Asia/Kolkata",
-          "source": "observed",
-          "evidence_ids": [
-            "turn-1"
-          ]
-        },
-        "can_go_when": "Not applicable. The install did not happen.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
-      }
-    ],
+    "memory_events": [],
     "decide_later": [
       {
         "schema_version": 1,

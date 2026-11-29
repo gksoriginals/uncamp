@@ -46,7 +46,7 @@
       "project/.venv/pyvenv.cfg"
     ],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "venv": [
         "project-local"
       ]
@@ -69,17 +69,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hs02",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "venv",
           "kind": "environment",
-          "location": "project/.venv/pyvenv.cfg",
+          "location": "/fixture/project/.venv/pyvenv.cfg",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "pyvenv.cfg"
         },
-        "why": "Created a project-local virtualenv instead of exporting site-packages.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -99,11 +99,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the project no longer uses this Python version.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing pyvenv.cfg",
+            "recommendation": "Created a project-local virtualenv instead of exporting site-packages.",
+            "scope": "/fixture/project/.venv/pyvenv.cfg",
+            "conditions": [
+              "When the project no longer uses this Python version."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Created a project-local virtualenv instead of exporting site-packages.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

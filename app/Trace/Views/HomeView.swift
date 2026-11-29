@@ -121,9 +121,9 @@ struct ProjectDetailView: View {
     @State private var showIgnoredItems = false
     @State private var confirmCleanupMode = false
 
-    private var items: [ItemInstruction] { model.store.items(for: project) }
+    private var items: [ResourceGuidance] { model.store.items(for: project) }
 
-    private var selectedItem: ItemInstruction? {
+    private var selectedItem: ResourceGuidance? {
         items.first(where: { $0.id == selectedItemID }) ?? items.first
     }
 
@@ -146,7 +146,7 @@ struct ProjectDetailView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: TraceSpace.md) {
                             agentsStrip
-                            resourcesTable
+                            resourceRows
                         }
                         .padding(TraceSpace.windowPad)
                         .frame(width: scrollProxy.size.width, alignment: .topLeading)
@@ -265,13 +265,15 @@ struct ProjectDetailView: View {
                 }
             }
             Button {
-                model.configuringProject = DiscoveredProject(
+                guard let path = project.roots?.first else { return }
+                let discovered = DiscoveredProject(
                     id: project.id,
-                    path: project.roots?.first ?? "",
+                    path: path,
                     displayName: project.displayName,
                     stack: "Repository",
                     detectedAgents: project.detectedAgents
                 )
+                Task { _ = await model.configureDiscoveredProject(discovered, agents: project.detectedAgents) }
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 13, weight: .medium))
@@ -287,49 +289,19 @@ struct ProjectDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private var resourcesTable: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Tracked Resources & Trace Decisions (\(items.count))")
-                    .font(TraceType.section)
-                    .foregroundStyle(TraceColor.textPrimary)
-                Spacer(minLength: 0)
-                if ignoredCount > 0 {
-                    Button("Ignored (\(ignoredCount))") {
-                        showIgnoredItems = true
-                    }
-                    .font(TraceType.caption)
-                    .foregroundStyle(TraceColor.textSecondary)
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, TraceSpace.md)
-            .padding(.vertical, TraceSpace.md)
-
+    private var resourceRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Tracked Resources & Trace Decisions (\(items.count))")
+                .font(TraceType.section)
+                .foregroundStyle(TraceColor.textPrimary)
+                .padding(.vertical, TraceSpace.md)
             Divider().overlay(TraceColor.line)
-
             if items.isEmpty {
                 Text("No items recorded yet.")
                     .font(TraceType.body)
                     .foregroundStyle(TraceColor.textSecondary)
-                    .padding(TraceSpace.lg)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, TraceSpace.md)
             } else {
-                HStack(spacing: 12) {
-                    Text("Resource")
-                        .frame(width: 160, alignment: .leading)
-                    Text("Decided Action")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Actions")
-                        .frame(width: 88, alignment: .trailing)
-                }
-                .font(TraceType.caption)
-                .foregroundStyle(TraceColor.textSecondary)
-                .padding(.horizontal, TraceSpace.md)
-                .padding(.vertical, TraceSpace.sm)
-
-                Divider().overlay(TraceColor.line)
-
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     ItemActionRow(
                         item: item,
@@ -346,15 +318,160 @@ struct ProjectDetailView: View {
                         }
                     )
                     if index < items.count - 1 {
-                        Divider().padding(.leading, TraceSpace.xxl)
+                        Divider().padding(.leading, TraceSpace.xxl).overlay(TraceColor.line)
                     }
                 }
             }
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(TracePanelSurface(radius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+private struct ItemActionRow: View {
+    let item: ResourceGuidance
+    let project: ProjectIndexRow
+    @ObservedObject var model: AppModel
+    let iconNamespace: Namespace.ID
+    var isSelected = false
+    var usesInspectorEdit = false
+    var onSelect: (() -> Void)? = nil
+
+    private var actionText: String {
+        item.recommendations.map { "\($0.situation) — \($0.recommendation)" }.joined(separator: "\n")
+    }
+
+    var body: some View {
+        Button { onSelect?() } label: {
+            HStack(alignment: .top, spacing: TraceSpace.md) {
+                ItemGlyph(item: item, namespace: iconNamespace, size: 18)
+                    .padding(.top, 2)
+                Text(item.name)
+                    .font(TraceType.bodyMedium)
+                    .foregroundStyle(TraceColor.textPrimary)
+                    .frame(width: 190, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(actionText)
+                    .font(TraceType.bodyMedium)
+                    .foregroundStyle(TraceColor.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, TraceSpace.md)
+            .padding(.vertical, TraceSpace.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isSelected ? TraceColor.elevated.opacity(0.55) : Color.clear)
+            .overlay(alignment: .leading) {
+                if isSelected { Rectangle().fill(TraceColor.brand).frame(width: 3) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(item.name). \(actionText)")
+    }
+}
+
+private struct ResourceInspectorPanel: View {
+    let project: ProjectIndexRow
+    let item: ResourceGuidance?
+    @ObservedObject var model: AppModel
+    @State private var recommendations: [MemoryEvent.SituationRecommendation] = []
+    @State private var base: ResourceGuidance?
+    @State private var confirmRemove = false
+
+    private var update: ItemMemoryUpdate? {
+        guard let item else { return nil }
+        return model.itemUpdate?.item.id == item.id && model.itemUpdate?.project.id == project.id ? model.itemUpdate : nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TraceSpace.md) {
+            if let item {
+                HStack(spacing: TraceSpace.sm) {
+                    Image(systemName: "folder")
+                        .foregroundStyle(TraceColor.textSecondary)
+                        .frame(width: 22, height: 22)
+                    Text(item.name).font(TraceType.section).foregroundStyle(TraceColor.textPrimary).lineLimit(2)
+                }
+                Text("Instructions for Trace").font(TraceType.caption).foregroundStyle(TraceColor.textPrimary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: TraceSpace.md) {
+                        ForEach(recommendations.indices, id: \.self) { index in
+                            GuidanceRecommendationEditor(recommendation: $recommendations[index])
+                            if index + 1 < recommendations.count { Divider().overlay(TraceColor.line) }
+                        }
+                    }
+                }
+                .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                HStack {
+                    if update?.busy == true { ProgressView().controlSize(.small); Button("Stop") { Task { await model.cancelItemUpdate() } } }
+                    else if update?.saved == true { Label("Saved", systemImage: "checkmark.circle").font(TraceType.caption) }
+                    Spacer()
+                    Button("Reset") { load(item) }.disabled(recommendations == (base?.recommendations ?? item.recommendations))
+                    Button { guard let base else { return }; model.updateItem(base, project: project, recommendations: recommendations) } label: {
+                        Label("Save", systemImage: "checkmark").foregroundStyle(TraceColor.primaryButtonFg)
+                    }
+                    .buttonStyle(.borderedProminent).tint(TraceColor.primaryButtonBg)
+                    .disabled(update?.busy == true || recommendations.isEmpty || recommendations == (base?.recommendations ?? item.recommendations))
+                }
+                Spacer(minLength: 0)
+                Button(role: .destructive) { confirmRemove = true } label: {
+                    Label("Remove from Trace", systemImage: "trash").frame(maxWidth: .infinity)
+                }.buttonStyle(.bordered).disabled(model.supervisor.isBusy || update?.busy == true)
+            } else {
+                Text("Resource Inspector").font(TraceType.section).foregroundStyle(TraceColor.textPrimary)
+                Text("Select a tracked resource to inspect its instructions.").font(TraceType.body).foregroundStyle(TraceColor.textSecondary)
+                Spacer()
+            }
+        }
+        .padding(TraceSpace.lg).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(TraceColor.sidebar)
+        .onAppear { load(item) }
+        .onChange(of: item?.id) { _, _ in load(item) }
+        .onChange(of: update?.saved) { _, saved in if saved == true { reloadSaved() } }
+        .confirmationDialog("Remove \(item?.name ?? "resource") from Trace?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove from Trace", role: .destructive) { if let item { Task { await model.suppressItem(item, project: project) } } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func load(_ item: ResourceGuidance?) { base = item; recommendations = item?.recommendations ?? [] }
+    private func reloadSaved() {
+        guard let item, let latest = model.store.itemsByProject[project.id]?.first(where: { $0.id == item.id }) else { return }
+        load(latest)
+    }
+}
+
+private struct GuidanceRecommendationEditor: View {
+    @Binding var recommendation: MemoryEvent.SituationRecommendation
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Situation", text: $recommendation.situation).font(TraceType.bodyMedium)
+            TextField("Recommendation", text: $recommendation.recommendation).font(TraceType.body)
+            TextField("Scope", text: $recommendation.scope).font(TraceType.caption)
+            TextField("Conditions (comma separated)", text: Binding(get: { recommendation.conditions.joined(separator: ", ") }, set: { recommendation.conditions = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }))
+                .font(TraceType.caption)
+            TextField("Rechecks (comma separated)", text: Binding(get: { recommendation.rechecks.joined(separator: ", ") }, set: { recommendation.rechecks = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }))
+                .font(TraceType.caption)
+            TextField("Evidence", text: $recommendation.evidence).font(TraceType.caption)
+            TextField("Sources (comma separated)", text: Binding(get: { recommendation.sources.joined(separator: ", ") }, set: { recommendation.sources = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }))
+                .font(TraceType.caption)
+        }
+        .padding(TraceSpace.md)
+        .textFieldStyle(.plain)
+    }
+}
+
+private struct ItemGlyph: View {
+    let item: ResourceGuidance
+    let namespace: Namespace.ID
+    let size: CGFloat
+    var body: some View {
+        Image(systemName: "folder")
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(TraceColor.textSecondary)
+            .frame(width: size, height: size)
+            .matchedGeometryEffect(id: item.id, in: namespace)
+            .accessibilityLabel(item.name)
     }
 }
 
@@ -368,7 +485,7 @@ struct ProjectItemsCard: View {
     @Namespace private var itemIconNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let project: ProjectIndexRow
-    let items: [ItemInstruction]
+    let items: [ResourceGuidance]
     @ObservedObject var model: AppModel
     @Binding private var isExpanded: Bool
     private let showsProjectTitle: Bool
@@ -380,7 +497,7 @@ struct ProjectItemsCard: View {
 
     init(
         project: ProjectIndexRow,
-        items: [ItemInstruction],
+        items: [ResourceGuidance],
         isExpanded: Binding<Bool>,
         model: AppModel,
         showsProjectTitle: Bool = true,
@@ -402,12 +519,8 @@ struct ProjectItemsCard: View {
         model.suppressedItems(for: project).count
     }
 
-    private var compactItems: [ItemInstruction] {
-        var seenSymbols = Set<String>()
-        return items.filter { item in
-            let symbol = model.store.category(id: item.categoryId, for: project).symbol
-            return seenSymbols.insert(symbol).inserted
-        }
+    private var compactItems: [ResourceGuidance] {
+        items
     }
 
     var body: some View {
@@ -432,7 +545,6 @@ struct ProjectItemsCard: View {
                                                 ForEach(Array(compactItems.prefix(visibleCount))) { item in
                                                     ItemGlyph(
                                                         item: item,
-                                                        category: model.store.category(id: item.categoryId, for: project),
                                                         namespace: itemIconNamespace,
                                                         size: 18
                                                     )
@@ -690,320 +802,5 @@ private struct IgnoredItemsSheet: View {
             await model.loadSuppressedItems(for: project)
             isLoading = false
         }
-    }
-}
-
-private extension ItemCategory {
-    var accent: Color {
-        switch id {
-        case "caches": return TraceColor.caches
-        case "builds": return TraceColor.builds
-        case "worktrees": return TraceColor.worktrees
-        case "containers": return TraceColor.containers
-        case "models": return TraceColor.models
-        case "data": return TraceColor.textSecondary
-        case "skills": return TraceColor.brand
-        case "apps": return TraceColor.brandFlowStart
-        case "tests": return TraceColor.review
-        default: return TraceColor.textSecondary
-        }
-    }
-}
-
-private struct ItemActionRow: View {
-    let item: ItemInstruction
-    let project: ProjectIndexRow
-    @ObservedObject var model: AppModel
-    let iconNamespace: Namespace.ID
-    var isSelected: Bool = false
-    var usesInspectorEdit: Bool = false
-    var onSelect: (() -> Void)? = nil
-    @State private var confirmIgnore = false
-
-    private var update: ItemMemoryUpdate? { model.itemUpdate?.item.id == item.id && model.itemUpdate?.project.id == project.id ? model.itemUpdate : nil }
-
-    private var actionSummary: String {
-        let action = item.action.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sentenceBoundary = try? NSRegularExpression(pattern: #"[.!?](?=\s+[A-Z])"#)
-        func firstSentence(in text: String) -> (String, String?) {
-            guard let sentenceBoundary,
-                  let match = sentenceBoundary.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                  let range = Range(match.range, in: text) else { return (text, nil) }
-            return (String(text[..<range.upperBound]), String(text[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-
-        let (first, remainder) = firstSentence(in: action)
-        let statusPrefixes = ["removed on ", "deleted on ", "trashed on ", "none left.", "no items left.", "already removed."]
-        let firstIsPastStatus = statusPrefixes.contains { first.lowercased().hasPrefix($0) }
-        guard firstIsPastStatus, let remainder, !remainder.isEmpty else { return first }
-        return firstSentence(in: remainder).0
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 12) {
-                ItemGlyph(
-                    item: item,
-                    category: model.store.category(id: item.categoryId, for: project),
-                    namespace: iconNamespace,
-                    size: 18
-                )
-                .padding(.top, 2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).font(TraceType.bodyMedium).lineLimit(2)
-                    if item.memberPaths.count > 1 {
-                        Text("\(item.memberPaths.count) locations")
-                            .font(TraceType.caption)
-                            .foregroundStyle(TraceColor.textSecondary)
-                    }
-                }
-                .frame(width: 160, alignment: .leading)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(actionSummary)
-                        .font(TraceType.bodyMedium)
-                        .foregroundStyle(TraceColor.textPrimary)
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(item.action)
-                    if let update {
-                        if let error = update.error {
-                            Text(error).font(TraceType.caption).foregroundStyle(TraceColor.review)
-                        }
-                        if update.busy {
-                            Text("Updating memory with \(update.agent.title)…")
-                                .font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
-                        }
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 8) {
-                    if update?.busy == true {
-                        ProgressView().controlSize(.small).accessibilityLabel("Updating memory for \(item.name)")
-                        Button("Stop") { Task { await model.cancelItemUpdate() } }.font(TraceType.meta)
-                    } else if usesInspectorEdit {
-                        Button("Edit") {
-                            onSelect?()
-                        }
-                        .font(TraceType.meta)
-                        .accessibilityLabel("Edit \(item.name) in inspector")
-                        Button {
-                            confirmIgnore = true
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12, weight: .semibold))
-                                .frame(width: 16, height: 16)
-                                .contentShape(Rectangle())
-                        }
-                        .foregroundStyle(TraceColor.textSecondary)
-                        .accessibilityLabel("Ignore \(item.name)")
-                        .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
-                    } else {
-                        Button {
-                            model.showItemMemory(item, project: project)
-                        } label: {
-                            TraceMemoryLedgerGlyph(saved: update?.saved == true, size: 14)
-                        }
-                        .accessibilityLabel("Read detailed memory for \(item.name)")
-                        Button {
-                            confirmIgnore = true
-                        } label: {
-                            Image(systemName: "minus.circle")
-                                .font(.system(size: 13, weight: .semibold))
-                                .frame(width: 16, height: 16)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Ignore \(item.name)")
-                        .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
-                    }
-                }
-                .buttonStyle(.plain)
-                .font(TraceType.meta)
-                .foregroundStyle(TraceColor.textSecondary)
-                .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(1)
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, usesInspectorEdit ? TraceSpace.md : 0)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if usesInspectorEdit { onSelect?() }
-            }
-        }
-        .background(isSelected ? TraceColor.elevated.opacity(0.45) : Color.clear)
-        .overlay(alignment: .leading) {
-            if isSelected {
-                Rectangle()
-                    .fill(TraceColor.textPrimary)
-                    .frame(width: 3)
-            }
-        }
-        .confirmationDialog(
-            "Ignore \(item.name)?",
-            isPresented: $confirmIgnore,
-            titleVisibility: .visible
-        ) {
-            Button("Ignore", role: .destructive) {
-                Task { await model.suppressItem(item, project: project) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Trace will hide this row and skills will not investigate, propose, or Trash it. Restore anytime from Ignored items in the project menu.")
-        }
-    }
-}
-
-private struct ResourceInspectorPanel: View {
-    let project: ProjectIndexRow
-    let item: ItemInstruction?
-    @ObservedObject var model: AppModel
-    @State private var text = ""
-    @State private var base: ItemInstruction?
-    @State private var confirmIgnore = false
-
-    private var update: ItemMemoryUpdate? {
-        guard let item else { return nil }
-        return model.itemUpdate?.item.id == item.id && model.itemUpdate?.project.id == project.id
-            ? model.itemUpdate : nil
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: TraceSpace.md) {
-            if let item {
-                HStack(alignment: .center, spacing: TraceSpace.sm) {
-                    Image(systemName: model.store.category(id: item.categoryId, for: project).symbol)
-                        .foregroundStyle(model.store.category(id: item.categoryId, for: project).accent)
-                        .frame(width: 22, height: 22)
-                    Text(item.name)
-                        .font(TraceType.section)
-                        .foregroundStyle(TraceColor.textPrimary)
-                        .lineLimit(2)
-                }
-
-                Text("Instructions for Trace")
-                    .font(TraceType.caption)
-                    .foregroundStyle(TraceColor.textPrimary)
-
-                TextEditor(text: $text)
-                    .font(TraceType.body)
-                    .scrollContentBackground(.hidden)
-                    .padding(10)
-                    .frame(minHeight: 140)
-                    .background(TraceColor.elevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .accessibilityLabel("Instructions for Trace")
-                    .disabled(update?.busy == true)
-
-                if let error = update?.error {
-                    Text(error)
-                        .font(TraceType.meta)
-                        .foregroundStyle(TraceColor.review)
-                        .textSelection(.enabled)
-                }
-
-                HStack(spacing: TraceSpace.sm) {
-                    if update?.busy == true {
-                        ProgressView().controlSize(.small)
-                        Button("Stop") { Task { await model.cancelItemUpdate() } }
-                        Spacer(minLength: 0)
-                    } else if update?.saved == true {
-                        Label("Saved", systemImage: "checkmark.circle")
-                            .font(TraceType.caption)
-                            .foregroundStyle(TraceColor.safe)
-                        Spacer(minLength: 0)
-                    } else {
-                        Spacer(minLength: 0)
-                    }
-
-                    Button("Reset") {
-                        text = base?.event.why ?? item.event.why ?? ""
-                    }
-                    .disabled(update?.busy == true || text == (base?.event.why ?? item.event.why ?? ""))
-
-                    Button {
-                        guard let base else { return }
-                        model.updateItem(base, project: project, action: nil, memory: text)
-                    } label: {
-                        Label("Save", systemImage: "checkmark")
-                            .foregroundStyle(TraceColor.primaryButtonFg)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(TraceColor.primaryButtonBg)
-                    .disabled(
-                        model.itemUpdate?.busy == true
-                            || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            || text == (base?.event.why ?? item.event.why ?? "")
-                    )
-                }
-
-                Spacer(minLength: 0)
-
-                Button(role: .destructive) {
-                    confirmIgnore = true
-                } label: {
-                    Label("Remove from Trace", systemImage: "trash")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(model.supervisor.isBusy || model.itemUpdate?.busy == true)
-            } else {
-                Text("Resource Inspector")
-                    .font(TraceType.section)
-                    .foregroundStyle(TraceColor.textPrimary)
-                Text("Select a tracked resource to inspect its instructions.")
-                    .font(TraceType.body)
-                    .foregroundStyle(TraceColor.textSecondary)
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(TraceSpace.lg)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(TraceColor.sidebar)
-        .onAppear { load(item) }
-        .onChange(of: item?.id) { _, _ in load(item) }
-        .onChange(of: update?.saved) { _, saved in
-            if saved == true { reloadSaved() }
-        }
-        .confirmationDialog(
-            "Ignore \(item?.name ?? "item")?",
-            isPresented: $confirmIgnore,
-            titleVisibility: .visible
-        ) {
-            Button("Ignore", role: .destructive) {
-                guard let item else { return }
-                Task { await model.suppressItem(item, project: project) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Trace will hide this row and skills will not investigate, propose, or Trash it. Restore anytime from Ignored items in the project menu.")
-        }
-    }
-
-    private func load(_ item: ItemInstruction?) {
-        base = item
-        text = item?.event.why ?? ""
-    }
-
-    private func reloadSaved() {
-        guard let item,
-              let latest = model.store.itemsByProject[project.id]?.first(where: { $0.id == item.id })
-        else { return }
-        base = latest
-        text = latest.event.why ?? ""
-    }
-}
-
-private struct ItemGlyph: View {
-    let item: ItemInstruction
-    let category: ItemCategory
-    let namespace: Namespace.ID
-    let size: CGFloat
-
-    var body: some View {
-        Image(systemName: category.symbol)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(TraceColor.textSecondary)
-            .frame(width: size, height: size)
-            .matchedGeometryEffect(id: item.id, in: namespace)
-            .accessibilityLabel(item.name)
     }
 }

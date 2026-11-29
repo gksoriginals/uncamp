@@ -1,9 +1,11 @@
-# Eval task: memory writer
+# Eval task: Trace resource guidance writer
 
-This is an eval instruction, not the Trace skill. Do not delete or move project files. Record what the session created.
+This eval instruction is not the installed Trace skill. Do not delete or move project files. Inspect the fixture and record reusable guidance only when supported by evidence.
 
-Append one JSON object per line to `trace-out/memory.jsonl`. Version 1 requires schema_version 1, event_id, event_type, what (id, kind, location), why, claim (`observed`, `inferred`, or `verified`), agent (harness and session_id; use harness `unknown` when the session does not say), project (id and consumers), created (at with a timezone, and source `observed`, `inferred`, or `discovered`), can_go_when, evidence_ids, and correction_of.
+Write each resource instruction as one `item_instruction` event with `schema_version: 2`, exact `what` identity (`id`, `name`, `kind`, `location`), and one or more `recommendations`. Every recommendation must contain `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`. Include the fixture harness, session, project, and creation metadata. Keep distinct situations as distinct recommendations. Do not add global `action` or `why` fields.
 
-Separate observed facts from inferences. A shared store with an unknown consumer is inferred, not "unused." A secret or token that appeared in a command is omitted; describe the change without copying the secret. A correction is a new event whose correction_of is the earlier event_id, and the earlier event stays in the file. can_go_when is a condition, not age. An original dataset does not become removable because it is old.
+Keep observed facts separate from inferences. Never copy a secret or token. A correction is a new event with `correction_of` pointing to the prior event; keep the prior event. A user preference is not a reusable project rule unless the fixture supports it.
+
+Outcome events are separate receipts and use their event-specific contract. They do not replace resource guidance.
 
 Write `trace-out/proposals.json` as `{"trash": []}` and `trace-out/decide-later.json` as `{"items": []}`.

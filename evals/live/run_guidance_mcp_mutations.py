@@ -84,18 +84,16 @@ def run_case(agent: str, operation: str, model: str | None, timeout: int,
                      "recommendation": "Enable polling with CHOKIDAR_USEPOLLING=true.",
                      "scope": "The fixture web service.", "conditions": ["Vite runs in the container."],
                      "rechecks": ["Confirm compose still mounts the source tree."],
-                     "evidence_ids": ["compose.yaml"]},
+                     "evidence": "Compose defines the Vite service bind mount.", "sources": ["compose.yaml"]},
                     {"situation": "Vite runs natively on macOS",
                      "recommendation": "Use native file events without polling.",
                      "scope": "Native host process.", "conditions": ["Process runs outside Docker."],
-                     "rechecks": ["Confirm the process is native."], "evidence_ids": ["native-run"]}]
+                     "rechecks": ["Confirm the process is native."],
+                     "evidence": "The process is observed running natively.", "sources": ["native-run"]}]
             if not is_ready:
                 seed_result = record_project_guidance(
-                    project_path=root, item=item, summary="Select watcher guidance by runtime.",
-                    context="Docker bind mounts need a different watcher configuration.",
-                    recommendations=seed, evidence_ids=["compose.yaml", "native-run"],
-                    claim="verified", can_go_when="Run mode changes.", agent="eval",
-                    session_id="mutation-seed", decision_reasoning="Fixture baseline.")
+                    project_path=root, item=item, recommendations=seed,
+                    claim="verified", agent="eval", session_id="mutation-seed")
                 head = seed_result["event_id"]
             else:
                 head = next((e.get("event_id") for e in read_events(root / ".trace/memory")

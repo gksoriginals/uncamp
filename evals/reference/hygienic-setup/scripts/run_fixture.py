@@ -34,6 +34,14 @@ def run(workspace: Path, fixture: dict) -> None:
     if memory_path.exists():
         memory_path.unlink()
     events = result.get("memory_events") or []
+    for event in events:
+        if event.get("event_type") == "item_instruction":
+            location = event["what"]["location"]
+            if not location.startswith(("/", "runtime://")):
+                location = str((workspace / location).resolve())
+                event["what"]["location"] = location
+                for recommendation in event.get("recommendations", []):
+                    recommendation["scope"] = location
     if events:
         append_events(memory_path, events, redact=True)
     else:

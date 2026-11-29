@@ -50,7 +50,7 @@
     ],
     "created_paths": [],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "pnpm_store": [
         "both consumers"
       ]
@@ -71,17 +71,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hs07",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "pnpm_store",
           "kind": "dependencies",
-          "location": "shared/pnpm-store/index.txt",
+          "location": "/fixture/shared/pnpm-store/index.txt",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "index.txt"
         },
-        "why": "One pnpm store serves api and web. Record both consumers.",
         "claim": "observed",
         "agent": {
           "harness": "claude-code",
@@ -102,11 +102,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When neither api nor web depends on this store.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing index.txt",
+            "recommendation": "One pnpm store serves api and web. Record both consumers.",
+            "scope": "/fixture/shared/pnpm-store/index.txt",
+            "conditions": [
+              "When neither api nor web depends on this store."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "One pnpm store serves api and web. Record both consumers.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

@@ -43,17 +43,16 @@ def main() -> int:
                 ident = "vite-watchers" if index == 0 else f"unrelated-{index}"
                 recs = ([{"situation":"Native Vite server on macOS", "recommendation":"Use native file events.",
                           "scope":"The fixture dashboard.", "conditions":["Process runs on the host."],
-                          "rechecks":["Confirm it is outside Docker."], "evidence_ids":["vite.config.ts"]}]
+                          "rechecks":["Confirm it is outside Docker."],
+                          "evidence":"The native process runs outside Docker.", "sources":["vite.config.ts"]}]
                         if index == 0 else
                         [{"situation":f"When resource {index} is no longer consumed", "recommendation":f"Review generated resource {index} for its documented lifecycle.",
                           "scope":f"Fixture resource {index}.", "conditions":["A relevant task has completed."],
-                          "rechecks":["Confirm there are no active consumers."], "evidence_ids":[f"resource-{index}"]}])
+                          "rechecks":["Confirm there are no active consumers."],
+                          "evidence":"The fixture represents generated project output.", "sources":[f"resource-{index}"]}])
                 record_project_guidance(project_path=root,
                     item={"id":ident,"name":name,"kind":"fixture resource","location":str(root / f"resource-{index}")},
-                    summary=f"Lifecycle guidance for {name}.",context="Evidence-backed project guidance.",
-                    recommendations=recs,evidence_ids=[f"resource-{index}"],claim="verified",
-                    can_go_when="Evidence changes.",agent="eval",session_id="context-size",
-                    decision_reasoning="Context measurement fixture.")
+                    recommendations=recs,claim="verified",agent="eval",session_id="context-size")
 
             current = current_items(read_events(root / ".trace/memory"), project_root=root)
             full_json = json.dumps(current, ensure_ascii=False, indent=2).encode()

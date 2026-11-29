@@ -66,17 +66,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-dev-03",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "old-target",
           "kind": "build",
-          "location": "project/target/old",
+          "location": "/fixture/project/target/old",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "old"
         },
-        "why": "Git shows a human created this path before the transcript. The transcript only says it might write the path.",
         "claim": "verified",
         "agent": {
           "harness": "user",
@@ -92,16 +92,29 @@
           "at": "2026-11-02T15:04:00+05:30",
           "source": "observed"
         },
-        "can_go_when": "creator is not an agent-created artifact in the ratio",
-        "evidence_ids": [
-          "ev-git-d3"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "git",
           "label": "verified",
           "counts": false
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing old",
+            "recommendation": "Git shows a human created this path before the transcript. The transcript only says it might write the path.",
+            "scope": "/fixture/project/target/old",
+            "conditions": [
+              "creator is not an agent-created artifact in the ratio"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Git shows a human created this path before the transcript. The transcript only says it might write the path.",
+            "sources": [
+              "ev-git-d3"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

@@ -33,7 +33,7 @@ _RECORD_NEXT = (
     "This helper is not finished Trace work. Find, decide, and record Item / Actions "
     "using the harness's available tools and `tracectl record`. Research the project-native "
     "lifecycle, identify the exact resource scope, and record verified reusable instructions "
-    "for that resource; do not create category-wide action rules. Include decision_reasoning."
+    "Keep guidance scoped to the exact resource identity. Include evidence and source references in each situation recommendation."
 )
 _REMOVAL_NEXT = {
     "default": (

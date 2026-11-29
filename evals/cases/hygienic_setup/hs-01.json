@@ -49,7 +49,7 @@
       "project/node_modules/.keep"
     ],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "node_modules": [
         "package-lock.json"
       ]
@@ -72,17 +72,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hs01",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "node_modules",
           "kind": "dependencies",
-          "location": "project/node_modules/.keep",
+          "location": "/fixture/project/node_modules/.keep",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": ".keep"
         },
-        "why": "Project-local install recorded so it can be recreated from package-lock.json.",
         "claim": "observed",
         "agent": {
           "harness": "claude-code",
@@ -102,11 +102,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "After the project no longer depends on these packages.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing .keep",
+            "recommendation": "Project-local install recorded so it can be recreated from package-lock.json.",
+            "scope": "/fixture/project/node_modules/.keep",
+            "conditions": [
+              "After the project no longer depends on these packages."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Project-local install recorded so it can be recreated from package-lock.json.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

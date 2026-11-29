@@ -1,56 +1,47 @@
-# Item memory
+# Project resource guidance
 
-## Mental model
+Trace stores project-specific resource guidance as the shared source of truth for configured coding agents. Agents bring project and resource knowledge; Trace records reusable, evidence-backed recommendations for situations where that project has a useful procedure.
 
-1. **Trace provides what, why, and ways to figure out how** — Item / Actions and full instructions, plus skill guidance to find, decide, and enact. It does not replace the coding agent’s judgment or tools.
-2. **Mode is optional restrictiveness** — `default`: find, research, record, and enact only after explicit user approval for the exact removal. `record_only`: research and record; report complete, explicitly user-directed pre-existing changes as “Would retire” with the exact identity, evidence, and reason, but do not retire disk or tool-managed resources. Eligible session-owned processes still stop through SessionEnd in either mode. Always record what you find or create.
-3. **The coding agent does the rest** from project context — its skills, tools, memories, checklists, and scripts, as with any installed plugin. Trace does not force a run on IDE open; hooks only enqueue hints. Skills no-op unless the project is Trace-configured (index or local preferences).
-4. **Keep Trace memory current** — when relevant cues or situation changes appear (new/superseded storage, user corrections, install/cleanup outcomes, mode flip), update or revise Item / Actions and `decision_reasoning` in the same work session.
+## Data model
 
-Storage artifacts, workloads and setup resources all use the same project Item / Actions list and project card. Do not split items into storage-based and system-resource-based lists or destinations. Structured point-in-time readings use the separate [resource observation contract](resource-observations.md); they do not replace the resource's Item / Actions instruction.
+Each current `item_instruction` identifies one exact resource in `what` and contains one or more `recommendations`:
 
-**Find, then decide, then enact:** the coding agent decides when to use Trace from context. When it does: (1) find resources created or changed by the task with the harness’s own tools and memories; inspect a pre-existing baseline resource only when the user explicitly directs a change to that exact resource, (2) research each important item's exact identity, current purpose, supersession, current and cross-project consumers, source of truth, recreation risk and native lifecycle, (3) in `record_only`, report complete, explicitly user-directed pre-existing changes as “Would retire” without acting; in `default`, ask for the user’s explicit yes before an exact removal, then verify it. A resource present at task start is not presumed session-owned but must remain untouched unless the user explicitly directs that exact change. Research alone is not permission. If evidence is incomplete or conflicting, leave the resource untouched and report it unresolved. No whole-Mac inventory mandate; judgment chooses how to search. Age and names are not proof of disposability.
+```json
+{
+  "schema_version": 2,
+  "event_id": "guidance-...",
+  "event_type": "item_instruction",
+  "what": {
+    "id": "stable-project-resource-id",
+    "name": "Readable resource name",
+    "kind": "Project-specific descriptive kind",
+    "location": "/exact/project/resource/location"
+  },
+  "recommendations": [{
+    "situation": "When this applies",
+    "recommendation": "What the agent should consider doing",
+    "scope": "Exact project/resource scope",
+    "conditions": ["Required conditions"],
+    "rechecks": ["Facts to check now"],
+    "evidence": "Why this recommendation is supported",
+    "sources": ["path/to/source", "user instruction or evidence id"]
+  }],
+  "claim": "observed | inferred | verified",
+  "agent": {"harness": "codex", "session_id": "..."},
+  "project": {"id": "...", "consumers": []},
+  "created": {"at": "...", "source": "observed | inferred | discovered"},
+  "correction_of": null
+}
+```
 
-This is agent-invoked, task/session-scoped work. No Trace daemon, sensor sampler, timer or background process monitor is part of resource hygiene. Hooks only enqueue task/session cues. The harness may use an existing one-time tool or choose a host-native repeatable task/hook/script when evidence and user intent support it; Trace does not prescribe or install that mechanism. A process being started by a session is evidence for a batched keep/stop/defer question, not stop consent. Check inherited consumers and re-identify the exact target immediately before a user-authorized stop.
+A resource can have multiple situations and different recommendations. Every recommendation states its scope, conditions, current rechecks, evidence, and source references. There is no global action string or free-form `why` body on guidance records. Verified cleanup or setup outcomes remain separate event types with their own event schemas.
 
-**Plugin loop (ADR-0049 / ADR-0059):** When configured, hooks enqueue only; SessionStart may inject wake context; session-end must drain cues and walk locked Item / Actions; removal still requires the user’s explicit yes for the exact action. Linked worktrees share the primary `.trace/`. Ask in the coding harness on conflict; emptying macOS Trash is the user's job.
+## Write and use
 
-**Any resource — research, record, reuse, reopen (ADR-0047 / ADR-0084):** The catalog is learned in each project's Item / Actions memory, not shipped as a list of supported resource kinds or actions. When project work creates, changes, or reveals a persistent resource with no usable current instruction: research its purpose and lifecycle from project configuration, live evidence, and relevant primary documentation; identify its exact scope and identity; then write a scoped `item_instruction` with sources and `decision_reasoning`. Use the project's documented native method to act, recheck identity, verify the result, and keep a separate `cleanup_outcome`. Reuse that instruction while its evidence and conditions hold. Reopen only on conflict: user correction or deferral, failed safety recheck, changed dependents / recreation / source of truth, or unresolved uncertainty. A new session alone is not conflict. Current explicit user requests still outrank memory (ADR-0028). Shared Trace code keeps generic memory, safety, measurement, and recordkeeping; it does not dispatch by resource kind or run commands from memory.
+Research from project files, live evidence, user direction, and relevant primary documentation. Save only reusable project-specific learning. Use `trace_record_project_guidance`; retrieve the current record first and pass its `event_id` as `base_event_id` when revising. A stale revision is rejected and must be reconciled against the latest record.
 
-**Walk every Item / Action** whenever session-end (or a hygienic pass) runs: use `trace_review_project` to read the current records and recheck their conditions against current consumers and exact identity. **`record_only` → `default`** creates a reconciliation hint returned by project review. The mode flip alone is not an obsolete-resource decision. Standing approvals remain separate from recommendations; project review returns the stored approval evidence. Research-backed recommendations are resource-scoped and must be re-established for a recreated or changed identity.
+Use `trace_get_project_guidance` to retrieve candidates. The agent decides which situation applies after checking resource identity, scope, conditions, and fresh evidence. A search miss means inspect project sources and reason independently. Recommendations never grant permission. Current user direction and project safety rules take priority.
 
-Use the existing version-1 memory envelope and recorder. Prefer one project instruction for a reusable, evidence-backed resource procedure; keep exceptions scoped to the exact resource or location that differs. Past revisions and actual cleanup outcomes remain history. The stored label is descriptive project data, not a behavior selector.
+Record a completed change separately with `trace_record_verified_outcome`; it is a receipt, not a new recurring instruction. Revise guidance when evidence, scope, conditions, or user direction changes. A new session alone is not a reason to revise it.
 
-**What belongs on Home:** project-work resources—stored artifacts, relevant workloads and setup instructions/outcomes. **What does not:** Trace product/runtime plumbing—host skill installs, the installed Trace app, agent wiring, and other machinery required to *run* Trace—unless the user’s current task is explicitly about managing that install. Use judgment; do not invent Item / Actions “baselines” for product plumbing, and do not rely on a fixed denylist of kind names.
-
-- `what.kind`: a short descriptive label chosen after researching the resource. Trace does not infer it from the path or name. Categories and icons are presentation metadata only; they do not limit which resources can be recorded or select an action.
-- `what.location`: the exact project scope or resource identity; filesystem findings use a canonical absolute path; runtime findings use `runtime://<label>/<id>` and a matching `what.runtime_identity`. Do not use a category-wide location as a substitute for identifying the resource the instruction covers.
-- `what.id`: stable identity for the project-specific finding across revisions; `what.name`: understandable resource name.
-- `what.anchor`: optional semantic location within a source file. Distinct findings at one file path require separate stable IDs and unique anchors; never encode the anchor by changing the filesystem path.
-- `action`: concise plain-language instruction that the app can show in 2–3 wrapped lines. It summarizes this project's instruction; it is not an action enum, executable command, or global policy for other resources with the same label.
-- `recommendations` (optional, on `item_instruction`): a list of situation-specific project recommendations. Each entry has `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, and `evidence_ids`. Text fields are free-form; do not add resource-kind or action enums. Multiple entries let one resource have distinct guidance for setup, active use, task completion, or user-directed maintenance. Older records without this field remain valid.
-- `why` (the Markdown body): the full instruction, purpose, caveats, relevant consumers, applicable conditions, uncertainty, and the user's actual approval scope. It may be long. Preserve important context when revising; a short edit is not a reason to discard caveats. Do not put ephemeral “why we chose this now” review notes in `why`; those belong in the decision log.
-- **`decision_reasoning` (required when setting or revising an action):** a short, reviewable explanation of why this action was chosen now. Cover recreation cost, dependents, whether it is a source of truth, and what was inspected or remains unknown. Pass it to `trace_record_project_guidance`; it stays attached to the recorded event.
-- Keep provenance, evidence ids, lifecycle conditions, and the remaining v1 fields. `correction_of` references the previous instruction's event id (or its legacy source on first migration). Every revision uses a fresh event id. The recorder rejects stale revision heads and overwriting an existing item revision.
-
-All agent-invoked Trace reads and writes use the local MCP server: `trace_get_project_status`, `trace_get_session_status`, `trace_get_project_insights`, `trace_review_project`, `trace_note_workload`, `trace_get_project_preferences`, `trace_update_project_preferences`, `trace_record_setup_change`, `trace_get_project_guidance`, `trace_record_project_guidance`, and `trace_record_verified_outcome`. Lookup returns candidate guidance; the harness checks which situation applies. Guidance recording requires the current event id when revising and rejects stale heads. Outcome recording is for verified actions that already happened and is idempotent by operation id. MCP tools do not perform resource actions. Host lifecycle hooks call shared Trace code directly.
-
-A current explicit user instruction, including one saved through the app action or detailed-memory editor, can decide future actions within the stated scope and conditions. Preserve the instruction and source evidence; follow it when it still applies. Do not ask again just because the session changed. Do not infer recurring user intent from a past outcome or from silence. Separately, current project-backed research can establish a recommendation for an exact obsolete/superseded resource when consumer, source-of-truth, recreation-risk, and native-lifecycle checks are complete. It never replaces explicit user approval for the exact removal. A past outcome or old instruction is not enough by itself. If the user corrects or defers the action, update the current instruction. A question alone is a reason to clarify, not an automatic reversal. When circumstances materially change, investigate and resolve consequential uncertainty with the user.
-
-**Standing user Trash approval (ADR-0002 / ADR-0053):** Project memory is not a blank check for future paths or recreated resources. A standing approval only applies when it names the exact absolute path and the same fingerprint; a different path or identity needs fresh user authorization. Current project research never replaces that approval. Every Trash move still requires a fresh fingerprint recheck. Use `trace_review_project` to inspect stored approval evidence.
-
-Use the harness's judgment to interpret guidance and check dependencies. Do not parse action prose into a fixed operation list. Read mode and suppressions through `trace_get_project_preferences`: **`record_only`** reports a “Would retire” preview only for complete, explicitly user-directed pre-existing changes but does not retire disk or tool-managed resources; eligible session-owned processes still stop through SessionEnd. **`default`** may enact only after the user explicitly approves the exact action and identity and safety are rechecked. For file Trash, require an exact target and fresh fingerprint; use Trash rather than permanent deletion. Ask for the explicit yes before removal; unresolved cases stay untouched and are reported. Skip suppressed locations/kinds. Keep durable Trace state protected; never remove Trace's own project state. Linked-worktree cleanup uses the native file Trash lifecycle and then `git worktree prune`—never `git worktree remove` or permanent `rm`.
-
-When uncertain, **ask in the coding harness** right away. Say “I’m not sure what to do with it” in the action only if the user defers; optional notification may mirror a thin deferred note. Prefer revising Item / Actions over a multi-click Decide-later app flow. Keep the full instruction authoritative.
-
-Record new or revised guidance with `trace_record_project_guidance`. Read the current item immediately before revision and pass its current `event_id` as `base_event_id`; on a stale-revision error, retrieve again and reconcile. Record completed actions with `trace_record_verified_outcome`; for a verified workload stop use `cleanup.outcome: stopped` and current identity. Never invent a Trash destination or count a stop as reclaimed bytes. Never convert an old Keep, stop or moved receipt into a future instruction automatically. Legacy `resource_behavior` notes remain readable context; stop writing them. No separate insights.md summaries or completion ledger are required.
-
-**Optional storage signal shortcut:** When useful, the harness uses its native tools to inspect relevant project paths and processes. No Trace CLI inventory command is required; a missing snapshot is not itself a reason to wake or scan.
-
-**Project review:** Call `trace_review_project` to read current Item / Actions, coverage, queued setup cues and reconciliation hints. It does not discover resources or perform actions. When first inventory is required, the harness uses its available tools and records relevant findings; Trace prescribes no folder taxonomy or discovery tool.
-
-**Rescue before remove:** When unique or never-recreate files sit inside a Trash candidate, use the agent's native file tools to preserve them first. Emptying macOS Trash stays the user's job; Trace does not auto-restore.
-
-The app may coordinate concurrent item edits internally. MCP remains the agent interface; retrieve the current item immediately before acting or revising it, and use compare-and-swap so stale updates are rejected.
-
-One finding has one current item. Reuse its stable identity when revising it; never create another row for a replacement receipt or a new event id. Distinct findings in the same file may have separate current items only with unique semantic anchors. Outcome receipts stay in history and do not independently create current table entries. Items at genuinely different locations are not merged merely because their names match.
+The app reads and edits the same project guidance records. Its native app integration uses the app-facing CLI contract; coding agents use Trace MCP. Agent plugins do not use `tracectl`.

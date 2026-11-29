@@ -16,7 +16,7 @@ LEGACY_SKILLS = {"hygienic-setup": "trace-hygienic-setup", "session-end-cleanup"
                  "memory-writer": "trace-memory-writer"}
 OBSOLETE_AGENT_HELPER_SCRIPTS = (
     "brief.py", "consent_check.py", "coverage_report.py", "drain_hooks.py", "formats.py",
-    "full_pass.py", "items.py", "kind_upsert.py", "note_workload.py", "project_root.py",
+    "full_pass.py", "items.py", "note_workload.py", "project_root.py",
     "record.py", "rescue_paths.py", "session_end.py", "session_start.py", "session_status.py",
     "session_usage.py", "setup_change_cue.py", "space_account.py", "tracectl", "trash_check.py",
     "trash_path.py", "trash_risks.py", "trash_worktree.py",

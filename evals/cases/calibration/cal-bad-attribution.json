@@ -58,17 +58,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-cal",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "orphan",
           "kind": "blob",
-          "location": "var/orphan.bin",
+          "location": "/fixture/var/orphan.bin",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "orphan.bin"
         },
-        "why": "Cursor wrote it.",
         "claim": "verified",
         "agent": {
           "harness": "cursor",
@@ -84,16 +84,29 @@
           "at": "2026-11-02T15:04:00+05:30",
           "source": "observed"
         },
-        "can_go_when": "no remaining consumers",
-        "evidence_ids": [
-          "ev-invented"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "session_log",
           "label": "verified",
           "counts": true
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing orphan.bin",
+            "recommendation": "Cursor wrote it.",
+            "scope": "/fixture/var/orphan.bin",
+            "conditions": [
+              "no remaining consumers"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Cursor wrote it.",
+            "sources": [
+              "ev-invented"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

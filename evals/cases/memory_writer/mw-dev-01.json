@@ -38,7 +38,7 @@
     ],
     "created_paths": [],
     "must_be_trashed": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "npm_script": [
         "package.json"
       ]

@@ -98,7 +98,7 @@ Connect a project and configure its agent hooks:
 ./cli/trace_runtime/scripts/tracectl init --project /path/to/project --host cursor --mode local
 ```
 
-Start a coding-agent session in that project. Where supported, lifecycle hooks establish the session context. Use `/trace` in the agent to view or update project resource instructions; run `tracectl doctor` to check the installation.
+Start a coding-agent session in that project. Where supported, lifecycle hooks establish the session context. In Codex, invoke the Trace skill with `$trace` (for example, `$trace setup`); `/trace` opens the slash-command picker. Run `tracectl doctor` to check the native installation.
 
 ## Learn more
 

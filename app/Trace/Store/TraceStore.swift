@@ -5,12 +5,11 @@ import Combine
 @MainActor
 final class TraceStore: ObservableObject {
     @Published var projects: [ProjectIndexRow] = []
-    @Published var itemsByProject: [String: [ItemInstruction]] = [:]
-    private var itemsByProjectRoot: [String: [ItemInstruction]] = [:]
+    @Published var itemsByProject: [String: [ResourceGuidance]] = [:]
+    private var itemsByProjectRoot: [String: [ResourceGuidance]] = [:]
     @Published var decideLater: [DecideLaterItem] = []
     @Published var activity = ActivitySummary.make(events: [], journal: [])
     @Published var loadError: String?
-    @Published var hasCompletedSetup: Bool
     @Published var skillsOptIn: SkillsOptIn
     @Published var settings: AppDatabase.Settings
     @Published var journal: [JournalEntry] = []
@@ -20,7 +19,6 @@ final class TraceStore: ObservableObject {
     @Published private(set) var latestTraceChangeAtByProject: [String: Date] = [:]
     @Published private(set) var statusTotals: TraceStatusTotals?
     @Published private(set) var insights: InsightsSnapshot?
-    private var categoriesByProject: [String: [String: ItemCategory]] = [:]
     private(set) var isRefreshing = false
     private var lastRefreshAt: Date?
     private var hasLoadedPreferences = false
@@ -31,7 +29,6 @@ final class TraceStore: ObservableObject {
     init(database: AppDatabase = .shared, cliClient: TraceCLIClient = TraceCLIClient()) {
         self.database = database
         self.cliClient = cliClient
-        hasCompletedSetup = UserDefaults.standard.bool(forKey: "trace.hasCompletedSetup")
         skillsOptIn = SkillsOptIn.load()
         settings = database.loadSettings()
         journal = database.loadJournal()
@@ -79,11 +76,6 @@ final class TraceStore: ObservableObject {
         let projectByRoot = Dictionary(uniqueKeysWithValues: nextProjects.map {
             (normalizedProjectRoot(projectRoot(for: $0)), $0)
         })
-        categoriesByProject = Dictionary(uniqueKeysWithValues: nextProjects.map { project in
-            let categories = CategoryRegistry.load(projectRoot: projectRoot(for: project))
-            return (project.id, Dictionary(uniqueKeysWithValues: categories.map { ($0.id, $0) }))
-        })
-
         var projectedEvents: [String: [MemoryEvent]] = [:]
         for entry in status.activity {
             guard let root = entry.project,
@@ -92,25 +84,20 @@ final class TraceStore: ObservableObject {
         }
         if eventsByProject != projectedEvents { eventsByProject = projectedEvents }
 
-        var projectedItemsByRoot: [String: [ItemInstruction]] = [:]
+        var projectedItemsByRoot: [String: [ResourceGuidance]] = [:]
         var seenItemRows = Set<String>()
         for row in status.items {
             let root = normalizedProjectRoot(row.project)
             guard projectByRoot[root] != nil else { continue }
-            let identity = "\(root)\u{0}\(row.id)\u{0}\(row.path)"
+            let identity = "\(root)\u{0}\(row.id)\u{0}\(row.location)"
             guard seenItemRows.insert(identity).inserted else { continue }
-            let path = row.path
-            projectedItemsByRoot[root, default: []].append(ItemInstruction(
+            projectedItemsByRoot[root, default: []].append(ResourceGuidance(
                 id: row.id,
                 name: row.name,
-                action: row.action,
-                path: path,
+                kind: row.kind,
+                location: row.location,
+                recommendations: row.recommendations,
                 event: row.event,
-                isLegacy: row.legacy,
-                categoryId: row.kind,
-                isKindScoped: path.hasPrefix("category:"),
-                memberPaths: row.member_paths ?? [],
-                anchor: row.anchor
             ))
         }
         itemsByProjectRoot = projectedItemsByRoot
@@ -169,11 +156,7 @@ final class TraceStore: ObservableObject {
         }
     }
 
-    func category(id: String, for project: ProjectIndexRow) -> ItemCategory {
-        categoriesByProject[project.id]?[id] ?? CategoryRegistry.defaultCategory(id: id)
-    }
-
-    func items(for project: ProjectIndexRow) -> [ItemInstruction] {
+    func items(for project: ProjectIndexRow) -> [ResourceGuidance] {
         itemsByProject[project.id] ?? itemsByProjectRoot[normalizedProjectRoot(projectRoot(for: project))] ?? []
     }
 
@@ -252,12 +235,6 @@ final class TraceStore: ObservableObject {
         if let nextSettings = loaded.2, settings != nextSettings { settings = nextSettings }
     }
 
-    func markSetupComplete() async {
-        hasCompletedSetup = true
-        UserDefaults.standard.set(true, forKey: "trace.hasCompletedSetup")
-        await refresh()
-    }
-
     func events(for projectId: String) -> [MemoryEvent] { eventsByProject[projectId] ?? [] }
 
     nonisolated func projectRoot(for project: ProjectIndexRow) -> String {
@@ -321,14 +298,11 @@ private struct TraceStatusResponse: Decodable {
 private struct StatusItem: Decodable {
     let id: String
     let name: String
-    let action: String
-    let path: String
-    let legacy: Bool
     let kind: String
+    let location: String
+    let recommendations: [MemoryEvent.SituationRecommendation]
     let event: MemoryEvent
     let project: String
-    let member_paths: [String]?
-    let anchor: String?
 }
 
 private struct StatusActivity: Decodable {

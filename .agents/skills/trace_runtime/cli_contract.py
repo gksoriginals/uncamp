@@ -779,15 +779,15 @@ def status_payload(home: Path, project: Path | None = None) -> dict:
             "avg_trace_tokens": round(sum((s["trace_tokens"] if isinstance(s["trace_tokens"], int) else (s["trace_tokens"] or {}).get("direct_estimate", 0)) for s in sessions) / len(sessions), 2) if sessions else 0}}
 
 
-def _set_item_memory(project: Path, item_id: str, action: str | None, memory: str | None,
-                     base_event_id: str | None) -> dict:
+def _set_item_guidance(project: Path, item_id: str, recommendations: list[dict],
+                       base_event_id: str | None) -> dict:
     from datetime import datetime, timezone
     from .memory import current_items, default_memory_dir, read_events, write_events_markdown
     events = read_events(default_memory_dir(project))
     row = next((item for item in current_items(events, project_root=project) if item.get("id") == item_id), None)
     if not row:
         raise ValueError(f"item not found: {item_id}")
-    if base_event_id and row.get("event_id") != base_event_id:
+    if row.get("event_id") != base_event_id:
         raise ValueError("item changed since it was read; reload before editing")
     previous = next((event for event in events if event.get("event_id") == row["event_id"]), None)
     if not previous:
@@ -796,12 +796,9 @@ def _set_item_memory(project: Path, item_id: str, action: str | None, memory: st
     revised["event_id"] = "item-edit-" + os.urandom(12).hex()
     revised["correction_of"] = previous["event_id"]
     revised["created"] = {"at": datetime.now(timezone.utc).isoformat(), "source": "observed"}
-    revised["evidence_ids"] = list(dict.fromkeys([*(previous.get("evidence_ids") or []), "cli-memory-set"]))
+    revised["schema_version"] = 2
+    revised["recommendations"] = recommendations
     revised["agent"] = {**(previous.get("agent") or {}), "harness": "tracectl", "session_id": "app"}
-    if action is not None:
-        revised["action"] = action
-    if memory is not None:
-        revised["why"] = memory
     write_events_markdown(default_memory_dir(project), [revised])
     return {"item": item_id, "event_id": revised["event_id"], "previous_event_id": previous["event_id"]}
 
@@ -1051,13 +1048,13 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
     pref_get = pref_subs.add_parser("get"); pref_get.add_argument("--project", type=Path, required=True); pref_get.add_argument("--json", action="store_true")
     pref_mode = pref_subs.add_parser("set-mode", description="Set default (explicit user approval required before removal) or record_only (explicitly directed pre-existing changes previewed, no disk/tool retirement; SessionEnd process stops still apply)."); pref_mode.add_argument("--project", type=Path, required=True); pref_mode.add_argument("--mode", choices=("default", "record_only"), required=True); pref_mode.add_argument("--json", action="store_true")
     pref_suppress = pref_subs.add_parser("suppress"); pref_suppress.add_argument("--project", type=Path, required=True); pref_suppress.add_argument("--location", required=True); pref_suppress.add_argument("--what-id"); pref_suppress.add_argument("--name"); pref_suppress.add_argument("--json", action="store_true")
-    pref_suppress_item = pref_subs.add_parser("suppress-item"); pref_suppress_item.add_argument("--project", type=Path, required=True); pref_suppress_item.add_argument("--item-id", required=True); pref_suppress_item.add_argument("--location", required=True); pref_suppress_item.add_argument("--kind", required=True); pref_suppress_item.add_argument("--name"); pref_suppress_item.add_argument("--what-id"); pref_suppress_item.add_argument("--member-path", action="append", default=[]); pref_suppress_item.add_argument("--kind-scoped", action="store_true"); pref_suppress_item.add_argument("--json", action="store_true")
+    pref_suppress_item = pref_subs.add_parser("suppress-item"); pref_suppress_item.add_argument("--project", type=Path, required=True); pref_suppress_item.add_argument("--item-id", required=True); pref_suppress_item.add_argument("--location", required=True); pref_suppress_item.add_argument("--name"); pref_suppress_item.add_argument("--json", action="store_true")
     pref_unsuppress = pref_subs.add_parser("unsuppress"); pref_unsuppress.add_argument("--project", type=Path, required=True); pref_unsuppress.add_argument("--location"); pref_unsuppress.add_argument("--what-id"); pref_unsuppress.add_argument("--json", action="store_true")
     pref_keep = pref_subs.add_parser("keep-workload"); pref_keep.add_argument("--project", type=Path, required=True); pref_keep.add_argument("--kind", required=True); pref_keep.add_argument("--json", action="store_true")
     app_get = pref_subs.add_parser("app-get"); app_get.add_argument("--json", action="store_true")
     app_set = pref_subs.add_parser("app-set"); app_set.add_argument("--key", required=True); app_set.add_argument("--value", required=True); app_set.add_argument("--json", action="store_true")
-    memory = subs.add_parser("memory"); memory_subs = memory.add_subparsers(dest="memory_action", required=True)
-    memory_set = memory_subs.add_parser("set"); memory_set.add_argument("--project", type=Path, required=True); memory_set.add_argument("--item", required=True); memory_set.add_argument("--base-event-id"); memory_set.add_argument("--action"); memory_set.add_argument("--memory"); memory_set.add_argument("--json", action="store_true")
+    guidance = subs.add_parser("guidance"); guidance_subs = guidance.add_subparsers(dest="guidance_action", required=True)
+    guidance_set = guidance_subs.add_parser("set"); guidance_set.add_argument("--project", type=Path, required=True); guidance_set.add_argument("--item", required=True); guidance_set.add_argument("--base-event-id", required=True); guidance_set.add_argument("--recommendations-json", required=True); guidance_set.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     home = Path.home()
     if args.command == "prefs":
@@ -1080,15 +1077,7 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         elif action == "suppress":
             project_preferences.suppress(project, location=args.location, what_id=args.what_id, name=args.name); status, actions = "saved", [f"suppressed: {args.location}"]
         elif action == "suppress-item":
-            kind = args.kind.strip().lower()
-            if args.member_path:
-                keys = [{"location": value, "what_id": None, "name": args.name} for value in args.member_path]
-            elif args.kind_scoped:
-                keys = [{"location": f"category:{kind}", "what_id": args.what_id or args.item_id, "name": args.name}]
-            else:
-                keys = [{"location": args.location, "what_id": args.what_id or args.item_id, "name": args.name}]
-            for key in keys:
-                project_preferences.suppress(project, **key)
+            project_preferences.suppress(project, location=args.location, what_id=args.item_id, name=args.name)
             status, actions = "saved", [f"suppressed item: {args.item_id}"]
         elif action == "unsuppress":
             project_preferences.unsuppress(project, location=args.location, what_id=args.what_id); status, actions = "saved", ["restored suppression"]
@@ -1112,15 +1101,18 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         _emit("projects", {"status": "ready", "projects": _projects(home), "discoveries": _discover_projects(home),
                             "dismissed": sorted(dismissed), "actions": [args.projects_action]}, args.json)
         return 0
-    if args.command == "memory":
+    if args.command == "guidance":
         try:
-            result = _set_item_memory(args.project.expanduser().resolve(), args.item, args.action, args.memory, args.base_event_id)
-        except (OSError, ValueError) as exc:
+            recommendations = json.loads(args.recommendations_json)
+            if not isinstance(recommendations, list):
+                raise ValueError("recommendations-json must be a JSON array")
+            result = _set_item_guidance(args.project.expanduser().resolve(), args.item, recommendations, args.base_event_id)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
             message = str(exc)
             code = "item_not_found" if message.startswith("item not found:") else "invalid_request"
-            _contract_error("memory", code, message, as_json=args.json)
+            _contract_error("guidance", code, message, as_json=args.json)
             return 2
-        _emit("memory", {"status": "saved", **result}, args.json); return 0
+        _emit("guidance", {"status": "saved", **result}, args.json); return 0
     detected = detect_hosts(home)
     if args.command == "init":
         if args.disable_host or args.enable_host:

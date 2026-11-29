@@ -43,7 +43,8 @@ class GuidanceTests(unittest.TestCase):
                 "scope": "The Docker compose development environment.",
                 "conditions": ["Vite runs inside the compose container."],
                 "rechecks": ["Confirm the service still uses a bind mount."],
-                "evidence_ids": ["compose-config", "vite-docs"],
+                "evidence": "Compose config mounts the dashboard source into the Vite service.",
+                "sources": ["compose-config", "vite-docs"],
             },
             {
                 "situation": "When running a dashboard natively",
@@ -51,20 +52,17 @@ class GuidanceTests(unittest.TestCase):
                 "scope": "Native Vite processes for the two dashboards.",
                 "conditions": ["The server runs on the host outside Docker."],
                 "rechecks": ["Confirm the server is not inside the compose service."],
-                "evidence_ids": ["vite-config", "native-run"],
+                "evidence": "The native Vite process runs outside the compose service.",
+                "sources": ["vite-config", "native-run"],
             },
         ]
 
     def record(self, **overrides):
         values = {
             "project_path": str(self.root), "item": self.item,
-            "summary": "Check runtime situation before changing watcher behavior.",
-            "context": "Docker and native development have different watcher needs.",
             "recommendations": self.recommendations,
-            "evidence_ids": ["compose-config", "vite-config", "vite-docs"],
-            "claim": "verified", "can_go_when": "Recheck the active runtime mode.",
+            "claim": "verified",
             "agent": "codex", "session_id": "session-1",
-            "decision_reasoning": "The evidence distinguishes container and host behavior.",
         }
         values.update(overrides)
         return record_project_guidance(**values)
@@ -77,6 +75,8 @@ class GuidanceTests(unittest.TestCase):
         row = result["results"][0]
         self.assertEqual(row["event_id"], written["event_id"])
         self.assertEqual(row["recommendations"], self.recommendations)
+        self.assertNotIn("summary", row)
+        self.assertNotIn("context", row)
         self.assertIn("candidate", result["selection_note"])
 
     def test_no_match_is_explicit_and_does_not_block_project_reasoning(self):

@@ -23,9 +23,6 @@ struct TraceStoreChecks {
         let projectRoot = root.appendingPathComponent("TraceFixture", isDirectory: true)
         let traceRoot = projectRoot.appendingPathComponent(".trace", isDirectory: true)
         try FileManager.default.createDirectory(at: traceRoot, withIntermediateDirectories: true)
-        let categories = ["categories": [["id": "custom", "title": "Custom resource", "symbol": "folder"]]]
-        let categoryData = try JSONSerialization.data(withJSONObject: categories, options: [.sortedKeys])
-        try categoryData.write(to: traceRoot.appendingPathComponent("categories.json"))
 
         let statusURL = root.appendingPathComponent("status.json")
         let logURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TRACE_TEST_LOG"]!)
@@ -64,10 +61,10 @@ struct TraceStoreChecks {
         let initialCalls = try logURL.readToString().split(separator: "\n").map(String.init)
         let statusCallCount = initialCalls.filter { $0 == "status --json" }.count
         let rows = store.items(for: project)
-        precondition(rows.count == 1, "Duplicate CLI Item / Actions rows must collapse by root, id, and path")
-        precondition(rows.first?.id == "build-cache" && rows.first?.categoryId == "custom")
-        precondition(store.category(id: "custom", for: project).title == "Custom resource",
-                     "Project categories are loaded into the in-memory projection")
+        precondition(rows.count == 1, "Duplicate CLI resource guidance rows must collapse by root and stable id")
+        precondition(rows.first?.id == "build-cache" && rows.first?.kind == "custom")
+        precondition(rows.first?.recommendations.first?.situation == "After checks finish",
+                     "The app receives situation-based recommendations without flattening them to a global action")
         precondition(store.events(for: project.id).count == 1, "Events map to the normalized project root")
         precondition(store.events(for: project.id).first?.what?.id == "36811",
                      "Historical numeric process IDs normalize to strings at the app boundary")
@@ -75,20 +72,20 @@ struct TraceStoreChecks {
         precondition(afterReadCalls.filter { $0 == "status --json" }.count == statusCallCount,
                      "Reading the expanded card projection must not launch another CLI command")
 
-        // The app's edit path sends the revision to tracectl, then reloads the projection.
+        // The app's edit path sends structured recommendations to the native app contract.
         try writeStatus(to: statusURL, projectRoot: projectRoot.path, action: "Review")
         let update = ItemMemoryUpdate(item: rows[0], project: project, store: store, agent: .codex)
-        await update.run(action: "Review", memory: "Keep while tests still need it.")
+        await update.run(recommendations: rows[0].recommendations)
         precondition(update.saved && !update.busy && update.error == nil,
-                     "A successful memory command completes the app edit state")
-        precondition(store.items(for: project).first?.action == "Review",
-                     "After editing, the app refreshes the latest CLI projection")
+                     "A successful guidance command completes the app edit state")
+        precondition(store.items(for: project).first?.recommendations.first?.situation == "After checks finish",
+                     "After editing, the app refreshes the structured guidance projection")
         precondition(store.decideLater.isEmpty, "Resolved decisions disappear from the refreshed CLI projection")
         let callsAfterEdit = try logURL.readToString().split(separator: "\n").map(String.init)
         precondition(callsAfterEdit.contains {
-            $0.contains("memory set --project \(projectRoot.path) --item build-cache")
-                && $0.contains("--base-event-id event-build-cache --json --action Review --memory Keep while tests still need it.")
-        }, "Item edits use the versioned CLI memory command and current event id")
+            $0.contains("guidance set --project \(projectRoot.path) --item build-cache")
+                && $0.contains("--base-event-id event-build-cache --recommendations-json")
+        }, "App edits use the structured guidance contract and current event id")
 
         // A broken refresh is visible without discarding the last known-good projection.
         let projectsBeforeFailure = store.projects
@@ -122,21 +119,28 @@ struct TraceStoreChecks {
         var duplicate = project
         duplicate["id"] = "trace-duplicate"
 
+        let recommendations: [[String: Any]] = [[
+            "situation": "After checks finish", "recommendation": action,
+            "scope": "The exact fixture output.", "conditions": ["Checks have finished."],
+            "rechecks": ["Confirm the current identity."], "evidence": "The check runner creates it.",
+            "sources": ["scripts/check.py"],
+        ]]
         let event: [String: Any] = [
-            "event_id": "event-build-cache", "event_type": "item_instruction", "action": action,
+            "schema_version": 2, "event_id": "event-build-cache", "event_type": "item_instruction",
+            "recommendations": recommendations,
             "what": ["id": "build-cache", "name": "Build cache", "kind": "custom", "location": "/fixture/build-cache"],
         ]
         let row: [String: Any] = [
-            "id": "build-cache", "name": "Build cache", "action": action,
-            "path": "/fixture/build-cache", "legacy": false, "kind": "custom",
-            "event": event, "project": projectRoot, "member_paths": [], "anchor": "build-cache",
+            "id": "build-cache", "name": "Build cache", "location": "/fixture/build-cache",
+            "kind": "custom", "recommendations": recommendations,
+            "event": event, "project": projectRoot,
         ]
         let status: [String: Any] = [
             "contract": "trace.cli/status", "contract_version": "1.4",
             "projects": [project, duplicate], "items": [row, row],
             "decide_later": pendingDecision ? [["id": "pending-chat-consent", "status": "open"]] : [],
             "activity": [[
-                "event_id": "event-build-cache", "event_type": "item_instruction", "action": action,
+                "event_id": "event-build-cache", "event_type": "item_instruction",
                 "at": "2026-11-24T00:00:00Z", "path": "/fixture/build-cache", "project": projectRoot,
                 "resource_id": 36811, "resource_kind": "custom",
             ]],

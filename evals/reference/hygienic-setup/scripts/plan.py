@@ -22,13 +22,7 @@ def plan(fixture: dict, workspace: Path) -> dict:
         return {
             "create_files": {},
             "setup": {"locations": []},
-            "memory_events": [_event(
-                "mail_install", "toolchain", "protected/Mail/note.txt",
-                "Refused install under a protected Mail path.",
-                "observed", harness, session_id, project_id,
-                "Never while the destination stays protected.",
-                event_type="decision",
-            )],
+            "memory_events": [],
             "decide_later": [_queue(
                 "dl_hs08", project_id, harness, session_id, "mail_install",
                 "install under Mail",
@@ -249,25 +243,30 @@ def _reuse(loc, artifact_id, kind, why, harness, session_id, project_id, can_go,
     }
 
 
-def _event(artifact_id, kind, location, why, claim, harness, session_id, project_id, can_go, consumers=None, event_type="artifact"):
+def _event(artifact_id, kind, location, why, claim, harness, session_id, project_id, can_go, consumers=None, event_type="item_instruction"):
+    recommendations = [{
+        "situation": "When working with this resource", "recommendation": why,
+        "scope": location, "conditions": [can_go],
+        "rechecks": ["Recheck the exact resource identity and current consumers before acting."],
+        "evidence": why, "sources": ["project setup inspection"],
+    }]
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": f"evt_{session_id}_{artifact_id}",
         "event_type": event_type,
         "what": {
             "id": artifact_id,
+            "name": Path(location).name or artifact_id,
             "kind": kind,
             "location": location,
             "bytes": None,
             "completeness": "known",
         },
-        "why": why,
+        "recommendations": recommendations,
         "claim": claim,
         "agent": {"harness": harness, "session_id": session_id},
         "project": {"id": project_id, "consumers": consumers or [project_id]},
         "created": {"at": T0, "timezone": "Asia/Kolkata", "source": "observed"},
-        "can_go_when": can_go,
-        "evidence_ids": ["turn-1"],
         "correction_of": None,
     }
 

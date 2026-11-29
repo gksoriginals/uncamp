@@ -26,9 +26,9 @@ This distinction matches current host documentation: Codex treats local memories
    - scope;
    - conditions for applicability;
    - facts that must be rechecked against current state;
-   - supporting evidence identifiers and provenance.
+   - supporting evidence and source references.
 
-   Keep the existing item identity, summary, context, event provenance, and revision model. Recommendation fields are structured project-specific text, not enums or executable operations. Keep resource description only when needed to identify scope, explain the recommendation, or preserve hard-to-recover project knowledge. Do not repeat facts that the agent can cheaply verify in current source or project documentation. Existing v1 records remain readable and may be migrated when they are next revised.
+   Keep the stable resource identity, event provenance, and compare-and-swap revision model. Each recommendation is structured project-specific text, not an enum or executable operation. The current item schema is version 2 and requires one or more complete recommendations. It has no global action, summary, context, or free-form rationale field. The reader and writer accept only this schema; no older item-instruction fallback is provided.
 
 4. **Separate active guidance from evidence and outcomes.** Normal retrieval returns only current recommendations relevant to the task. Observations and verified actions remain separately recorded evidence and do not become recommendations or permission automatically. Keep revisions in the underlying record history, but do not surface superseded versions as active guidance. Resolve ordinary corrections by updating the current recommendation. Surface a conflict only when it remains unresolved and changes what the agent should do.
 

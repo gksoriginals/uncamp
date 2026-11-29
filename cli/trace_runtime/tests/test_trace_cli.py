@@ -61,7 +61,7 @@ class TraceCliTests(unittest.TestCase):
             help_text = subprocess.run([sys.executable, str(CLI_SRC), "--help"],
                                        capture_output=True, text=True, check=True, cwd=tmp).stdout
             self.assertNotIn("full-pass", help_text)
-            self.assertIn("init, status, doctor, uninstall, projects, memory", help_text)
+            self.assertIn("init, status, doctor, uninstall, projects, guidance", help_text)
 
     def test_app_action_routes_use_trace_cli_commands(self) -> None:
         app = SHARED.parents[1] / "app" / "Trace"
@@ -76,7 +76,7 @@ class TraceCliTests(unittest.TestCase):
         self.assertIn('scanProjects()', app_model)
         self.assertIn('["projects", action, "--path", path, "--json"]', client)
         self.assertIn('"prefs", "suppress-item"', app_model)
-        self.assertIn('"memory", "set"', item_update)
+        self.assertIn('"guidance", "set"', item_update)
 
     def _assert_schema(self, name: str, payload: dict) -> None:
         schema = CLI_CONTRACT_SCHEMAS[name]
@@ -179,7 +179,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(payload["contract"], "trace.cli/status")
             self._assert_schema("status", payload)
             self.assertIn("totals", payload)
-            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs", "projects", "memory"})
+            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs", "projects", "guidance"})
             self.assertEqual(CONTRACT_VERSION, "1.4")
             for name, schema in CLI_CONTRACT_SCHEMAS.items():
                 self.assertIn("contract", schema["required"])
@@ -380,7 +380,7 @@ class TraceCliTests(unittest.TestCase):
             project = home / "project"; project.mkdir()
             commands = [
                 ("set-mode", "--mode", "record_only"),
-                ("suppress", "--location", "category:builds", "--name", "Builds"),
+                ("suppress", "--location", "/fixture/repo/build", "--name", "Build outputs"),
                 ("keep-workload", "--kind", "preview"),
             ]
             for action, *args in commands:
@@ -392,10 +392,10 @@ class TraceCliTests(unittest.TestCase):
             result = self._contract_command("prefs", home, "get", "--project", str(project), "--json")
             payload = json.loads(result.stdout)
             self.assertEqual(payload["preferences"]["mode"], "record_only")
-            self.assertEqual(payload["preferences"]["suppressed_items"][0]["location"], "category:builds")
+            self.assertEqual(payload["preferences"]["suppressed_items"][0]["location"], "/fixture/repo/build")
             self.assertEqual(payload["preferences"]["keep_workload_kinds"], ["preview"])
             restored = self._contract_command("prefs", home, "unsuppress", "--project", str(project),
-                                              "--location", "category:builds", "--json")
+                                              "--location", "/fixture/repo/build", "--json")
             self.assertEqual(restored.returncode, 0, restored.stderr)
             self.assertEqual(json.loads(restored.stdout)["preferences"]["suppressed_items"], [])
 
@@ -405,12 +405,15 @@ class TraceCliTests(unittest.TestCase):
             root = base / "repo"; (root / ".git").mkdir(parents=True)
             memory = root / ".trace" / "memory"
             memory.mkdir(parents=True)
-            event = {"schema_version": 1, "event_id": "item-a", "event_type": "item_instruction",
+            event = {"schema_version": 2, "event_id": "item-a", "event_type": "item_instruction",
                      "what": {"id": "stable-a", "kind": "builds", "name": "Build output", "location": str(root / "build")},
-                     "action": "Keep while reviewing", "why": "Active review output", "claim": "observed",
+                     "recommendations": [{"situation": "While review is active", "recommendation": "Keep the output available.",
+                         "scope": "Exact build output.", "conditions": ["Review is active."],
+                         "rechecks": ["Confirm the review still needs it."], "evidence": "The active review consumes it.",
+                         "sources": ["review config"]}], "claim": "observed",
                      "agent": {"harness": "codex", "session_id": "test"}, "project": {"id": "repo"},
                      "created": {"at": "2026-11-23T00:00:00Z", "source": "observed"},
-                     "can_go_when": "After review", "evidence_ids": ["evidence-a"], "correction_of": None}
+                     "correction_of": None}
             from trace_runtime.memory import write_events_markdown
             write_events_markdown(memory, [event])
             seeded = self._contract_command("prefs", home, "app-set", "--key", "project_roots",
@@ -435,19 +438,22 @@ class TraceCliTests(unittest.TestCase):
             self.assertLessEqual(len(payload["activity"]), 200)
             self.assertTrue(all("event" not in row for row in payload["activity"]))
             self.assertEqual(payload["items"][0]["id"], "stable-a")
-            update = self._contract_command("memory", home, "set", "--project", str(root), "--item", "stable-a",
-                                            "--base-event-id", "item-a", "--action", "Keep after review", "--json")
+            recommendations_json = json.dumps([{"situation": "After review", "recommendation": "Keep available.",
+                "scope": str(root / "build"), "conditions": [], "rechecks": ["Confirm review ended."],
+                "evidence": "The review uses this output.", "sources": ["review config"]}])
+            update = self._contract_command("guidance", home, "set", "--project", str(root), "--item", "stable-a",
+                                            "--base-event-id", "item-a", "--recommendations-json", recommendations_json, "--json")
             self.assertEqual(update.returncode, 0, update.stderr)
             self.assertEqual(json.loads(update.stdout)["status"], "saved")
-            missing = self._contract_command("memory", home, "set", "--project", str(root), "--item", "missing",
-                                             "--action", "Keep after review", "--json")
+            missing = self._contract_command("guidance", home, "set", "--project", str(root), "--item", "missing",
+                                             "--base-event-id", "item-a", "--recommendations-json", recommendations_json, "--json")
             self.assertEqual(missing.returncode, 2)
             error = json.loads(missing.stdout)
-            self.assertEqual(error, {"contract": "trace.cli/memory", "contract_version": CONTRACT_VERSION,
+            self.assertEqual(error, {"contract": "trace.cli/guidance", "contract_version": CONTRACT_VERSION,
                                      "status": "error", "error": {"code": "item_not_found",
                                                                          "message": "item not found: missing"}})
             self.assertEqual(set(error["error"]), set(CLI_ERROR_SCHEMA["required"]))
-            self.assertEqual(CLI_CONTRACT_SCHEMAS["memory"]["$defs"]["error"], CLI_ERROR_SCHEMA)
+            self.assertEqual(CLI_CONTRACT_SCHEMAS["guidance"]["$defs"]["error"], CLI_ERROR_SCHEMA)
 
     def test_status_activity_is_compact_and_single_copy(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

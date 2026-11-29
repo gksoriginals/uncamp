@@ -7,14 +7,7 @@ struct RootView: View {
     @State private var hasScannedOnLaunch = false
 
     var body: some View {
-        Group {
-            if !model.store.hasCompletedSetup || model.destination == .setup {
-                // Full Setup without chrome so the 4-step wizard owns the window.
-                destinationView
-            } else {
-                AppChrome(model: model, content: mainContent)
-            }
-        }
+        AppChrome(model: model, content: mainContent)
         .onReceive(NotificationCenter.default.publisher(for: .traceOpenSettings)) { _ in
             openSettings()
         }
@@ -26,10 +19,10 @@ struct RootView: View {
             }
             while !Task.isCancelled {
                 if !model.supervisor.isBusy {
-                    await model.store.refreshAutomaticallyIfStale(minInterval: 60)
+                    await model.store.refreshAutomaticallyIfStale(minInterval: 15)
                 }
                 do {
-                    try await Task.sleep(for: .seconds(120), tolerance: .seconds(15))
+                    try await Task.sleep(for: .seconds(20), tolerance: .seconds(3))
                 } catch {
                     break
                 }
@@ -37,9 +30,6 @@ struct RootView: View {
         }
         .frame(minWidth: 780, minHeight: 560)
         .preferredColorScheme(model.appearanceMode.colorScheme)
-        .sheet(item: $model.configuringProject) { project in
-            ConfigureProjectModal(project: project, model: model)
-        }
         .sheet(item: $model.itemMemoryPresentation) { presentation in
             ItemMemoryView(model: model, item: presentation.item, project: presentation.project)
         }
@@ -57,8 +47,6 @@ struct RootView: View {
     @ViewBuilder
     private var destinationView: some View {
         switch model.destination {
-        case .setup:
-            SetupView(model: model)
         case .home, .settings:
             Group {
                 if let projectID = model.selectedProjectID,

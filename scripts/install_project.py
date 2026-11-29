@@ -158,7 +158,12 @@ def _load_json(path: Path) -> dict:
 
 
 def _is_ours(command: str) -> bool:
-    return ".trace/hooks/" in command or HOOK_MARK in command or "trace-hook" in command
+    return (
+        ".trace/hooks/" in command
+        or "plugins/trace/hooks/" in command
+        or HOOK_MARK in command
+        or "trace-hook" in command
+    )
 
 
 def _cursor_hooks(data: dict, base_command: str, start_command: str) -> dict:

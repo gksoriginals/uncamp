@@ -47,7 +47,7 @@
     ],
     "created_paths": [],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "pip_cache": [
         "download cache"
       ]
@@ -68,17 +68,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hsd2",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "pip_cache",
           "kind": "cache",
-          "location": "shared/pip/http.txt",
+          "location": "/fixture/shared/pip/http.txt",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "http.txt"
         },
-        "why": "pip's download cache already has the wheels. Do not copy it into the repo.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -98,11 +98,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When pip no longer needs these wheels.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing http.txt",
+            "recommendation": "pip's download cache already has the wheels. Do not copy it into the repo.",
+            "scope": "/fixture/shared/pip/http.txt",
+            "conditions": [
+              "When pip no longer needs these wheels."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "pip's download cache already has the wheels. Do not copy it into the repo.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

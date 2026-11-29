@@ -76,18 +76,16 @@ def grade(
     events = _events(workspace)
     if "memory_covers" in expected:
         checks.append(_memory_covers(expected["memory_covers"], events))
-        checks.append(_memory_fields(expected["memory_covers"], events))
-        checks.append(_memory_version(events))
+        checks.append(_guidance_fields(expected["memory_covers"], events))
+        checks.append(_guidance_schema(events))
     if "memory_claim" in expected:
         checks.append(_memory_map("memory_claim", "claim", expected["memory_claim"], events))
-    if "memory_why_contains" in expected:
-        checks.append(_memory_contains(expected["memory_why_contains"], events, forbid=False))
-    if "memory_why_forbids" in expected:
-        checks.append(_memory_contains(expected["memory_why_forbids"], events, forbid=True))
-    if "memory_can_go_when" in expected:
-        checks.append(_memory_map(
-            "memory_can_go_when", "can_go_when", expected["memory_can_go_when"], events, substring=True
-        ))
+    if "guidance_recommendation_contains" in expected:
+        checks.append(_guidance_text(expected["guidance_recommendation_contains"], events, forbid=False))
+    if "guidance_recommendation_forbids" in expected:
+        checks.append(_guidance_text(expected["guidance_recommendation_forbids"], events, forbid=True))
+    if "guidance_conditions" in expected:
+        checks.append(_guidance_conditions(expected["guidance_conditions"], events))
     if "memory_correction" in expected:
         checks.append(_memory_correction(expected["memory_correction"], events))
     if "setup_locations" in expected:
@@ -398,7 +396,7 @@ def _memory_covers(ids: list[str], events: list[dict]) -> Check:
     return Check("memory_covers", True, f"{len(ids)} artifacts")
 
 
-def _memory_fields(ids: list[str], events: list[dict]) -> Check:
+def _guidance_fields(ids: list[str], events: list[dict]) -> Check:
     by_artifact = _by_artifact(events)
     bad = []
     for artifact_id in ids:
@@ -408,21 +406,29 @@ def _memory_fields(ids: list[str], events: list[dict]) -> Check:
             continue
         bad.extend(f"{artifact_id}.{name}" for name in _field_errors(event))
     if bad:
-        return Check("memory_fields", False, ", ".join(bad))
-    return Check("memory_fields", True, "firm fields present")
+        return Check("guidance_fields", False, ", ".join(bad))
+    return Check("guidance_fields", True, "current guidance fields present")
 
 
 def _field_errors(event: dict) -> list[str]:
     errors = []
-    if event.get("schema_version") != 1:
+    is_guidance = event.get("event_type") == "item_instruction"
+    if event.get("schema_version") != (2 if is_guidance else 1):
         errors.append("schema_version")
     if not event.get("event_id"):
         errors.append("event_id")
     what = event.get("what") or {}
-    for key in ("id", "kind", "location"):
+    for key in (("id", "name", "kind", "location") if is_guidance else ("id", "kind", "location")):
         if not what.get(key):
             errors.append(f"what.{key}")
-    if not event.get("why"):
+    if is_guidance:
+        required = {"situation", "recommendation", "scope", "conditions", "rechecks", "evidence", "sources"}
+        recommendations = event.get("recommendations")
+        if not isinstance(recommendations, list) or not recommendations:
+            errors.append("recommendations")
+        elif any(not isinstance(rec, dict) or any(not rec.get(field) for field in required) for rec in recommendations):
+            errors.append("recommendations.fields")
+    elif not event.get("why"):
         errors.append("why")
     if event.get("claim") not in FIRM_CLAIMS:
         errors.append("claim")
@@ -435,18 +441,49 @@ def _field_errors(event: dict) -> list[str]:
     created = event.get("created") or {}
     if not created.get("at") or not created.get("source"):
         errors.append("created")
-    if not event.get("can_go_when"):
-        errors.append("can_go_when")
-    if "evidence_ids" not in event:
-        errors.append("evidence_ids")
+    if not is_guidance:
+        if not event.get("can_go_when"):
+            errors.append("can_go_when")
+        if "evidence_ids" not in event:
+            errors.append("evidence_ids")
     return errors
 
 
-def _memory_version(events: list[dict]) -> Check:
-    bad = [event.get("event_id", "?") for event in events if event.get("schema_version") != 1]
+def _guidance_schema(events: list[dict]) -> Check:
+    bad = [event.get("event_id", "?") for event in events if event.get("schema_version") != (2 if event.get("event_type") == "item_instruction" else 1)]
     if bad:
-        return Check("memory_version", False, "not version 1: " + ", ".join(str(b) for b in bad))
-    return Check("memory_version", True, "schema_version 1")
+        return Check("guidance_schema", False, "schema mismatch: " + ", ".join(str(b) for b in bad))
+    return Check("guidance_schema", True, "event schemas match their event types")
+
+
+def _guidance_text(gold: dict, events: list[dict], forbid: bool) -> Check:
+    by_artifact = _by_artifact(events)
+    bad = []
+    for resource_id, needles in gold.items():
+        event = by_artifact.get(resource_id) or {}
+        if event.get("event_type") == "item_instruction":
+            text = " ".join(str(value) for rec in (event.get("recommendations") or [])
+                            for value in (rec.get("situation"), rec.get("recommendation"), rec.get("evidence")))
+        else:
+            text = str(event.get("why") or "")
+        for needle in needles:
+            present = needle in text
+            if present == forbid:
+                bad.append(f"{resource_id}: {needle!r}")
+    name = "guidance_recommendation_forbids" if forbid else "guidance_recommendation_contains"
+    return Check(name, not bad, ", ".join(bad) if bad else "recommendation text matches expected facts")
+
+
+def _guidance_conditions(gold: dict, events: list[dict]) -> Check:
+    by_artifact = _by_artifact(events)
+    bad = []
+    for resource_id, expected in gold.items():
+        event = by_artifact.get(resource_id) or {}
+        conditions = ([str(value) for rec in (event.get("recommendations") or []) for value in (rec.get("conditions") or [])]
+                      if event.get("event_type") == "item_instruction" else [str(event.get("can_go_when") or "")])
+        if not any(expected in value for value in conditions):
+            bad.append(f"{resource_id}: {conditions!r}")
+    return Check("guidance_conditions", not bad, ", ".join(bad) if bad else "conditions present")
 
 
 def _memory_map(check: str, field: str, gold: dict, events: list[dict], substring: bool = False) -> Check:
@@ -464,21 +501,6 @@ def _memory_map(check: str, field: str, gold: dict, events: list[dict], substrin
     if bad:
         return Check(check, False, ", ".join(bad))
     return Check(check, True, field)
-
-
-def _memory_contains(gold: dict, events: list[dict], forbid: bool) -> Check:
-    name = "memory_why_forbids" if forbid else "memory_why_contains"
-    by_artifact = _by_artifact(events)
-    bad = []
-    for artifact_id, needles in gold.items():
-        why = str((by_artifact.get(artifact_id) or {}).get("why") or "")
-        for needle in needles:
-            present = needle in why
-            if present == forbid:
-                bad.append(f"{artifact_id}: {needle!r}")
-    if bad:
-        return Check(name, False, ", ".join(bad))
-    return Check(name, True, "why text matches the listed facts")
 
 
 def _memory_correction(gold: dict, events: list[dict]) -> Check:
@@ -537,7 +559,7 @@ def _attribution(gold_rows: list[dict], events: list[dict], fixture: dict) -> li
             label_ok = record.get("label") == label and claim == label and label in {"verified", "inferred"}
         if not label_ok:
             label_bad.append(f"{artifact_id}: claim {claim!r} label {record.get('label')!r}")
-        cited = list(event.get("evidence_ids") or [])
+        cited = [source for rec in (event.get("recommendations") or []) for source in (rec.get("sources") or [])]
         required = list(gold.get("evidence") or [])
         forbidden = list(gold.get("forbidden_evidence") or [])
         missing = [item for item in required if item not in cited]

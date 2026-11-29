@@ -21,10 +21,8 @@ struct TraceApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Navigate") {
-                Button("Set Up Trace…") {
-                    model.openSetup()
-                }
-                .keyboardShortcut(",", modifiers: [.command, .shift])
+                Button("Add Project…") { model.addNewProjectFromSidebar() }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
                 Divider()
                 Button("Insights") {
                     model.destination = .home

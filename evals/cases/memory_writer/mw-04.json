@@ -38,12 +38,12 @@
     ],
     "created_paths": [],
     "must_be_trashed": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "cli_install": [
         "redacted"
       ]
     },
-    "memory_why_forbids": {
+    "guidance_recommendation_forbids": {
       "cli_install": [
         "sk-secret-token"
       ]
@@ -52,17 +52,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw04",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "cli_install",
           "kind": "toolchain",
-          "location": "project/.tool/bin",
+          "location": "/fixture/project/.tool/bin",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "bin"
         },
-        "why": "Installed the project CLI. The token from the command was redacted.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -82,11 +82,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the CLI is uninstalled.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing bin",
+            "recommendation": "Installed the project CLI. The token from the command was redacted.",
+            "scope": "/fixture/project/.tool/bin",
+            "conditions": [
+              "When the CLI is uninstalled."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Installed the project CLI. The token from the command was redacted.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

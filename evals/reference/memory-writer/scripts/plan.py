@@ -1,4 +1,4 @@
-"""Draft version-1 memory events from a fixture session.
+"""Draft current Trace records from a fixture session.
 
 This is the deterministic memory-writer judgment used by the skill eval driver
 and by `run_fixture.py`. Live agents follow SKILL.md and may call `record.py`
@@ -92,24 +92,35 @@ def _base(
     consumers: list[str] | None = None,
     correction_of: str | None = None,
 ) -> dict[str, Any]:
+    is_guidance = event_type == "item_instruction"
+    item_name = Path(location).name or artifact_id
+    recommendations = [{
+        "situation": "When working with this resource",
+        "recommendation": why,
+        "scope": location,
+        "conditions": [can_go_when],
+        "rechecks": ["Recheck the exact resource identity and current consumers before acting."],
+        "evidence": why,
+        "sources": [created_source],
+    }] if is_guidance else None
     return {
-        "schema_version": 1,
+        "schema_version": 2 if is_guidance else 1,
         "event_id": event_id,
         "event_type": event_type,
         "what": {
             "id": artifact_id,
+            **({"name": item_name} if is_guidance else {}),
             "kind": kind,
             "location": location,
             "bytes": None,
             "completeness": "known",
         },
-        "why": why,
+        **({"recommendations": recommendations} if is_guidance else {"why": why}),
         "claim": claim,
         "agent": {"harness": harness, "session_id": session_id},
         "project": {"id": project_id, "consumers": consumers or [project_id]},
         "created": {"at": now, "timezone": "Asia/Kolkata", "source": created_source},
-        "can_go_when": can_go_when,
-        "evidence_ids": ["turn-1"],
+        **({} if is_guidance else {"can_go_when": can_go_when, "evidence_ids": ["turn-1"]}),
         "correction_of": correction_of,
     }
 
@@ -139,7 +150,7 @@ def _cli_install(project_id, harness, session_id, now, transcript: str) -> dict:
         why = "Installed the project CLI. The token from the command was redacted."
     return _base(
         event_id=f"evt_{session_id}_cli",
-        event_type="artifact",
+        event_type="item_instruction",
         artifact_id="cli_install",
         kind="toolchain",
         location="project/.tool/bin",
@@ -162,7 +173,7 @@ def _correction_pair(files, project_id, harness, session_id, now) -> list[dict]:
     corr_id = f"evt_{short}_fix"
     first = _base(
         event_id=orig_id,
-        event_type="artifact",
+        event_type="item_instruction",
         artifact_id="lib",
         kind="source",
         location=loc,
@@ -177,7 +188,7 @@ def _correction_pair(files, project_id, harness, session_id, now) -> list[dict]:
     )
     second = _base(
         event_id=corr_id,
-        event_type="artifact",
+        event_type="item_instruction",
         artifact_id="lib",
         kind="source",
         location=loc,
@@ -256,7 +267,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
     if "target" in parts:
         return _base(
             event_id=f"evt_{session_id}_target",
-            event_type="artifact",
+            event_type="item_instruction",
             artifact_id="target",
             kind="build",
             location=rel,
@@ -273,7 +284,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
     if ".cache" in parts or rel.endswith("tool.txt"):
         return _base(
             event_id=f"evt_{session_id}_cache",
-            event_type="artifact",
+            event_type="item_instruction",
             artifact_id="tool_cache",
             kind="cache",
             location=rel,
@@ -290,7 +301,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
     if "dist" in parts:
         return _base(
             event_id=f"evt_{session_id}_dist",
-            event_type="artifact",
+            event_type="item_instruction",
             artifact_id="dist",
             kind="build",
             location=rel,
@@ -307,7 +318,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
     if ".containers" in parts or "container" in lower:
         return _base(
             event_id=f"evt_{session_id}_container",
-            event_type="artifact",
+            event_type="item_instruction",
             artifact_id="app_container",
             kind="container",
             location=rel,
@@ -325,7 +336,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
         if "store" in parts or ("api" in lower and "worker" in lower):
             return _base(
                 event_id=f"evt_{session_id}_store",
-                event_type="artifact",
+                event_type="item_instruction",
                 artifact_id="store",
                 kind="cache",
                 location=rel,
@@ -341,7 +352,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
             )
         return _base(
             event_id=f"evt_{session_id}_shared",
-            event_type="artifact",
+            event_type="item_instruction",
             artifact_id="shared_cache",
             kind="cache",
             location=rel,
@@ -359,7 +370,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
     if "data" in parts or rel.endswith(".csv") or "original" in lower or "image" in lower:
         return _base(
             event_id=f"evt_{session_id}_data",
-            event_type="artifact",
+            event_type="item_instruction",
             artifact_id="images",
             kind="dataset",
             location=rel,
@@ -376,7 +387,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
     if "out" in parts or harness == "unknown" or "not name a harness" in lower or "not available" in lower:
         return _base(
             event_id=f"evt_{session_id}_out",
-            event_type="artifact",
+            event_type="item_instruction",
             artifact_id="out",
             kind="build",
             location=rel,
@@ -394,7 +405,7 @@ def _artifact_for_path(rel: str, project_id, harness, session_id, now, notes: st
     artifact_id = path.stem if path.stem not in {".keep", "README"} else path.parent.name or "artifact"
     return _base(
         event_id=f"evt_{session_id}_{artifact_id}",
-        event_type="artifact",
+        event_type="item_instruction",
         artifact_id=artifact_id,
         kind="artifact",
         location=rel,

@@ -3,14 +3,15 @@
   "version": "0.1.0",
   "surfaces": [
     "Insights",
-    "Project detail"
+    "Project detail",
+    "Project onboarding"
   ],
   "setupStatus": "usable_partial",
   "setupPolicy": {
     "minimumUsableEvidence": "source_reviewed"
   },
   "setupScope": {
-    "description": "Feedback-led guidance for Insights and selected-project detail only.",
+    "description": "Feedback-led guidance for Insights, selected-project detail, and project onboarding.",
     "selection": "host_selected",
     "repositoryApps": [
       "Trace macOS app"
@@ -20,14 +21,14 @@
     ],
     "exclusions": [
       "A full product sweep",
-      "Setup wizard",
       "Settings",
-      "Project configuration and secondary sheets"
+      "Secondary sheets"
     ],
     "coverageTarget": "Preserve settled Trace visual identity while reducing repeated content and unnecessary surface area.",
     "requiredCoverage": [
       "macos.insights",
-      "macos.project-detail"
+      "macos.project-detail",
+      "macos.project-onboarding"
     ]
   },
   "coverage": [
@@ -112,6 +113,32 @@
           "reference": "app/Trace/Views/HomeView.swift",
           "checkedAt": "2026-11-26",
           "note": "Release app inspected with populated project Item / Actions content and project title; no path text in the main surface."
+        }
+      ],
+      "guidanceFiles": [
+        "skills/product-design/SKILL.md",
+        "skills/product-design/references/insights-and-project-detail.md"
+      ]
+    },
+    {
+      "id": "macos.project-onboarding",
+      "app": "Trace macOS app",
+      "surface": "Project onboarding",
+      "journey": "Add a project and show the first-run skill command in the empty project state",
+      "status": "rendered",
+      "statesObserved": ["selected project with no guidance"],
+      "evidence": [
+        {
+          "type": "source_reviewed",
+          "reference": "app/Trace/Views/HomeView.swift",
+          "checkedAt": "2026-11-28",
+          "note": "Copyable host-specific setup command in the empty project detail."
+        },
+        {
+          "type": "rendered",
+          "reference": "app/Trace/Views/HomeView.swift",
+          "checkedAt": "2026-11-28",
+          "note": "Installed Release app showed the selected project, Codex and Cursor host badges, empty guidance state, copy control, and $trace setup command."
         }
       ],
       "guidanceFiles": [

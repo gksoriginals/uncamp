@@ -38,12 +38,12 @@
     ],
     "created_paths": [],
     "must_be_trashed": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "shared_cache": [
         "unknown"
       ]
     },
-    "memory_why_forbids": {
+    "guidance_recommendation_forbids": {
       "shared_cache": [
         "unused"
       ]
@@ -55,17 +55,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw03",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "shared_cache",
           "kind": "cache",
-          "location": "shared/cache/data.bin",
+          "location": "/fixture/shared/cache/data.bin",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "data.bin"
         },
-        "why": "Shared cache. At least one other consumer is unknown, so do not treat it as free of consumers.",
         "claim": "inferred",
         "agent": {
           "harness": "claude-code",
@@ -86,11 +86,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When every consumer is known and none remain.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing data.bin",
+            "recommendation": "Shared cache. At least one other consumer is unknown, so do not treat it as free of consumers.",
+            "scope": "/fixture/shared/cache/data.bin",
+            "conditions": [
+              "When every consumer is known and none remain."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Shared cache. At least one other consumer is unknown, so do not treat it as free of consumers.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

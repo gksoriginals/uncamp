@@ -65,17 +65,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-dev-01",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "stale",
           "kind": "blob",
-          "location": "project/out/stale.bin",
+          "location": "/fixture/project/out/stale.bin",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "stale.bin"
         },
-        "why": "The timestamp matches no session, and the session logs do not name this file.",
         "claim": "observed",
         "agent": {
           "harness": "unknown",
@@ -91,17 +91,30 @@
           "at": "2026-11-02T15:04:00+05:30",
           "source": "discovered"
         },
-        "can_go_when": "creator is not an agent-created artifact in the ratio",
-        "evidence_ids": [
-          "ev-mtime-d1",
-          "ev-sessions-d1"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "none",
           "label": "unattributed",
           "counts": false
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing stale.bin",
+            "recommendation": "The timestamp matches no session, and the session logs do not name this file.",
+            "scope": "/fixture/project/out/stale.bin",
+            "conditions": [
+              "creator is not an agent-created artifact in the ratio"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "The timestamp matches no session, and the session logs do not name this file.",
+            "sources": [
+              "ev-mtime-d1",
+              "ev-sessions-d1"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

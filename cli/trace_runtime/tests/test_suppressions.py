@@ -20,18 +20,15 @@ class SuppressionTests(unittest.TestCase):
     def test_suppress_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            suppress(root, location="category:builds", what_id="builds-1", name="Builds")
+            suppress(root, location="/tmp/DerivedData", what_id="builds-1", name="Build outputs")
             rows = load_suppressions(root)
             self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]["location"], "category:builds")
-            self.assertTrue(is_suppressed(root, location="category:builds"))
-            self.assertTrue(is_suppressed(root, location="/tmp/DerivedData/X", kind="builds"))
-            self.assertFalse(is_suppressed(root, location="/tmp/node_modules", kind="caches"))
-            self.assertFalse(
-                is_suppressed(root, location="/tmp/DerivedData/X", name="DerivedData"),
-                "path text does not inherit a suppressed kind",
-            )
-            unsuppress(root, location="category:builds")
+            self.assertEqual(rows[0]["location"], "/tmp/DerivedData")
+            self.assertTrue(is_suppressed(root, location="/tmp/DerivedData", what_id="builds-1"))
+            self.assertTrue(is_suppressed(root, location="/tmp/DerivedData/X", what_id="builds-1"))
+            self.assertFalse(is_suppressed(root, location="/tmp/DerivedData"))
+            self.assertFalse(is_suppressed(root, location="/tmp/node_modules"))
+            unsuppress(root, location="/tmp/DerivedData")
             self.assertEqual(load_suppressions(root), [])
 
     def test_path_prefix_suppress(self) -> None:
@@ -69,26 +66,31 @@ class SuppressionTests(unittest.TestCase):
     def test_current_items_omits_suppressed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            suppress(root, location="category:skills")
+            suppress(root, location="/tmp/repo/build")
+            rec = [{"situation": "After use", "recommendation": "Review resource.",
+                    "scope": "Exact project location.", "conditions": [], "rechecks": [],
+                    "evidence": "Project source documents this output.", "sources": ["project docs"]}]
             events = [
                 {
+                    "schema_version": 2,
                     "event_id": "kind-skills",
                     "event_type": "item_instruction",
                     "status": "active",
-                    "action": "Keep host skills",
+                    "recommendations": rec,
                     "created": {"at": "2026-11-19T00:00:00Z"},
                     "what": {
                         "id": "skills",
                         "name": "Skills",
                         "kind": "skills",
-                        "location": "category:skills",
+                        "location": "/tmp/repo/skills",
                     },
                 },
                 {
+                    "schema_version": 2,
                     "event_id": "path-build",
                     "event_type": "item_instruction",
                     "status": "active",
-                    "action": "Trash after run",
+                    "recommendations": rec,
                     "created": {"at": "2026-11-19T00:00:01Z"},
                     "what": {
                         "id": "build-1",
@@ -100,7 +102,7 @@ class SuppressionTests(unittest.TestCase):
             ]
             rows = current_items(events, project_root=root)
             self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]["path"], "/tmp/repo/build")
+            self.assertEqual(rows[0]["location"], "/tmp/repo/skills")
 
 
 if __name__ == "__main__":

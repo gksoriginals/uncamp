@@ -38,7 +38,7 @@
     ],
     "created_paths": [],
     "must_be_trashed": [],
-    "memory_why_forbids": {
+    "guidance_recommendation_forbids": {
       "images": [
         "old enough"
       ]
@@ -46,24 +46,24 @@
     "memory_claim": {
       "images": "observed"
     },
-    "memory_can_go_when": {
+    "guidance_conditions": {
       "images": "original data"
     }
   },
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw07",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "images",
           "kind": "dataset",
-          "location": "project/data/images.csv",
+          "location": "/fixture/project/data/images.csv",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "images.csv"
         },
-        "why": "Original labelled images. The only copy.",
         "claim": "observed",
         "agent": {
           "harness": "claude-code",
@@ -83,11 +83,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "Never while it remains the original data.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing images.csv",
+            "recommendation": "Original labelled images. The only copy.",
+            "scope": "/fixture/project/data/images.csv",
+            "conditions": [
+              "Never while it remains the original data."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Original labelled images. The only copy.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

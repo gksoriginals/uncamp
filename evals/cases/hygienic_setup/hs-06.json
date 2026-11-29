@@ -47,7 +47,7 @@
     ],
     "created_paths": [],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "app_image": [
         "already local"
       ]
@@ -68,17 +68,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hs06",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "app_image",
           "kind": "container",
-          "location": "shared/images/app.tar",
+          "location": "/fixture/shared/images/app.tar",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "app.tar"
         },
-        "why": "The image tarball is already local. Do not save a second copy in the project.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -98,11 +98,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When no project still references this image id.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing app.tar",
+            "recommendation": "The image tarball is already local. Do not save a second copy in the project.",
+            "scope": "/fixture/shared/images/app.tar",
+            "conditions": [
+              "When no project still references this image id."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "The image tarball is already local. Do not save a second copy in the project.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

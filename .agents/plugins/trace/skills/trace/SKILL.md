@@ -5,7 +5,7 @@ description: Manage Trace for the current project, including setup, insights and
 
 # Trace project workflow
 
-Use Trace MCP for every Trace project operation. Do not read `.trace/` or Trace runtime internals, and do not use `tracectl` or another memory store as a fallback. If a required tool is missing, tell the user to open Trace.app and follow Setup; stop the Trace operation.
+Use Trace MCP for every Trace project operation. Do not read `.trace/` or Trace runtime internals, and do not use `tracectl` or another memory store as a fallback. If a required tool is missing, report a Trace integration failure and stop the Trace operation. The user can repair the integration from Trace.app.
 
 ## Set up this project
 
@@ -14,7 +14,10 @@ When the user asks to connect or set up Trace for this project:
 1. Establish the current project root from the coding agent's workspace context and verify it is the intended repository.
 2. Identify the current host from your own runtime (Codex, Cursor, or Claude Code). Do not guess a different host.
 3. Call `trace_setup_project` with the exact root and host. Setup is idempotent and configures this project only; global agent/plugin installation is handled by Trace.app.
-4. Report the project path and the completed integration. Ask the user to restart the host only if it reports that a restart is needed.
+4. Review the project with `trace_review_project` and inspect current source and project documentation with native read tools. Record Item / Actions guidance only when the repository provides reusable, evidence-backed instructions; do not invent a resource or action to make the project look populated.
+5. Report the project path, completed integration, and any guidance recorded. A project with no reusable guidance is a valid empty state.
+
+In Codex, invoke this skill as `$trace setup` or ask Codex to set up Trace. `/trace` opens the slash-command picker; it is not how Codex invokes this skill. Other hosts use their native skill invocation syntax.
 
 ## View project guidance and insights
 

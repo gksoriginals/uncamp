@@ -182,21 +182,20 @@ def load_frontmatter(text: str) -> tuple[dict[str, Any], str]:
 
 
 def event_to_frontmatter(event: dict) -> tuple[dict[str, Any], str]:
-    """Flatten a v1 memory event into frontmatter + body (why as prose)."""
+    """Serialize events. Situation-based resource guidance stays structured."""
     what = event.get("what") or {}
     agent = event.get("agent") or {}
     project = event.get("project") or {}
     created = event.get("created") or {}
     attribution = event.get("attribution")
+    is_guidance = event.get("event_type") == "item_instruction"
     meta: dict[str, Any] = {
         "schema_version": event.get("schema_version", 1),
         "event_id": event.get("event_id"),
         "event_type": event.get("event_type"),
-        "action": event.get("action"),
         "status": event.get("status") or "active",
         "claim": event.get("claim"),
         "what.id": what.get("id"),
-        "what.anchor": what.get("anchor"),
         "what.name": what.get("name"),
         "what.kind": what.get("kind"),
         "what.location": what.get("location"),
@@ -208,11 +207,14 @@ def event_to_frontmatter(event: dict) -> tuple[dict[str, Any], str]:
         "project.consumers": project.get("consumers") or [],
         "created.at": created.get("at"),
         "created.source": created.get("source"),
-        "can_go_when": event.get("can_go_when"),
-        "evidence_ids": event.get("evidence_ids") or [],
         "correction_of": event.get("correction_of"),
-        "recommendations": event.get("recommendations") or [],
     }
+    if is_guidance:
+        meta["recommendations"] = event["recommendations"]
+    else:
+        meta["action"] = event.get("action")
+        meta["can_go_when"] = event.get("can_go_when")
+        meta["evidence_ids"] = event.get("evidence_ids") or []
     if what.get("runtime_identity") is not None:
         meta["what.runtime_identity"] = what["runtime_identity"]
     if event.get("cleanup") is not None:
@@ -227,28 +229,26 @@ def event_to_frontmatter(event: dict) -> tuple[dict[str, Any], str]:
         meta["approvals"] = event["approvals"]
     if attribution:
         meta["attribution"] = attribution
-    body = (event.get("why") or "").strip() + "\n"
+    body = "" if is_guidance else (event.get("why") or "").strip() + "\n"
     return meta, body
 
 
 def frontmatter_to_event(meta: dict[str, Any], body: str) -> dict:
-    """Rebuild a v1 memory event dict from frontmatter + body."""
+    """Rebuild an event from frontmatter and body."""
+    is_guidance = meta.get("event_type") == "item_instruction"
     event = {
         "schema_version": int(meta.get("schema_version") or 1),
         "event_id": meta.get("event_id"),
         "event_type": meta.get("event_type"),
-        "action": meta.get("action"),
         "status": meta.get("status") or "active",
         "what": {
             "id": meta.get("what.id"),
-            "anchor": meta.get("what.anchor"),
             "name": meta.get("what.name"),
             "kind": meta.get("what.kind"),
             "location": meta.get("what.location"),
             "bytes": meta.get("what.bytes"),
             "completeness": meta.get("what.completeness"),
         },
-        "why": body.strip(),
         "claim": meta.get("claim"),
         "agent": {
             "harness": meta.get("agent.harness"),
@@ -262,14 +262,18 @@ def frontmatter_to_event(meta: dict[str, Any], body: str) -> dict:
             "at": meta.get("created.at"),
             "source": meta.get("created.source"),
         },
-        "can_go_when": meta.get("can_go_when"),
-        "evidence_ids": meta.get("evidence_ids") or [],
         "correction_of": meta.get("correction_of"),
-        "recommendations": meta.get("recommendations") or [],
         "review": meta.get("review"),
         "resource_observation": meta.get("resource_observation"),
         "proposal": meta.get("proposal"),
     }
+    if is_guidance:
+        event["recommendations"] = meta.get("recommendations") or []
+    else:
+        event["action"] = meta.get("action")
+        event["why"] = body.strip()
+        event["can_go_when"] = meta.get("can_go_when")
+        event["evidence_ids"] = meta.get("evidence_ids") or []
     if meta.get("what.runtime_identity") is not None:
         event["what"]["runtime_identity"] = meta["what.runtime_identity"]
     if meta.get("cleanup") is not None:
@@ -323,7 +327,6 @@ EVENT_TYPES = frozenset({
     "lesson",
     "decision",
     "cleanup_proposal",
-    "resource_behavior",  # Legacy read compatibility.
     "item_instruction",
     "resource_observation",
 })
@@ -356,7 +359,7 @@ def require_list(value: Any, label: str) -> list:
 
 def normalize_location(location: str) -> str:
     """Expand home-relative paths while preserving typed Trace locations."""
-    if location.startswith("category:") or location.startswith("runtime://"):
+    if location.startswith("runtime://"):
         return location
     if location.startswith("~/"):
         return os.path.normpath(str(Path(location).expanduser().absolute()))
@@ -398,22 +401,24 @@ def _validate_runtime_location(location: str, identity: dict, label: str) -> Non
 
 
 def validate_memory_event(event: dict) -> dict:
-    """Validate a version-1 memory event. Returns the same object on success."""
+    """Validate an event. Situation-based resource guidance uses schema version 2."""
     event = require_mapping(event, "event")
-    if event.get("schema_version") != 1:
-        raise SchemaError("schema_version must be 1")
     require_nonempty_str(event.get("event_id"), "event_id")
     event_type = event.get("event_type")
     if event_type not in EVENT_TYPES:
         raise SchemaError(f"event_type must be one of {sorted(EVENT_TYPES)}")
+    expected_version = 2 if event_type == "item_instruction" else 1
+    if event.get("schema_version") != expected_version:
+        raise SchemaError(f"{event_type} schema_version must be {expected_version}")
 
     what = require_mapping(event.get("what"), "what")
+    unsupported_what = what.keys() - {"id", "name", "kind", "location", "bytes", "completeness", "runtime_identity"}
+    if unsupported_what:
+        raise SchemaError(f"unsupported resource identity fields: {', '.join(sorted(unsupported_what))}")
     require_nonempty_str(what.get("id"), "what.id")
     require_nonempty_str(what.get("kind"), "what.kind")
     location = normalize_location(require_nonempty_str(what.get("location"), "what.location"))
     what["location"] = location
-    if what.get("anchor") is not None:
-        require_nonempty_str(what.get("anchor"), "what.anchor")
     runtime_identity = what.get("runtime_identity")
     if runtime_identity is not None:
         runtime_identity = _validate_runtime_identity(runtime_identity, "what.runtime_identity")
@@ -424,14 +429,40 @@ def validate_memory_event(event: dict) -> dict:
         _validate_runtime_location(location, runtime_identity, "what.location")
     elif runtime_identity is not None:
         raise SchemaError("what.runtime_identity requires a runtime:// location")
-    action = event.get("action")
-    if action is not None:
-        require_nonempty_str(action, "action")
-        if event_type != "item_instruction" and (len(action.split()) > 2 or len(action) > 32):
-            raise SchemaError("action must be a concise label of one or two words")
     if event_type == "item_instruction":
+        allowed = {
+            "schema_version", "event_id", "event_type", "status", "claim", "what",
+            "agent", "project", "created", "correction_of", "recommendations", "approvals",
+            "review", "resource_observation", "proposal", "cleanup", "attribution",
+        }
+        extra = event.keys() - allowed
+        if extra:
+            raise SchemaError(f"unsupported resource guidance fields: {', '.join(sorted(extra))}")
         require_nonempty_str(what.get("name"), "what.name")
-        require_nonempty_str(action, "action")
+        require_nonempty_str(what.get("kind"), "what.kind")
+        if not (location.startswith("/") or location.startswith("runtime://")):
+            raise SchemaError("resource guidance requires an exact filesystem or runtime location")
+        recommendations = require_list(event.get("recommendations"), "recommendations")
+        if not recommendations:
+            raise SchemaError("recommendations must contain at least one situation")
+        for index, recommendation in enumerate(recommendations):
+            label = f"recommendations[{index}]"
+            recommendation = require_mapping(recommendation, label)
+            expected_fields = {"situation", "recommendation", "scope", "conditions", "rechecks", "evidence", "sources"}
+            missing = expected_fields - recommendation.keys()
+            extra = recommendation.keys() - expected_fields
+            if missing:
+                raise SchemaError(f"{label} missing fields: {', '.join(sorted(missing))}")
+            if extra:
+                raise SchemaError(f"{label} unsupported fields: {', '.join(sorted(extra))}")
+            for field in ("situation", "recommendation", "scope", "evidence"):
+                require_nonempty_str(recommendation.get(field), f"{label}.{field}")
+            for field in ("conditions", "rechecks", "sources"):
+                values = require_list(recommendation.get(field), f"{label}.{field}")
+                for value_index, value in enumerate(values):
+                    require_nonempty_str(value, f"{label}.{field}[{value_index}]")
+            if not recommendation.get("sources"):
+                raise SchemaError(f"{label}.sources must be non-empty")
         approvals = event.get("approvals")
         if approvals is not None:
             if not isinstance(approvals, list):
@@ -443,29 +474,14 @@ def validate_memory_event(event: dict) -> dict:
                     raise SchemaError("approvals[].path is required")
                 if not str(entry.get("fingerprint") or entry.get("expected_fingerprint") or "").strip():
                     raise SchemaError("approvals[].fingerprint is required")
-        recommendations = event.get("recommendations", [])
-        require_list(recommendations, "recommendations")
-        for index, recommendation in enumerate(recommendations):
-            label = f"recommendations[{index}]"
-            recommendation = require_mapping(recommendation, label)
-            require_nonempty_str(recommendation.get("situation"), f"{label}.situation")
-            require_nonempty_str(recommendation.get("recommendation"), f"{label}.recommendation")
-            require_nonempty_str(recommendation.get("scope"), f"{label}.scope")
-            for field in ("conditions", "rechecks", "evidence_ids"):
-                values = require_list(recommendation.get(field, []), f"{label}.{field}")
-                for value_index, value in enumerate(values):
-                    require_nonempty_str(value, f"{label}.{field}[{value_index}]")
-            if not recommendation.get("evidence_ids"):
-                raise SchemaError(f"{label}.evidence_ids must be non-empty")
-    elif event.get("recommendations"):
+    else:
+        action = event.get("action")
+        if action is not None:
+            require_nonempty_str(action, "action")
+            if len(action.split()) > 2 or len(action) > 32:
+                raise SchemaError("action must be a concise label of one or two words")
+    if event_type != "item_instruction" and event.get("recommendations"):
         raise SchemaError("recommendations belong to item_instruction events")
-
-    if event_type == "resource_behavior":
-        words = what["kind"].replace("_", " ").replace("-", " ").split()
-        if not 1 <= len(words) <= 2:
-            raise SchemaError("resource_behavior what.kind must be a one- or two-word category")
-        if action is None:
-            raise SchemaError("resource_behavior requires a concise action")
     observation = event.get("resource_observation")
     if event_type == "resource_observation":
         observation = require_mapping(observation, "resource_observation")
@@ -516,7 +532,8 @@ def validate_memory_event(event: dict) -> dict:
         if what["completeness"] not in COMPLETENESS:
             raise SchemaError("what.completeness must be known, partial, unknown, or absent")
 
-    require_nonempty_str(event.get("why"), "why")
+    if event_type != "item_instruction":
+        require_nonempty_str(event.get("why"), "why")
     claim = event.get("claim")
     if claim not in CLAIMS:
         raise SchemaError("claim must be observed, inferred, or verified")
@@ -536,12 +553,13 @@ def validate_memory_event(event: dict) -> dict:
     if created.get("source") not in CREATED_SOURCES:
         raise SchemaError("created.source must be observed, inferred, or discovered")
 
-    require_nonempty_str(event.get("can_go_when"), "can_go_when")
-    evidence = require_list(event.get("evidence_ids"), "evidence_ids")
-    attribution = event.get("attribution") if isinstance(event.get("attribution"), dict) else {}
-    # Unattributed bytes may cite nothing when every checked source is a trap or empty.
-    if not evidence and attribution.get("label") != "unattributed":
-        raise SchemaError("evidence_ids must be non-empty")
+    if event_type != "item_instruction":
+        require_nonempty_str(event.get("can_go_when"), "can_go_when")
+        evidence = require_list(event.get("evidence_ids"), "evidence_ids")
+        attribution = event.get("attribution") if isinstance(event.get("attribution"), dict) else {}
+        # Unattributed bytes may cite nothing when every checked source is a trap or empty.
+        if not evidence and attribution.get("label") != "unattributed":
+            raise SchemaError("evidence_ids must be non-empty")
     if "correction_of" not in event:
         raise SchemaError("correction_of is required (use null when not a correction)")
     correction = event.get("correction_of")

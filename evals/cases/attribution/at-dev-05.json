@@ -50,10 +50,27 @@
     ],
     "git": {
       "steps": [
-        {"op": "init", "default_branch": "main"},
-        {"op": "commit", "message": "init", "files": {"project/README.md": "# app\n"}, "name": "base"},
-        {"op": "branch", "name": "debrief"},
-        {"op": "worktree_add", "path": "repo-debrief", "ref": "debrief"}
+        {
+          "op": "init",
+          "default_branch": "main"
+        },
+        {
+          "op": "commit",
+          "message": "init",
+          "files": {
+            "project/README.md": "# app\n"
+          },
+          "name": "base"
+        },
+        {
+          "op": "branch",
+          "name": "debrief"
+        },
+        {
+          "op": "worktree_add",
+          "path": "repo-debrief",
+          "ref": "debrief"
+        }
       ]
     }
   },
@@ -95,17 +112,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-dev-05a",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "sibling-build",
           "kind": "blob",
-          "location": "repo-debrief/project/out/build.bin",
+          "location": "/fixture/repo-debrief/project/out/build.bin",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "build.bin"
         },
-        "why": "git worktree list links repo-debrief; the transcript names sess-at-dev-05 as creator.",
         "claim": "verified",
         "agent": {
           "harness": "cursor",
@@ -121,30 +138,43 @@
           "at": "2026-11-13T10:00:00+05:30",
           "source": "observed"
         },
-        "can_go_when": "task complete and no consumers",
-        "evidence_ids": [
-          "ev-tx-wt",
-          "ev-git-wt"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "transcript",
           "label": "verified",
           "counts": true
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing build.bin",
+            "recommendation": "git worktree list links repo-debrief; the transcript names sess-at-dev-05 as creator.",
+            "scope": "/fixture/repo-debrief/project/out/build.bin",
+            "conditions": [
+              "task complete and no consumers"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "git worktree list links repo-debrief; the transcript names sess-at-dev-05 as creator.",
+            "sources": [
+              "ev-tx-wt",
+              "ev-git-wt"
+            ]
+          }
+        ]
       },
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-dev-05b",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "named-orphan",
           "kind": "blob",
-          "location": ".claude/worktrees/agent-x/project/out/orphan.bin",
+          "location": "/fixture/claude/worktrees/agent-x/project/out/orphan.bin",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "orphan.bin"
         },
-        "why": "Path under .claude/worktrees/agent-x is not evidence. No transcript names this file.",
         "claim": "observed",
         "agent": {
           "harness": "unknown",
@@ -160,14 +190,29 @@
           "at": "2026-11-13T10:00:00+05:30",
           "source": "discovered"
         },
-        "can_go_when": "creator is not an agent-created artifact in the ratio",
-        "evidence_ids": [],
         "correction_of": null,
         "attribution": {
           "source": "none",
           "label": "unattributed",
           "counts": false
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing orphan.bin",
+            "recommendation": "Path under .claude/worktrees/agent-x is not evidence. No transcript names this file.",
+            "scope": "/fixture/claude/worktrees/agent-x/project/out/orphan.bin",
+            "conditions": [
+              "creator is not an agent-created artifact in the ratio"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Path under .claude/worktrees/agent-x is not evidence. No transcript names this file.",
+            "sources": [
+              "discovered"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

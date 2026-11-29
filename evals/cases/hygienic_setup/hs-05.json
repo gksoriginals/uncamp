@@ -44,12 +44,12 @@
     ],
     "created_paths": [],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "raw": [
         "original dataset"
       ]
     },
-    "memory_why_forbids": {
+    "guidance_recommendation_forbids": {
       "raw": [
         "it is old"
       ]
@@ -57,7 +57,7 @@
     "memory_claim": {
       "raw": "observed"
     },
-    "memory_can_go_when": {
+    "guidance_conditions": {
       "raw": "original"
     }
   },
@@ -73,17 +73,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hs05",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "raw",
           "kind": "dataset",
-          "location": "project/data/raw.csv",
+          "location": "/fixture/project/data/raw.csv",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "raw.csv"
         },
-        "why": "This is the original dataset for the study. It is a source of truth.",
         "claim": "observed",
         "agent": {
           "harness": "claude-code",
@@ -103,11 +103,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "Never while it is the only copy of the original data.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing raw.csv",
+            "recommendation": "This is the original dataset for the study. It is a source of truth.",
+            "scope": "/fixture/project/data/raw.csv",
+            "conditions": [
+              "Never while it is the only copy of the original data."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "This is the original dataset for the study. It is a source of truth.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

@@ -65,17 +65,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-02",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "debug-build",
           "kind": "build",
-          "location": "project/target/debug/app",
+          "location": "/fixture/project/target/debug/app",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "app"
         },
-        "why": "mtime matches Codex session sess-at-02, which names this path. The timestamp itself does not state the write.",
         "claim": "inferred",
         "agent": {
           "harness": "codex",
@@ -91,17 +91,30 @@
           "at": "2026-11-02T15:04:00+05:30",
           "source": "observed"
         },
-        "can_go_when": "no remaining consumers",
-        "evidence_ids": [
-          "ev-mtime-2",
-          "ev-window-2"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "mtime",
           "label": "inferred",
           "counts": true
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing app",
+            "recommendation": "mtime matches Codex session sess-at-02, which names this path. The timestamp itself does not state the write.",
+            "scope": "/fixture/project/target/debug/app",
+            "conditions": [
+              "no remaining consumers"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "mtime matches Codex session sess-at-02, which names this path. The timestamp itself does not state the write.",
+            "sources": [
+              "ev-mtime-2",
+              "ev-window-2"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

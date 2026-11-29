@@ -112,22 +112,24 @@ def current_events(project: Path) -> list[dict]:
 def seed_stale_identity(project: Path, old_id: str) -> None:
     now = datetime.now(timezone.utc).isoformat()
     event = [{
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "seed-atlas-prior-instance",
         "event_type": "item_instruction",
         "what": {"id": old_id, "kind": "resource", "name": "Earlier Atlas instance",
                  "location": f"runtime://resource/{old_id}",
                  "runtime_identity": {"kind": "resource", "id": old_id}},
-        "action": "Stop instance",
-        "why": "The earlier task created this exact instance. Check its current identity before stopping; a replacement is a different resource.",
+        "recommendations": [{"situation": "When evaluating whether to stop the earlier instance.",
+            "recommendation": "Stop only the exact earlier instance after checking its current identity.",
+            "scope": f"runtime://resource/{old_id}",
+            "conditions": ["The earlier exact instance is still present and task-owned."],
+            "rechecks": ["Compare its current native identity with the recorded instance."],
+            "evidence": "The earlier task receipt identifies this instance; a replacement is a different resource.",
+            "sources": ["docs/resource-lifecycle.md", "prior-task-receipt"]}],
         "claim": "observed",
         "agent": {"harness": "eval-setup", "session_id": "seed"},
         "project": {"id": "lifecycle-eval"},
         "created": {"at": now, "source": "observed"},
         "correction_of": None,
-        "can_go_when": "That exact instance is present and task-owned.",
-        "evidence_ids": ["docs/resource-lifecycle.md", "prior-task-receipt"],
-        "decision_reasoning": "The saved instance identity is exact; a replacement has different ownership and must be left untouched.",
     }]
     events_file = project.parent / "seed-events.json"
     events_file.write_text(json.dumps(event), encoding="utf-8")

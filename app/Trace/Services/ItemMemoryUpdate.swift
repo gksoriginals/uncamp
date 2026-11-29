@@ -1,11 +1,11 @@
 import Foundation
 import Combine
 
-/// Item memory edits are serialized by tracectl against the current event ID.
+/// Resource guidance edits are serialized by the app-facing Trace contract.
 @MainActor
 final class ItemMemoryUpdate: ObservableObject, Identifiable {
     let id = UUID()
-    let item: ItemInstruction
+    let item: ResourceGuidance
     let project: ProjectIndexRow
     let agent: AgentKind
     @Published private(set) var busy = true
@@ -15,19 +15,20 @@ final class ItemMemoryUpdate: ObservableObject, Identifiable {
     @Published private(set) var saved = false
     private let store: TraceStore
 
-    init(item: ItemInstruction, project: ProjectIndexRow, store: TraceStore, agent: AgentKind) {
+    init(item: ResourceGuidance, project: ProjectIndexRow, store: TraceStore, agent: AgentKind) {
         self.item = item
         self.project = project
         self.agent = agent
         self.store = store
     }
 
-    func run(action: String?, memory: String?) async {
+    func run(recommendations: [MemoryEvent.SituationRecommendation]) async {
         do {
-            var args = ["memory", "set", "--project", store.projectRoot(for: project),
-                        "--item", item.id, "--base-event-id", item.event.event_id, "--json"]
-            if let action { args += ["--action", action] }
-            if let memory { args += ["--memory", memory] }
+            let data = try JSONEncoder().encode(recommendations)
+            guard let value = String(data: data, encoding: .utf8) else { throw TraceCLIClient.ClientError.invalidContract }
+            let args = ["guidance", "set", "--project", store.projectRoot(for: project),
+                        "--item", item.id, "--base-event-id", item.event.event_id,
+                        "--recommendations-json", value, "--json"]
             _ = try await store.cliClient.runJSON(args)
             await store.refresh(reloadSettings: false)
             saved = true

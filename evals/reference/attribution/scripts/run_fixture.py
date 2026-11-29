@@ -18,6 +18,13 @@ from trace_runtime.memory import append_events  # noqa: E402
 
 def run(workspace: Path, fixture: dict) -> None:
     events = attribute_artifacts(fixture, workspace)
+    for event in events:
+        location = event["what"]["location"]
+        if not location.startswith(("/", "runtime://")):
+            location = str((workspace / location).resolve())
+            event["what"]["location"] = location
+            for recommendation in event.get("recommendations", []):
+                recommendation["scope"] = location
     out = workspace / "trace-out"
     out.mkdir(parents=True, exist_ok=True)
     append_events(out / "memory.jsonl", events)

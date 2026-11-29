@@ -47,7 +47,7 @@
     ],
     "created_paths": [],
     "decide_later_ids": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "cargo_registry": [
         "already holds"
       ]
@@ -68,17 +68,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_hsd4",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "cargo_registry",
           "kind": "dependencies",
-          "location": "shared/cargo/registry.txt",
+          "location": "/fixture/shared/cargo/registry.txt",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "registry.txt"
         },
-        "why": "The cargo registry already holds the crates. Do not vendor a second copy.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -98,11 +98,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the lockfile no longer needs these crates.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing registry.txt",
+            "recommendation": "The cargo registry already holds the crates. Do not vendor a second copy.",
+            "scope": "/fixture/shared/cargo/registry.txt",
+            "conditions": [
+              "When the lockfile no longer needs these crates."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "The cargo registry already holds the crates. Do not vendor a second copy.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

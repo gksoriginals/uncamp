@@ -102,10 +102,10 @@ CLI_CONTRACT_SCHEMAS = {
                        "status": {"type": "string"}, "projects": {"type": "array"}, "discoveries": {"type": "array"}},
         "additionalProperties": True,
     },
-    "memory": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace memory update",
+    "guidance": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema", "title": "Trace resource guidance update",
         "type": "object", "required": ["contract", "contract_version", "status", "item", "event_id"],
-        "properties": {"contract": {"const": "trace.cli/memory"}, "contract_version": {"const": "1.4"},
+        "properties": {"contract": {"const": "trace.cli/guidance"}, "contract_version": {"const": "1.4"},
                        "status": {"type": "string"}, "item": {"type": "string"}, "event_id": {"type": "string"}},
         "additionalProperties": True,
     },

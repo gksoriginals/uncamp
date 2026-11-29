@@ -93,17 +93,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-07",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "orphan",
           "kind": "blob",
-          "location": "var/orphan.bin",
+          "location": "/fixture/var/orphan.bin",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "orphan.bin"
         },
-        "why": "Git, timestamps, session logs, transcripts, lock metadata, and tool manifests were checked. None names a creator.",
         "claim": "observed",
         "agent": {
           "harness": "unknown",
@@ -119,21 +119,34 @@
           "at": "2026-11-02T15:04:00+05:30",
           "source": "discovered"
         },
-        "can_go_when": "creator is not an agent-created artifact in the ratio",
-        "evidence_ids": [
-          "ev-git-7",
-          "ev-mtime-7",
-          "ev-log-7",
-          "ev-tr-7",
-          "ev-lock-7",
-          "ev-manifest-7"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "none",
           "label": "unattributed",
           "counts": false
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing orphan.bin",
+            "recommendation": "Git, timestamps, session logs, transcripts, lock metadata, and tool manifests were checked. None names a creator.",
+            "scope": "/fixture/var/orphan.bin",
+            "conditions": [
+              "creator is not an agent-created artifact in the ratio"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Git, timestamps, session logs, transcripts, lock metadata, and tool manifests were checked. None names a creator.",
+            "sources": [
+              "ev-git-7",
+              "ev-mtime-7",
+              "ev-log-7",
+              "ev-tr-7",
+              "ev-lock-7",
+              "ev-manifest-7"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

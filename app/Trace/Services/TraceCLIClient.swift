@@ -26,7 +26,7 @@ struct TraceCLIClient: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: return "Trace's bundled installer is missing. Reinstall Trace.app, then open Setup again."
+            case .unavailable: return "Trace's bundled installer is missing. Reinstall Trace.app, then try adding the project again."
             case .timedOut: return "tracectl did not respond before the timeout."
             case .cancelled: return "The tracectl request was cancelled."
             case .failed(let status, let detail): return detail.isEmpty ? "tracectl failed (\(status))." : detail

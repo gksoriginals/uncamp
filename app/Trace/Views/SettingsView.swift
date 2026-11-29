@@ -9,14 +9,16 @@ struct SettingsView: View {
     @State private var probeMessage = ""
     @State private var cursorStatus: AgentAuthStatus = .unknown
     @State private var codexStatus: AgentAuthStatus = .unknown
+    @State private var claudeStatus: AgentAuthStatus = .unknown
     @State private var cursorVersion: String?
     @State private var codexVersion: String?
+    @State private var claudeVersion: String?
 
     private var store: TraceStore { model.store }
 
     private var enabledAgents: [AgentKind] {
         let saved = store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:))
-        let set = Set(saved.isEmpty ? AgentKind.allCases : saved)
+        let set = Set(saved.isEmpty ? Array(AgentKind.traceMCPHosts) : saved)
         return set.sorted { $0.rawValue < $1.rawValue }
     }
 
@@ -68,9 +70,9 @@ struct SettingsView: View {
                 Text("Agents & skills")
             }
 
-            Section("Trace CLI") {
+            Section("Agent integration") {
                 HStack {
-                    Text("tracectl")
+                Text("Trace MCP and skill")
                         .font(TraceType.bodyMedium)
                     Spacer()
                     if let status = model.tracectlStatusMessage {
@@ -214,8 +216,18 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func agentSkillsBlock(_ kind: AgentKind) -> some View {
-        let status = kind == .cursor ? cursorStatus : codexStatus
-        let version = kind == .cursor ? cursorVersion : codexVersion
+        let status: AgentAuthStatus = switch kind {
+        case .cursor: cursorStatus
+        case .codex: codexStatus
+        case .claude: claudeStatus
+        default: .unsupported
+        }
+        let version: String? = switch kind {
+        case .cursor: cursorVersion
+        case .codex: codexVersion
+        case .claude: claudeVersion
+        default: nil
+        }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(kind.title).fontWeight(.semibold)
@@ -263,9 +275,7 @@ struct SettingsView: View {
                     .foregroundStyle(TraceColor.textSecondary)
                     Spacer()
                     Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            model.configuringProject = project
-                        }
+                        Task { _ = await model.configureDiscoveredProject(project) }
                     } label: {
                         Label(project.isConfiguring ? "Configuring…" : "Configure Trace…", systemImage: "plus.circle")
                     }
@@ -319,11 +329,13 @@ struct SettingsView: View {
         cursorStatus = result.cursor.1
         codexVersion = result.codex.0
         codexStatus = result.codex.1
+        claudeVersion = result.claude.0
+        claudeStatus = result.claude.1
 
         guard enableNew else { return }
 
         var enabled = Set(store.settings.enabledAgents.compactMap(AgentKind.init(rawValue:)))
-        if enabled.isEmpty { enabled = Set(AgentKind.allCases) }
+        if enabled.isEmpty { enabled = [] }
         var added: [String] = []
         if result.cursor.1 != .unsupported, enabled.insert(.cursor).inserted {
             added.append("Cursor")
@@ -331,13 +343,18 @@ struct SettingsView: View {
         if result.codex.1 != .unsupported, enabled.insert(.codex).inserted {
             added.append("Codex")
         }
+        if result.claude.1 != .unsupported, enabled.insert(.claude).inserted {
+            added.append("Claude Code")
+        }
         // Keep agents that are already enabled even if temporarily unsupported.
         store.settings.enabledAgents = enabled.map(\.rawValue).sorted()
         if added.isEmpty {
-            let found = [result.cursor.1 != .unsupported ? "Cursor" : nil, result.codex.1 != .unsupported ? "Codex" : nil]
+            let found = [result.cursor.1 != .unsupported ? "Cursor" : nil,
+                         result.codex.1 != .unsupported ? "Codex" : nil,
+                         result.claude.1 != .unsupported ? "Claude Code" : nil]
                 .compactMap { $0 }
             probeMessage = found.isEmpty
-                ? "No new CLI found. Install Cursor or Codex, then try again."
+                ? "No supported coding agent found. Install Codex, Cursor, or Claude Code, then try again."
                 : "Already added: \(found.joined(separator: ", "))."
         } else {
             probeMessage = "Added \(added.joined(separator: ", ")). Opt in skills above, then Apply."
@@ -361,7 +378,7 @@ struct SettingsView: View {
             _ = try await cli.appPreference("never_touch", value: store.settings.neverTouch)
             _ = try await cli.appPreference("skills_by_agent", value: store.skillsOptIn.agents)
             for agent in enabledAgents {
-                let skills = store.skillsOptIn[agent].skillDirectoryNames
+                    let skills = ["trace"] + store.skillsOptIn[agent].skillDirectoryNames
                 _ = try await cli.runJSON(["init", "--host", agent.rawValue, "--skills", skills.joined(separator: ","), "--json"], timeout: 120)
             }
         } catch {

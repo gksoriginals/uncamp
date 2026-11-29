@@ -22,7 +22,7 @@ def run_checks(fixture_root: Path, build: Path) -> None:
         "case \"$1\" in\n"
         "  status) /bin/cat \"$TRACE_STATUS_FIXTURE\" ;;\n"
         "  prefs) printf '%s\\n' '{\"contract\":\"trace.cli/prefs\",\"contract_version\":\"1.3\",\"preferences\":{}}' ;;\n"
-        "  memory) printf '%s\\n' '{\"contract\":\"trace.cli/memory\",\"contract_version\":\"1.3\"}' ;;\n"
+        "  guidance) printf '%s\\n' '{\"contract\":\"trace.cli/guidance\",\"contract_version\":\"1.3\"}' ;;\n"
         "  delay) /bin/sleep 0.5; printf '%s\\n' '{\"contract\":\"trace.cli/prefs\",\"contract_version\":\"1.3\",\"preferences\":{}}' ;;\n"
         "  *) printf 'unexpected command: %s\\n' \"$*\" >&2; exit 64 ;;\n"
         "esac\n",

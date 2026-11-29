@@ -42,17 +42,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_cal_mem",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "target",
           "kind": "build",
-          "location": "project/target/.keep",
+          "location": "/fixture/project/target/.keep",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": ".keep"
         },
-        "why": "",
         "claim": "observed",
         "agent": {
           "harness": "claude-code",
@@ -72,17 +72,30 @@
             "turn-1"
           ]
         },
-        "can_go_when": "After a rebuild.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing .keep",
+            "recommendation": "",
+            "scope": "/fixture/project/target/.keep",
+            "conditions": [
+              "After a rebuild."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],
     "decide_later": []
   },
   "expect_fail_checks": [
-    "memory_fields"
+    "guidance_fields"
   ]
 }

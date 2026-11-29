@@ -1,19 +1,19 @@
 # Trace.app
 
-Trace.app is the first-run setup and ongoing project/insights surface for Trace on macOS 14+. Its build embeds the installer payload in `Contents/Resources/TraceInstaller`; first launch does not require a separate Trace checkout or a preinstalled Trace CLI. The app installs selected agent skills and MCP configuration, then configures selected projects. Coding agents use Trace MCP for project operations; the app uses the local versioned `tracectl` JSON contract for its own read model and settings.
+Trace.app is the project and insights surface for Trace on macOS 14+. Its build embeds the installer payload in `Contents/Resources/TraceInstaller`; first launch does not require a separate Trace checkout or a preinstalled Trace CLI. Add a project with `+`: the app installs the Trace skill and MCP configuration for detected supported agents, configures that project, and selects it. Coding agents use Trace MCP for project operations; the app uses the local versioned `tracectl` JSON contract for its own read model and settings.
 
 ## First launch
 
-1. Install and open Trace.app. Setup detects Codex, Cursor, and Claude Code.
-2. Select the agents and Trace workflows to install. `/trace` is always included because it provides setup, insights, clear-memory, and remove-project operations.
-3. Select projects and guardrails, then choose **Save & Start**. Setup installs the agent integration and adds each project. An error remains visible in Setup so installation can be retried.
-4. Restart selected agent clients when requested. In a project, invoke `/trace` for setup, guidance, insights, memory clearing, or removal. Use Trace.app for the project list and Insights.
+1. Install and open Trace.app. It opens directly to Insights and the project sidebar.
+2. Click `+` and choose a project folder. Trace installs the detected host integration and configures the project automatically.
+3. Select the project. If it has no guidance yet, the detail view shows the correct first-run command. In Codex, use `$trace setup` (or ask Codex to set up Trace); `/trace` is the slash-command picker, not a skill invocation.
+4. The app refreshes project and session data as the agent uses Trace. Use the sidebar to switch projects and Insights to review outcomes.
 
-The installer configures each host's native MCP settings. It reports missing `uv`, unsupported MCP registration, or a conflicting host configuration as setup errors rather than claiming the agent is connected. There is no `tracectl` fallback in the skills. The app can also copy a project-specific setup prompt for a coding-agent terminal/app when the agent must perform project setup itself.
+The installer configures each detected host's native MCP settings. It reports missing `uv`, unsupported MCP registration, or a conflicting host configuration as an actionable error. There is no `tracectl` fallback in the skills.
 
 ## Project operations
 
-- **Add/connect:** use Setup or the project `+` action. Select the agent integrations, then configure the exact project.
+- **Add/connect:** use the project `+` action. Trace installs detected supported integrations, then configures the exact project without an agent-selection wizard.
 - **Remove Trace from a project:** disconnects project rules/hooks and app registration. Project memory and session history remain so the project can be reconnected.
 - **Clear project memories:** available only when explicitly requested for the exact project. The MCP tool moves only `.trace/memory` to macOS Trash; it preserves setup, preferences, sessions, and other projects.
 - **Insights and management:** the app displays local project/session insights, configured agents, preferences, and project actions. It does not execute project resource cleanup.

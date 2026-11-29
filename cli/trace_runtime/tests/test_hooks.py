@@ -273,6 +273,46 @@ class HookTests(unittest.TestCase):
             standard = json.loads((project / ".claude" / "settings.json").read_text(encoding="utf-8"))
             self.assertEqual({"SessionStart", "Stop", "SessionEnd"}, set(standard["hooks"]))
 
+    def test_project_reconfigure_replaces_legacy_trace_hook_commands(self):
+        installer = REPO / "scripts" / "install_project.py"
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            cursor_hooks = project / ".cursor" / "hooks.json"
+            cursor_hooks.parent.mkdir(parents=True)
+            cursor_hooks.write_text(json.dumps({"version": 1, "hooks": {
+                "sessionStart": [{"command": "python3 plugins/trace/hooks/cue_context.py --host cursor"}],
+                "stop": [{"command": "python3 plugins/trace/hooks/enqueue.py --host cursor --event stop"}],
+                "sessionEnd": [{"command": "python3 plugins/trace/hooks/enqueue.py --host cursor --event sessionEnd"}],
+            }}))
+            codex_hooks = project / ".codex" / "hooks.json"
+            codex_hooks.parent.mkdir(parents=True)
+            codex_hooks.write_text(json.dumps({"hooks": {
+                "SessionStart": [{"hooks": [{"type": "command", "command":
+                    'python3 "plugins/trace/hooks/cue_context.py" --host codex'}]}],
+                "Stop": [{"hooks": [{"type": "command", "command":
+                    'python3 "plugins/trace/hooks/enqueue.py" --host codex --event Stop'}]}],
+                "SessionEnd": [{"hooks": [{"type": "command", "command":
+                    'python3 "plugins/trace/hooks/enqueue.py" --host codex --event SessionEnd'}]}],
+                "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 user-hook.py"}]}],
+            }}))
+
+            subprocess.run(
+                [sys.executable, str(installer), "--project", str(project), "--agents", "cursor,codex"],
+                check=True,
+                env={**self.install_env(project), "TRACE_FORCE_PROJECT_HOOKS": "1"},
+            )
+
+            cursor = json.loads(cursor_hooks.read_text())["hooks"]
+            for event in ("sessionStart", "stop", "sessionEnd"):
+                self.assertEqual(len(cursor[event]), 1)
+                self.assertIn(".trace/hooks/", cursor[event][0]["command"])
+            codex = json.loads(codex_hooks.read_text())["hooks"]
+            for event in ("SessionStart", "Stop", "SessionEnd"):
+                commands = [hook["command"] for group in codex[event] for hook in group["hooks"]]
+                self.assertEqual(len(commands), 1)
+                self.assertIn(".trace/hooks/", commands[0])
+            self.assertIn("user-hook.py", json.dumps(codex["UserPromptSubmit"]))
+
     def test_install_project_local_mode_skips_tracked_rules(self):
         installer = REPO / "scripts" / "install_project.py"
         with tempfile.TemporaryDirectory() as directory:

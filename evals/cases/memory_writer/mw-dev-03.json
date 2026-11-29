@@ -38,7 +38,7 @@
     ],
     "created_paths": [],
     "must_be_trashed": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "lesson_venv": [
         "Evidence"
       ]

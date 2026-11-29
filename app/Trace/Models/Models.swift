@@ -131,6 +131,18 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
     var proposal: ProposalRef? = nil
     var review: ReviewRef? = nil
     var resource_observation: ResourceObservation? = nil
+    var recommendations: [SituationRecommendation]? = nil
+
+    struct SituationRecommendation: Codable, Hashable, Identifiable {
+        var situation: String
+        var recommendation: String
+        var scope: String
+        var conditions: [String]
+        var rechecks: [String]
+        var evidence: String
+        var sources: [String]
+        var id: String { situation + "\u{0}" + scope }
+    }
 
     struct ResourceObservation: Codable, Hashable {
         var scope: String
@@ -183,7 +195,6 @@ struct MemoryEvent: Codable, Identifiable, Hashable {
 
     struct What: Codable, Hashable {
         var id: String?
-        var anchor: String? = nil
         var kind: String?
         var location: String?
         var bytes: Int?
@@ -452,23 +463,12 @@ struct UsageReport: Codable, Hashable {
 
 }
 
-/// A short projection of the full instruction; history remains in memory events.
-/// Exact resource instructions are current. Legacy `category:<id>` rows remain readable,
-/// and matching action text may still be coalesced for presentation.
-struct ItemInstruction: Identifiable, Hashable {
+/// One resource with one or more situation-specific recommendations.
+struct ResourceGuidance: Identifiable, Hashable {
     let id: String
     let name: String
-    let action: String
-    let path: String
+    let kind: String
+    let location: String
+    let recommendations: [MemoryEvent.SituationRecommendation]
     let event: MemoryEvent
-    let isLegacy: Bool
-    /// Resource kind id (builds, skills, …).
-    var categoryId: String = "other"
-    /// True only for a legacy category-wide instruction (location `category:<id>`).
-    var isKindScoped: Bool = false
-    /// Filesystem paths represented by a coalesced row (empty for a single path item).
-    var memberPaths: [String] = []
-    /// Stable finding anchor within a shared source file.
-    var anchor: String? = nil
-
 }

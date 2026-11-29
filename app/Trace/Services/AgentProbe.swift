@@ -12,7 +12,7 @@ enum AgentProbe {
         return paths.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
-    static func probeAll() async -> (cursor: (String?, AgentAuthStatus), codex: (String?, AgentAuthStatus)) {
+    static func probeAll() async -> (cursor: (String?, AgentAuthStatus), codex: (String?, AgentAuthStatus), claude: (String?, AgentAuthStatus)) {
         do {
             let response = try await TraceCLIClient().runJSON(["status", "--json"])
             let hosts = response.object["hosts"] as? [String: [String: Any]] ?? [:]
@@ -20,9 +20,9 @@ enum AgentProbe {
                 let row = hosts[name] ?? [:]
                 return (row["version"] as? String, row["detected"] as? Bool == true ? .ready : .unsupported)
             }
-            return (result("cursor"), result("codex"))
+            return (result("cursor"), result("codex"), result("claude"))
         } catch {
-            return ((nil, .unknown), (nil, .unknown))
+            return ((nil, .unknown), (nil, .unknown), (nil, .unknown))
         }
     }
 }

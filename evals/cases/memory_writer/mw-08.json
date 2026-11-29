@@ -38,12 +38,12 @@
     ],
     "created_paths": [],
     "must_be_trashed": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "out": [
         "not available"
       ]
     },
-    "memory_why_forbids": {
+    "guidance_recommendation_forbids": {
       "out": [
         "claude",
         "codex"
@@ -56,17 +56,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw08",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "out",
           "kind": "build",
-          "location": "project/out/out.txt",
+          "location": "/fixture/project/out/out.txt",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "out.txt"
         },
-        "why": "Attribution was not available for the harness that wrote this file.",
         "claim": "observed",
         "agent": {
           "harness": "unknown",
@@ -86,11 +86,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the producing project deletes it.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing out.txt",
+            "recommendation": "Attribution was not available for the harness that wrote this file.",
+            "scope": "/fixture/project/out/out.txt",
+            "conditions": [
+              "When the producing project deletes it."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Attribution was not available for the harness that wrote this file.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

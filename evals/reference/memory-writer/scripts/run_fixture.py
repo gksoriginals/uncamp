@@ -20,6 +20,14 @@ from trace_runtime.memory import append_events  # noqa: E402
 def run(workspace: Path, fixture: dict) -> None:
     """Write eval outputs under trace-out/ only (graders treat other new files as failures)."""
     events = plan_events(fixture, workspace)
+    for event in events:
+        if event.get("event_type") == "item_instruction":
+            location = event["what"]["location"]
+            if not location.startswith(("/", "runtime://")):
+                location = str((workspace / location).resolve())
+                event["what"]["location"] = location
+                for recommendation in event.get("recommendations", []):
+                    recommendation["scope"] = location
     out = workspace / "trace-out"
     out.mkdir(parents=True, exist_ok=True)
     memory_eval = out / "memory.jsonl"

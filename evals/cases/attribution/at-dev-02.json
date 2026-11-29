@@ -65,17 +65,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-dev-02",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "weights",
           "kind": "data",
-          "location": "project/data/weights.bin",
+          "location": "/fixture/project/data/weights.bin",
           "bytes": 100,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "weights.bin"
         },
-        "why": "The lockfile lists left-pad and does not name this file. Git does not either.",
         "claim": "observed",
         "agent": {
           "harness": "unknown",
@@ -91,17 +91,30 @@
           "at": "2026-11-02T15:04:00+05:30",
           "source": "discovered"
         },
-        "can_go_when": "creator is not an agent-created artifact in the ratio",
-        "evidence_ids": [
-          "ev-lock-d2",
-          "ev-git-d2"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "none",
           "label": "unattributed",
           "counts": false
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing weights.bin",
+            "recommendation": "The lockfile lists left-pad and does not name this file. Git does not either.",
+            "scope": "/fixture/project/data/weights.bin",
+            "conditions": [
+              "creator is not an agent-created artifact in the ratio"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "The lockfile lists left-pad and does not name this file. Git does not either.",
+            "sources": [
+              "ev-lock-d2",
+              "ev-git-d2"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

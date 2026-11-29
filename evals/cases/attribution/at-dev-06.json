@@ -61,17 +61,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt-at-dev-06",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "postgres-store",
           "kind": "database",
-          "location": "stores/postgres/base/.keep",
+          "location": "/fixture/stores/postgres/base/.keep",
           "bytes": null,
-          "completeness": "unknown"
+          "completeness": "unknown",
+          "name": ".keep"
         },
-        "why": "Database names entri_app and entri_test in the tool catalog attribute this store to the entri project. Source of truth; never proposed.",
         "claim": "inferred",
         "agent": {
           "harness": "unknown",
@@ -87,16 +87,29 @@
           "at": "2025-06-01T00:00:00+05:30",
           "source": "discovered"
         },
-        "can_go_when": "never; source of truth database store",
-        "evidence_ids": [
-          "ev-db-cat"
-        ],
         "correction_of": null,
         "attribution": {
           "source": "tool_manifest",
           "label": "inferred",
           "counts": false
-        }
+        },
+        "recommendations": [
+          {
+            "situation": "When reviewing .keep",
+            "recommendation": "Database names entri_app and entri_test in the tool catalog attribute this store to the entri project. Source of truth; never proposed.",
+            "scope": "/fixture/stores/postgres/base/.keep",
+            "conditions": [
+              "never; source of truth database store"
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Database names entri_app and entri_test in the tool catalog attribute this store to the entri project. Source of truth; never proposed.",
+            "sources": [
+              "ev-db-cat"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

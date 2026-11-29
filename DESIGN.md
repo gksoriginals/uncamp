@@ -1,6 +1,6 @@
 # Trace macOS design system
 
-**Status:** Current product direction, grounded in the shipped SwiftUI app and owner review, 26 November 2026.
+**Status:** Current product direction, grounded in the shipped SwiftUI app and owner review, 28 November 2026.
 **Scope:** Main window, Insights, project details, setup, Settings, sheets, menus, and system states.
 **Product source:** [PRD](docs/prd.md). Historical decisions remain in [ADRs](docs/adr/README.md).
 
@@ -12,7 +12,7 @@ Insights is the first view. This is deliberate and follows the PRD. It summarize
 
 ## Audit findings and direction
 
-The current app is a SwiftUI `NavigationSplitView` with an Insights-first sidebar, a destination for each configured project, a four-step setup flow, native Settings, project configuration, detailed Item / Actions memory, ignored items, activity and error states. The visual audit used the running Release app and its accessibility tree for Insights and selected-project detail. Settings was inspected at runtime; Setup and configuration states were source-reviewed because setup is already complete and no unconfigured candidate was available. Several secondary-sheet states still require runtime acceptance.
+The current app is a SwiftUI `NavigationSplitView` with an Insights-first sidebar, a destination for each configured project, native Settings, project Item / Actions, ignored items, activity and error states. First launch opens directly to Insights. The project `+` action chooses a folder and installs detected supported host integrations and project wiring in one step. An empty project detail presents a copyable first-run command. The Release app and accessibility tree were inspected after this change.
 
 Highest-impact friction found:
 
@@ -21,7 +21,7 @@ Highest-impact friction found:
 - Project identity appeared in the native title, a large in-page heading, and the list container. Keep the native window title as the one project name.
 - A full path and long cleanup-mode explanation occupied the primary project surface. Move path, configured agents, and mode details behind a named info button; leave the safety explanation at the exact confirmation where it matters.
 - Item / Actions rows were wrapped in a large enclosing card. Use the existing row content on the canvas with quiet separators and consistent leading/trailing columns.
-- Setup and configuration contain long explanatory paragraphs. Keep instructions only where the user must make a decision or recover from a state.
+- The previous four-step setup and agent-selection sheet interrupted the simple add-project flow. Keep host setup automatic and show the agent-native first-run command only when the selected project has no guidance yet.
 
 The refinement removes repeated labels and containers while preserving the sidebar, hierarchy, and established actions. The owner has since asked to replace the earlier Dr Doom green theme because it felt dull. The new color direction is recorded in [ADR-0092](docs/adr/0092-ink-and-signal-color-system.md).
 
@@ -133,11 +133,12 @@ Motion should clarify disclosure, selection, or progress. Respect Reduce Motion.
 - Keep project mode, ignored-item restore, and unconfigure in the project menu. Keep consequential mode changes and unconfiguration behind existing confirmations.
 - Keep full Item / Actions text and row operations available. Reduce surrounding narration, not the user-authored instruction.
 
-### Setup, Settings, and sheets
+### Project onboarding and Settings
 
-- Setup remains a four-step flow. Show the current step, relevant choices, field constraints, and recovery actions. Keep progress navigation compact and keyboard-operable.
+- Open directly to Insights and the project list. The sidebar `+` opens the native folder picker; adding a project automatically installs detected supported host integrations and project wiring.
+- Select the added project and show a copyable first-run command only while it has no Item / Actions guidance. In Codex, show `$trace setup`; `/trace` opens the slash-command picker.
+- Keep setup failures visible with a direct retry. Do not add an agent-selection wizard or separate project-configuration sheet to the add flow.
 - Settings remains grouped by Appearance, Agents & Skills, Projects & Scope, Unconfigured Projects, Guardrails, and Privacy. Keep visible field labels and staged Apply behavior where it exists.
-- Configure-project sheets distinguish selected agents from detected agents. Empty/error/loading states remain direct and actionable.
 - Item-memory editing keeps scope, the editable memory, save/cancel, busy/cancel, error, usage, and saved state. Do not remove necessary status or safety text.
 - Ignored-items keeps the restore operation, an empty state, and loading/error feedback.
 
@@ -151,7 +152,7 @@ Motion should clarify disclosure, selection, or progress. Respect Reduce Motion.
 
 ## Audit scope limits
 
-Runtime inspection confirms the Insights and selected-project accessibility structures in the installed app. Settings was inspected through its accessibility tree. The setup wizard and project-configuration sheet were source-reviewed only because the current account is already configured and has no unconfigured candidate. Do not describe those unvisited states as visually verified. Capture and inspect them when a safe representative state is available.
+The rebuilt Release app was inspected in Insights and a selected project's empty state. The project sidebar, agent list, copyable `$trace setup` command, and Resource Inspector were visible. Settings was also inspected through its accessibility tree; secondary memory and ignored-item sheets still require runtime acceptance.
 
 ## References
 

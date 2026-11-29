@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -142,6 +143,14 @@ class MCPServerTests(unittest.TestCase):
                 self.assertTrue((self.root / ".codex/hooks.json").is_file())
                 self.assertTrue((self.root / ".trace" / "preferences.json").is_file())
 
+                added_cursor = await client.call_tool("trace_setup_project", {
+                    "project_path": str(self.root), "agent": "cursor", "mode": "local",
+                })
+                self.assertFalse(added_cursor.is_error, added_cursor.content)
+                preferences = json.loads((self.root / ".trace" / "preferences.json").read_text(encoding="utf-8"))
+                self.assertEqual(preferences["agents"], ["codex", "cursor"])
+                self.assertTrue((self.root / ".cursor/rules/trace.mdc").is_file())
+
                 memory = self.root / ".trace" / "memory"
                 memory.mkdir(parents=True, exist_ok=True)
                 (memory / "events.jsonl").write_text('{"type":"fixture"}\n', encoding="utf-8")
@@ -193,28 +202,25 @@ class MCPServerTests(unittest.TestCase):
                         "id": "docker", "name": "Docker Compose", "kind": "Development setup",
                         "location": str(self.root / "compose.yaml"),
                     },
-                    "summary": "Check whether Docker or native mode is active.",
-                    "context": "The two run modes need different watcher settings.",
                     "recommendations": [{
                         "situation": "Dashboards run in Docker with bind mounts",
                         "recommendation": "Enable polling for reliable file-change events.",
                         "scope": "This project's compose development services.",
                         "conditions": ["The service runs Vite inside Docker."],
                         "rechecks": ["Confirm the service still uses a bind mount."],
-                        "evidence_ids": ["compose-file", "vite-docs"],
+                        "evidence": "Compose defines the source bind mount for the Vite service.",
+                        "sources": ["compose-file", "vite-docs"],
                     }, {
                         "situation": "Dashboards run natively on the host",
                         "recommendation": "Use the normal file watcher without forced polling.",
                         "scope": "Native Vite processes for these dashboards.",
                         "conditions": ["The server runs outside Docker."],
                         "rechecks": ["Confirm the active process is native."],
-                        "evidence_ids": ["vite-config", "native-run"],
+                        "evidence": "The host process is running outside the container.",
+                        "sources": ["vite-config", "native-run"],
                     }],
-                    "evidence_ids": ["compose-file", "vite-docs"],
                     "claim": "verified",
-                    "can_go_when": "The active run mode is known.",
                     "agent": "codex", "session_id": "eval-session",
-                    "decision_reasoning": "Project configuration confirms Docker bind mounts.",
                 })
                 self.assertFalse(record.is_error, record.content)
                 event_id = record.structured_content["event_id"]
@@ -236,13 +242,9 @@ class MCPServerTests(unittest.TestCase):
                         "id": "docker", "name": "Docker Compose", "kind": "Development setup",
                         "location": str(self.root / "compose.yaml"),
                     },
-                    "summary": "Check the active run mode before changing watcher settings.",
-                    "context": "The project uses both Docker and native runs.",
                     "recommendations": row["recommendations"],
-                    "evidence_ids": ["compose-file", "vite-docs"],
-                    "claim": "verified", "can_go_when": "The active run mode is known.",
+                    "claim": "verified",
                     "agent": "codex", "session_id": "eval-session",
-                    "decision_reasoning": "Both project run modes were verified.",
                     "base_event_id": event_id,
                 })
                 self.assertFalse(revision.is_error, revision.content)
@@ -254,11 +256,9 @@ class MCPServerTests(unittest.TestCase):
                         "id": "docker", "name": "Docker Compose", "kind": "Development setup",
                         "location": str(self.root / "compose.yaml"),
                     },
-                    "summary": "Stale edit", "context": "Should fail.",
                     "recommendations": row["recommendations"],
-                    "evidence_ids": ["compose-file"], "claim": "verified",
-                    "can_go_when": "Never", "agent": "codex", "session_id": "eval-session",
-                    "decision_reasoning": "Stale input.", "base_event_id": event_id,
+                    "claim": "verified", "agent": "codex", "session_id": "eval-session",
+                    "base_event_id": event_id,
                 })
                 self.assertTrue(stale.is_error)
                 self.assertIn("guidance changed since it was read", stale.content[0].text)

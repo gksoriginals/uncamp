@@ -25,7 +25,7 @@ Optional honest accounting fields on any cleanup object (never invent them):
 
 Moved-to-Trash bytes are **not** free-space recovery. Disk images (OrbStack, Docker.raw) may not shrink until a separate compact step; record that as report-only when unknown. Tool-native cleanup (Docker prune, package caches, DerivedData) is harness-chosen how (ADR-0054): record `tool_removed` and measure after acting — Trace does not ship store adapters.
 
-Current behavior belongs in the full `item_instruction` and its plain-language action; see [item memory](item-memory.md). Stop writing category-level `resource_behavior` summaries. Existing such notes remain historical context.
+Reusable project procedures belong in the situation-based `item_instruction` recommendations; see [project resource guidance](item-memory.md). Outcome receipts remain separate from guidance.
 
 For `moved`, record the actual Trash destination and pre-move allocated size in `what.bytes`, with `what.completeness: known` only when measured completely; otherwise use null/partial/unknown. Only observed/verified moves count towards recorded totals. Selection sizes, proposals, incomplete inspections and plain-text claims never count as cleanup. Bytes moved to Trash are not measured free-space recovery.
 

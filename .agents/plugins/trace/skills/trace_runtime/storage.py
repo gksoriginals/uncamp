@@ -1084,10 +1084,3 @@ def account_after_trash(
         "free_space_delta_bytes": delta,
         "note": "Moved-to-Trash bytes are not measured free-space recovery.",
     }
-
-# Compatibility re-exports; implementations live in resource_kinds.
-from .resource_kinds import (  # noqa: E402
-    ALLOWED_SYMBOLS, CATEGORY_REL, SEED, categories_path, ensure_seed,
-    is_kind_location, kind_id_from_location, kind_location, load_categories,
-    recorded_kind, save_categories, suggest_kind, upsert_category,
-)

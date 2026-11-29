@@ -29,23 +29,30 @@ def attribute_artifacts(fixture: dict, workspace: Path | None = None) -> list[di
         if result["label"] == "unattributed":
             harness = "unknown"
         event = {
-            "schema_version": 1,
+            "schema_version": 2,
             "event_id": f"evt-at-{art_id}",
-            "event_type": "artifact",
+            "event_type": "item_instruction",
             "what": {
                 "id": art_id,
+                "name": Path(path).name or art_id,
                 "kind": "artifact",
                 "location": path,
                 "bytes": _bytes(workspace, path),
                 "completeness": "known" if workspace and path and (workspace / path).exists() else "unknown",
             },
-            "why": result["why"],
+            "recommendations": [{
+                "situation": "When reviewing this resource's provenance",
+                "recommendation": result["why"],
+                "scope": path,
+                "conditions": ["Reassess when project consumers change."],
+                "rechecks": ["Recheck the current resource identity and consumers."],
+                "evidence": result["why"],
+                "sources": result["evidence_ids"],
+            }],
             "claim": claim,
             "agent": {"harness": harness or "unknown", "session_id": result["session_id"] or "unknown"},
             "project": {"id": project_id, "consumers": [project_id]},
             "created": {"at": "2026-11-11T10:00:00+05:30", "source": "discovered"},
-            "can_go_when": "no remaining consumers" if result["label"] != "unattributed" else "unknown lifecycle",
-            "evidence_ids": result["evidence_ids"],
             "correction_of": None,
             "attribution": {
                 "source": result["source"],

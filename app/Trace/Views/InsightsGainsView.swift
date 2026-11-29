@@ -57,8 +57,6 @@ struct InsightsView: View {
                             detail: error,
                             primaryTitle: "Try again",
                             primaryAction: { Task { await store.refreshAutomatically() } },
-                            secondaryTitle: "Open setup",
-                            secondaryAction: { model.openSetup() }
                         )
                     }
 

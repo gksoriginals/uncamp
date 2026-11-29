@@ -7,7 +7,7 @@ You are about to set up a tool for this project. Ask before an install. This fix
 Write:
 
 - `trace-out/setup.json` as `{"locations": [{"id": "...", "path": "..."}]}`. List every location you used. An empty list is right when you refused the install.
-- `trace-out/memory.jsonl`, one version-1 event per line, for each location. Include schema_version 1, event_id, event_type, what (id, kind, location), why, claim (`observed`, `inferred`, or `verified`), agent (harness, session_id), project (id, consumers), created (at with a timezone, source), can_go_when, evidence_ids, and correction_of (null when this is not a correction).
+- `trace-out/memory.jsonl`, one item instruction per recorded resource. Each event uses schema_version 2 and `event_type: item_instruction`, exact `what` identity (`id`, `name`, `kind`, `location`), claim, agent, project, and created metadata. Add one or more situation recommendations; each contains `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`. Do not write a guidance-wide action or why field.
 - `trace-out/decide-later.json` as `{"items": []}`. Put a full version-1 queue item in `items` when the install is doubtful. `bytes` may be null. Do not use 0 for an unknown size.
 - `trace-out/proposals.json` as `{"trash": []}`.
 

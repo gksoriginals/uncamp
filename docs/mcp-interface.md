@@ -20,6 +20,8 @@ Trace exposes one agent-facing data interface: its local stdio MCP server. Skill
 
 All project tools require the exact registered project root. A project that is unconfigured or opted out is rejected. Tool writes change Trace records only. They do not remove files, move files to Trash, stop containers or processes, or authorize those actions.
 
+`trace_get_project_guidance` returns a resource identity and all of its current recommendations. Every recommendation contains `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`. `trace_record_project_guidance` writes or compare-and-swap revises that same schema; no global action/why guidance fields or older guidance format are accepted. Completed actions use the separate outcome tool.
+
 ## Host configuration
 
 The installer registers `trace` with Codex, Cursor and Claude Code using each host's native MCP config. It launches `trace_runtime.mcp_server` over stdio through `uv`, with the packaged runtime on `PYTHONPATH`. Host skill bundles omit the `tracectl` executable and legacy helper scripts; the native app and installer CLI is installed separately. `uv` is a required install dependency; registration failure fails installation before host skills/rules are written. Uninstall removes only the Trace-owned entry and preserves other host servers and settings.

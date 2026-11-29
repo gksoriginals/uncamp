@@ -121,7 +121,6 @@ struct ActivitySummary: Equatable {
         var seen = Set<String>()
         let notes = events.filter {
             seen.insert($0.id).inserted && !corrected.contains($0.id) && $0.event_type != "item_instruction"
-                && ($0.event_type != "resource_behavior" || $0.status == nil || $0.status == "active")
         }
         seen = []
         let entries = journal.filter { seen.insert($0.id).inserted }
@@ -230,7 +229,6 @@ struct ActivitySummary: Equatable {
                 guard let action = event.action?.trimmingCharacters(in: .whitespacesAndNewlines), !action.isEmpty else { continue }
                 kind = .setup; title = action
             case "resource_observation": continue
-            case "resource_behavior": continue
             case "cleanup_proposal":
                 guard event.claim == "verified",
                       event.proposal?.action == "move_to_trash",

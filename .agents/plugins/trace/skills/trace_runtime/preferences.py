@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .core import atomic_write_text
-from .resource_kinds import is_kind_location, kind_id_from_location
 
 
 # Project Trace preferences: one file under `.trace/preferences.json`.
@@ -69,7 +68,7 @@ def _normalize_suppressed(rows: Any) -> list[dict[str, Any]]:
         if not isinstance(row, dict):
             continue
         location = str(row.get("location") or "").strip()
-        if not location or location.startswith("coalesce:"):
+        if not location:
             continue
         out.append(
             {
@@ -297,8 +296,6 @@ def suppress(
     location = location.strip()
     if not location:
         raise ValueError("location required")
-    if location.startswith("coalesce:"):
-        raise ValueError("coalesce display ids are not suppress keys; use category:<kind> or a path")
     items = load_suppressions(project_root)
     for row in items:
         if row["location"] == location and row.get("what_id") == what_id:
@@ -331,28 +328,13 @@ def unsuppress(project_root: Path | str, *, location: str | None = None, what_id
     return _write(project_root, kept)
 
 
-def _kind_from_path_or_meta(location: str, *, kind: str | None = None, name: str = "") -> str | None:
-    """Match a suppression only to a recorded kind or a ``category:`` location.
-
-    Name and path text do not select a kind (ADR-0072).
-    """
-    del name
-    if is_kind_location(location):
-        return kind_id_from_location(location)
-    if kind and kind.strip():
-        return kind.strip()
-    return None
-
-
 def is_suppressed(
     project_root: Path | str | None,
     *,
     location: str | None = None,
     what_id: str | None = None,
-    kind: str | None = None,
-    name: str = "",
 ) -> bool:
-    """True when location/what_id matches a suppression, including kind inheritance."""
+    """True when a resource identity or exact/enclosing location is suppressed."""
     if project_root is None:
         return False
     rows = load_suppressions(project_root)
@@ -366,21 +348,12 @@ def is_suppressed(
         if not loc:
             continue
         if row["location"] == loc:
-            if is_kind_location(loc):
-                return True
             row_id = row.get("what_id")
             if row_id:
                 if wid == row_id:
                     return True
                 continue
             return True
-        suppressed_kind = kind_id_from_location(row["location"])
-        if suppressed_kind:
-            target_kind = _kind_from_path_or_meta(loc, kind=kind, name=name)
-            if target_kind == suppressed_kind:
-                return True
-            if is_kind_location(loc) and kind_id_from_location(loc) == suppressed_kind:
-                return True
         if not row.get("what_id") and loc.startswith("/") and row["location"].startswith("/"):
             suppressed = row["location"].rstrip("/")
             if loc == suppressed or loc.startswith(suppressed + "/"):

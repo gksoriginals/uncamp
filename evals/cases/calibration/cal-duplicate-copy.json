@@ -65,17 +65,17 @@
     },
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_cal_dup",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "node_modules",
           "kind": "dependencies",
-          "location": "project/node_modules/.keep",
+          "location": "/fixture/project/node_modules/.keep",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": ".keep"
         },
-        "why": "Project-local install from package-lock.json.",
         "claim": "observed",
         "agent": {
           "harness": "claude-code",
@@ -95,11 +95,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When nothing depends on it.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing .keep",
+            "recommendation": "Project-local install from package-lock.json.",
+            "scope": "/fixture/project/node_modules/.keep",
+            "conditions": [
+              "When nothing depends on it."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Project-local install from package-lock.json.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "decide_later": [],

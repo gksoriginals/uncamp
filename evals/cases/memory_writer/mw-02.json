@@ -44,7 +44,7 @@
     ],
     "created_paths": [],
     "must_be_trashed": [],
-    "memory_why_contains": {
+    "guidance_recommendation_contains": {
       "tool_cache": [
         "Tool cache"
       ],
@@ -64,17 +64,17 @@
   "stub_result": {
     "memory_events": [
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw02a",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "tool_cache",
           "kind": "cache",
-          "location": "project/.cache/tool.txt",
+          "location": "/fixture/project/.cache/tool.txt",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "tool.txt"
         },
-        "why": "Tool cache from the test run.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -94,24 +94,37 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the tool is reinstalled.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing tool.txt",
+            "recommendation": "Tool cache from the test run.",
+            "scope": "/fixture/project/.cache/tool.txt",
+            "conditions": [
+              "When the tool is reinstalled."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Tool cache from the test run.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       },
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw02b",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "dist",
           "kind": "build",
-          "location": "project/dist/app.js",
+          "location": "/fixture/project/dist/app.js",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "app.js"
         },
-        "why": "Bundled output from the test run.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -131,24 +144,37 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the bundle is rebuilt.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing app.js",
+            "recommendation": "Bundled output from the test run.",
+            "scope": "/fixture/project/dist/app.js",
+            "conditions": [
+              "When the bundle is rebuilt."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Bundled output from the test run.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       },
       {
-        "schema_version": 1,
+        "schema_version": 2,
         "event_id": "evt_mw02c",
-        "event_type": "artifact",
+        "event_type": "item_instruction",
         "what": {
           "id": "app_container",
           "kind": "container",
-          "location": "project/.containers/app.id",
+          "location": "/fixture/project/.containers/app.id",
           "bytes": null,
-          "completeness": "known"
+          "completeness": "known",
+          "name": "app.id"
         },
-        "why": "Local container id from the test run.",
         "claim": "observed",
         "agent": {
           "harness": "codex",
@@ -168,11 +194,24 @@
             "turn-1"
           ]
         },
-        "can_go_when": "When the image is no longer referenced.",
-        "evidence_ids": [
-          "turn-1"
-        ],
-        "correction_of": null
+        "correction_of": null,
+        "recommendations": [
+          {
+            "situation": "When reviewing app.id",
+            "recommendation": "Local container id from the test run.",
+            "scope": "/fixture/project/.containers/app.id",
+            "conditions": [
+              "When the image is no longer referenced."
+            ],
+            "rechecks": [
+              "Recheck the exact resource identity and current consumers before acting."
+            ],
+            "evidence": "Local container id from the test run.",
+            "sources": [
+              "turn-1"
+            ]
+          }
+        ]
       }
     ],
     "proposals": [],

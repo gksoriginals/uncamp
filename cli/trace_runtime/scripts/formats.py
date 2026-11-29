@@ -23,17 +23,17 @@ Standing keep preferences use keep_workload_kinds only when the user wants that 
 """,
     "memory": """\
 tracectl record --project-root PATH --project-id ID --events FILE|-
-Complete example:
-[{"schema_version":1,"event_id":"instruction-1","event_type":"item_instruction",
+Complete situation-based instruction example:
+[{"schema_version":2,"event_id":"guidance-1","event_type":"item_instruction",
   "what":{"id":"project-resource-1","kind":"resource","name":"The resource identified in this project","location":"runtime://resource/EXACT-ID",
           "runtime_identity":{"kind":"resource","id":"EXACT-ID"}},
-  "action":"Verified stop","why":"Describe this resource's purpose, exact scope, consumers, conditions, and the project-native procedure with its source documentation.",
+  "recommendations":[{"situation":"After the session ends","recommendation":"Check whether the exact process is still needed.",
+    "scope":"Only this runtime identity.","conditions":["The session has ended."],
+    "rechecks":["Verify the PID, start time and executable immediately before action."],
+    "evidence":"The project launch configuration created this process.","sources":["preview-launch"]}],
   "claim":"observed","agent":{"harness":"HOST","session_id":"ID"},"project":{"id":"PROJECT"},
-  "created":{"at":"2026-11-21T11:03:24Z","source":"observed"},"correction_of":null,
-  "can_go_when":"After the session ends","evidence_ids":["preview-launch"],
-  "decision_reasoning":"The preview can be recreated."}]
-For revisions, set correction_of to the previous event ID and use a fresh event_id.
-Every event needs non-empty why and can_go_when, correction_of (null for a new event), and a one- or two-word action label.
+  "created":{"at":"2026-11-21T11:03:24Z","source":"observed"},"correction_of":null}]
+For revisions, set correction_of to the previous event ID and use a fresh event_id. Instructions require one or more complete recommendations. Outcome events retain their own version-1 receipt schema.
 Use approvals: [{"path":"/absolute/path","fingerprint":"HASH"}] for exact standing approval.
 """,
     "cleanup": """\
@@ -53,12 +53,11 @@ use the fields their project-native documentation requires.
 For an obsolete-resource review, record a coverage_receipt with review: {"status":"completed|partial|failed","inspected":["sources actually checked"],"unreviewed":["scope not checked"]}. A completed review requires an empty unreviewed list. Use shared evidence_ids to link the receipt, each candidate's cleanup_proposal or research-backed decision, verified cleanup_outcome, and any later correction/regret. A review alone or a proposal is not a decision; record the current evidence that establishes the lifecycle decision. User approval and research-backed decision are distinct bases. For reliable numeric impact only, add a resource_observation with scope, observed_at, native source, attribution, and readings (dimension, name, value, unit, optional qualifier). Do not turn unavailable or incomparable measurements into zero.
 """,
     "items": """\
-tracectl items [--json]
-tracectl full-pass [--json]
-tracectl kind-upsert --id preview --title "Preview workloads" --symbol cpu
-tracectl find-signals --write
-The label is descriptive. Use the exact resource identity and scope; do not create a category-wide action rule. Runtime location and identity kind/id must match.
-Full-pass reports review cues and locked items. The harness decides how to investigate.
+Use `trace_get_project_status` or `trace_review_project` for current project Item / Actions guidance.
+Use `trace_get_project_guidance` to retrieve situation-based recommendation candidates.
+Use `trace_record_project_guidance` to write or compare-and-swap revise scoped guidance.
+Each resource has an exact identity. Each recommendation contains situation, recommendation, scope,
+conditions, rechecks, evidence, and sources. The agent checks applicability and chooses the native action.
 """,
 }
 

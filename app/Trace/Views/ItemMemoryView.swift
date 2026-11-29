@@ -2,17 +2,17 @@ import SwiftUI
 
 struct ItemMemoryView: View {
     @ObservedObject var model: AppModel
-    let item: ItemInstruction
+    let item: ResourceGuidance
     let project: ProjectIndexRow
     @State private var text: String
-    @State private var base: ItemInstruction
+    @State private var base: ResourceGuidance
     @Environment(\.dismiss) private var dismiss
 
-    init(model: AppModel, item: ItemInstruction, project: ProjectIndexRow) {
+    init(model: AppModel, item: ResourceGuidance, project: ProjectIndexRow) {
         self.model = model
         self.item = item
         self.project = project
-        _text = State(initialValue: item.event.why ?? "")
+        _text = State(initialValue: Self.encode(item.recommendations))
         _base = State(initialValue: item)
     }
 
@@ -52,9 +52,12 @@ struct ItemMemoryView: View {
                 if let update {
                     Text("Usage: \(update.usage.display)").font(TraceType.caption).foregroundStyle(TraceColor.textSecondary)
                 }
-                Button("Save") { model.updateItem(base, project: project, action: nil, memory: text) }
-                    .disabled(model.itemUpdate?.busy == true || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              || text == (base.event.why ?? ""))
+                Button("Save") {
+                    guard let recommendations = Self.decode(text) else { return }
+                    model.updateItem(base, project: project, recommendations: recommendations)
+                }
+                    .disabled(model.itemUpdate?.busy == true || Self.decode(text) == nil
+                              || text == Self.encode(base.recommendations))
             }
         }
         .padding(24).frame(minWidth: 580, idealWidth: 700, minHeight: 520)
@@ -69,7 +72,18 @@ struct ItemMemoryView: View {
     private func loadSavedMemory() {
         guard let latest = model.store.itemsByProject[project.id]?.first(where: { $0.id == item.id }) else { return }
         base = latest
-        text = latest.event.why ?? ""
+        text = Self.encode(latest.recommendations)
+    }
+
+    private static func encode(_ recommendations: [MemoryEvent.SituationRecommendation]) -> String {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(recommendations) else { return "[]" }
+        return String(data: data, encoding: .utf8) ?? "[]"
+    }
+
+    private static func decode(_ text: String) -> [MemoryEvent.SituationRecommendation]? {
+        guard let data = text.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode([MemoryEvent.SituationRecommendation].self, from: data)
     }
 
 }
