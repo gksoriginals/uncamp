@@ -23,6 +23,10 @@ def _project_arg(args: list[str]) -> Path:
 
 
 def _project_shim(args: list[str]) -> Path | None:
+    # The native app calls its bundled installer and must use that matching
+    # runtime, regardless of the app process's inherited working directory.
+    if os.environ.get("TRACE_APP_CLIENT") == "1":
+        return None
     root = _project_arg(args).resolve()
     for parent in (root, *root.parents):
         if (parent / ".trace" / "opt-out").is_file():

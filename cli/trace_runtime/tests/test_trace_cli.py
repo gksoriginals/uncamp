@@ -77,6 +77,27 @@ class TraceCliTests(unittest.TestCase):
         self.assertIn('["projects", action, "--path", path, "--json"]', client)
         self.assertIn('"prefs", "suppress-item"', app_model)
         self.assertIn('"guidance", "set"', item_update)
+        self.assertIn('environment["TRACE_APP_CLIENT"] = "1"', client)
+
+    def test_app_client_does_not_route_through_project_local_cli_shim(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            home = base / "home"
+            home.mkdir()
+            project = base / "project"
+            shim = project / ".trace" / "bin" / "tracectl"
+            shim.parent.mkdir(parents=True)
+            marker = base / "project-shim-was-called"
+            shim.write_text(f"#!/bin/sh\ntouch {marker}\nexit 91\n", encoding="utf-8")
+            shim.chmod(0o755)
+            env = dict(os.environ, HOME=str(home), TRACE_APP_CLIENT="1")
+            result = subprocess.run(
+                [sys.executable, str(CLI_SRC), "status", "--project", str(project), "--json"],
+                cwd=project, env=env, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertEqual(json.loads(result.stdout)["contract"], "trace.cli/status")
+            self.assertFalse(marker.exists(), "The app must use the runtime bundled with its own release")
 
     def _assert_schema(self, name: str, payload: dict) -> None:
         schema = CLI_CONTRACT_SCHEMAS[name]

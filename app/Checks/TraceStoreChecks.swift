@@ -44,8 +44,16 @@ struct TraceStoreChecks {
         let installedCLI = home.appendingPathComponent(".local/bin/tracectl")
         try FileManager.default.createDirectory(at: installedCLI.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: URL(fileURLWithPath: cliPath), to: installedCLI)
-        let resolvedCLI = TraceCLIClient.executablePath(environment: ["HOME": home.path, "PATH": ""])
-        precondition(resolvedCLI == installedCLI.path, "The app resolves the canonical installed CLI without a shell PATH")
+        let bundleResources = root.appendingPathComponent("Trace.app/Contents/Resources", isDirectory: true)
+        let bundledCLI = bundleResources.appendingPathComponent("TraceInstaller/cli/tracectl")
+        try FileManager.default.createDirectory(at: bundledCLI.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: cliPath), to: bundledCLI)
+        let resolvedCLI = TraceCLIClient.executablePath(
+            environment: ["HOME": home.path, "PATH": ""],
+            bundleResourceURL: bundleResources
+        )
+        precondition(resolvedCLI == bundledCLI.path,
+                     "The app prefers its paired bundled CLI over a stale global installation")
         let store = TraceStore(
             database: AppDatabase(root: root.appendingPathComponent("app-database")),
             cliClient: TraceCLIClient(pathOverride: cliPath)

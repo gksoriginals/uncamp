@@ -39,17 +39,25 @@ struct TraceCLIClient: Sendable {
     static let timeout: TimeInterval = 8
     static let supportedMajor = 1
 
-    /// Resolve an installed CLI first. TRACECTL_PATH is an explicit fallback override.
-    static func executablePath(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+    /// Use the app-bundled installer so app and JSON contract versions stay paired.
+    /// TRACECTL_PATH remains an explicit override for checks and development.
+    static func executablePath(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        bundleResourceURL: URL? = Bundle.main.resourceURL
+    ) -> String? {
+        if let override = environment["TRACECTL_PATH"], FileManager.default.isExecutableFile(atPath: override) {
+            return override
+        }
+        if let bundleResourceURL {
+            let bundled = bundleResourceURL.appendingPathComponent("TraceInstaller/cli/tracectl").path
+            if FileManager.default.isExecutableFile(atPath: bundled) { return bundled }
+        }
         let home = environment["HOME"] ?? NSHomeDirectory()
         let installed = URL(fileURLWithPath: home, isDirectory: true)
             .appendingPathComponent(".local/bin/tracectl").path
         if FileManager.default.isExecutableFile(atPath: installed) { return installed }
-        if let override = environment["TRACECTL_PATH"], FileManager.default.isExecutableFile(atPath: override) {
-            return override
-        }
         if let path = AgentPath.resolve("tracectl") { return path }
-        return Bundle.main.resourceURL?.appendingPathComponent("TraceInstaller/cli/tracectl").path
+        return nil
     }
 
     func runJSON(_ arguments: [String], timeout: TimeInterval = TraceCLIClient.timeout) async throws -> Response {
@@ -70,7 +78,11 @@ struct TraceCLIClient: Sendable {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
-        process.environment = AgentPath.processEnvironment()
+        var environment = AgentPath.processEnvironment()
+        // App requests must stay on this bundle's matching runtime even when
+        // the process was launched from a Trace-configured repository.
+        environment["TRACE_APP_CLIENT"] = "1"
+        process.environment = environment
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
