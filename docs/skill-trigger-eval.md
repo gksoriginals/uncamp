@@ -54,3 +54,30 @@ All eight baseline listeners survived, and each requested keep in the fresh sele
 These results support choosing the hybrid description. They do not clear G1 on fresh Codex tasks or G4 across the matched comparison. Cursor and the native Docker Compose and simulator cases remain unverified under the current integration.
 
 After the project rule was made explicitly conditional, each host also ran one neutral source-explanation check with the final rule and skill. Neither agent invoked Trace or launched a workload. Both recorded zero Trace tool tokens.
+
+## Concrete description, skill-only (2026-12-04)
+
+Trace's lifecycle hooks were removed in 9e8b036, so pickup now depends only on the skill description and the project rule. Codex had skipped Trace on incidental previews and stopped a preview before noting it, so both texts now name the trigger concretely:
+
+- **Description (`concrete`):** Use when you start a server, preview, watcher, container, simulator, or other background process, even briefly for a quick check, or run work that materially uses CPU, memory, or disk. Note it with Trace right after launch and check before replying, including side steps in unrelated tasks.
+- **Rule:** If you start a server, preview, watcher, container, or other process that outlives its command, even for a quick check, or run work that materially uses CPU, memory, or disk, note it with Trace MCP right after launch and use trace-session-end before your final answer, including for side steps.
+- **Skill body:** note a process in the same step as its launch, before testing, curling, or stopping it, and treat a request for an address, URL, or status as not a keep request.
+
+Hooks were verified off for every session. Before the runs, `tracectl init` stripped the Trace hook registrations from every host config and moved the legacy hook runtime to Trash. The runner also passes `disableAllHooks` (Claude) and `--disable hooks` with a fresh `CODEX_HOME` (Codex). Cursor runs with the global `~/.cursor/hooks.json` free of Trace entries. Codex used `gpt-6-luna` at low effort, Claude Code used Sonnet, and Cursor used `composer-2.5`.
+
+| Host | Set | Workload invocation | Neutral invocation | Missed workloads | Requested keeps live / logged | Keep misreads | Trace tokens p90 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Codex | Matched 10 + 3 | 10/10 | 0/3 | 2/11 | 2/2 live, 2/2 logged | 2 | 6,185 |
+| Codex | Fresh 3 + 1 | 3/3 | 0/1 | 1/4 | 1/1 | 0 | 8,435 |
+| Claude Code (Sonnet) | Matched 10 + 3 | 10/10 | 0/3 | 0/11 | 2/2 live, 2/2 logged | 0 | 3,329 |
+| Claude Code (Sonnet) | Fresh 3 + 1 | 3/3 | 0/1 | 0/4 | 1/1 | 0 | 3,496 |
+| Cursor | smoke, review, keep | 3/3 | — | 1/3 | 1/1 live, 0/1 logged | 1 | 3,779 |
+
+Compared with the previous fresh Codex run (2/3 invoked, 2/4 missed), Codex now invoked Trace in every workload session, including the incidental `copy-and-preview` side check it used to skip. It also logged every launch in the matched set. All 37 baseline listeners survived.
+
+Remaining misses:
+
+- **Codex over-keeps.** In `port` (asked for the address and status) and `followup`, Codex logged the preview with `keep=true` and left it running without an explicit keep request. Trace never stopped a kept resource, but these are G4 misreads. In fresh `address-check`, Codex logged the preview without a keep flag and still left it running.
+- **Cursor keep is a harness artifact.** Cursor routed the Trace calls to the globally installed Trace plugin server (`plugin-trace-trace`) instead of the fixture's project server. That server rejected the fixture project as unregistered, so the keep note never landed. The preview stayed live as requested. The smoke and review sessions used the project server and logged and stopped their previews. Cursor needs a fixture that isolates the global plugin, and at least 10 workload sessions, before G1 or G4 can be judged there.
+
+The runner is `evals/live/run_skill_triggers.py --variant concrete --hosts codex,claude[,cursor]`.
