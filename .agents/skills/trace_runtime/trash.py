@@ -19,7 +19,7 @@ from .project_root import primary_worktree_path, trace_project_root
 # Conservative path guards shared by skills and the action boundary.
 
 # Directional never-delete prefixes. Must stay aligned with app TrashService /
-# trash_check.py (ADR-0051). Product expands this with user never-touch list.
+# trash_check.py. Product expands this with user never-touch list.
 NEVER_DELETE_PREFIXES = (
     "/System",
     "/usr",
@@ -133,14 +133,14 @@ def is_never_delete(
     return False
 
 
-# Directory fingerprints sample children so a deep edit changes identity (ADR-0053).
+# Directory fingerprints sample children so a deep edit changes identity.
 # Caps keep confirm-time checks bounded; format must stay aligned with Fingerprint.swift.
 _DIR_FP_MAX_ENTRIES = 4096
 _DIR_FP_SKIP_NAMES = {".git", ".trace", "node_modules", ".venv", "venv", "__pycache__"}
 
 
 def _dir_content_digest(root: Path) -> str:
-    """Sample up to N entries for detail, but always fold whole-tree totals (ADR-0056).
+    """Sample up to N entries for detail, but always fold whole-tree totals.
 
     Edits past the sample cutoff still change entry count / total size / newest mtime.
     """
@@ -349,7 +349,7 @@ def move_to_trash(
                              and source.name in trace_record_names)
     approved_trace_tmp = is_trace_tmp(source, workspace)
     installed_metadata = (allow_installed_metadata and source.parent.name == ".trace"
-                          and source.name in {"skills_source.txt", "install-manifest.json"})
+                          and source.name in {"skills_source.txt", "install-manifest.json", "runtime"})
     installed_artifact = relative_path in (allow_installed_artifacts or [])
     if is_trace_state(source) and not (
         installed_metadata or installed_artifact or approved_trace_record or approved_trace_tmp
@@ -393,7 +393,7 @@ print(destination?.path ?? "")
     return dest
 
 
-# Rescue-before-remove: copy unique/valuable files aside before Trash (ADR-0053).
+# Rescue-before-remove: copy unique/valuable files aside before Trash.
 
 def rescue_dir(project_root: Path | str) -> Path:
     return Path(project_root).expanduser().resolve() / ".trace" / "rescue"
@@ -484,7 +484,7 @@ def rescue_paths(
     return body
 
 
-# Trash risk ledger — make “only copy is in the Trash” visible (ADR-0057).
+# Trash risk ledger — make “only copy is in the Trash” visible.
 
 LEDGER_NAME = "trash-ledger.jsonl"
 
@@ -641,7 +641,7 @@ def open_only_copy_risks(project_root: Path | str) -> dict[str, Any]:
 
 # Linked-worktree removal: safety checks, Trash, then git worktree prune.
 #
-# Never uses `git worktree remove` or permanent `rm` (ADR-0009 / ADR-0052 / ADR-0056).
+# Never uses `git worktree remove` or permanent `rm`.
 # General move_to_trash still refuses linked worktrees; this helper is the enact path.
 
 class WorktreeTrashError(ValueError):
@@ -776,7 +776,7 @@ def assess_linked_worktree(
     *,
     project_root: Path | str | None = None,
 ) -> dict[str, Any]:
-    """Run ADR-0009-style checks. Does not Trash."""
+    """Run the linked-worktree safety checks. Does not Trash."""
     wt = _resolved_worktree(worktree_path)
     primary = trace_project_root(project_root or wt)
     if not wt.exists():

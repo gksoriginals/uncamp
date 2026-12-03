@@ -54,7 +54,7 @@ For an obsolete-resource review, record a coverage_receipt with review: {"status
 """,
     "items": """\
 Use `trace_get_project_status` or `trace_review_project` for current project Item / Actions guidance.
-Use `trace_get_project_guidance` to retrieve situation-based recommendation candidates.
+Use `trace_get_project_guidance` to read the guidance catalogue, then fetch the items that apply by `item_ids`.
 Use `trace_record_project_guidance` to write or compare-and-swap revise scoped guidance.
 Each resource has an exact identity. Each recommendation contains situation, recommendation, scope,
 conditions, rechecks, evidence, and sources. The agent checks applicability and chooses the native action.

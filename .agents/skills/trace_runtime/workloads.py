@@ -52,6 +52,24 @@ def _executable(command: str) -> str:
     return part or "/unknown"
 
 
+def executable_path(pid: int, command: str = "") -> str:
+    """The live process's absolute executable; `ps` shows only argv[0] for PATH-launched commands."""
+    try:
+        if sys.platform == "darwin":
+            buffer = c.create_string_buffer(4 * MAXPATHLEN)
+            if _libproc().proc_pidpath(pid, buffer, c.sizeof(buffer)) > 0:
+                return os.fsdecode(buffer.value)
+        else:
+            return os.readlink(f"/proc/{pid}/exe")
+    except OSError:
+        pass
+    first = _executable(command)
+    if first.startswith("/"):
+        return first
+    import shutil
+    return shutil.which(first) or "/unknown"
+
+
 def _under(cwd: str, root: str) -> bool:
     if not cwd or not root:
         return False

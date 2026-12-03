@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from mcp.server import MCPServer
@@ -32,6 +32,15 @@ mcp = MCPServer(
 )
 
 
+class RuntimeIdentity(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: str = Field(description="Runtime kind, such as process or container.")
+    id: str = Field(description="Native id, such as the pid or container id.")
+    started_at: str | None = Field(default=None, description="Start time as the OS reports it. Required for a process, so a reused pid is not mistaken for it.")
+    executable: str | None = Field(default=None, description="Absolute executable path. Required for a process.")
+    name: str | None = None
+
+
 class ItemInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(description="Stable project-specific identity for this resource.")
@@ -39,7 +48,7 @@ class ItemInput(BaseModel):
     kind: str = Field(description="Descriptive project-specific resource label; not a global enum.")
     location: str = Field(description="Exact project scope or resource identity.")
     bytes: int | None = Field(default=None, description="Known measured bytes, if relevant to this resource.")
-    runtime_identity: dict[str, str] | None = Field(default=None, description="Verified native identity for a runtime resource, when relevant.")
+    runtime_identity: RuntimeIdentity | None = Field(default=None, description="Native identity of a runtime resource. For a process you noted with trace_note_workload, pass workload_pid instead and Trace fills this in.")
 
 
 class RecommendationInput(BaseModel):
@@ -53,23 +62,31 @@ class RecommendationInput(BaseModel):
     sources: list[str] = Field(description="Project files, user instructions, or evidence identifiers supporting it.")
 
 
-class GuidanceRow(BaseModel):
+class CatalogueRow(BaseModel):
+    id: str
+    name: str
+    kind: str
+    location: str
+    event_id: str
+    situations: list[str] = Field(description="The situation of each recommendation this item holds.")
+
+
+class GuidanceItem(BaseModel):
     id: str
     name: str
     kind: str
     location: str
     event_id: str
     recommendations: list[RecommendationInput]
-    matched_terms: list[str]
 
 
 class GuidanceResponse(BaseModel):
     project_id: str
     project_path: str
-    query: str
-    results: list[GuidanceRow]
-    no_match: bool
-    selection_note: str
+    count: int
+    catalogue: list[CatalogueRow] = Field(description="Every current item (filtered only by location_prefix) when item_ids was not given.")
+    items: list[GuidanceItem] = Field(description="Full recommendations for the requested item_ids.")
+    missing: list[str] = Field(description="Requested item_ids that are not current items.")
 
 
 class RecordResponse(BaseModel):
@@ -86,6 +103,7 @@ class OutcomeResponse(BaseModel):
     project_id: str
     item_id: str
     event_id: str
+    location: str | None = Field(default=None, description="The location Trace stored, such as runtime://process/<pid> for a stopped process.")
 
 
 class ProjectStatus(BaseModel):
@@ -296,6 +314,9 @@ def trace_note_workload(project_path: str, pid: int, session_id: str | None = No
         note = {"pid": pid, "kind": kind, "ppid": current.ppid if current else 0,
                 "pgid": current.pgid if current else 0, "started_at": current.started_at if current else "",
                 "cwd": current.cwd if current else "", "command": current.command if current else ""}
+        if current:
+            from .workloads import executable_path
+            note["executable"] = executable_path(pid, current.command)
         if not processes:
             note["unverified"] = True
         if keep:
@@ -399,17 +420,24 @@ def trace_update_project_preferences(project_path: str, update: PreferenceUpdate
     title="Get project guidance",
     annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
 )
-def trace_get_project_guidance(project_path: str, query: str, limit: int = 8) -> GuidanceResponse:
-    """Find current candidate guidance for a resource or situation in a configured project.
+def trace_get_project_guidance(
+    project_path: str,
+    item_ids: list[str] | None = None,
+    location_prefix: str | None = None,
+) -> GuidanceResponse:
+    """Read the project's shared guidance. Trace does not judge relevance; you do.
 
-    Search returns evidence-backed candidates and all recommendations for each
-    matching resource. It does not decide which recommendation applies. Check
-    its situation, scope, conditions, rechecks, and current project evidence.
-    An empty result means Trace has no lexical match; continue with project
-    sources and your own reasoning.
+    Call without item_ids to get the catalogue: every current item with its
+    id, location and the situations its recommendations cover. Decide which
+    items bear on your task, then call again with those item_ids for their full
+    recommendations (situation, recommendation, scope, conditions, rechecks,
+    evidence, sources). location_prefix narrows the catalogue to items whose
+    path is under that directory (exact match, absolute or project-relative).
+    An empty catalogue means the project has no guidance yet. Guidance is
+    advisory: recheck it against current evidence; it never grants permission.
     """
     try:
-        return GuidanceResponse(**get_project_guidance(project_path, query, limit))
+        return GuidanceResponse(**get_project_guidance(project_path, item_ids, location_prefix))
     except (SchemaError, OSError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
 
@@ -440,7 +468,7 @@ def trace_record_project_guidance(
     try:
         return RecordResponse(**record_project_guidance(
             project_path=project_path,
-            item=item.model_dump(),
+            item=item.model_dump(exclude_none=True),
             recommendations=[row.model_dump() for row in recommendations],
             claim=claim,
             agent=agent,
@@ -461,27 +489,35 @@ def trace_record_project_guidance(
 )
 def trace_record_verified_outcome(
     project_path: str,
-    item: ItemInput,
-    summary: str,
-    context: str,
-    cleanup: dict,
-    evidence_ids: list[str],
-    can_go_when: str,
-    agent: str,
     session_id: str,
+    agent: str,
+    item: ItemInput,
+    outcome: Literal[
+        "moved", "restored", "kept", "kept_always", "skipped", "failed",
+        "nothing_to_clean", "tool_removed", "stopped", "stopped_default", "restarted",
+    ],
+    summary: Annotated[str, Field(description="What happened and why, in your own words. Any length.")],
+    evidence: Annotated[list[str], Field(min_length=1, description="What you checked to confirm it, such as a command and its result. At least one.")],
+    can_go_when: Annotated[str, Field(description="Optional: when this record stops mattering.")] = "",
+    workload_pid: Annotated[int | None, Field(description="For stopped/restarted: the pid you noted with trace_note_workload. Trace fills in the process identity and runtime location from that note.")] = None,
+    trash_destination: Annotated[str | None, Field(description="Required for moved: where the item now is in the Trash.")] = None,
+    tool: Annotated[str | None, Field(description="Required for tool_removed: the tool whose own removal command you ran.")] = None,
+    operation_id: Annotated[str | None, Field(description="Optional idempotency key; Trace derives one when omitted.")] = None,
 ) -> OutcomeResponse:
-    """Record a verified resource outcome that has already happened.
+    """Record an action you already completed (stop, Trash move, tool removal, keep...).
 
-    This tool only writes the receipt; it never performs the stop, removal,
-    Trash move, restore, or other action. Use the current native outcome and
-    identity fields. Repeating an operation_id returns the existing receipt.
+    This writes the receipt only; it never performs the action. Describe what
+    happened in summary and what you checked in evidence. Trace fills in what it
+    already knows and checks the claim: a stopped process must no longer be
+    running, and a moved path must be gone with its Trash destination present.
+    Retrying with the same item, outcome and session returns the existing receipt.
     """
     try:
         return OutcomeResponse(**record_project_outcome(
             project_path=project_path, item=item.model_dump(exclude_none=True),
-            summary=summary, context=context, cleanup=cleanup,
-            evidence_ids=evidence_ids, can_go_when=can_go_when,
-            agent=agent, session_id=session_id,
+            outcome=outcome, summary=summary, evidence=evidence, can_go_when=can_go_when,
+            workload_pid=workload_pid, trash_destination=trash_destination, tool=tool,
+            operation_id=operation_id, agent=agent, session_id=session_id,
         ))
     except (SchemaError, OSError, ValueError) as exc:
         raise ToolError(str(exc)) from exc

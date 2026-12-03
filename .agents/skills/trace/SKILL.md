@@ -21,7 +21,7 @@ In Codex, invoke this skill as `$trace setup` or ask Codex to set up Trace. `/tr
 
 ## View project guidance and insights
 
-For Item / Actions, call `trace_get_project_guidance` with the current project path and the resource/situation. Treat results as candidates: verify situation, scope, conditions, rechecks, and current project evidence. A no-match is a search miss; use project sources and your own reasoning.
+For Item / Actions, call `trace_get_project_guidance` with the current project path to read the catalogue of every current item and the situations it covers. Decide which items apply to the task, then call it again with those `item_ids` for the full recommendations. Verify situation, scope, conditions, rechecks, and current project evidence before relying on one. An empty catalogue means no guidance yet; use project sources and your own reasoning.
 
 For project health or outcomes, use `trace_get_project_insights` or `trace_review_project`. For session or workload questions, use `trace_get_session_status` and `trace_note_workload`. For preferences, use `trace_get_project_preferences` and `trace_update_project_preferences`.
 

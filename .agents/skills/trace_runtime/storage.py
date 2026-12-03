@@ -25,7 +25,7 @@ from .core import (
 from .session import parse_stamp
 
 
-# Optional project-storage facts snapshot; no decide/Trash policy (ADR-0053).
+# Optional project-storage facts snapshot; no decide/Trash policy.
 #
 # The coding-agent harness may use these limited signals when they help. They are
 # not a required discovery path or complete inventory. Never proposes, Trashes,
@@ -1021,7 +1021,7 @@ def is_ephemeral_root(path: str) -> bool:
     return False
 
 
-# Honest space accounting: moved-to-Trash ≠ free-space change (PRD / ADR-0053).
+# Honest space accounting: moved-to-Trash ≠ free-space change (PRD).
 
 def allocated_bytes(path: Path | str) -> int | None:
     """Best-effort allocated size of a file or folder. None when unreadable."""

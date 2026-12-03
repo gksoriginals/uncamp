@@ -21,7 +21,7 @@ from .core import (
 )
 
 
-# Session, baseline, and health-score contract (ADR-0070).
+# Session, baseline, and health-score contract.
 
 SCHEMA_VERSION = 1
 RESOURCE_METRICS = (
@@ -322,7 +322,7 @@ def read_session(project_root: Path | str, session_id: str) -> dict[str, Any]:
     return data
 
 
-# Host identity contract (ADR-0073).
+# Host identity contract.
 #
 # Accept session, conversation, then thread IDs, in snake_case/camelCase or
 # as {session|conversation|thread: {id: ...}}. An explicit host value wins
@@ -418,7 +418,7 @@ def cli_identity(root: Path, requested: str | None, rows) -> tuple[str, list[str
     elif len(bound) == 1 and not session_file(root, key).is_file():
         chosen = bound[0]
     elif requested and workloads_file(root, requested).is_file():
-        chosen = requested  # Recover notes written before ADR-0073.
+        chosen = requested  # Recover notes written before host identity was recorded.
     else:
         chosen = key
     aliases = [value for value in (requested, key) if value and value != chosen]

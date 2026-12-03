@@ -26,7 +26,7 @@ def preferences_path(project_root: Path | str) -> Path:
 
 
 def normalize_mode(raw: Any) -> Mode:
-    """Map legacy Discovery/Full onto record_only/default (ADR-0059)."""
+    """Map legacy Discovery/Full onto record_only/default."""
     text = str(raw or "").strip().lower()
     if text in {"record_only", "discovery"}:
         return "record_only"

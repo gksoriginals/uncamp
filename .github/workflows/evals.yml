@@ -25,6 +25,8 @@ jobs:
         run: HOME="$(mktemp -d)" python3 evals/run.py --agent stub
       - name: Historical reference checks
         run: HOME="$(mktemp -d)" python3 evals/run.py --agent skill
+      - name: Install the MCP dependency so the stdio protocol tests run instead of skipping
+        run: python3 -m pip install -r cli/trace_runtime/mcp-requirements.txt
       - name: Shared core checks
         run: HOME="$(mktemp -d)" python3 -m unittest discover -s cli/trace_runtime/tests -v
   macos-trash:

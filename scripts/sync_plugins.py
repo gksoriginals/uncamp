@@ -83,7 +83,15 @@ def bundle_artifacts() -> dict[Path, Artifact]:
     for package_name, profile in HOST_PACKAGES.items():
         output = PLUGIN_ROOT / profile["output"]
         for relative, definition in profile["files"].items():
-            if definition == "$HOOKS":
+            if definition == "$SKILLS":
+                for skill in SKILLS:
+                    folder = ROOT / "skills" / skill
+                    for path in sorted(folder.rglob("*")):
+                        part = path.relative_to(folder)
+                        if path.is_file() and "__pycache__" not in part.parts and path.suffix != ".pyc":
+                            target = output / relative.replace("{skill_file}", f"{skill}/{part.as_posix()}")
+                            artifacts[target] = Artifact.read(path)
+            elif definition == "$HOOKS":
                 for hook_name, artifact in hooks.items():
                     target = output / relative.replace("{hook_file}", hook_name)
                     artifacts[target] = artifact

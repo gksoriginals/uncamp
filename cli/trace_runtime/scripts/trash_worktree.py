@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assess or Trash a linked git worktree, then prune (ADR-0009 / ADR-0052)."""
+"""Assess or Trash a linked git worktree, then prune."""
 from __future__ import annotations
 
 import argparse

@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import fake_host_tools  # noqa: E402,F401  (fake uv/claude on PATH)
 
 from trace_runtime.preferences import find_project_root
 from trace_runtime.project_root import is_project_trace_dir, primary_worktree_path, trace_project_root

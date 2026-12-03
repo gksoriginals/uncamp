@@ -9,7 +9,7 @@ from .memory import current_items, default_memory_dir, default_memory_log, read_
 from .trash import fingerprint
 
 
-# Exact-item standing consent (ADR-0002 / ADR-0053).
+# Exact-item standing consent.
 
 def normalize_approval(entry: dict[str, Any] | str) -> dict[str, str] | None:
     """Accept {path, fingerprint} or legacy 'path' strings (no standing skip)."""
@@ -90,7 +90,7 @@ def require_exact_or_ask(
     }
 
 
-# Standing exact-path approvals on current item_instruction revisions (ADR-0059).
+# Standing exact-path approvals on current item_instruction revisions.
 
 def approvals_from_event(event: dict[str, Any] | None) -> list[dict[str, str]]:
     if not isinstance(event, dict):

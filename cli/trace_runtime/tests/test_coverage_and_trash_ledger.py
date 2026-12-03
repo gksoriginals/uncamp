@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cue-to-run coverage + Trash only-copy ledger (ADR-0057)."""
+"""Cue-to-run coverage + Trash only-copy ledger."""
 
 from __future__ import annotations
 

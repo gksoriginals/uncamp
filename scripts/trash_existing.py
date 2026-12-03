@@ -12,7 +12,7 @@ installed_metadata = len(sys.argv) > 2 and sys.argv[2] == "--installed-metadata"
 purge_records = "--purge-records" in sys.argv[2:]
 record_names = {"sessions", "memory", "hook-queue.jsonl", "index.md", "decide-later.md",
                 "insights.md", "events.jsonl", "trash-ledger.jsonl", "coverage.jsonl"}
-if installed_metadata and (path.parent.name != ".trace" or path.name not in {"skills_source.txt", "install-manifest.json"}):
+if installed_metadata and (path.parent.name != ".trace" or path.name not in {"skills_source.txt", "install-manifest.json", "runtime"}):
     raise SystemExit("refusing non-installer metadata path")
 if purge_records and (path.parent.name != ".trace" or path.name not in record_names):
     raise SystemExit("refusing non-record Trace path")

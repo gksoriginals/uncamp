@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List Trash moves still flagged as only-copy-in-Trash (ADR-0057)."""
+"""List Trash moves still flagged as only-copy-in-Trash."""
 from __future__ import annotations
 
 import argparse

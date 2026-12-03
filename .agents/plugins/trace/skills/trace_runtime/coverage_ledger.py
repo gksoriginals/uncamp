@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 
-# Cue-to-run coverage ledger (ADR-0057).
+# Cue-to-run coverage ledger.
 
 LEDGER_NAME = "coverage-ledger.jsonl"
 
@@ -185,7 +185,7 @@ def coverage_summary(project_root: Path | str) -> dict[str, Any]:
     }
 
 
-# Fail-open diagnostics for hooks and helpers (ADR-0059).
+# Fail-open diagnostics for hooks and helpers.
 
 def append_diagnostic(project_root: Path | str | None, message: str) -> None:
     """Append one line under `.trace/diagnostics.log`. Never raises to callers."""

@@ -451,20 +451,6 @@
         "rules/AGENTS.md": "hosts/rules-src/agents-plugin.md"
       }
     },
-    "claude": {
-      "output": "claude",
-      "files": {
-        ".claude-plugin/plugin.json": {
-          "inline": {
-            "name": "trace",
-            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
-            "version": "${TRACE_VERSION}"
-          }
-        },
-        "hooks/hooks.json": "hosts/hooks-src/claude.json",
-        "hooks/{hook_file}": "$HOOKS"
-      }
-    },
     "codex": {
       "output": "codex",
       "files": {
@@ -504,7 +490,7 @@
         "plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "description": "Trace: session baselines, shared project guidance, and cleanup receipts for coding agents.",
             "version": "${TRACE_VERSION}",
             "hooks": "./hooks/hooks.json",
             "extensions": {
@@ -517,14 +503,14 @@
         ".claude-plugin/plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "description": "Trace: session baselines, shared project guidance, and cleanup receipts for coding agents.",
             "version": "${TRACE_VERSION}"
           }
         },
         ".codex-plugin/plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "description": "Trace: session baselines, shared project guidance, and cleanup receipts for coding agents.",
             "version": "${TRACE_VERSION}",
             "hooks": "./hooks/codex.json"
           }
@@ -536,13 +522,13 @@
               "name": "trace"
             },
             "metadata": {
-              "description": "Trace storage hygiene: enqueue-only stop/session-end hooks."
+              "description": "Trace for Claude Code: skills, lifecycle hooks and the Trace MCP server."
             },
             "plugins": [
               {
                 "name": "trace",
                 "source": "./",
-                "description": "Trace project hooks that only enqueue work for Full drain\u2192enact.",
+                "description": "Trace skills, lifecycle hooks and MCP server (runs ~/.trace/runtime).",
                 "version": "${TRACE_VERSION}",
                 "category": "productivity"
               }
@@ -552,7 +538,24 @@
         "hooks/hooks.json": "hosts/hooks-src/claude.json",
         "hooks/codex.json": "hosts/hooks-src/codex.json",
         "hooks/{hook_file}": "$HOOKS",
-        "trace-install.json": "trace-install.json"
+        "trace-install.json": "trace-install.json",
+        "skills/{skill_file}": "$SKILLS",
+        ".mcp.json": {
+          "inline": {
+            "mcpServers": {
+              "trace": {
+                "command": "__TRACE_PYTHON__",
+                "args": [
+                  "-m",
+                  "trace_runtime.mcp_server"
+                ],
+                "env": {
+                  "PYTHONPATH": "__TRACE_RUNTIME__"
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

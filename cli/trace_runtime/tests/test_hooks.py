@@ -78,7 +78,7 @@ class HookTests(unittest.TestCase):
         repo = SCRIPT.parents[3]
         hooks_dir = SCRIPT.parent
         names = ("enqueue.py", "cue_context.py", "resolve_shared.py")
-        for host in ("cursor", "codex", "claude", "antigravity"):
+        for host in ("cursor", "codex", "antigravity"):
             for name in names:
                 self.assertEqual(
                     (repo / "build" / "plugins" / host / "hooks" / name).read_bytes(),

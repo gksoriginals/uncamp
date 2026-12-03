@@ -146,7 +146,7 @@ def redact_text(text: str) -> str:
     return redacted
 
 
-# YAML-ish frontmatter helpers for markdown memory notes (ADR-0007).
+# YAML-ish frontmatter helpers for markdown memory notes.
 #
 # Uses a minimal subset (key: value, nested via dotted keys or JSON values)
 # so skills do not require PyYAML. Complex nested objects are stored as JSON
@@ -589,7 +589,7 @@ def validate_memory_event(event: dict) -> dict:
         if outcome == "moved":
             require_nonempty_str(cleanup.get("trash_destination"), "cleanup.trash_destination")
         if outcome == "tool_removed":
-            # Report-class removals that did not go through macOS Trash (ADR-0010 / ADR-0053).
+            # Report-class removals that did not go through macOS Trash.
             require_nonempty_str(cleanup.get("tool"), "cleanup.tool")
             if cleanup.get("trash_destination"):
                 raise SchemaError("tool_removed must not claim a trash_destination")
@@ -665,7 +665,7 @@ def validate_index(document: dict) -> dict:
     for i, project in enumerate(projects):
         project = require_mapping(project, f"projects[{i}]")
         require_nonempty_str(project.get("id"), f"projects[{i}].id")
-        # ADR-0007: memory_dir preferred; memory_log kept for older rows
+        # memory_dir preferred; memory_log kept for older rows
         mem = project.get("memory_dir") or project.get("memory_log")
         require_nonempty_str(mem, f"projects[{i}].memory_dir")
         if "roots" in project:
@@ -675,7 +675,7 @@ def validate_index(document: dict) -> dict:
     return document
 
 
-# Bounds for point measurements and agent-facing output (ADR-0070).
+# Bounds for point measurements and agent-facing output.
 
 MIN_HEALTH_WINDOW_SECONDS = 15
 HOOK_DEDUPE_BUCKET_SECONDS = 2

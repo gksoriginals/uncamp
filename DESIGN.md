@@ -2,7 +2,7 @@
 
 **Status:** Current product direction, grounded in the shipped SwiftUI app and owner review, 28 November 2026.
 **Scope:** Main window, Insights, project details, setup, Settings, sheets, menus, and system states.
-**Product source:** [PRD](docs/prd.md). Historical decisions remain in [ADRs](docs/adr/README.md).
+**Product source:** [PRD](docs/prd.md).
 
 ## Product identity
 
@@ -23,7 +23,7 @@ Highest-impact friction found:
 - Item / Actions rows were wrapped in a large enclosing card. Use the existing row content on the canvas with quiet separators and consistent leading/trailing columns.
 - The previous four-step setup and agent-selection sheet interrupted the simple add-project flow. Keep host setup automatic and show the agent-native first-run command only when the selected project has no guidance yet.
 
-The refinement removes repeated labels and containers while preserving the sidebar, hierarchy, and established actions. The owner has since asked to replace the earlier Dr Doom green theme because it felt dull. The new color direction is recorded in [ADR-0092](docs/adr/0092-ink-and-signal-color-system.md).
+The refinement removes repeated labels and containers while preserving the sidebar, hierarchy, and established actions. The owner has since asked to replace the earlier Dr Doom green theme because it felt dull. The new color direction.
 
 ## Design principles
 
@@ -159,5 +159,3 @@ The rebuilt Release app was inspected in Insights and a selected project's empty
 - [Apple Human Interface Guidelines: Sidebars](https://developer.apple.com/design/human-interface-guidelines/sidebars)
 - [Apple Human Interface Guidelines: Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)
 - [Unslop UI skill](https://github.com/felipebasurto/unslop-ui)
-- [Insights decision, ADR-0090](docs/adr/0090-insights-outcome-cards.md)
-- [Project detail decision, ADR-0091](docs/adr/0091-compact-project-detail.md)

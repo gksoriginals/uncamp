@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print cue-to-run coverage summary for a project (ADR-0057)."""
+"""Print cue-to-run coverage summary for a project."""
 from __future__ import annotations
 
 import argparse

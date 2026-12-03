@@ -37,8 +37,8 @@
   whether to discard it or promote a reviewed implementation.
 
 ### Record and verify
-- For architectural changes, record a brief ADR/decision log: context,
-  alternatives, decision, rationale, consequences, and superseded decision.
+- Do not write decision records. For product behavior changes, update
+  `docs/prd.md`; explain the why in the commit message.
 - Run focused tests, relevant regression/acceptance checks, and applicable
   build/type/lint checks. Verify observable behavior against requirements.
 - Report commands and results, tests changed and why, unresolved failures,

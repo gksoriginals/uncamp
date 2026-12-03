@@ -1,6 +1,6 @@
 # Trace PRD v2 (draft)
 
-**Status:** Draft for Gopi's review · **Owner:** Gopi · **Date:** 24 Nov 2026 (IST) · **Replaces:** docs/prd.md v0.2 (product intent only; engineering lives in ADRs and docs/engineering.md) · **Name:** "Trace" is a working name; the public name is TBD.
+**Status:** Draft for Gopi's review · **Owner:** Gopi · **Date:** 24 Nov 2026 (IST) · **Replaces:** docs/prd.md v0.2 (product intent only; engineering lives in docs/engineering.md) · **Name:** "Trace" is a working name; the public name is TBD.
 
 ## 1. Problem
 
@@ -43,7 +43,7 @@ For projects with concurrent sessions, keep consumers and ownership visible in t
 | Storage delta (project, shared caches, `/tmp`) | ✓ | |
 | Heat and energy (thermal state, per-process energy) | | ✓ |
 
-A session reads **Back to baseline** or **N off**, naming what is off. Partial readings (late start, unreadable path) are labelled partial, never passed. A SessionStart above an indexed project can preserve the original process baseline when Trace first opens the identified session in that project. Storage measurement begins at attachment, so overall baseline health is partial. See [ADR-0093](adr/0093-parent-session-process-baseline.md).
+A session reads **Back to baseline** or **N off**, naming what is off. Partial readings (late start, unreadable path) are labelled partial, never passed. A SessionStart above an indexed project can preserve the original process baseline when Trace first opens the identified session in that project. Storage measurement begins at attachment, so overall baseline health is partial.
 
 **Supporting metrics:**
 - **Unprompted invocation rate:** sessions where the agent used Trace without being asked.
@@ -65,7 +65,7 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 5. **Prove it.** Every session has a measured before and after and a receipt of what was stopped, kept and freed.
 6. **Measured usage.** Trace's own context exposure is measured separately from host-reported usage and compared across equivalent work; neither has a hard token cap.
 7. **One modular system.** Storage, workloads, setup and health are dimensions of one session. Storage behaviour stays as it is unless there's a serious bug.
-8. **The harness judges, Trace supports.** The agent identifies resources and chooses project-native documented methods; Trace supplies generic safety boundaries, measurement, and shared project guidance as situation-specific recommendations. Trace has no built-in resource/action catalog and does not replace or synchronize with host-native agent memories. See [ADR-0094](adr/0094-situation-based-shared-project-guidance.md).
+8. **The harness judges, Trace supports.** The agent identifies resources and chooses project-native documented methods; Trace supplies generic safety boundaries, measurement, and shared project guidance as situation-specific recommendations. Trace has no built-in resource/action catalog and does not replace or synchronize with host-native agent memories.
 9. **Local-first.** Records stay on the Mac.
 
 ## 5. Scope and non-goals
@@ -96,7 +96,7 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 
 ## 7. Supported agents
 
-Trace MCP operations are currently registered for Cursor, Codex, and Claude Code. Each uses the agent's native MCP configuration and requires `uv`; installation fails before writing host skills or rules if registration cannot be completed. The same registration is intended to serve each host's desktop and terminal clients. Live terminal checks verify retrieval for all three hosts and guidance revision for all three. Other MCP-capable agents can use the server protocol, but their registration and evaluation are not yet part of Trace's supported installer. Trace operations are unavailable to an agent until its native MCP integration is configured; there is no Trace CLI fallback.
+Trace MCP operations are currently registered for Cursor, Codex, and Claude Code. Cursor and Codex use the agent's native MCP configuration; Claude Code gets the MCP server inside the Trace plugin. All three run one shared runtime under `~/.trace/runtime`, which requires `uv` to build; installation fails before writing host skills or rules if it cannot be built. The same registration is intended to serve each host's desktop and terminal clients. Live terminal checks verify retrieval for all three hosts and guidance revision for all three. Other MCP-capable agents can use the server protocol, but their registration and evaluation are not yet part of Trace's supported installer. Trace operations are unavailable to an agent until its native MCP integration is configured; there is no Trace CLI fallback.
 
 | Tier | What's installed | Agents |
 | --- | --- | --- |
@@ -151,7 +151,7 @@ The release shape (CLI-only vs CLI plus app) is **not locked**. The current lean
 3. Open-source licence and when the repo goes public (it's private, with no LICENSE).
 4. Exact v1 health dimensions, their tolerances, and when heat and energy join (readable without root, but private APIs may change in macOS 27).
 5. Should a session-start sweep *report* orphaned dev processes from earlier sessions, given G3 forbids stopping them?
-6. How many live repeats are enough to set a reliability baseline for shared guidance? ADR-0094's feasibility gate and host-registration lifecycle checks pass on Cursor and Codex; current live rates are smoke evidence, not broad reliability estimates.
+6. How many live repeats are enough to set a reliability baseline for shared guidance? The guidance feasibility gate and host-registration lifecycle checks pass on Cursor and Codex; current live rates are smoke evidence, not broad reliability estimates.
 7. Should keeping the Mac awake for an unattended run be a session dimension, released at session end?
 8. How should two sessions sharing one dev server in the same project be handled?
 9. How should Trace-context estimates be calibrated against per-model host token usage and actual cost where provider usage detail is available?
@@ -168,7 +168,7 @@ The release shape (CLI-only vs CLI plus app) is **not locked**. The current lean
 | 22 Nov 2026 | CLI is the source of truth with a versioned JSON contract; the app is a thin UI; onboard every agent on the Mac in tiers; release shape not locked |
 | 23 Nov 2026 | Orchestrating coding agents out of scope; positioning vs Stat Space; name deferred |
 | 24 Nov 2026 | Release gates G1–G7 approved; G3 and G4 are hard |
-| 24 Nov 2026 | Gopi's refactor (ADR-0081): `tracectl` is the only installer; app onboarding goes through it |
+| 24 Nov 2026 | Gopi's refactor: `tracectl` is the only installer; app onboarding goes through it |
 | 24 Nov 2026 | G1 reworded: hooks must open and close every session, unprompted invocation is gated on workload sessions (≥90%), and neutral sessions are reported only |
 
 Repo statements that conflict with this draft are listed in `trace-prd-v2-sync-notes.md` for Dev's sync.

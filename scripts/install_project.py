@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import shlex
+import subprocess
 import shutil
 import os
 import re
@@ -103,7 +104,7 @@ def install_rules(project: Path, agents: set[str] | None = None) -> list[str]:
 
 
 def install_local_rules(project: Path, agents: set[str] | None = None) -> list[str]:
-    """Untracked rule surfaces for --mode local (ADR-0052). Never writes AGENTS.md/CLAUDE.md."""
+    """Untracked rule surfaces for --mode local. Never writes AGENTS.md/CLAUDE.md."""
     project.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
@@ -215,28 +216,26 @@ def _claude_or_codex_hooks(data: dict, base_command: str, start_command: str, *,
 
 
 def _claude_plugin_installed() -> bool:
-    """True when the Trace Claude marketplace/plugin is present (prefer it over project hooks)."""
+    """True when Claude Code has the Trace plugin enabled, so its hooks already run."""
     if os.environ.get("TRACE_FORCE_PROJECT_HOOKS") == "1":
         return False
-    home = Path.home()
-    candidates = [
-        home / ".claude" / "plugins" / "marketplaces" / "trace-local",
-        home / ".claude" / "plugins" / "cache" / "trace-local",
-    ]
-    for path in candidates:
-        if path.exists():
-            return True
-    for root in (home / ".claude" / "plugins",):
-        if not root.is_dir():
-            continue
-        for plugin in root.rglob("plugin.json"):
-            try:
-                text = plugin.read_text(encoding="utf-8")
-            except OSError:
-                continue
-            if '"name": "trace"' in text or '"name":"trace"' in text:
-                return True
-    return False
+    try:
+        settings = json.loads((Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool((settings.get("enabledPlugins") or {}).get("trace@trace-local"))
+
+
+def _git_tracked(project: Path, path: Path) -> bool:
+    """Hook files hold this machine's absolute paths; never rewrite a committed one."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(project), "ls-files", "--error-unmatch", str(path.relative_to(project))],
+            capture_output=True, text=True,
+        )
+    except (OSError, ValueError):
+        return False
+    return result.returncode == 0
 
 
 def _strip_commands(data: dict) -> dict:
@@ -286,7 +285,7 @@ def hook_files(source: Path) -> list[Path]:
     return sorted(path for path in source.glob("*.py") if path.is_file())
 
 
-def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None, *, mode: str = "standard") -> None:
+def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None, *, mode: str = "standard") -> list[str]:
     """Copy the hook adapters and their siblings.
 
     Re-running replaces outdated adapters. sessionEnd is Cursor's
@@ -300,21 +299,32 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
         dest.chmod(0o755)
     enqueue = dest_dir / "enqueue.py"
     cue = dest_dir / "cue_context.py"
-    python = shlex.quote(sys.executable)
+    # The shared runtime's interpreter is stable across uv cache cleanups;
+    # the interpreter running this installer may be a temporary uv archive.
+    runtime_python = Path.home() / ".trace" / "runtime" / "venv" / "bin" / "python"
+    python = shlex.quote(str(runtime_python if runtime_python.is_file() else sys.executable))
     command = f"{python} {shlex.quote(str(enqueue.resolve()))}"
     start_command = f"{python} {shlex.quote(str(cue.resolve()))}"
+    skipped: list[str] = []
+
+    def write(path: Path, text: str) -> None:
+        if _git_tracked(project, path):
+            skipped.append(str(path.relative_to(project)))
+            return
+        _atomic_write(path, text)
+
     has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
 
     if not has_agents_filter or "cursor" in agents or "windsurf" in agents or "copilot" in agents:
         cursor = project / ".cursor" / "hooks.json"
-        _atomic_write(
+        write(
             cursor,
             json.dumps(_cursor_hooks(_load_json(cursor), command, start_command), indent=2) + "\n",
         )
 
     if not has_agents_filter or "codex" in agents or "antigravity" in agents:
         codex = project / ".codex" / "hooks.json"
-        _atomic_write(
+        write(
             codex,
             json.dumps(
                 _claude_or_codex_hooks(_load_json(codex), command, start_command, host="codex"),
@@ -331,9 +341,9 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
             hooks = cleaned.get("hooks") or {}
             if all(not value for value in hooks.values()):
                 cleaned.pop("hooks", None)
-            _atomic_write(claude, json.dumps(cleaned, indent=2) + "\n")
+            write(claude, json.dumps(cleaned, indent=2) + "\n")
         else:
-            _atomic_write(
+            write(
                 claude,
                 json.dumps(
                     _claude_or_codex_hooks(_load_json(claude), command, start_command, host="claude"),
@@ -354,6 +364,7 @@ def install_hooks(project: Path, script_src: Path, agents: set[str] | None = Non
             _remove_trace_hooks(project / ".claude" / "settings.json")
         else:
             _remove_trace_hooks(project / ".claude" / "settings.local.json")
+    return skipped
 
 
 def remove_hooks(project: Path) -> None:
@@ -482,7 +493,7 @@ def wire(
     else:
         install_local_rules(project, agents)
     install_project_cli(project, ROOT, agents, mode)
-    install_hooks(project, script_src, agents, mode=mode)
+    skipped_hooks = install_hooks(project, script_src, agents, mode=mode)
     ensure_exclude(project)
     write_project_manifest(project, ROOT, agents, mode, created_paths, created_dirs)
     drained = 0
@@ -508,7 +519,9 @@ def wire(
         hook_path = project / ".trace" / "hooks" / "enqueue.py"
         trust = "\n" + CODEX_TRUST_NOTE.replace("<absolute-hook-path>", str(hook_path.resolve()))
     drain_msg = f"; handed off {drained} queued cue(s)" if drained else ""
-    return f"wired {mode} hooks{rule_msg} in {project}{agent_msg}{drain_msg}{trust}"
+    skip_msg = (f"\nleft committed hook files unchanged (they would get this machine's paths): "
+                f"{', '.join(skipped_hooks)}; global hooks cover these hosts") if skipped_hooks else ""
+    return f"wired {mode} hooks{rule_msg} in {project}{agent_msg}{drain_msg}{skip_msg}{trust}"
 
 
 def _trash_owned(project: Path, relative: str) -> None:

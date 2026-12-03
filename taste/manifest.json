@@ -60,9 +60,9 @@
         },
         {
           "type": "source_reviewed",
-          "reference": "docs/adr/0092-ink-and-signal-color-system.md",
+          "reference": "DESIGN.md",
           "checkedAt": "2026-11-26",
-          "note": "Owner-approved dynamic palette and semantic color roles."
+          "note": "Ink and Signal palette and semantic color roles (Visual language: Color)."
         },
         {
           "type": "rendered",
@@ -98,15 +98,15 @@
         },
         {
           "type": "source_reviewed",
-          "reference": "docs/adr/0091-compact-project-detail.md",
+          "reference": "DESIGN.md",
           "checkedAt": "2026-11-26",
-          "note": "Owner-approved project-detail presentation decision."
+          "note": "Project detail presentation (Surface patterns: Project detail)."
         },
         {
           "type": "source_reviewed",
-          "reference": "docs/adr/0092-ink-and-signal-color-system.md",
+          "reference": "DESIGN.md",
           "checkedAt": "2026-11-26",
-          "note": "Current dynamic app palette and semantic color roles."
+          "note": "Ink and Signal palette and semantic color roles (Visual language: Color)."
         },
         {
           "type": "rendered",

@@ -3,7 +3,7 @@ import Combine
 import AppKit
 import SwiftUI
 
-/// Shared state for the main-window app (ADR-0012: no menu bar companion).
+/// Shared state for the main-window app (no menu bar companion).
 @MainActor
 final class AppModel: ObservableObject {
     enum Destination: Hashable {

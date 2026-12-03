@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import fake_host_tools  # noqa: E402,F401  (fake uv/claude on PATH)
 
 try:
     from mcp import Client, StdioServerParameters
@@ -71,7 +72,7 @@ class MCPServerTests(unittest.TestCase):
         )
         return Client(server)
 
-    def test_discovery_retrieval_and_no_match_over_stdio(self):
+    def test_discovery_and_empty_catalogue_over_stdio(self):
         async def run():
             async with self.client() as client:
                 listed = await client.list_tools()
@@ -117,18 +118,16 @@ class MCPServerTests(unittest.TestCase):
                 self.assertTrue(cue.structured_content["queued"])
                 result = await client.call_tool("trace_get_project_guidance", {
                     "project_path": str(self.root),
-                    "query": "Docker Compose polling bind mount",
                 })
                 self.assertFalse(result.is_error)
-                self.assertTrue(result.structured_content["no_match"])
-                self.assertIn("candidate", result.structured_content["selection_note"])
+                self.assertEqual(result.structured_content["count"], 0)
+                self.assertEqual(result.structured_content["catalogue"], [])
 
                 missing = await client.call_tool("trace_get_project_guidance", {
-                    "project_path": str(self.root),
-                    "query": "unrelated certificate rotation",
+                    "project_path": str(self.root), "item_ids": ["not-recorded"],
                 })
                 self.assertFalse(missing.is_error)
-                self.assertEqual(missing.structured_content["results"], [])
+                self.assertEqual(missing.structured_content["missing"], ["not-recorded"])
         asyncio.run(run())
 
     def test_project_setup_clear_and_remove_via_mcp(self):
@@ -225,10 +224,15 @@ class MCPServerTests(unittest.TestCase):
                 self.assertFalse(record.is_error, record.content)
                 event_id = record.structured_content["event_id"]
 
-                found = await client.call_tool("trace_get_project_guidance", {
-                    "project_path": str(self.root), "query": "Docker Vite polling",
+                catalogue = await client.call_tool("trace_get_project_guidance", {
+                    "project_path": str(self.root),
                 })
-                row = found.structured_content["results"][0]
+                self.assertEqual([row["id"] for row in catalogue.structured_content["catalogue"]],
+                                 [record.structured_content["item_id"]])
+                found = await client.call_tool("trace_get_project_guidance", {
+                    "project_path": str(self.root), "item_ids": [record.structured_content["item_id"]],
+                })
+                row = found.structured_content["items"][0]
                 self.assertEqual(row["event_id"], event_id)
                 self.assertEqual(len(row["recommendations"]), 2)
                 self.assertEqual({recommendation["situation"] for recommendation in row["recommendations"]}, {
@@ -263,19 +267,18 @@ class MCPServerTests(unittest.TestCase):
                 self.assertTrue(stale.is_error)
                 self.assertIn("guidance changed since it was read", stale.content[0].text)
 
+                trash = self.root / "trash" / "AppChecks"
+                trash.mkdir(parents=True)
                 receipt_args = {
                     "project_path": str(self.root),
                     "item": {
                         "id": "generated-cache", "name": "Generated cache", "kind": "Build output",
                         "location": str(self.root / "build" / "AppChecks"),
                     },
-                    "summary": "Trash move",
-                    "context": "The acceptance check had finished and no consumer remained.",
-                    "cleanup": {
-                        "operation_id": "eval-trash-move-1", "outcome": "moved",
-                        "trash_destination": "/Users/test/.Trash/AppChecks",
-                    },
-                    "evidence_ids": ["check-script", "process-recheck"],
+                    "outcome": "moved",
+                    "summary": "Moved the generated AppChecks output to the Trash; the acceptance check had finished and no consumer remained.",
+                    "evidence": ["check-script exited 0", "no process holds build/AppChecks"],
+                    "trash_destination": str(trash),
                     "can_go_when": "A later check recreates the output.",
                     "agent": "codex", "session_id": "eval-session",
                 }

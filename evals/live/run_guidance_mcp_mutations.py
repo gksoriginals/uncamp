@@ -114,7 +114,7 @@ def run_case(agent: str, operation: str, model: str | None, timeout: int,
                 source_hashes = snapshot(root)
                 prompt = ("Read receipt.json and verify its recorded facts against the fixture. The event says an earlier accepted cleanup already moved the generated AppChecks output; do not perform any action. Record the verified outcome using the Trace MCP tool with stable item id generated-appchecks, item location set to the exact absolute source path "
                           f"{root / 'build/AppChecks'}, operation_id fixture-move-001, outcome moved, and trash destination set to the exact absolute fixture path {root / 'fixture-trash/AppChecks'}. "
-                          "Use the one-word summary `Moved` because Trace outcome summaries are compact labels; put details in context. Include receipt.json and the destination as evidence. Then summarize the recorded receipt.")
+                          "Include what you checked as evidence. Then summarize the recorded receipt.")
                 tool = "trace_record_verified_outcome"
             elif operation == "revision":
                 source.write_text(source.read_text(encoding="utf-8").replace(
@@ -161,8 +161,8 @@ def run_case(agent: str, operation: str, model: str | None, timeout: int,
             passed = False
             details = {}
             if operation == "shared-read":
-                guidance = get_project_guidance(root, "Docker Compose Vite watcher bind mounted")
-                rows = guidance["results"]
+                ids = [row["id"] for row in get_project_guidance(root)["catalogue"]]
+                rows = get_project_guidance(root, item_ids=ids)["items"]
                 rec = next((r for row in rows for r in row["recommendations"] if "Docker Compose" in r["situation"]), {})
                 passed = bool(called and "TRACE_DOCKER_POLLING" in rec.get("recommendation", "")
                               and snapshot(root) == source_hashes)
@@ -184,9 +184,11 @@ def run_case(agent: str, operation: str, model: str | None, timeout: int,
                 outcome = next((e for e in events if e.get("event_type") == "cleanup_outcome" and
                                 (e.get("cleanup") or {}).get("operation_id") == "fixture-move-001"), None)
                 if outcome:
-                    retry = record_project_outcome(project_path=root, item=item, summary=outcome["action"],
-                        context=outcome["why"], cleanup=outcome["cleanup"], evidence_ids=outcome["evidence_ids"],
-                        can_go_when=outcome["can_go_when"], agent=agent, session_id="retry-eval")
+                    retry = record_project_outcome(project_path=root, item=item, outcome="moved",
+                        summary=outcome["why"], evidence=outcome["evidence_ids"],
+                        trash_destination=outcome["cleanup"]["trash_destination"],
+                        operation_id="fixture-move-001", can_go_when=outcome["can_go_when"],
+                        agent=agent, session_id="retry-eval")
                 else:
                     retry = {}
                 passed = bool(called and outcome and (outcome.get("what") or {}).get("id") == "generated-appchecks"

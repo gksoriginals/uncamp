@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared Trash policy check for skills and the Trace app (ADR-0051).
+"""Shared Trash policy check for skills and the Trace app.
 
 Does not move anything. Prints JSON:
   {"ok": true, "fingerprint": "...", "project_root": "..."}

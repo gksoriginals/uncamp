@@ -56,8 +56,14 @@ def main() -> int:
 
             current = current_items(read_events(root / ".trace/memory"), project_root=root)
             full_json = json.dumps(current, ensure_ascii=False, indent=2).encode()
-            selected = get_project_guidance(root, "Vite watcher native macOS", limit=8)
-            selective_json = json.dumps(selected, ensure_ascii=False, separators=(",", ":")).encode()
+            # The agent reads the catalogue, picks the items whose situations
+            # bear on its task (here: Vite), then fetches only those in full.
+            catalogue = get_project_guidance(root)
+            chosen = [row["id"] for row in catalogue["catalogue"]
+                      if any("vite" in situation.casefold() for situation in row["situations"])]
+            selected = get_project_guidance(root, item_ids=chosen)
+            selective_json = (json.dumps(catalogue, ensure_ascii=False, separators=(",", ":"))
+                              + json.dumps(selected, ensure_ascii=False, separators=(",", ":"))).encode()
 
             async def fetch_tools() -> list[dict]:
                 params = StdioServerParameters(command=sys.executable,
@@ -71,7 +77,7 @@ def main() -> int:
             combined = len(definitions_json) + len(selective_json)
             report = {
                 "dataset_items": len(current),
-                "matching_resources": len(selected["results"]),
+                "matching_resources": len(selected["items"]),
                 "full_items_json_bytes": len(full_json),
                 "all_mcp_tool_definitions_bytes": len(definitions_json),
                 "selective_guidance_response_bytes": len(selective_json),

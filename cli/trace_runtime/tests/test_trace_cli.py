@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parents[3]
 SHARED = Path(__file__).resolve().parents[1]
 CLI_SRC = SHARED / "scripts" / "tracectl"
 sys.path.insert(0, str(SHARED.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import fake_host_tools  # noqa: E402,F401  (fake uv/claude on PATH)
 from trace_runtime.cli_contract import (CLI_CONTRACT_SCHEMAS, CLI_ERROR_SCHEMA, CONTRACT_VERSION, HOSTS, _configure_project_rules,
                                  _doctor_state, detect_hosts, init_hosts, RULE_TEXT)  # noqa: E402
 from trace_runtime.install_manifest import SKILLS, bundle_files  # noqa: E402
@@ -167,10 +168,12 @@ class TraceCliTests(unittest.TestCase):
             self.assertFalse((project / ".trace").exists())
             init = self._contract_command("init", home, "--host", "cursor", "--project", str(project), "--json")
             self.assertEqual(init.returncode, 0, init.stderr)
+            # Hooks run the shared runtime's interpreter, which outlives any uv cache cleanup.
+            runtime_python = str(home / ".trace" / "runtime" / "venv" / "bin" / "python")
             project_hooks = json.loads((project / ".cursor" / "hooks.json").read_text())
-            self.assertIn(sys.executable, json.dumps(project_hooks))
+            self.assertIn(runtime_python, json.dumps(project_hooks))
             global_hooks = json.loads((home / ".cursor" / "hooks.json").read_text())
-            self.assertIn(sys.executable, json.dumps(global_hooks))
+            self.assertIn(runtime_python, json.dumps(global_hooks))
             installed = json.loads(init.stdout)
             self._assert_schema("init", installed)
             self.assertEqual((installed["contract"], installed["contract_version"]), ("trace.cli/init", CONTRACT_VERSION))
@@ -218,7 +221,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(removed["contract"], "trace.cli/uninstall")
             self._assert_schema("uninstall", removed)
             self.assertTrue((project / ".trace" / "memory").exists() or (project / ".trace").exists())
-            self.assertEqual(list(claude.iterdir()), [])
+            self.assertEqual(list(claude.rglob("*")), [])
             removed_codex = self._contract_command("uninstall", home, "--host", "codex", "--json", path=f"{fakebin}:{os.environ.get('PATH','')}")
             self.assertEqual(removed_codex.returncode, 0, removed_codex.stderr)
             self.assertEqual(rule.read_text(), "user instructions\n\n\n\nuser suffix\n")
@@ -328,21 +331,16 @@ class TraceCliTests(unittest.TestCase):
 
     def test_uninstall_keeps_identical_mcp_entry_that_preceded_trace_install(self) -> None:
         from trace_runtime.mcp_config import configure
-        uv = shutil.which("uv")
-        if not uv:
-            self.skipTest("uv is not available")
-
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             home.mkdir()
-            with mock.patch("trace_runtime.mcp_config.shutil.which", return_value=uv):
-                self.assertIn("configured", configure("codex", home))
-                installed = self._contract_command("init", home, "--host", "codex", "--json")
-                self.assertEqual(installed.returncode, 0, installed.stderr + installed.stdout)
-                manifest = json.loads((home / ".trace/install-manifest.json").read_text())
-                self.assertNotIn("codex", manifest["mcp_hosts"])
-                removed = self._contract_command("uninstall", home, "--host", "codex", "--json")
-                self.assertEqual(removed.returncode, 0, removed.stderr + removed.stdout)
+            self.assertIn("configured", configure("codex", home))
+            installed = self._contract_command("init", home, "--host", "codex", "--json")
+            self.assertEqual(installed.returncode, 0, installed.stderr + installed.stdout)
+            manifest = json.loads((home / ".trace/install-manifest.json").read_text())
+            self.assertNotIn("codex", manifest["mcp_hosts"])
+            removed = self._contract_command("uninstall", home, "--host", "codex", "--json")
+            self.assertEqual(removed.returncode, 0, removed.stderr + removed.stdout)
             config = tomllib.loads((home / ".codex/config.toml").read_text())
             self.assertIn("trace_runtime.mcp_server", config["mcp_servers"]["trace"]["args"])
 
@@ -350,11 +348,11 @@ class TraceCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             home.mkdir()
-            with mock.patch("trace_runtime.mcp_config.shutil.which", return_value=None):
+            with mock.patch("trace_runtime.runtime_env.shutil.which", return_value=None):
                 with self.assertRaisesRegex(RuntimeError, "requires uv"):
                     init_hosts(["claude"], home, dry_run=False)
-            self.assertFalse((home / ".claude/skills").exists())
-            self.assertFalse((home / ".claude.json").exists())
+            self.assertFalse((home / ".claude/settings.json").exists())
+            self.assertFalse((home / ".trace-plugins").exists())
             self.assertFalse((home / ".trace/install-manifest.json").exists())
 
     def test_project_uninstall_keeps_index_readable(self) -> None:
@@ -624,7 +622,14 @@ class TraceCliTests(unittest.TestCase):
             for host, adapter in HOSTS.items():
                 for relative in adapter["rules"]:
                     self.assertIn("trace-rule:start", (home / relative).read_text(), host)
-                if adapter.get("hook"):
+                if host == "claude":
+                    # Claude's hooks, skills and MCP ship in the Trace plugin.
+                    settings = json.loads((home / ".claude/settings.json").read_text())
+                    self.assertTrue(settings["enabledPlugins"]["trace@trace-local"])
+                    plugin_hooks = (home / ".trace-plugins/marketplace/hooks/hooks.json").read_text()
+                    self.assertNotIn("__TRACE_PYTHON__", plugin_hooks)
+                    self.assertIn("enqueue.py", plugin_hooks)
+                elif adapter.get("hook"):
                     self.assertTrue((home / adapter["hook_path"]).is_file(), host)
                     self.assertIn("trace-hook", (home / adapter["hook_path"]).read_text(), host)
             copilot = json.loads((home / ".copilot/hooks/trace.json").read_text())

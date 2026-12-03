@@ -115,7 +115,7 @@ def trace_project_root(cwd: Path | str | None = None) -> Path:
     return start
 
 
-# Skill-maintained project index (`~/.trace/index.md` by default, ADR-0007).
+# Skill-maintained project index (`~/.trace/index.md` by default).
 
 def default_index_path(trace_home: Path | str | None = None) -> Path:
     if trace_home is not None:

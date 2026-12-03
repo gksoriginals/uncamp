@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import fake_host_tools  # noqa: E402,F401  (fake uv/claude on PATH)
 
 REPO = Path(__file__).resolve().parents[3]
 INSTALL = REPO / "scripts" / "install-skills.sh"

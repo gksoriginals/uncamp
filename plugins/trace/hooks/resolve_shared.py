@@ -20,6 +20,7 @@ def package_roots(here: Path) -> list[Path]:
     if here.parent.parent.name == ".trace":
         roots.insert(0, here.parent.parent / "skills" / "trace_runtime")
     roots.extend([
+        home / ".trace" / "runtime" / "trace_runtime",
         here.parents[3] / "cli" / "trace_runtime",
         home / ".cursor" / "skills" / "trace_runtime",
         home / ".agents" / "skills" / "trace_runtime",
@@ -55,10 +56,12 @@ def load_trace_runtime(here: Path | None = None) -> Path | None:
     """Import the best available private CLI package and return its directory."""
     base = here or Path(__file__).resolve()
     roots = [root for root in package_roots(base) if (root / "hook_lifecycle.py").is_file()]
-    project = next((root for root in roots if ".trace" in root.parts), None)
     if not roots:
         return None
-    root = project or max(roots, key=version_score)
+    # A project-local package wins, then the machine's shared runtime, then the newest copy found.
+    shared = Path.home() / ".trace" / "runtime" / "trace_runtime"
+    project = next((root for root in roots if ".trace" in root.parts and root != shared), None)
+    root = project or (shared if shared in roots else max(roots, key=version_score))
     import_root = str(root.parent)
     if import_root not in sys.path:
         sys.path.insert(0, import_root)

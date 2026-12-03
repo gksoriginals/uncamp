@@ -1,16 +1,16 @@
 # Dogfood plan — harness-native E2E
 
-**Status: dated dogfood record (21 November 2026), not a live implementation checklist.** Product shaping continues under [ADR-0050](adr/0050-product-shape-after-dogfood.md). For current behavior, use [the implementation guide](engineering.md) and source code. ADR-0032 supersedes category/behavior/why, Prepare Home, and the mandatory completion checker. ADR-0030 removed Ask Trace.
+**Status: dated dogfood record (21 November 2026), not a live implementation checklist.** For current behavior, use [the implementation guide](engineering.md) and source code. Later work superseded category/behavior/why, Prepare Home, and the mandatory completion checker. Later work removed Ask Trace.
 
-Skills run **in-session** or via **app-composed prompts** to Cursor/Codex ([ADR-0007](adr/0007-markdown-memory-and-skill-invocation.md)). Full cut through M2 ([ADR-0006](adr/0006-full-m0-m2-cut.md)).
+Skills run **in-session** or via **app-composed prompts** to Cursor/Codex. Full cut through M2.
 
 ## Skills (M0) — done
 
 | Loop | Gate |
 | --- | --- |
 | Hygienic setup / session-end / memory writer + Item / Actions | `evals/run.py --agent skill` |
-| Install unit (skills, rule, enqueue hooks, Cursor local plugin) | `./scripts/install-skills.sh --project …` ([ADR-0014](adr/0014-v1-install-unit.md), [ADR-0050](adr/0050-product-shape-after-dogfood.md)) |
-| Agent project review | Trace MCP `trace_review_project` + session-end skill; the old `full_pass.py` CLI handoff is retired by [ADR-0094](adr/0094-situation-based-shared-project-guidance.md) |
+| Install unit (skills, rule, enqueue hooks, Cursor local plugin) | `./scripts/install-skills.sh --project …` |
+| Agent project review | Trace MCP `trace_review_project` + session-end skill; the old `full_pass.py` CLI handoff is retired |
 
 Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, optional deferred `decide-later.md`.
 
@@ -33,4 +33,4 @@ python3 evals/run.py --agent skill
 python3 -m unittest discover -s cli/trace_runtime/tests -v
 ```
 
-Full Setup → Home → Run lives in the main window. There is no menu bar companion ([ADR-0012](adr/0012-no-menu-bar-companion.md)). See [app/README.md](../app/README.md) for the current surface contract.
+Full Setup → Home → Run lives in the main window. There is no menu bar companion. See [app/README.md](../app/README.md) for the current surface contract.

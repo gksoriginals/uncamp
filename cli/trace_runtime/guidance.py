@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import re
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -35,49 +35,55 @@ def _configured_project(project_path: str | Path) -> tuple[Path, dict[str, Any],
     return root, entry, memory_path
 
 
-def _tokens(value: str) -> set[str]:
-    return {token for token in re.findall(r"[\w./-]+", value.casefold()) if len(token) > 1}
+def _under(location: str, prefix: Path) -> bool:
+    """True when an item's filesystem location is the prefix or inside it."""
+    if not location.startswith("/"):
+        return False
+    path = Path(location).resolve()
+    return path == prefix or prefix in path.parents
 
 
-def get_project_guidance(project_path: str | Path, query: str, limit: int = 8) -> dict[str, Any]:
-    """Search registered project guidance; return candidates without choosing applicability."""
-    if not isinstance(query, str) or len(query) > 2000:
-        raise SchemaError("query must be text no longer than 2000 characters")
-    if not 1 <= limit <= 30:
-        raise SchemaError("limit must be between 1 and 30")
+def get_project_guidance(
+    project_path: str | Path,
+    item_ids: list[str] | None = None,
+    location_prefix: str | None = None,
+) -> dict[str, Any]:
+    """Return the project's current guidance for the agent to judge.
+
+    Without ``item_ids`` this is a catalogue of every current item, one compact
+    row each with the situations its recommendations cover. Trace does not
+    rank or filter by meaning: the agent reads the catalogue, decides what
+    applies to its task, and fetches those items in full by id.
+    ``location_prefix`` is an exact path filter, not a relevance guess.
+    """
     root, entry, memory_path = _configured_project(project_path)
-    events = read_events(memory_path)
-    rows = current_items(events, project_root=root)
-    terms = _tokens(query)
+    rows = current_items(read_events(memory_path), project_root=root)
+    if location_prefix is not None:
+        if not isinstance(location_prefix, str) or not location_prefix.strip():
+            raise SchemaError("location_prefix must be a non-empty path")
+        prefix = Path(location_prefix).expanduser()
+        prefix = (prefix if prefix.is_absolute() else root / prefix).resolve()
+        rows = [row for row in rows if _under(row.get("location", ""), prefix)]
 
-    candidates: list[tuple[int, dict[str, Any]]] = []
-    for row in rows:
-        recommendations = row.get("recommendations") or []
-        searchable = " ".join([
-            row.get("id", ""), row.get("name", ""), row.get("kind", ""),
-            row.get("location", ""), row.get("claim", ""),
-            *[" ".join(str(value) for value in [
-                rec.get("situation", ""), rec.get("recommendation", ""), rec.get("scope", ""),
-                rec.get("evidence", ""), *rec.get("conditions", []), *rec.get("rechecks", []),
-                *rec.get("sources", []),
-            ]) for rec in recommendations],
-        ])
-        haystack = _tokens(searchable)
-        score = len(terms & haystack) if terms else 1
-        if score:
-            candidates.append((score, {
-                "id": row["id"], "name": row["name"], "kind": row["kind"],
-                "location": row["location"], "event_id": row["event_id"],
-                "recommendations": recommendations,
-                "matched_terms": sorted(terms & haystack),
-            }))
-    candidates.sort(key=lambda pair: (-pair[0], pair[1]["name"], pair[1]["id"]))
-    return {
-        "project_id": entry["id"], "project_path": str(root), "query": query,
-        "results": [row for _, row in candidates[:limit]],
-        "no_match": not candidates,
-        "selection_note": "Results are candidates. The agent checks situation, scope, conditions, and current evidence before using any recommendation.",
-    }
+    base = {"project_id": entry["id"], "project_path": str(root)}
+    if item_ids is None:
+        catalogue = [{
+            "id": row["id"], "name": row["name"], "kind": row["kind"],
+            "location": row["location"], "event_id": row["event_id"],
+            "situations": [rec.get("situation", "") for rec in row.get("recommendations") or []],
+        } for row in sorted(rows, key=lambda row: (row["name"], row["id"]))]
+        return {**base, "count": len(catalogue), "catalogue": catalogue, "items": [], "missing": []}
+
+    if not isinstance(item_ids, list) or not all(isinstance(i, str) and i.strip() for i in item_ids):
+        raise SchemaError("item_ids must be a list of item ids from the catalogue")
+    by_id = {row["id"]: row for row in rows}
+    items = [{
+        "id": row["id"], "name": row["name"], "kind": row["kind"],
+        "location": row["location"], "event_id": row["event_id"],
+        "recommendations": row.get("recommendations") or [],
+    } for row in (by_id[i] for i in item_ids if i in by_id)]
+    missing = [i for i in item_ids if i not in by_id]
+    return {**base, "count": len(items), "catalogue": [], "items": items, "missing": missing}
 
 
 def record_project_guidance(
@@ -127,46 +133,153 @@ def record_project_guidance(
             "revision_of": base_event_id}
 
 
+OUTCOMES = (
+    "moved", "restored", "kept", "kept_always", "skipped", "failed",
+    "nothing_to_clean", "tool_removed", "stopped", "stopped_default", "restarted",
+)
+STOP_OUTCOMES = {"stopped", "stopped_default", "restarted"}
+
+
+def _noted_workload(root: Path, pid: int, session_id: str) -> dict[str, Any] | None:
+    """Find a workload this project noted with trace_note_workload, newest session first."""
+    from .session import workloads_file
+
+    sessions = root / ".trace" / "sessions"
+    preferred = workloads_file(root, session_id)
+    files = [preferred] if preferred.is_file() else []
+    if sessions.is_dir():
+        others = [path for path in sessions.glob("*.workloads.json") if path != preferred]
+        files += sorted(others, key=lambda path: path.stat().st_mtime, reverse=True)
+    for path in files:
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and row.get("pid") == pid and row.get("started_at"):
+                return row
+    return None
+
+
+def _process_identity(root: Path, item: dict[str, Any], pid: int | None, session_id: str) -> dict[str, str]:
+    from .workloads import _executable
+
+    if pid is not None:
+        noted = _noted_workload(root, pid, session_id)
+        if noted is None:
+            raise SchemaError(
+                f"no workload with pid {pid} was noted in this project; note long-running processes with "
+                "trace_note_workload when you start them, or pass item.runtime_identity "
+                "{kind, id, started_at, executable} yourself")
+        executable = str(noted.get("executable") or "")
+        if not executable.startswith("/"):  # notes written before executable was captured
+            executable = _executable(str(noted.get("command") or ""))
+            if not executable.startswith("/"):
+                import shutil
+                executable = shutil.which(executable) or "/unknown"
+        return {"kind": "process", "id": str(pid), "started_at": str(noted["started_at"]),
+                "executable": executable}
+    identity = item.get("runtime_identity")
+    if not identity:
+        raise SchemaError(
+            "a stopped/restarted outcome needs the process identity: pass workload_pid for a process "
+            "noted with trace_note_workload, or item.runtime_identity {kind, id, started_at, executable}")
+    return dict(identity)
+
+
+def _still_running(identity: dict[str, str]) -> bool:
+    if identity.get("kind") != "process":
+        return False
+    from .workloads import list_processes
+    try:
+        pid = int(identity["id"])
+    except (KeyError, ValueError):
+        return False
+    return any(row.pid == pid and str(row.started_at) == identity.get("started_at")
+               for row in list_processes())
+
+
 def record_project_outcome(
-    *, project_path: str | Path, item: dict[str, Any], summary: str, context: str,
-    cleanup: dict[str, Any], evidence_ids: list[str], can_go_when: str,
-    agent: str, session_id: str,
+    *, project_path: str | Path, item: dict[str, Any], outcome: str, summary: str,
+    evidence: list[str], agent: str, session_id: str, can_go_when: str = "",
+    workload_pid: int | None = None, trash_destination: str | None = None,
+    tool: str | None = None, operation_id: str | None = None,
 ) -> dict[str, Any]:
-    """Append a verified outcome receipt. This records an action already completed elsewhere."""
+    """Append a receipt for an action already completed elsewhere.
+
+    The agent says what happened in its own words. Trace fills in what it
+    already knows (a noted workload's identity, the runtime location, an
+    idempotency key) and checks the claim against the machine: a stopped
+    process must be gone, a moved path must be gone with its destination present.
+    """
     root, entry, memory_path = _configured_project(project_path)
     if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"].strip():
-        raise SchemaError("item must include a stable id, name, kind, and location")
-    operation_id = cleanup.get("operation_id") if isinstance(cleanup, dict) else None
-    if not isinstance(operation_id, str) or not operation_id.strip():
-        raise SchemaError("cleanup.operation_id is required for an outcome receipt")
+        raise SchemaError("item needs a stable id, name, kind, and location")
+    if outcome not in OUTCOMES:
+        raise SchemaError(f"outcome must be one of {', '.join(OUTCOMES)}")
+    if not isinstance(summary, str) or not summary.strip():
+        raise SchemaError("summary must say what happened")
+    evidence = [value.strip() for value in evidence or [] if isinstance(value, str) and value.strip()]
+    if not evidence:
+        raise SchemaError("evidence must list at least one thing you checked, such as a command and its result")
+
+    what = {key: item[key] for key in ("id", "name", "kind", "location", "bytes") if item.get(key) is not None}
+    cleanup: dict[str, Any] = {"outcome": outcome}
+    if outcome in STOP_OUTCOMES:
+        identity = _process_identity(root, item, workload_pid, session_id)
+        if outcome != "restarted" and _still_running(identity):
+            raise SchemaError(f"process {identity['id']} started {identity.get('started_at')} is still running; "
+                              "record the outcome after it has stopped")
+        if what.get("location") and not str(what["location"]).startswith("runtime://"):
+            cleanup["described_location"] = what["location"]
+        what["location"] = f"runtime://{identity['kind']}/{identity['id']}"
+        what["runtime_identity"] = identity
+        cleanup["runtime_identity"] = identity
+        what.pop("bytes", None)
+    elif item.get("runtime_identity"):
+        what["runtime_identity"] = item["runtime_identity"]
+    if outcome == "moved":
+        if not trash_destination:
+            raise SchemaError("a moved outcome needs trash_destination, the path the item now has in the Trash")
+        source = Path(str(what.get("location", ""))).expanduser()
+        if str(what.get("location", "")).startswith("/") and source.exists():
+            raise SchemaError(f"{source} still exists; record a moved outcome after the move")
+        if not Path(trash_destination).expanduser().exists():
+            raise SchemaError(f"trash_destination {trash_destination} does not exist")
+        cleanup["trash_destination"] = trash_destination
+    if outcome == "tool_removed":
+        if not tool:
+            raise SchemaError("a tool_removed outcome needs tool, the tool whose own removal command you ran")
+        cleanup["tool"] = tool
+    cleanup["operation_id"] = (operation_id or "").strip() or "op-" + hashlib.sha256(
+        f"{item['id']}\0{outcome}\0{session_id}".encode("utf-8")).hexdigest()[:16]
+
     event_id = "mcp-outcome-" + hashlib.sha256(
-        f"{entry['id']}\0{item['id']}\0{operation_id}".encode("utf-8")
+        f"{entry['id']}\0{item['id']}\0{cleanup['operation_id']}".encode("utf-8")
     ).hexdigest()[:24]
     previous = next((event for event in read_events(memory_path) if event.get("event_id") == event_id), None)
     if previous:
         if previous.get("event_type") == "cleanup_outcome" \
                 and (previous.get("what") or {}).get("id") == item["id"] \
-                and previous.get("cleanup") == cleanup:
+                and (previous.get("cleanup") or {}).get("outcome") == outcome:
             return {"ok": True, "already_recorded": True, "project_id": entry["id"],
-                    "item_id": item["id"], "event_id": event_id}
+                    "item_id": item["id"], "event_id": event_id, "location": previous["what"].get("location")}
         raise SchemaError("operation_id already belongs to a different outcome receipt")
 
     from datetime import datetime, timezone
 
-    what = {key: item[key] for key in ("id", "name", "kind", "location", "bytes") if key in item}
-    if item.get("runtime_identity") is not None:
-        what["runtime_identity"] = item["runtime_identity"]
     event = {
         "schema_version": 1, "event_id": event_id, "event_type": "cleanup_outcome",
-        "what": what, "action": summary, "why": context, "cleanup": cleanup,
+        "what": what, "action": outcome, "why": summary.strip(), "cleanup": cleanup,
         "claim": "verified", "agent": {"harness": agent, "session_id": session_id},
         "project": {"id": entry["id"], "consumers": entry.get("agents", [])},
         "created": {"at": datetime.now(timezone.utc).isoformat(), "source": "observed"},
-        "can_go_when": can_go_when, "evidence_ids": evidence_ids, "correction_of": None,
+        "can_go_when": can_go_when.strip() or "Nothing pending; this records a completed outcome.",
+        "evidence_ids": evidence, "correction_of": None,
     }
     if memory_path.suffix == ".jsonl":
         written = append_events(memory_path, [event])
     else:
         written = write_events_markdown(memory_path, [event])
     return {"ok": True, "already_recorded": False, "project_id": entry["id"],
-            "item_id": item["id"], "event_id": written[0]["event_id"]}
+            "item_id": item["id"], "event_id": written[0]["event_id"], "location": what["location"]}

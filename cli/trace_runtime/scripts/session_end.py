@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         if not session_file(root, identifier).is_file():
             print(LATE_WARNING, file=sys.stderr)
         elif hook_owned_and_live(root, identifier, rows):
-            # ADR-0073: the host's SessionEnd hook closes this session; closing it early
+            # The host's SessionEnd hook closes this session; closing it early
             # would end the stop window before the session's workloads are done.
             print("This session is closed by the host's SessionEnd hook; nothing to do now.")
             return 0

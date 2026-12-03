@@ -251,11 +251,85 @@ def _trash_created(home: Path, relatives: list[str], *, force: bool = False) -> 
 
 
 def _is_trace_skill(folder: Path) -> bool:
-    """An old-named skill folder is Trace's only when its SKILL.md names a trace- skill."""
+    """A skill folder is Trace's only when its SKILL.md names `trace` or a `trace-` skill."""
     try:
-        return "\nname: trace-" in (folder / "SKILL.md").read_text(encoding="utf-8")
+        text = (folder / "SKILL.md").read_text(encoding="utf-8")
     except OSError:
         return False
+    return re.search(r"^name: trace(?:-[a-z-]+)?\s*$", text, re.M) is not None
+
+
+PLUGIN_ID = "trace@trace-local"
+_RENDERED = (".mcp.json", "hooks/hooks.json")
+
+
+def _render_marketplace(target: Path, home: Path) -> None:
+    """Fill the installed plugin's interpreter and runtime paths for this machine."""
+    from .runtime_env import runtime_dir, runtime_python
+    for relative in _RENDERED:
+        path = target / relative
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            text = text.replace("__TRACE_PYTHON__", str(runtime_python(home)))
+            text = text.replace("__TRACE_RUNTIME__", str(runtime_dir(home)))
+            path.write_text(text, encoding="utf-8")
+
+
+def claude_plugin_enabled(home: Path) -> bool:
+    try:
+        data = json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool((data.get("enabledPlugins") or {}).get(PLUGIN_ID))
+
+
+def _claude_cli() -> str | None:
+    return os.environ.get("TRACE_CLAUDE_CLI") or shutil.which("claude")
+
+
+def _uninstall_claude_plugin(home: Path, *, dry_run: bool) -> list[str]:
+    claude = _claude_cli()
+    if dry_run:
+        return [f"would uninstall Claude plugin {PLUGIN_ID}"]
+    if not claude:
+        return [f"claude CLI not on PATH; run `claude plugin uninstall {PLUGIN_ID} --scope user`"]
+    env = dict(os.environ, HOME=str(home))
+    subprocess.run([claude, "plugin", "uninstall", PLUGIN_ID, "--scope", "user"], capture_output=True, text=True, env=env)
+    subprocess.run([claude, "plugin", "marketplace", "remove", "trace-local"], capture_output=True, text=True, env=env)
+    return [f"uninstalled Claude plugin {PLUGIN_ID} and its trace-local marketplace"]
+
+
+def _install_claude_plugin(home: Path, marketplace: Path, *, dry_run: bool) -> list[str]:
+    """Install the one Trace plugin for Claude Code and retire the pre-plugin surfaces."""
+    actions = []
+    claude = _claude_cli()
+    if dry_run:
+        return [f"would install Claude plugin {PLUGIN_ID} from {marketplace}"]
+    if not claude:
+        return ["claude CLI not on PATH; run `claude plugin marketplace add "
+                f"{marketplace} --scope user` and `claude plugin install {PLUGIN_ID} --scope user`"]
+    env = dict(os.environ, HOME=str(home))
+    listed = subprocess.run([claude, "plugin", "marketplace", "list"], capture_output=True, text=True, env=env)
+    if "trace-local" not in listed.stdout:
+        subprocess.run([claude, "plugin", "marketplace", "add", str(marketplace), "--scope", "user"],
+                       check=True, capture_output=True, text=True, env=env)
+    else:
+        subprocess.run([claude, "plugin", "marketplace", "update", "trace-local"],
+                       capture_output=True, text=True, env=env)
+    if not claude_plugin_enabled(home):
+        subprocess.run([claude, "plugin", "install", PLUGIN_ID, "--scope", "user"],
+                       check=True, capture_output=True, text=True, env=env)
+    actions.append(f"installed Claude plugin {PLUGIN_ID} (skills, hooks, MCP) from {marketplace}")
+    # Pre-plugin Claude surfaces: copied skills, ~/.claude.json MCP entry, settings.json hooks.
+    actions.append(remove_mcp("claude", home))
+    _remove_global_hooks("claude", home)
+    actions.append(f"removed Trace hooks from {home / '.claude' / 'settings.json'}")
+    skills_root = home / ".claude" / "skills"
+    for name in ("trace_runtime", *SKILLS, *LEGACY_SKILLS):
+        folder = skills_root / name
+        if folder.exists() and (name == "trace_runtime" or _is_trace_skill(folder)):
+            actions.append(_move_to_trash(folder, home, False))
+    return actions
 
 
 def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str] | None = None) -> list[str]:
@@ -266,7 +340,7 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
     except (OSError, ValueError, AttributeError):
         prior = {}
     mcp_hosts = set(prior.get("mcp_hosts", []))
-    for host in sorted(set(hosts) & MCP_HOSTS):
+    for host in sorted(set(hosts) & MCP_HOSTS - {"claude"}):
         result = configure_mcp(host, home, dry_run=True)
         if not result.startswith(("would configure ", "Cursor Trace MCP already configured:",
                                   "Codex Trace MCP already configured:", "Claude Trace MCP already configured:")):
@@ -278,6 +352,8 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
     if not dry_run and (source / "scripts/sync_plugins.py").is_file():
         subprocess.run([sys.executable, str(source / "scripts/sync_plugins.py"), "--bundles-only"], check=True)
     created_now = {} if dry_run else _record_created(home, hosts)
+    from .runtime_env import install_runtime
+    actions.extend(install_runtime(home, _runtime_root(source), dry_run=dry_run))
     for host in hosts:
         try:
             optouts = set(json.loads((home / ".trace" / "host-opt-outs.json").read_text(encoding="utf-8")).get("hosts", []))
@@ -287,7 +363,7 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
         if host in optouts:
             actions.append(f"skipped {host}: ~/.trace/host-opt-outs.json disables this host"); continue
         installed_hosts.append(host)
-        for relative in _skills_roots(host):
+        for relative in ([] if host == "claude" else _skills_roots(host)):
             target = home / relative
             if not dry_run:
                 for obsolete, unchanged in obsolete_helper_copies(target / "trace_runtime", source / "cli" / "trace_runtime"):
@@ -316,7 +392,9 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
                 if f"read: {home / '.aider/AGENTS.md'}" not in current:
                     config.write_text(current.rstrip() + ("\n" if current else "") + f"read: {path}\n", encoding="utf-8")
             actions.append(f"{'would configure' if dry_run else 'configured'} aider rule include -> {config}")
-        if host in MCP_HOSTS:
+        if host == "claude":
+            pass  # the Trace plugin carries Claude's MCP server; see _install_claude_plugin
+        elif host in MCP_HOSTS:
             result = configure_mcp(host, home, dry_run=dry_run)
             if not result.startswith(("configured ", "would configure ", "Cursor Trace MCP already configured:",
                                       "Codex Trace MCP already configured:", "Claude Trace MCP already configured:")):
@@ -343,14 +421,20 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
         actions.append(f"{'would install' if dry_run else 'installed'} Cursor plugin -> {target}")
     if any(name in hosts for name in ("codex", "claude")) and (source / "build" / "plugins" / "marketplaces" / "trace").is_dir():
         source_plugin, target = source / "build" / "plugins" / "marketplaces" / "trace", home / ".trace-plugins" / "marketplace"
-        if not dry_run: shutil.copytree(source_plugin, target, dirs_exist_ok=True)
+        if not dry_run:
+            shutil.copytree(source_plugin, target, dirs_exist_ok=True)
+            _render_marketplace(target, home)
         actions.append(f"{'would install' if dry_run else 'installed'} plugin marketplace -> {target}")
+        if "claude" in hosts and "claude" in installed_hosts:
+            actions.extend(_install_claude_plugin(home, target, dry_run=dry_run))
     for host in hosts:
+        if host not in installed_hosts:
+            continue  # opted out above
         if not HOSTS[host].get("hook"):
             actions.append(f"{host} rule-only tier; next SessionStart compares the prior baseline")
             continue
-        if host == "claude" and host in optouts:
-            actions.append("skipped claude hooks: host opt-out is active")
+        if host == "claude":
+            actions.append("claude lifecycle hooks come from the Trace plugin")
             continue
         config = _host_hook_path(host, home)
         if dry_run:
@@ -833,6 +917,8 @@ def _host_hook_path(host: str, home: Path) -> Path:
 
 
 def host_hooks_configured(host: str, home: Path) -> bool:
+    if host == "claude":  # Claude's hooks ship in the Trace plugin
+        return claude_plugin_enabled(home)
     path = _host_hook_path(host, home)
     try: return path.is_file() and "trace-hook" in path.read_text(encoding="utf-8")
     except OSError: return False
@@ -883,7 +969,9 @@ def _write_hook_shim(home: Path) -> str:
                     "if script=='enqueue.py': args += ['--event',a.event]\n"
                     "raise SystemExit(subprocess.call(args))\n", encoding="utf-8")
     shim.chmod(0o755)
-    return f"{shlex.quote(sys.executable)} {shlex.quote(str(shim))}"
+    from .runtime_env import runtime_python
+    python = runtime_python(home)
+    return f"{shlex.quote(str(python if python.is_file() else sys.executable))} {shlex.quote(str(shim))}"
 
 
 def _install_host_hooks(host: str, home: Path) -> None:
@@ -1176,7 +1264,10 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         else:
             actions.extend(_purge_record_actions(home, args.project.expanduser().resolve() if args.project else None, dry=False))
     for host in hosts:
-        if host in mcp_hosts:
+        if host == "claude" and "claude" in installed_hosts:
+            actions.extend(_uninstall_claude_plugin(home, dry_run=args.dry_run))
+            actions.append(remove_mcp(host, home, dry_run=args.dry_run))
+        elif host in mcp_hosts:
             actions.append(remove_mcp(host, home, dry_run=args.dry_run))
         elif host in MCP_HOSTS:
             actions.append(f"{host}: MCP entry was not installed by Trace; left unchanged")
@@ -1218,6 +1309,8 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         if manifest.is_file(): actions.append(_move_to_trash(manifest, home, False, installed_metadata=True))
         marker = home / ".trace" / "skills_source.txt"
         if marker.is_file(): actions.append(_move_to_trash(marker, home, False, installed_metadata=True))
+        from .runtime_env import runtime_dir
+        if runtime_dir(home).is_dir(): actions.append(_move_to_trash(runtime_dir(home), home, False, installed_metadata=True))
     elif not args.dry_run and not project_only and manifest.is_file():
         prior_manifest.update({"version": "1.0", "hosts": sorted(remaining_hosts), "created": created,
                                "mcp_hosts": sorted(mcp_hosts)})

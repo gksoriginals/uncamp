@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build Trace.app and wrap an unsigned local dogfood DMG (ADR-0008).
+# Build Trace.app and wrap an unsigned local dogfood DMG.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

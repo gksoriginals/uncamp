@@ -25,7 +25,7 @@ from .preferences import is_suppressed
 from .trash import is_trace_state
 
 
-# Per-project memory: markdown notes (ADR-0007) plus JSONL export for evals.
+# Per-project memory: markdown notes plus JSONL export for evals.
 
 def default_memory_dir(project_root: Path | str) -> Path:
     return Path(project_root).expanduser().resolve() / ".trace" / "memory"

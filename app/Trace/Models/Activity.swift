@@ -52,7 +52,7 @@ struct TraceActivity: Identifiable, Equatable {
     let restartCommand: String?
     let identityLabel: String?
 
-    /// App never shows Trash/Execute controls (ADR-0058). Enact is harness-owned.
+    /// App never shows Trash/Execute controls. Enact is harness-owned.
     var showsCleanupActions: Bool { false }
 
 }

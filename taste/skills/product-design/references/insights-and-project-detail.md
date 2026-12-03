@@ -1,6 +1,6 @@
 # Insights and project detail
 
-Use the current **Ink and Signal** palette documented in [DESIGN.md](../../../../DESIGN.md) and [ADR-0092](../../../../docs/adr/0092-ink-and-signal-color-system.md): cool-neutral light/dark surfaces, cobalt interaction, cool teal for positive outcomes, amber for review, and coral for critical states. Do not restore the former emerald accent as the brand color.
+Use the current **Ink and Signal** palette documented in [DESIGN.md](../../../../DESIGN.md): cool-neutral light/dark surfaces, cobalt interaction, cool teal for positive outcomes, amber for review, and coral for critical states. Do not restore the former emerald accent as the brand color.
 
 **Owner direction:** Insights remains the initial destination because that is the PRD decision. Keep Trace's existing colors and familiar native sidebar. The Insights content follows `docs/design/trace-redesign.pen`: KPI strip, baseline ring, agent breakdown, and recent session outcomes, fed by `tracectl status` `insights`.
 
