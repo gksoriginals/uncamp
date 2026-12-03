@@ -10,7 +10,7 @@ from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .core import atomic_write_text, exclusive_lock, HOOK_DEDUPE_BUCKET_SECONDS
+from .core import atomic_write_text, exclusive_lock, CHECKPOINT_DEDUPE_SECONDS
 from .record_queue import append_record
 from .session import (
     counts,
@@ -61,10 +61,8 @@ def measured_trace(root: Path, identifier: str) -> dict:
         transcript_bytes = 0 if entry.get("mixed_output_excluded") else entry["stdout_bytes"]
         samples.append({**entry, "stdout_bytes": max(transcript_bytes, metered)})
     # Position unobserved CLI receipts conservatively using the CLI call order.
-    transcript_turns = max((entry["remaining_turns"] for entry in transcript), default=0)
     samples.extend(
-        dict(call, remaining_turns=max(len(calls) - index, transcript_turns)
-             if call["command"] == "session-start-hook" else len(calls) - index)
+        dict(call, remaining_turns=len(calls) - index)
         for index, call in enumerate(calls) if index not in matched
     )
     return trace_estimate(samples, transcript=True)
@@ -84,7 +82,7 @@ def _update_usage(root: Path, document: dict, *, tokens: dict | None = None,
     authoritative = final and not previous.get("final")
     preferred = local_adapter and not previous.get("local_adapter")
     delta = abs((new_stamp - old_stamp).total_seconds()) if old_stamp and new_stamp else 0
-    within_checkpoint = delta < HOOK_DEDUPE_BUCKET_SECONDS
+    within_checkpoint = delta < CHECKPOINT_DEDUPE_SECONDS
     same_hook = final == bool(previous.get("final")) and within_checkpoint
     suppressed_duplicate = same_hook and previous.get("local_adapter") and not local_adapter
     ordered = (final or not previous.get("final")) and (newer or authoritative or preferred and same_hook)

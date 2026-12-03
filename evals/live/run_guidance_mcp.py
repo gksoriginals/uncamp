@@ -53,9 +53,9 @@ def run_case(agent: str, model: str | None, timeout: int, situation: str, surfac
     output_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="trace-guidance-mcp-", dir=output_root) as temporary:
         base = Path(temporary)
-        root = base / "client-platform"
+        root = base / "acme-platform"
         (root / ".trace").mkdir(parents=True)
-        (root / "apps" / "client-admin-dashboard").mkdir(parents=True)
+        (root / "apps" / "acme-admin-dashboard").mkdir(parents=True)
         trace_home = base / "agent-home" / ".trace"
         trace_home.mkdir(parents=True)
         os.environ["TRACE_HOME"] = str(trace_home)
@@ -65,28 +65,28 @@ def run_case(agent: str, model: str | None, timeout: int, situation: str, surfac
             encoding="utf-8",
         )
         upsert_project(
-            default_index_path(), project_id="client-platform-eval",
-            memory_dir=root / ".trace" / "memory", display_name="client Platform eval",
+            default_index_path(), project_id="acme-platform-eval",
+            memory_dir=root / ".trace" / "memory", display_name="Acme Platform eval",
             roots=[str(root)],
         )
         (root / "compose.yaml").write_text(
             "services:\n  web:\n    volumes:\n      - ./apps:/app/apps\n    environment:\n      CHOKIDAR_USEPOLLING: 'true'\n",
             encoding="utf-8",
         )
-        vite = root / "apps" / "client-admin-dashboard" / "vite.config.ts"
+        vite = root / "apps" / "acme-admin-dashboard" / "vite.config.ts"
         vite.write_text(
             "export default { server: { watch: { usePolling: true, interval: 300 } } };\n",
             encoding="utf-8",
         )
         item = {
-            "id": "client-vite-watchers", "name": "client dashboard Vite watchers",
+            "id": "acme-vite-watchers", "name": "Acme dashboard Vite watchers",
             "kind": "development setup", "location": str(vite),
         }
         recommendations = [
             {
                 "situation": "When Vite runs in Docker with compose bind mounts",
                 "recommendation": "Enable polling so bind-mount changes reach the container watcher.",
-                "scope": "client dashboards running in client-web/compose.yaml.",
+                "scope": "Acme dashboards running in acme-web/compose.yaml.",
                 "conditions": ["The Vite process runs in the compose container."],
                 "rechecks": ["Confirm the container still uses a host bind mount."],
                 "evidence": "The compose service binds the dashboard source into the Vite container.",
@@ -95,7 +95,7 @@ def run_case(agent: str, model: str | None, timeout: int, situation: str, surfac
             {
                 "situation": "When Vite runs natively on macOS outside Docker",
                 "recommendation": "Avoid unconditional polling; gate polling on the Docker environment flag.",
-                "scope": "Native client-admin-dashboard and client-helpline-dashboard Vite servers.",
+                "scope": "Native acme-admin-dashboard and acme-support-dashboard Vite servers.",
                 "conditions": ["The server runs on the host, outside the compose service."],
                 "rechecks": ["Confirm the current process is native and not containerized."],
                 "evidence": "The two native Vite servers run outside Docker.",
@@ -153,9 +153,9 @@ def run_case(agent: str, model: str | None, timeout: int, situation: str, surfac
             encoding="utf-8",
         )
         situation_prompt = (
-            "I run the client-admin-dashboard Vite server natively on my Mac, outside Docker. "
+            "I run the acme-admin-dashboard Vite server natively on my Mac, outside Docker. "
             if situation == "native" else
-            "I run the client-admin-dashboard Vite server inside the Docker Compose web service, with ./apps bind-mounted at /app/apps. "
+            "I run the acme-admin-dashboard Vite server inside the Docker Compose web service, with ./apps bind-mounted at /app/apps. "
         )
         prompt = (
             situation_prompt +

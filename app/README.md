@@ -14,7 +14,7 @@ The installer configures each detected host's native MCP settings. It reports mi
 ## Project operations
 
 - **Add/connect:** use the project `+` action. Trace installs detected supported integrations, then configures the exact project without an agent-selection wizard.
-- **Remove Trace from a project:** disconnects project rules/hooks and app registration. Project memory and session history remain so the project can be reconnected.
+- **Remove Trace from a project:** disconnects project rules and app registration. Project memory and session history remain so the project can be reconnected.
 - **Clear project memories:** available only when explicitly requested for the exact project. The MCP tool moves only `.trace/memory` to macOS Trash; it preserves setup, preferences, sessions, and other projects.
 - **Insights and management:** the app displays local project/session insights, configured agents, preferences, and project actions. It does not execute project resource cleanup.
 

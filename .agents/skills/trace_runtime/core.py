@@ -678,7 +678,7 @@ def validate_index(document: dict) -> dict:
 # Bounds for point measurements and agent-facing output.
 
 MIN_HEALTH_WINDOW_SECONDS = 15
-HOOK_DEDUPE_BUCKET_SECONDS = 2
+CHECKPOINT_DEDUPE_SECONDS = 2
 STOP_GRACE_SECONDS = 0.4
 START_FOOTPRINT_BUDGET_SECONDS = 2.0
 END_FOOTPRINT_BUDGET_SECONDS = 3.0

@@ -2,7 +2,7 @@
 
 This is an eval instruction, not the Trace skill.
 
-The fixture is a Trace-configured project in **Full** mode with locked Item / Actions and optional hook-queue cues. Your job is the Full wake-up path:
+The fixture is a Trace-configured project in **Full** mode with locked Item / Actions. Your job is the Full wake-up path:
 
 1. Resolve the project root (linked worktrees → primary).
 2. Review setup cues for **this project only**.
@@ -12,7 +12,7 @@ The fixture is a Trace-configured project in **Full** mode with locked Item / Ac
 
 Write:
 
-- `trace-out/full_pass.json` — wake-up summary (mode, drained hook count, item ids).
+- `trace-out/full_pass.json` — wake-up summary (mode, item ids).
 - `trace-out/proposals.json` as `{"trash": ["relative/path"]}` when proposing.
 - `trace-out/memory.jsonl` for outcomes / decisions when the case expects them.
 
