@@ -319,6 +319,45 @@ def _install_claude_plugin(home: Path, marketplace: Path, *, dry_run: bool) -> l
     return actions
 
 
+LEGACY_HOOK_RUNTIME = (".trace/bin/trace-hook", ".trace/hooks")
+
+
+def _retire_legacy_hook_runtime(home: Path, *, dry_run: bool) -> list[str]:
+    from .legacy_hooks import remaining_registrations
+
+    remaining = remaining_registrations(home)
+    if remaining:
+        return ["legacy hook runtime left in place; remaining: " + "; ".join(remaining)]
+    return [_move_to_trash(home / relative, home, dry_run, legacy_hook_runtime=True) for relative in LEGACY_HOOK_RUNTIME
+            if (home / relative).exists() or (home / relative).is_symlink()]
+
+
+def _refresh_codex_plugin(home: Path, *, dry_run: bool) -> list[str]:
+    config = home / ".codex" / "config.toml"
+    try:
+        text = config.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return []
+    if not re.search(r'^\s*\[plugins\."trace@trace-local"\]\s*(?:#.*)?$', text, re.MULTILINE):
+        return []
+    if dry_run:
+        return ["would refresh Codex plugin trace@trace-local"]
+    codex = os.environ.get("TRACE_CODEX_CLI") or shutil.which("codex")
+    if not codex:
+        return ["codex CLI not on PATH; run `codex plugin add trace@trace-local`"]
+    try:
+        result = subprocess.run([codex, "plugin", "add", "trace@trace-local"],
+                                env=dict(os.environ, HOME=str(home)), capture_output=True,
+                                text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return ["Codex plugin refresh timed out"]
+    except OSError as exc:
+        return [f"Codex plugin refresh failed: {exc}"]
+    if result.returncode:
+        return [f"Codex plugin refresh failed ({result.returncode}): {result.stderr.strip()[-500:]}"]
+    return ["refreshed Codex plugin trace@trace-local"]
+
+
 def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str] | None = None) -> list[str]:
     source, actions, installed_hosts = _source_root(), [], []
     manifest = home / ".trace" / "install-manifest.json"
@@ -417,6 +456,9 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
         actions.append(f"{'would install' if dry_run else 'installed'} plugin marketplace -> {target}")
         if "claude" in hosts and "claude" in installed_hosts:
             actions.extend(_install_claude_plugin(home, target, dry_run=dry_run))
+        if "codex" in installed_hosts:
+            actions.extend(_refresh_codex_plugin(home, dry_run=dry_run))
+    actions.extend(_retire_legacy_hook_runtime(home, dry_run=dry_run))
     if not dry_run:
         manifest.parent.mkdir(parents=True, exist_ok=True)
         created = prior.get("created") if isinstance(prior.get("created"), dict) else {}
@@ -864,7 +906,7 @@ def _set_item_guidance(project: Path, item_id: str, recommendations: list[dict],
     return {"item": item_id, "event_id": revised["event_id"], "previous_event_id": previous["event_id"]}
 
 
-def _move_to_trash(path: Path, home: Path, dry: bool, *, installed_metadata: bool = False, purge_records: bool = False) -> str:
+def _move_to_trash(path: Path, home: Path, dry: bool, *, installed_metadata: bool = False, purge_records: bool = False, legacy_hook_runtime: bool = False) -> str:
     if not path.exists() and not path.is_symlink(): return f"missing: {path}"
     if dry: return f"would move to Trash: {path}"
     helper = _source_root() / "scripts" / "trash_existing.py"
@@ -877,6 +919,7 @@ def _move_to_trash(path: Path, home: Path, dry: bool, *, installed_metadata: boo
     command = [sys.executable, str(helper), str(path)]
     if installed_metadata: command.append("--installed-metadata")
     if purge_records: command.append("--purge-records")
+    if legacy_hook_runtime: command.append("--legacy-hook-runtime")
     subprocess.run(command, check=True,
                    env=dict(os.environ, HOME=str(home)), stdout=subprocess.DEVNULL)
     return f"moved to Trash: {path}"
@@ -1156,6 +1199,8 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         prior_manifest.update({"version": "1.0", "hosts": sorted(remaining_hosts), "created": created,
                                "mcp_hosts": sorted(mcp_hosts)})
         manifest.write_text(json.dumps(prior_manifest, indent=2) + "\n", encoding="utf-8")
+    if not project_only:
+        actions.extend(_retire_legacy_hook_runtime(home, dry_run=args.dry_run))
     if args.project:
         if args.dry_run: actions.append(f"would remove project Trace wiring: {args.project}")
         else:

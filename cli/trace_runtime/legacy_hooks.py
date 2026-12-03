@@ -59,6 +59,41 @@ def _clean_entries(entries: list) -> list:
     return preserved
 
 
+def remaining_registrations(home: Path) -> list[str]:
+    """List registrations that still need the legacy hook runtime."""
+    remaining = []
+    for relative in HOST_CONFIGS.values():
+        path = home / relative
+        if path.is_symlink() or not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            hooks = data.get("hooks") if isinstance(data, dict) else None
+            changed = (_clean_entries(hooks) != hooks if isinstance(hooks, list) else
+                       any(_clean_entries(entries) != entries for entries in hooks.values()
+                           if isinstance(entries, list)) if isinstance(hooks, dict) else False)
+            if changed:
+                remaining.append(f"registration: {path}")
+        except (OSError, ValueError, UnicodeError):
+            remaining.append(f"unreadable: {path}")
+    for relatives in HOST_SCRIPTS.values():
+        for relative in relatives:
+            path = home / relative
+            if path.is_symlink() or not path.exists():
+                continue
+            try:
+                if TRACE_COMMAND.search(path.read_text(encoding="utf-8")):
+                    remaining.append(f"registration: {path}")
+            except (OSError, UnicodeError):
+                remaining.append(f"unreadable: {path}")
+    for relative in (".cursor/plugins/local/trace/hooks", ".cursor/plugins/local/trace/hooks.json",
+                     ".trace-plugins/marketplace/hooks", ".trace-plugins/marketplace/hooks.json"):
+        path = home / relative
+        if path.exists() or path.is_symlink():
+            remaining.append(f"plugin hooks: {path}")
+    return remaining
+
+
 def remove_legacy_hooks(path: Path) -> Path | None:
     """Back up original bytes before removing only recognized Trace commands."""
     if path.is_symlink() or not path.is_file():

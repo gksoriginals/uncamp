@@ -276,7 +276,8 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(installed.returncode, 0, installed.stderr + installed.stdout)
             manifest = json.loads((home / ".trace/install-manifest.json").read_text())
             self.assertNotIn("codex", manifest["mcp_hosts"])
-            removed = self._contract_command("uninstall", home, "--host", "codex", "--json")
+            removed = self._contract_command("uninstall", home, "--host", "codex", "--json",
+                                             path=self._fixture_trash_path(home))
             self.assertEqual(removed.returncode, 0, removed.stderr + removed.stdout)
             config = tomllib.loads((home / ".codex/config.toml").read_text())
             self.assertIn("trace_runtime.mcp_server", config["mcp_servers"]["trace"]["args"])
