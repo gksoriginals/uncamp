@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import json
 import tempfile
 import unittest
@@ -190,13 +191,14 @@ class GuidanceTests(unittest.TestCase):
         self.assertEqual(event["cleanup"]["described_location"], str(self.root))
 
     def test_stopped_outcome_resolves_a_path_launched_command_to_an_absolute_executable(self):
-        # A command started from PATH is noted as `sleep 600`; the receipt needs /bin/sleep.
+        # A command started from PATH is noted as `sleep 600`; the receipt needs the resolved executable.
         self.note(999_998, "Thu Dec  3 10:56:44 2026", "sleep 600")
         self.outcome(outcome="stopped", workload_pid=999_998, trash_destination=None,
                      item={"id": "sleeper", "name": "Sleeper", "kind": "process", "location": str(self.root)})
         event = [e for e in __import__("trace_runtime.memory", fromlist=["read_events"]).read_events(self.memory)
                  if e.get("event_type") == "cleanup_outcome"][0]
-        self.assertEqual(event["what"]["runtime_identity"]["executable"], "/bin/sleep")
+        self.assertEqual(os.path.realpath(event["what"]["runtime_identity"]["executable"]),
+                         os.path.realpath(shutil.which("sleep")))
 
     def test_stopped_outcome_refuses_a_process_that_is_still_running(self):
         me = next(row for row in list_processes() if row.pid == os.getpid())

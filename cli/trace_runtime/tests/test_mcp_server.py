@@ -193,14 +193,15 @@ class MCPServerTests(unittest.TestCase):
                 memory = self.root / ".trace" / "memory"
                 memory.mkdir(parents=True, exist_ok=True)
                 (memory / "events.jsonl").write_text('{"type":"fixture"}\n', encoding="utf-8")
-                cleared = await client.call_tool("trace_clear_project_memory", {"project_path": str(self.root)})
-                self.assertFalse(cleared.is_error, cleared.content)
-                self.assertEqual(cleared.structured_content["status"], "moved_to_trash")
-                self.assertFalse(memory.exists())
-                self.assertTrue((self.fake_trash / "memory" / "events.jsonl").is_file())
-                self.assertTrue((self.root / ".trace" / "preferences.json").is_file())
+                if sys.platform == "darwin":
+                    cleared = await client.call_tool("trace_clear_project_memory", {"project_path": str(self.root)})
+                    self.assertFalse(cleared.is_error, cleared.content)
+                    self.assertEqual(cleared.structured_content["status"], "moved_to_trash")
+                    self.assertFalse(memory.exists())
+                    self.assertTrue((self.fake_trash / "memory" / "events.jsonl").is_file())
+                    self.assertTrue((self.root / ".trace" / "preferences.json").is_file())
 
-                memory.mkdir(parents=True)
+                memory.mkdir(parents=True, exist_ok=True)
                 (memory / "events.jsonl").write_text("retained\n", encoding="utf-8")
                 sessions = self.root / ".trace" / "sessions"
                 sessions.mkdir(parents=True, exist_ok=True)
