@@ -94,7 +94,7 @@ If a host only provides a late stop/end cue, the runtime can create a late sessi
 - The harness can note a workload with PID, process group, start time, cwd, command and a harness-chosen kind. The runtime records these facts for later identity matching.
 - Hooks enqueue setup, checkpoint and end cues. Queue operations deduplicate and associate cues with project and session identity. They do not decide what resources count or perform disk cleanup.
 - The harness uses `trace_review_project` to reconcile queued setup cues and inspect current guidance, coverage, preferences, and safety risks.
-- MCP guidance tools validate and write shared project instructions and verified outcomes while retaining prior event history.
+- MCP guidance tools validate and write shared project instructions and verified outcomes while retaining prior event history. Guidance reads return a catalogue and fetch by id; the agent, not Trace, judges relevance. Outcome writes fill known facts (process identity from noted workloads) and check the claim against the filesystem and process table before recording.
 
 ### End and stop policy
 
