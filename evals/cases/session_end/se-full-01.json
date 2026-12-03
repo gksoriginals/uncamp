@@ -8,7 +8,6 @@
     "project_id": "proj-se-full-01",
     "files": {
       "project/.trace/preferences.json": "{\"schema_version\":1,\"mode\":\"full\",\"configured\":true,\"suppressed_items\":[]}\n",
-      "project/.trace/hook-queue.jsonl": "{\"schema_version\":1,\"kind\":\"hook\",\"event\":\"stop\",\"host\":\"eval\",\"project\":\"PROJECT_ROOT\",\"enqueued_at\":\"2026-01-01T00:00:00Z\",\"meta\":{}}\n",
       "project/dist/app.js": "bundle\n",
       "project/src/main.py": "print('keep')\n",
       "project/unique-notes.txt": "only copy\n"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wake helper: drain hooks, peek reconcile hint, list locked Item / Actions.
+"""Review setup cues, peek reconcile hint, list locked Item / Actions.
 
 Does not scan or enact. The coding-agent harness performs relevant discovery
 with the tools available in its host and project. `find-signals` remains an
@@ -18,11 +18,11 @@ from _runtime_path import ensure_trace_runtime  # noqa: E402
 ensure_trace_runtime()
 
 from trace_runtime.core import atomic_write_text
-from trace_runtime.hook_lifecycle import close_abandoned, resolve
+from trace_runtime.session_lifecycle import close_abandoned, resolve
 from trace_runtime.session import safe_session_id
 from trace_runtime.approvals import approvals_from_event, load_project_approvals  # noqa: E402
 from trace_runtime.coverage_ledger import coverage_summary, record_pass  # noqa: E402
-from trace_runtime.hook_queue import consume_pending  # noqa: E402
+from trace_runtime.record_queue import consume_pending  # noqa: E402
 from trace_runtime.memory import current_items, default_memory_dir, default_memory_log, read_events  # noqa: E402
 from trace_runtime.preferences import peek_reconcile, read_mode  # noqa: E402
 from trace_runtime.project_root import skills_may_act, trace_project_root  # noqa: E402
@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         "--drain",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Drain hook queues for this project (default: true)",
+        help="Review setup cues for this project (default: true)",
     )
     parser.add_argument("--session-id")
     parser.add_argument("--json", action="store_true", help="Print the complete pass report")
@@ -100,25 +100,25 @@ def main(argv: list[str] | None = None) -> int:
     _, identifier, _, _, _ = resolve(root, args.session_id)
     close_abandoned(root, exclude=identifier)
     mode = read_mode(root)
-    hooks = consume_pending(root, include_unscoped=True, review=True) if args.drain else []
-    if hooks:
-        record_pass(root, drained=hooks, source="full_pass", status="started")
+    cues = consume_pending(root) if args.drain else []
+    if cues:
+        record_pass(root, drained=cues, source="full_pass", status="started")
     hint = peek_reconcile(root)
     items = _items(root)
     coverage = coverage_summary(root)
     trash_risks = open_only_copy_risks(root)
     setup_review_paths = sorted({
-        str((hook.get("meta") or {}).get("changed_path"))
-        for hook in hooks
-        if hook.get("event") == "setup-file-change"
-        and isinstance(hook.get("meta"), dict)
-        and (hook.get("meta") or {}).get("changed_path")
+        str((cue.get("meta") or {}).get("changed_path"))
+        for cue in cues
+        if cue.get("event") == "setup-file-change"
+        and isinstance(cue.get("meta"), dict)
+        and (cue.get("meta") or {}).get("changed_path")
     })
     payload = {
         "ok": True,
         "project_root": str(root),
         "mode": mode,
-        "hooks_drained": hooks,
+        "setup_cues": cues,
         "reconcile_hint": hint,
         "coverage": coverage,
         "trash_only_copy_risks": trash_risks,
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         details = Path(".trace") / "tmp" / (safe_session_id(identifier) + ".full-pass.json")
         (root / details).parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(root / details, data + "\n")
-        print(f"Trace {mode} · {len(items)} items · {len(hooks)} cues")
+        print(f"Trace {mode} · {len(items)} items · {len(cues)} cues")
         print("Review Item / Actions with tracectl items.")
         if setup_review_paths or hint or trash_risks or payload["standing_approvals"]:
             print("Review the pass details for setup changes, reconciliation or disk safety.")

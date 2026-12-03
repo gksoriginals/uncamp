@@ -666,7 +666,7 @@ struct ProjectItemsCard: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This disables Trace by removing rules and hooks from the coding agents for \(project.displayName). Prior recorded memories are preserved in .trace/memory, and your project files and git history are completely untouched.")
+            Text("This disables Trace by removing project instructions from the coding agents for \(project.displayName). Prior recorded memories are preserved in .trace/memory, and your project files and git history are completely untouched.")
         }
         .confirmationDialog(
             "Allow cleanup for \(project.displayName)?",

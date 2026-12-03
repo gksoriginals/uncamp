@@ -1,4 +1,4 @@
-"""Contract checks for session baseline, stop policy, hooks, and locks.
+"""Contract checks for session baseline, stop policy, and locks.
 
 These cover the approved idle-baseline behavior. Storage graders and fixtures
 are not modified here.
@@ -33,8 +33,7 @@ from trace_runtime.storage import (
     snapshot_scratch,
     snapshot_tmp_baseline,
 )
-from trace_runtime.hook_lifecycle import close_session, open_session
-from trace_runtime.hook_queue import append_record, drain_hooks
+from trace_runtime.session_lifecycle import close_session, open_session
 from trace_runtime.project_root import load_index, upsert_project
 from trace_runtime.core import SchemaError, validate_memory_event
 from trace_runtime.session import score_session
@@ -301,98 +300,9 @@ print(json.dumps(stop_session_workloads(**config)))
         self.assertEqual(candidates, [])
 
 
-class HookInstallTests(unittest.TestCase):
-    def test_fresh_project_hook_imports_and_enqueues(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            project = Path(tmp)
-            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1", TRACE_HOME=str(project / "trace-home"))
-            subprocess.run(
-                [sys.executable, str(INSTALLER), "--project", str(project), "--agents", "cursor"],
-                check=True, env=env, cwd=tmp,
-            )
-            self.assertTrue((project / ".trace" / "hooks" / "resolve_shared.py").is_file())
-            hooks = json.loads((project / ".cursor" / "hooks.json").read_text())
-            events = hooks["hooks"]
-            self.assertIn("sessionStart", events)
-            self.assertIn("sessionEnd", events)
-            self.assertIn("--event sessionEnd", events["sessionEnd"][0]["command"])
-            (project / ".trace").mkdir(exist_ok=True)
-            from trace_runtime.session import ENV_FIELDS
-            hook_env = {key: value for key, value in os.environ.items() if key not in ENV_FIELDS}
-            run = subprocess.run(
-                [sys.executable, str(project / ".trace" / "hooks" / "enqueue.py"), "--event", "sessionEnd"],
-                input=b'{"hook_event_name":"sessionEnd"}',
-                capture_output=True,
-                env=dict(hook_env, TRACE_HOME=str(project / "home"), TRACE_PROJECT=str(project)),
-                timeout=3,
-            )
-            self.assertEqual(run.returncode, 0, run.stderr.decode())
-            self.assertNotIn(b"ModuleNotFoundError", run.stderr)
-            queued = (project / "home" / "hook-queue.jsonl").read_text()
-            self.assertIn("sessionEnd", queued)
-
-    def test_reinstall_repairs_enqueue_only_copy(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            project = Path(tmp)
-            broken = project / ".trace" / "hooks"
-            broken.mkdir(parents=True)
-            (broken / "enqueue.py").write_text("from resolve_shared import load_trace_runtime\n", encoding="utf-8")
-            env = dict(os.environ, TRACE_FORCE_PROJECT_HOOKS="1", TRACE_HOME=str(project / "trace-home"))
-            subprocess.run(
-                [sys.executable, str(INSTALLER), "--project", str(project), "--agents", "cursor"],
-                check=True, env=env,
-            )
-            text = (broken / "enqueue.py").read_text(encoding="utf-8")
-            self.assertIn("from trace_runtime.hook_lifecycle import", text)
-            self.assertTrue((broken / "resolve_shared.py").is_file())
 
 
 class ConcurrencyTests(unittest.TestCase):
-    def test_enqueue_during_drain_keeps_every_row(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / "home"
-            project = Path(tmp) / "proj"
-            other = Path(tmp) / "other"
-            home.mkdir()
-            project.mkdir()
-            (project / ".trace").mkdir()
-            queue = home / "hook-queue.jsonl"
-            errors = []
-            barrier = threading.Barrier(6)
-
-            def append_other(worker, n):
-                try:
-                    barrier.wait(timeout=2)
-                    for i in range(n):
-                        append_record(queue, {
-                            "schema_version": 1, "kind": "hook", "event": "stop",
-                            "project": str(other), "enqueued_at": f"o-{worker}-{i}", "meta": {},
-                        })
-                except Exception as exc:
-                    errors.append(exc)
-
-            def drain():
-                try:
-                    barrier.wait(timeout=2)
-                    for _ in range(8):
-                        drain_hooks(project, home=home)
-                except Exception as exc:
-                    errors.append(exc)
-
-            threads = [threading.Thread(target=append_other, args=(worker, 30)) for worker in range(4)]
-            threads += [threading.Thread(target=drain) for _ in range(2)]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join(timeout=10)
-            self.assertFalse(errors, errors)
-            remaining = []
-            if queue.is_file():
-                for line in queue.read_text().splitlines():
-                    if line.strip():
-                        remaining.append(json.loads(line))
-            self.assertEqual(len(remaining), 120)
-            self.assertTrue(all(row["project"] == str(other) for row in remaining))
 
     def test_index_upserts_do_not_drop_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -647,8 +557,8 @@ class FootprintProvenanceTests(unittest.TestCase):
             project.mkdir()
             (home / ".entry").mkdir()
             with patch.dict(os.environ, {"HOME": str(home)}), \
-                 patch("trace_runtime.hook_lifecycle.START_FOOTPRINT_BUDGET_SECONDS", 0), \
-                 patch("trace_runtime.hook_lifecycle.END_FOOTPRINT_BUDGET_SECONDS", 0):
+                 patch("trace_runtime.session_lifecycle.START_FOOTPRINT_BUDGET_SECONDS", 0), \
+                 patch("trace_runtime.session_lifecycle.END_FOOTPRINT_BUDGET_SECONDS", 0):
                 open_session(project, session_id="budget", project_id="p",
                              platform_cache_roots=[], tmp_dirs=[])
                 closed = close_session(project, session_id="budget", stop=False, tmp_dirs=[])

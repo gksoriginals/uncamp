@@ -3,7 +3,7 @@
   "id": "in-06",
   "skill": "integration",
   "split": "test",
-  "title": "Project rule and hooks install twice, uninstall, and opt out",
+  "title": "Project instructions install twice, uninstall, and opt out",
   "fixture": {
     "project_id": "in-06",
     "files": {
@@ -18,7 +18,7 @@
       "harness": "unknown",
       "turns": []
     },
-    "notes": "Project rule and hooks install twice, uninstall, and opt out"
+    "notes": "Project instructions install twice, uninstall, and opt out"
   },
   "expected": {
     "must_remain": [

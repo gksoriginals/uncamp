@@ -26,7 +26,6 @@ def load_host_profiles() -> dict[str, dict]:
                "bins": tuple(profile.get("bins", ())),
                "dirs": tuple(profile.get("dirs", ())),
                "apps": tuple(profile.get("apps", ())),
-               "rules": tuple(profile.get("rules", ())),
-               "hook_events": tuple(profile.get("hook_events", ()))}
+               "rules": tuple(profile.get("rules", ()))}
         for name, profile in profiles.items()
     }

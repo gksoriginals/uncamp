@@ -11,7 +11,7 @@ from _runtime_path import ensure_trace_runtime
 
 ensure_trace_runtime()
 
-from trace_runtime.hook_lifecycle import cli_path, ensure_window, resolve, session_summary
+from trace_runtime.session_lifecycle import ensure_window, resolve, session_summary
 from trace_runtime.project_root import skills_may_act
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,18 +33,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         import json
         print(json.dumps({"session": session, "health": health,
-                          "project_cli": str(cli_path(root)), "session_id": identifier}, ensure_ascii=False))
+                          "project_cli": str(root / ".trace/bin/tracectl"), "session_id": identifier}, ensure_ascii=False))
         return 0
     print(session_summary(session))
     if health.get("reason"):
         print(health["reason"][:180])
-    print(f"CLI {shlex.quote(str(cli_path(root)))} · session {identifier}")
+    print(f"Session {identifier}")
     scope = f"--session-id {shlex.quote(identifier)}"
     project = shlex.quote(str(root))
     project_id = shlex.quote(str(session.get("project_id") or root.name))
     print(f"note-workload {scope} --file - · formats <topic> for details")
-    print("SessionEnd stops workloads this session started unless kept. Every flag you need is above: "
-          "skip --help, doctor and status; Trace internals are not for exploration.")
+    print("Stop verified, unkept task workloads before closing their Trace session.")
     return 0
 
 

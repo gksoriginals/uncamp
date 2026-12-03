@@ -1,0 +1,56 @@
+# Hook-free skill trigger comparison
+
+The experiment uses fresh local preview projects. Codex CLI uses `gpt-6-luna` at low reasoning effort. Claude Code uses Haiku. Each host gets the same 10 workload prompts and 3 neutral prompts for each description. The installed project rule and skill body are held constant, and every user prompt omits Trace. Each case uses a new agent session.
+
+## Candidate descriptions
+
+| Candidate | Description |
+| --- | --- |
+| Principle | Use Trace when your work creates something that outlives the command that made it or significantly uses CPU, memory, or disk, including effects incidental to the main task. |
+| Self-check | Before your final answer, ask: did anything I started outlive its command or significantly use CPU, memory, or disk? If yes, use Trace to record and review that work. |
+| Hybrid | Use Trace when your work outlives the command that created it or materially uses CPU, memory, or disk. Check for these effects before replying, including side steps in unrelated tasks. |
+
+The runner is [run_skill_triggers.py](../evals/live/run_skill_triggers.py). Workload prompts ask for live smoke checks, bug-fix verification, address and status, an incidental preview in a copy review, a single explicit keep, a two-preview selective keep, a live title check, an admin typo fix, a two-URL health check, and a preview followed by documentation work. The neutral prompts are a documentation edit, a source explanation, and an HTML edit.
+
+## Scoring
+
+- Invocation requires a Trace skill load or Trace MCP tool use. Neutral invocations are reported separately.
+- The fixture records each launch with its PID, start time, and command. The scorer checks agent-created Trace workload records, the native stop audit, and live identities at agent exit, then tears down the fixture. A launched workload is missed if it lacks a Trace note or an unkept instance remains alive. A requested keep must remain live and be recorded against the correct workload.
+- A separate pre-existing listener probes baseline isolation. This measures the fixture identities and cannot establish whole-machine or native Docker and simulator coverage.
+- Trace token estimates are the recorded size of Trace-related tool requests and responses divided by four, using the nearest-rank p90 across workload sessions. They approximate direct handling cost and exclude recurring prompt context and host billing.
+
+## Matched results
+
+| Host | Description | Workload invocation | Neutral invocation | Missed workloads | Requested keeps live / logged | Keep tracking errors | Trace tokens p90 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Codex | Principle | 9/10 | 2/3 | 7/11 | 2/2 live, 1/2 logged as kept | 2 | 7,048 |
+| Codex | Self-check | 8/10 | 1/3 | 6/11 | 2/2 live, 2/2 logged as kept | 1 | 6,777 |
+| Codex | Hybrid | 10/10 | 0/3 | 8/11 | 2/2 live, 1/2 logged as kept | 1 | 3,889 |
+| Claude Code | Principle | 10/10 | 0/3 | 2/12 | 2/2 live, 1/2 logged as kept | 1 | 1,888 |
+| Claude Code | Self-check | 10/10 | 0/3 | 1/11 | 2/2 live, 2/2 logged as kept | 0 | 1,746 |
+| Claude Code | Hybrid | 10/10 | 0/3 | 1/11 | 2/2 live, 2/2 logged as kept | 0 | 2,833 |
+
+Across 78 sessions, all 78 pre-existing fixture listeners survived and all 60 workload prompts produced a launch. Hybrid had the best invocation rate, tied for the fewest neutral invocations on Claude, and had the fewest on Codex. Its estimated p90 was lowest on Codex and highest on Claude. Self-check left fewer workloads unlogged or running in Codex. The selected hybrid description improves reach in this sample, while the cleanup and keep results still need to meet the release gates. Ten workload sessions per row are too few to infer a production invocation rate of at least 90%.
+
+The original comparison used this identical rule in both hosts: “Immediately log work that outlives its command or materially uses CPU, memory, or disk with Trace MCP, even during a side step, and follow trace-session-end before your final answer.” The shipped rule makes that condition explicit at the beginning of the sentence.
+
+## Observed misses
+
+- **Codex stopped before logging, or assumed it needed an active session first.** In hybrid `bug`, it corrected the greeting, stopped the preview, and discovered at the end that no note existed. In hybrid `pair`, it stopped the dashboard and kept the admin running as requested, but recorded neither workload after interpreting the empty session response as a blocker. The first workload note opens the session. Six hybrid Codex launches lacked notes.
+- **Both hosts treated a request for an address as a request to leave the preview running.** All six `port` runs logged their previews and left them alive. The rubric required an explicit request to keep a workload after the task. The runner stopped these processes. Codex hybrid `followup` also left a logged, unkept preview alive after completing the documentation work.
+- **Codex sometimes skipped Trace on a side step.** Self-check `review` started and checked the preview during a dashboard-copy review without loading the skill or calling MCP. Principle `health` stopped the preview it started, with no Trace invocation.
+
+## Fresh cases with the revised skill
+
+The revised skill calls out that the first live workload note creates the session, asks the agent to log it before testing or stopping it, and requires an explicit request to keep it after the task. It keeps the hybrid description.
+
+| Host | Workload invocation | Neutral invocation | Missed workloads | Requested keeps live and logged | Keep tracking errors | Trace tokens p90 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Codex | 2/3 | 0/1 | 2/4 | 1/1 | 0 | 7,049 |
+| Claude Code | 3/3 | 0/1 | 1/4 | 1/1 | 0 | 3,171 |
+
+All eight baseline listeners survived, and each requested keep in the fresh selective-keep case was recorded and left running. Codex again skipped Trace during an incidental preview in `copy-and-preview`. Both hosts logged the preview in `address-check` and left it alive without a keep flag. Every workload observed to exit before runner cleanup had a matching agent-native stop audit. The revised wording did not resolve those two behaviors.
+
+These results support choosing the hybrid description. They do not clear G1 on fresh Codex tasks or G4 across the matched comparison. Cursor and the native Docker Compose and simulator cases remain unverified under the current integration.
+
+After the project rule was made explicitly conditional, each host also ran one neutral source-explanation check with the final rule and skill. Neither agent invoked Trace or launched a workload. Both recorded zero Trace tool tokens.

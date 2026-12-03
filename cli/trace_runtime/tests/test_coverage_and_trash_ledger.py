@@ -21,7 +21,8 @@ from trace_runtime.trash import fingerprint  # noqa: E402
 from trace_runtime.trash import open_only_copy_risks, record_trash_move  # noqa: E402
 
 
-ENQUEUE = REPO / "plugins" / "trace" / "hooks" / "enqueue.py"
+from trace_runtime.record_queue import enqueue_setup_review
+from trace_runtime.preferences import write_preferences
 TRASH_PATH = ROOT / "trace_runtime" / "scripts" / "trash_path.py"
 FULL_PASS = ROOT / "trace_runtime" / "scripts" / "full_pass.py"
 
@@ -45,14 +46,8 @@ class CoverageAndTrashLedgerTests(unittest.TestCase):
             home.mkdir()
             project = Path(tmp) / "proj"
             project.mkdir()
-            (project / ".trace").mkdir()
-            env = dict(os.environ, TRACE_HOME=str(home), TRACE_PROJECT=str(project))
-            subprocess.run(
-                [sys.executable, str(ENQUEUE), "--event", "stop", "--host", "cursor"],
-                input=b'{"session_id":"live-1"}',
-                env=env,
-                check=True,
-            )
+            write_preferences(project, configured=True)
+            enqueue_setup_review(project, changed_path="Dockerfile", host="cursor", session_id="live-1")
             summary = coverage_summary(project)
             self.assertEqual(summary["pending_cues"], 1)
             self.assertEqual(summary["pending"][0]["session_id"], "live-1")
@@ -128,23 +123,7 @@ class CoverageAndTrashLedgerTests(unittest.TestCase):
                 '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
                 encoding="utf-8",
             )
-            record_cue(root, session_id="s-full", host="claude", event="Stop")
-            queue = home / "hook-queue.jsonl"
-            queue.write_text(
-                json.dumps(
-                    {
-                        "schema_version": 1,
-                        "kind": "hook",
-                        "event": "stop",
-                        "host": "claude",
-                        "project": str(root),
-                        "enqueued_at": "2026-01-01T00:00:00Z",
-                        "meta": {"session_id": "s-full"},
-                    }
-                )
-                + "\n",
-                encoding="utf-8",
-            )
+            enqueue_setup_review(root, changed_path="Dockerfile", host="claude", session_id="s-full")
             env = dict(os.environ, TRACE_HOME=str(home))
             proc = subprocess.run(
                 [sys.executable, str(FULL_PASS), "--json", "--project-root", str(root)],

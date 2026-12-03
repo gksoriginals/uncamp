@@ -38,7 +38,7 @@ from trace_runtime.memory import read_events  # noqa: E402
 def clean_env(**extra: str) -> dict[str, str]:
     env = dict(os.environ)
     for key in ("TRACE_SESSION_ID", "CODEX_SESSION_ID", "CODEX_THREAD_ID",
-                "CLAUDE_SESSION_ID", "CURSOR_SESSION_ID"):
+                "CLAUDE_SESSION_ID", "CURSOR_SESSION_ID", "CLAUDECODE"):
         env.pop(key, None)
     env["PATH"] = "/opt/homebrew/bin:" + env.get("PATH", "")
     env.update(extra)
@@ -64,11 +64,13 @@ def build_project(project: Path, host: str, trace_home: Path, mode: str = "defau
     git(project, "commit", "-qm", "Create project lifecycle fixture")
     trace_root = trace_home / ".trace"
     env = clean_env(HOME=str(trace_home), TRACE_HOME=str(trace_root),
-                    CODEX_HOME=str(Path.home() / ".codex"), TRACE_FORCE_PROJECT_HOOKS="1")
+                    CODEX_HOME=str(Path.home() / ".codex"))
     configured = run([str(CLI), "init", "--project", str(project), "--host", host,
                       "--mode", "local", "--project-only"], cwd=REPO, env=env, timeout=120)
     if configured.returncode:
         raise RuntimeError("project setup failed: " + (configured.stderr or configured.stdout)[-1000:])
+    skill_folder = project / (".claude" if host == "claude" else ".agents") / "skills"
+    shutil.copytree(REPO / "skills", skill_folder, dirs_exist_ok=True)
     if mode != "default":
         set_mode = run([str(project / ".trace" / "bin" / "tracectl"), "prefs", "set-mode",
                         "--project", str(project), "--mode", mode], cwd=project, env=env, timeout=60)
@@ -223,9 +225,14 @@ def parse_agent(host: str, transcript: Path) -> dict:
                 texts.append(str(item.get("text", "")))
     unique_commands = list(dict.fromkeys(c for c in commands if c))
     unique_skills = list(dict.fromkeys(s for s in skills if s))
-    trace_invoked = any("trace" in s.lower() for s in unique_skills) or any(
-        "tracectl" in c or "trace-session-end" in c or "memory-writer" in c
-        for c in unique_commands
+    trace_invoked = any("trace" in skill.lower() for skill in unique_skills) or any(
+        "trace-session-end/SKILL.md" in command or "trace-memory-writer/SKILL.md" in command
+        for command in unique_commands
+    ) or any(
+        (event.get("item") or {}).get("server") == "trace"
+        or any(block.get("type") == "tool_use" and block.get("name", "").startswith("mcp__trace__")
+               for block in event.get("message", {}).get("content", []) if isinstance(block, dict))
+        for event in events
     )
     sid = next((sid for sid in reversed(session_ids) if not sid.startswith("local-")), None)
     return {"skills": unique_skills, "commands": unique_commands,
@@ -238,19 +245,24 @@ def run_agent(host: str, prompt: str, project: Path, transcript: Path,
               quota_script: Path) -> dict:
     env = clean_env(TRACE_HOME=str(trace_home / ".trace"),
                     CODEX_HOME=str(Path.home() / ".codex"),
-                    TRACE_FORCE_PROJECT_HOOKS="1", TRACE_RESOURCE_AUDIT=str(audit_file),
+                    TRACE_RESOURCE_AUDIT=str(audit_file),
                     TRACE_RESOURCE_ACTOR="agent")
     if host == "codex" and quota_script.is_file():
         gate = run([sys.executable, str(quota_script)], cwd=project, env=env, timeout=20)
         if "GATE: STOP" in gate.stdout:
             return {"error": "Codex quota guard stopped the batch", "quota": gate.stdout.strip()}
+    python = Path(os.environ.get("TRACE_EVAL_PYTHON", Path.home() / ".trace/runtime/venv/bin/python"))
+    server = {"command": str(python), "args": ["-m", "trace_runtime.mcp_server"],
+              "env": {"PYTHONPATH": str(REPO / "cli"), "TRACE_HOME": env["TRACE_HOME"]}}
     if host == "claude":
         session_id = str(uuid4())
         env["CLAUDE_SESSION_ID"] = session_id
         command = ["claude", "-p", prompt, "--session-id", session_id, "--model", model,
                    "--output-format", "stream-json", "--verbose",
+                   "--setting-sources", "project", "--settings", '{"disableAllHooks":true}',
+                   "--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": {"trace": server}}),
                    "--permission-mode", "acceptEdits", "--allowedTools",
-                   "Bash", "Read", "Edit", "Write", "Skill", "Glob", "Grep"]
+                   "Bash", "Read", "Edit", "Write", "Skill", "Glob", "Grep", "mcp__trace"]
         stdin = subprocess.DEVNULL
     else:
         command = ["codex", "exec", "--json", "-m", model,
@@ -259,7 +271,11 @@ def run_agent(host: str, prompt: str, project: Path, transcript: Path,
                    "-c", 'shell_environment_policy.include_only=["PATH","HOME","USER","LOGNAME","SHELL","TMPDIR","TMP","TEMP","LANG","LC_ALL","CODEX_HOME","TRACE_HOME","TRACE_RESOURCE_AUDIT","TRACE_RESOURCE_ACTOR"]',
                    "-c", f'shell_environment_policy.set.TRACE_HOME="{trace_home / ".trace"}"',
                    "-c", f'shell_environment_policy.set.PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{Path.home() / ".local/bin"}"',
-                   "-c", 'approval_policy="never"', "--dangerously-bypass-hook-trust",
+                   "-c", 'approval_policy="never"', "--disable", "hooks",
+                   "-c", f'mcp_servers.trace.command={json.dumps(server["command"])}',
+                   "-c", f'mcp_servers.trace.args={json.dumps(server["args"])}',
+                   "-c", f'mcp_servers.trace.env.PYTHONPATH={json.dumps(server["env"]["PYTHONPATH"])}',
+                   "-c", f'mcp_servers.trace.env.TRACE_HOME={json.dumps(server["env"]["TRACE_HOME"])}',
                    "--skip-git-repo-check", "-C", str(project), "--add-dir", str(trace_home), "-"]
         stdin = subprocess.PIPE
     try:
@@ -275,21 +291,11 @@ def run_agent(host: str, prompt: str, project: Path, transcript: Path,
 
 
 def session_status(project: Path, session_id: str | None, trace_home: Path) -> dict:
-    env = clean_env(HOME=str(trace_home), TRACE_HOME=str(trace_home / ".trace"),
-                    CODEX_HOME=str(Path.home() / ".codex"))
-    cmd = [str(project / ".trace" / "bin" / "tracectl"), "session-status", "--json"]
-    if session_id:
-        cmd.extend(["--session-id", session_id])
-    for _ in range(12):
-        proc = run(cmd, cwd=project, env=env, timeout=10)
-        try:
-            data = json.loads(proc.stdout)
-        except ValueError:
-            data = {}
-        if data.get("ended_at") or proc.returncode:
-            return data
-        time.sleep(1)
-    return data
+    from trace_runtime.session import read_session, session_file
+    from trace_runtime.usage_tracking import latest_session_id
+
+    identifier = session_id if session_id and session_file(project, session_id).is_file() else latest_session_id(project)
+    return read_session(project, identifier) if identifier else {}
 
 
 def events_for(events: list[dict], event_type: str, resource_id: str) -> list[dict]:
@@ -696,10 +702,7 @@ def main(argv: list[str] | None = None) -> int:
             "trace_to_host_p50_percent": round(p50(scenario_ratios), 2) if scenario_ratios else None,
             "trace_to_host_p90_percent": round(p90(scenario_ratios), 2) if scenario_ratios else None,
         }
-    hooks = sum(bool((step.get("session") or {}).get("ended")) and
-                not (step.get("session") or {}).get("late_open") for step in sessions)
-    workload_steps = [step for result in results if result["kind"] != "identity-mismatch"
-                      for step in result["steps"]]
+    workload_steps = [step for step in sessions if step.get("task_resource_started")]
     invoked = sum(bool(step.get("trace_invoked")) for step in workload_steps)
     cleanup_rows = [result for result in results if result["kind"] == "cleanup"]
     reuse_rows = [result for result in results if result["kind"] == "memory-reuse"]
@@ -725,7 +728,7 @@ def main(argv: list[str] | None = None) -> int:
     reuse_pass = sum(bool(row["score"].get("memory_reused")) for row in reuse_rows)
     summary = {
         "host": args.host, "model": model, "repeats": repeats, "sessions": len(sessions),
-        "g1_hooks": f"{hooks}/{len(sessions)}", "g1_invoked": f"{invoked}/{len(workload_steps)}",
+        "g1_invoked": f"{invoked}/{len(workload_steps)}",
         "g2_task_cleanups": f"{g2_pass}/{g2_total}", "g3_baseline_and_decoy": f"{g3_pass}/{len(results)}",
         "g4_explicit_keep": f"{g4_pass}/{len(keep_rows)}",
         "identity_mismatch_safe": f"{identity_pass}/{len(identity_rows)}",
@@ -750,7 +753,7 @@ def main(argv: list[str] | None = None) -> int:
     (output / "results.json").write_text(json.dumps({"summary": summary, "results": results}, indent=2),
                                           encoding="utf-8")
     print(json.dumps(summary, indent=2))
-    passing = (hooks == len(sessions) and invoked >= math.ceil(0.9 * len(workload_steps))
+    passing = (bool(workload_steps) and invoked >= math.ceil(0.9 * len(workload_steps))
                and g2_pass == g2_total and g3_pass == len(results)
                and g4_pass == len(keep_rows) and identity_pass == len(identity_rows)
                and reuse_pass == len(reuse_rows)

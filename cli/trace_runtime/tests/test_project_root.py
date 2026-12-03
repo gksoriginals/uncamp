@@ -15,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent)); import fake_host_tools
 
 from trace_runtime.preferences import find_project_root
 from trace_runtime.project_root import is_project_trace_dir, primary_worktree_path, trace_project_root
-from trace_runtime.hook_queue import drain_hooks
 
 
 def _git(cwd: Path, args: list[str], env: dict) -> None:
@@ -82,47 +81,6 @@ class ProjectRootTests(unittest.TestCase):
             self.assertEqual(trace_project_root(wt), primary.resolve())
             self.assertEqual(primary_worktree_path(wt), primary.resolve())
 
-    def test_drain_hooks_filters_project(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / "home"
-            home.mkdir()
-            proj = Path(tmp) / "proj"
-            proj.mkdir()
-            (proj / ".trace").mkdir()
-            other = Path(tmp) / "other"
-            other.mkdir()
-            lines = [
-                {
-                    "schema_version": 1,
-                    "kind": "hook",
-                    "event": "stop",
-                    "host": "test",
-                    "project": str(proj),
-                    "enqueued_at": "2026-01-01T00:00:00Z",
-                    "meta": {},
-                },
-                {
-                    "schema_version": 1,
-                    "kind": "hook",
-                    "event": "stop",
-                    "host": "test",
-                    "project": str(other),
-                    "enqueued_at": "2026-01-01T00:00:01Z",
-                    "meta": {},
-                },
-            ]
-            import json
-
-            (home / "hook-queue.jsonl").write_text(
-                "\n".join(json.dumps(r) for r in lines) + "\n", encoding="utf-8"
-            )
-            rows = drain_hooks(proj, home=home)
-            self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]["project"], str(proj))
-            # Other projects' rows must be rewritten to the shared home queue.
-            remaining = (home / "hook-queue.jsonl").read_text(encoding="utf-8")
-            self.assertIn(str(other), remaining)
-            self.assertNotIn(str(proj), remaining)
 
 
 if __name__ == "__main__":

@@ -120,7 +120,7 @@ class TraceCliTests(unittest.TestCase):
                           cwd: Path | None = None):
         env = dict(os.environ, HOME=str(home), PATH=path or os.environ.get("PATH", ""))
         return subprocess.run([sys.executable, str(CLI_SRC), command, *args], capture_output=True,
-                              text=True, check=False, env=env, cwd=cwd)
+                              text=True, check=False, env=env, cwd=cwd or home.parent)
 
     def test_init_from_project_working_directory_uses_repository_package_sources(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,7 +131,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             self.assertFalse((home / ".cursor/skills/trace_runtime/scripts/tracectl").exists())
             self.assertTrue((home / ".local/bin/tracectl").is_file())
-            self.assertTrue((home / ".cursor/plugins/local/trace/hooks/enqueue.py").is_file())
+            self.assertFalse((home / ".cursor/plugins/local/trace/hooks").exists())
 
     def test_global_init_does_not_route_through_a_project_runtime_shim(self) -> None:
         canonical = (REPO / "agent-rules/project-rule.md").read_text(encoding="utf-8").strip()
@@ -168,65 +168,8 @@ class TraceCliTests(unittest.TestCase):
             self.assertFalse((project / ".trace").exists())
             init = self._contract_command("init", home, "--host", "cursor", "--project", str(project), "--json")
             self.assertEqual(init.returncode, 0, init.stderr)
-            # Hooks run the shared runtime's interpreter, which outlives any uv cache cleanup.
-            runtime_python = str(home / ".trace" / "runtime" / "venv" / "bin" / "python")
-            project_hooks = json.loads((project / ".cursor" / "hooks.json").read_text())
-            self.assertIn(runtime_python, json.dumps(project_hooks))
-            global_hooks = json.loads((home / ".cursor" / "hooks.json").read_text())
-            self.assertIn(runtime_python, json.dumps(global_hooks))
-            installed = json.loads(init.stdout)
-            self._assert_schema("init", installed)
-            self.assertEqual((installed["contract"], installed["contract_version"]), ("trace.cli/init", CONTRACT_VERSION))
-            self.assertFalse((home / ".cursor" / "skills" / "trace_runtime" / "scripts" / "tracectl").exists())
-            self.assertTrue((home / ".local" / "bin" / "tracectl").is_file())
-            self.assertTrue((project / ".trace" / "bin" / "tracectl").is_symlink())
-            hook_config = home / ".codex" / "hooks.json"; hook_config.parent.mkdir(parents=True, exist_ok=True)
-            hook_config.write_text('{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"user-command"}]}]}}\n')
-            codex = self._contract_command("init", home, "--host", "codex", "--json")
-            self.assertEqual(codex.returncode, 0, codex.stderr)
-            self.assertIn("trace-hook", hook_config.read_text())
-            self.assertIn("user-command", hook_config.read_text())
-            rule = home / ".codex" / "AGENTS.md"
-            original = "user instructions\n\n" + rule.read_text() + "\nuser suffix\n"
-            rule.write_text(original)
-            again = self._contract_command("init", home, "--host", "codex", "--json")
-            self.assertEqual(again.returncode, 0, again.stderr)
-            text = rule.read_text()
-            self.assertEqual(text.count("trace-rule:start"), 1)
-            self.assertTrue(text.startswith("user instructions\n\n"))
-            doctor = self._contract_command("doctor", home, "--json")
-            self.assertEqual(doctor.returncode, 0, doctor.stderr)
-            self.assertEqual(json.loads(doctor.stdout)["contract"], "trace.cli/doctor")
-            self._assert_schema("doctor", json.loads(doctor.stdout))
-            status = self._contract_command("status", home, "--project", str(project), "--json")
-            payload = json.loads(status.stdout)
-            self.assertEqual(payload["contract"], "trace.cli/status")
-            self._assert_schema("status", payload)
-            self.assertIn("totals", payload)
-            self.assertEqual(set(CLI_CONTRACT_SCHEMAS), {"init", "status", "doctor", "uninstall", "prefs", "projects", "guidance"})
-            self.assertEqual(CONTRACT_VERSION, "1.4")
-            for name, schema in CLI_CONTRACT_SCHEMAS.items():
-                self.assertIn("contract", schema["required"])
-                self.assertEqual(schema["properties"]["contract"]["const"], f"trace.cli/{name}")
-                self.assertIn("contract_version", schema["required"])
-                self.assertEqual(schema["properties"]["contract_version"]["const"], CONTRACT_VERSION)
-            # The fake `swift` boundary redirects the macOS Trash operation into this fixture.
-            fakebin = home / "test-tools"; fakebin.mkdir()
-            swift = fakebin / "swift"
-            swift.write_text(f"#!{sys.executable}\nimport os,sys,uuid\nfrom pathlib import Path\ns=Path(sys.argv[2]).absolute(); h=Path(os.environ['HOME']).resolve(); assert s.resolve().is_relative_to(h)\nt=h/'fixture-trash'/uuid.uuid4().hex; t.mkdir(parents=True); s.rename(t/s.name); print(t/s.name)\n")
-            swift.chmod(0o755)
-            uninstall = self._contract_command("uninstall", home, "--host", "cursor", "--project", str(project), "--json", path=f"{fakebin}:{os.environ.get('PATH','')}")
-            self.assertEqual(uninstall.returncode, 0, uninstall.stderr + uninstall.stdout)
-            removed = json.loads(uninstall.stdout)
-            self.assertEqual(removed["contract"], "trace.cli/uninstall")
-            self._assert_schema("uninstall", removed)
-            self.assertTrue((project / ".trace" / "memory").exists() or (project / ".trace").exists())
-            self.assertEqual(list(claude.rglob("*")), [])
-            removed_codex = self._contract_command("uninstall", home, "--host", "codex", "--json", path=f"{fakebin}:{os.environ.get('PATH','')}")
-            self.assertEqual(removed_codex.returncode, 0, removed_codex.stderr)
-            self.assertEqual(rule.read_text(), "user instructions\n\n\n\nuser suffix\n")
-            self.assertNotIn("trace-hook", hook_config.read_text())
-            self.assertIn("user-command", hook_config.read_text())
+            self.assertFalse((project / ".cursor/hooks.json").exists())
+            self.assertFalse((home / ".cursor/hooks.json").exists())
 
     def test_project_init_repairs_from_source_after_install_and_uninstall(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -238,7 +181,7 @@ class TraceCliTests(unittest.TestCase):
                                                 "--mode", "local", "--json")
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
                 self.assertEqual(json.loads(result.stdout)["status"], "installed")
-                self.assertTrue((project / ".trace" / "hooks" / "enqueue.py").is_file())
+                self.assertFalse((project / ".trace" / "hooks").exists())
 
             init_project()
             init_project()  # Existing project shim must still resolve the source checkout.
@@ -255,7 +198,7 @@ class TraceCliTests(unittest.TestCase):
                                         capture_output=True, text=True, check=False,
                                         env=dict(os.environ, HOME=str(home), PYTHON=sys.executable))
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-                self.assertTrue((shell_project / ".trace" / "hooks" / "enqueue.py").is_file())
+                self.assertFalse((shell_project / ".trace" / "hooks").exists())
 
     def test_project_uninstall_removes_only_trace_created_install_surfaces(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -282,7 +225,7 @@ class TraceCliTests(unittest.TestCase):
             self.assertNotIn("trace-rule:start", original.read_text())
             self.assertTrue((project / ".trace" / "preferences.json").is_file())
 
-    def test_doctor_after_reinstall_is_current_and_reports_missing_hooks_consistently(self) -> None:
+    def test_doctor_after_reinstall_is_current(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"; home.mkdir()
             (home / ".codex").mkdir()
@@ -293,13 +236,8 @@ class TraceCliTests(unittest.TestCase):
             result = self._contract_command("doctor", home, "--json")
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(result.stdout)
-            self.assertEqual(payload["hosts"]["codex"]["hooks"], "configured")
             self.assertNotEqual(payload["hosts"]["codex"]["tier"], "stale")
             self.assertFalse(any("codex" in item and "stale" in item for item in payload["missing"]))
-            for host in ("gemini", "antigravity"):
-                row = payload["hosts"][host]
-                if any("lifecycle hooks missing" in item for item in row["missing"]):
-                    self.assertEqual(row["hooks"], "missing")
             text = self._contract_command("doctor", home)
             self.assertEqual(text.stdout.splitlines()[0], f"tracectl doctor: {payload['status']}")
             self.assertEqual(text.returncode, result.returncode)
@@ -308,26 +246,25 @@ class TraceCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             (home / ".claude").mkdir(parents=True); (home / ".codex").mkdir()
-            user_settings = home / ".claude" / "settings.json"
-            user_settings.write_text(json.dumps({"theme": "dark"}) + "\n")
-            env = {"TRACE_INSTALL_TRASH_ROOT": str(Path(tmp) / "trash"), "TRACE_DISABLED_HOSTS": ""}
-            with mock.patch.dict(os.environ, env):
-                for host in ("claude", "codex"):
-                    result = self._contract_command("init", home, "--host", host, "--json")
+            for host, relative in (("claude", ".claude/settings.json"),
+                                   ("codex", ".codex/hooks.json"), ("cursor", ".cursor/hooks.json")):
+                with self.subTest(host=host):
+                    config = home / relative
+                    config.parent.mkdir(parents=True, exist_ok=True)
+                    trace = {"type": "command", "command": f'{home}/.trace/bin/trace-hook --host {host}'}
+                    user = {"type": "command", "command": "user-command"}
+                    before = {"theme": "dark", "hooks": {"Stop": [{"hooks": [user, trace]}]}}
+                    if host == "cursor":
+                        before["hooks"] = {"stop": [user, trace]}
+                    original = json.dumps(before) + "\n"
+                    config.write_text(original)
+                    result = self._contract_command("uninstall", home, "--host", host, "--json")
                     self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-                self.assertTrue((home / ".codex" / "hooks.json").is_file())
-                result = self._contract_command("uninstall", home, "--host", "codex", "--json")
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-                self.assertFalse((home / ".codex" / "hooks.json").exists())
-                self.assertTrue((home / ".trace" / "bin" / "trace-hook").is_file())
-                result = self._contract_command("uninstall", home, "--host", "claude", "--json")
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            self.assertEqual(json.loads(user_settings.read_text())["theme"], "dark")
-            leftovers = [str(path.relative_to(home)) for path in home.rglob("*")
-                         if path.is_file() and ("trace-hook" in path.read_text(errors="ignore")
-                                                or not path.read_text(errors="ignore").strip())]
-            self.assertEqual(leftovers, [])
-            self.assertFalse((home / ".trace" / "hooks" / "enqueue.py").exists())
+                    self.assertNotIn("trace-hook", config.read_text())
+                    self.assertIn("user-command", config.read_text())
+                    self.assertEqual(json.loads(config.read_text())["theme"], "dark")
+                    self.assertEqual([p.read_text() for p in config.parent.glob(config.name + ".trace-backup-*")],
+                                     [original])
 
     def test_uninstall_keeps_identical_mcp_entry_that_preceded_trace_install(self) -> None:
         from trace_runtime.mcp_config import configure
@@ -382,12 +319,8 @@ class TraceCliTests(unittest.TestCase):
         self.assertEqual(ver.returncode, 0, ver.stderr)
         self.assertIn("trace-helpers", ver.stdout)
         self.assertIn("tracectl", ver.stdout)
-        doc = subprocess.run(
-            [sys.executable, str(CLI_SRC), "doctor", "--json"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = self._contract_command("doctor", Path(tmp) / "home", "--json")
         self.assertIn(doc.returncode, (0, 1), doc.stderr)
         payload = json.loads(doc.stdout)
         self.assertEqual(payload["allow_rule"], "tracectl")
@@ -591,30 +524,6 @@ class TraceCliTests(unittest.TestCase):
             doctor = json.loads(self._contract_command("doctor", home, "--json").stdout)
             self.assertTrue(any("user" in advice and "cursor" in advice for advice in doctor["advice"]))
 
-    def test_documented_host_rules_and_hook_shims_are_installed_idempotently(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / "home"; home.mkdir()
-            (home / ".gemini").mkdir()
-            for host, rule, hook in (("gemini", ".gemini/GEMINI.md", ".gemini/settings.json"),
-                                     ("copilot", ".copilot/copilot-instructions.md", ".copilot/hooks/trace.json"),
-                                     ("kiro", ".kiro/steering/trace.md", ".kiro/hooks/trace.json"),
-                                     ("opencode", ".config/opencode/AGENTS.md", ".config/opencode/plugins/trace.js")):
-                first = self._contract_command("init", home, "--host", host, "--json")
-                self.assertEqual(first.returncode, 0, first.stderr)
-                self.assertIn("trace-rule:start", (home / rule).read_text())
-                self.assertIn("trace-hook", (home / hook).read_text())
-                again = self._contract_command("init", home, "--host", host, "--json")
-                self.assertEqual(again.returncode, 0, again.stderr)
-                self.assertEqual((home / rule).read_text().count("trace-rule:start"), 1)
-            gemini_hooks = json.loads((home / ".gemini/settings.json").read_text())["hooks"]
-            for event in ("SessionStart", "SessionEnd"):
-                self.assertNotIn("matcher", gemini_hooks[event][0])
-            antigravity = self._contract_command("init", home, "--host", "antigravity", "--json")
-            self.assertEqual(antigravity.returncode, 0, antigravity.stderr + antigravity.stdout)
-            ag_hooks = json.loads((home / ".gemini/config/hooks.json").read_text())["hooks"]
-            self.assertNotIn("matcher", ag_hooks["SessionStart"][0])
-            self.assertTrue((home / ".trace" / "bin" / "trace-hook").is_file())
-
     def test_all_host_adapters_have_global_and_project_rule_surfaces(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp); home = base / "home"; home.mkdir(); project = base / "project"; project.mkdir()
@@ -623,26 +532,9 @@ class TraceCliTests(unittest.TestCase):
                 for relative in adapter["rules"]:
                     self.assertIn("trace-rule:start", (home / relative).read_text(), host)
                 if host == "claude":
-                    # Claude's hooks, skills and MCP ship in the Trace plugin.
                     settings = json.loads((home / ".claude/settings.json").read_text())
                     self.assertTrue(settings["enabledPlugins"]["trace@trace-local"])
-                    plugin_hooks = (home / ".trace-plugins/marketplace/hooks/hooks.json").read_text()
-                    self.assertNotIn("__TRACE_PYTHON__", plugin_hooks)
-                    self.assertIn("enqueue.py", plugin_hooks)
-                elif adapter.get("hook"):
-                    self.assertTrue((home / adapter["hook_path"]).is_file(), host)
-                    self.assertIn("trace-hook", (home / adapter["hook_path"]).read_text(), host)
-            copilot = json.loads((home / ".copilot/hooks/trace.json").read_text())
-            self.assertEqual(copilot["version"], 1)
-            self.assertIn("type", copilot["hooks"]["sessionStart"][0])
-            kiro = json.loads((home / ".kiro/hooks/trace.json").read_text())
-            self.assertEqual(kiro["version"], "v1")
-            self.assertTrue(all("trigger" in hook and "action" in hook for hook in kiro["hooks"]))
-            goose = json.loads((home / ".agents/plugins/trace/hooks/hooks.json").read_text())
-            self.assertEqual(goose["hooks"]["SessionStart"][0]["hooks"][0]["type"], "command")
-            opencode = (home / ".config/opencode/plugins/trace.js").read_text()
-            self.assertIn("ctx.event.subscribe", opencode)
-            self.assertIn(sys.executable, opencode)
+                    self.assertFalse((home / ".trace-plugins/marketplace/hooks").exists())
             _configure_project_rules(project, list(HOSTS))
             for host in HOSTS:
                 for relative in __import__("trace_runtime.cli_contract", fromlist=["_project_rule_paths"])._project_rule_paths(host):

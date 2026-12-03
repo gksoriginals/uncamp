@@ -77,7 +77,7 @@ class MCPServerTests(unittest.TestCase):
             async with self.client() as client:
                 listed = await client.list_tools()
                 self.assertEqual({tool.name for tool in listed.tools}, {
-                    "trace_get_project_status", "trace_get_session_status", "trace_note_workload",
+                    "trace_get_project_status", "trace_get_session_status", "trace_note_workload", "trace_finish_session",
                     "trace_get_project_preferences",
                     "trace_update_project_preferences", "trace_review_project",
                     "trace_get_project_insights", "trace_record_setup_change",
@@ -130,6 +130,46 @@ class MCPServerTests(unittest.TestCase):
                 self.assertEqual(missing.structured_content["missing"], ["not-recorded"])
         asyncio.run(run())
 
+    def test_finishing_records_the_end_without_signaling_workloads(self):
+        async def run():
+            children = [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                         cwd=self.root) for _ in range(3)]
+            try:
+                async with self.client() as client:
+                    args = {"project_path": str(self.root)}
+                    for child, keep in zip(children, (False, True, False)):
+                        note = await client.call_tool("trace_note_workload", {**args, "pid": child.pid, "keep": keep})
+                        self.assertFalse(note.is_error, note.content)
+                    stopped = children[2]
+                    stopped.terminate()
+                    stopped.wait(timeout=5)
+                    receipt = await client.call_tool("trace_record_verified_outcome", {
+                        **args, "session_id": note.structured_content["session_id"], "agent": "test",
+                        "item": {"id": "preview", "name": "Preview", "kind": "preview",
+                                 "location": f"runtime://process/{stopped.pid}"},
+                        "outcome": "stopped", "summary": "Stopped the preview using native process controls",
+                        "evidence": ["wait confirmed the preview exited"], "workload_pid": stopped.pid,
+                    })
+                    self.assertFalse(receipt.is_error, receipt.content)
+                    first = await client.call_tool("trace_finish_session", args)
+                    self.assertFalse(first.is_error, first.content)
+                    session = first.structured_content["session"]
+                    self.assertTrue(session["ended_at"])
+                    self.assertEqual([row["pid"] for row in session["kept"]], [children[1].pid])
+                    self.assertEqual([row["pid"] for row in session["stopped"]], [stopped.pid])
+                    second = await client.call_tool("trace_finish_session", args)
+                    self.assertFalse(second.is_error, second.content)
+                    self.assertEqual(first.structured_content["session"]["ended_at"],
+                                     second.structured_content["session"]["ended_at"])
+                    self.assertTrue(all(child.poll() is None for child in children[:2]))
+            finally:
+                for child in children:
+                    if child.poll() is None:
+                        child.terminate()
+                    child.wait(timeout=5)
+
+        asyncio.run(run())
+
     def test_project_setup_clear_and_remove_via_mcp(self):
         async def run():
             async with self.client() as client:
@@ -139,7 +179,7 @@ class MCPServerTests(unittest.TestCase):
                 self.assertFalse(setup.is_error, setup.content)
                 self.assertEqual(setup.structured_content["status"], "configured")
                 self.assertTrue((self.root / "AGENTS.local.md").is_file())
-                self.assertTrue((self.root / ".codex/hooks.json").is_file())
+                self.assertFalse((self.root / ".codex/hooks.json").exists())
                 self.assertTrue((self.root / ".trace" / "preferences.json").is_file())
 
                 added_cursor = await client.call_tool("trace_setup_project", {

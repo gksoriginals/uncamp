@@ -11,7 +11,7 @@ Four portable Agent Skills share schemas, memory rules, and safety helpers. They
 | `trace-memory-writer/` | Append and revise Item / Actions instructions, evidence, decision reasoning, and verified stop/removal outcomes. |
 | `trace/` | Show the local Item / Actions table and discuss an item in the coding session. |
 
-The skill packages live in `../skills/`. The canonical Python runtime is in `../cli/trace_runtime/`, project hook adapters are in `../plugins/trace/hooks/`, always-on project rules are in `../agent-rules/`, and installer/build scripts are in `../scripts/`. `../plugins/` contains generated host bundles; it is not a separate memory or cleanup engine.
+The skill packages live in `../skills/`. The canonical Python runtime is in `../cli/trace_runtime/`, always-on project rules are in `../agent-rules/`, and installer/build scripts are in `../scripts/`. `../plugins/` contains generated host bundles; it is not a separate memory or cleanup engine.
 
 ## Install
 
@@ -24,9 +24,9 @@ The skill packages live in `../skills/`. The canonical Python runtime is in `../
 ./scripts/install-skills.sh --uninstall --project ~/code/my-project
 ```
 
-Check `--help` for supported hosts and current options. The app's project setup uses local wiring by default (hooks and `.trace` state); the installer also supports standard removable project guidance. Installation changes host/project files, so review its scope.
+Check `--help` for supported hosts and current options. The app's project setup uses project instructions and `.trace` state; the installer also supports standard removable project guidance. Installation changes host/project files, so review its scope.
 
-Project wiring installs SessionStart and Stop or SessionEnd adapters. SessionStart captures the baseline and supplies the exact host session ID. At end, a detached hook worker stops eligible session-owned workloads unless the user chose to keep them, records the result and handles the matching cue. Hooks call shared Trace runtime code directly; they run outside MCP. Codex requires hook trust in the host UI. Agent-invoked Trace data operations use the configured MCP server.
+Project wiring installs a tagged instruction for the selected host. When work has a lasting resource effect or uses significant capacity, the agent records it through Trace MCP. Before replying, it checks what the task started, cleans up eligible unkept workloads via the project's native lifecycle, and records the outcome. The skill applies to incidental work as well as the primary task.
 
 ```bash
 tracectl doctor
@@ -36,12 +36,12 @@ Use the session ID supplied in host context. MCP exposes project/session status 
 
 ## Local records
 
-- Trace stores its project index, append-only memory events, preferences and hook cues locally. The app and hooks use their documented storage interfaces; agents access project data through MCP instead of reading these paths directly.
+- Trace stores its project index, append-only memory events, preferences and agent-reported setup cues locally. The app uses their documented storage interfaces; agents access project data through MCP instead of reading these paths directly.
 
 The app maintains a separate database under `~/Library/Application Support/Trace/`. Skills do not write that database. Read [the shared item-memory contract](../cli/trace_runtime/item-memory.md) and each skill's `SKILL.md` before changing the memory format or lifecycle.
 
 ## Safety and project scope
 
-Resolve linked worktrees to the primary project root. Stop when the project is not configured for skills. Skip suppressed items and never treat durable `.trace/` state or Trace Application Support as disposable. In `default`, research supports a recommendation; move eligible files to macOS Trash only after the user explicitly approves the exact action and exact identity/fingerprint, protected-path and never-touch checks pass. Durable `.trace/` state remains protected. Session-owned workloads stop by default in both modes after an identity recheck, subject to keep preferences. `record_only` forbids disk and tool-native retirement, but it does not disable eligible SessionEnd process stops. Never permanently delete or empty macOS Trash. Record decision evidence and actual outcomes; a workload stop is not reclaimed storage.
+Resolve linked worktrees to the primary project root. Stop when the project is not configured for skills. Skip suppressed items and never treat durable `.trace/` state or Trace Application Support as disposable. In `default`, research supports a recommendation; move eligible files to macOS Trash only after the user explicitly approves the exact action and exact identity/fingerprint, protected-path and never-touch checks pass. Durable `.trace/` state remains protected. Session-owned workloads stop by default in both modes through the agent, after an identity recheck and subject to keeps. `record_only` blocks disk and tool-managed retirement. Never permanently delete or empty macOS Trash. Record decision evidence and actual outcomes; a workload stop is not reclaimed storage.
 
 See [host packaging](../plugins/README.md), [engineering](engineering.md), and [repository change policy](agent-policy.md).

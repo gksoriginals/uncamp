@@ -157,8 +157,7 @@ class _MeteredOutputBytes:
 
 def _meter(args, stdout_bytes: int, stderr_bytes: int) -> None:
     from trace_runtime.project_root import skills_may_act, trace_project_root
-    from trace_runtime.hook_lifecycle import record_cli_usage
-    from trace_runtime.usage_tracking import single_open_session_id
+    from trace_runtime.usage_tracking import record_cli_usage, single_open_session_id
     from trace_runtime.session import env_id, session_file
 
     root = trace_project_root(_project_arg(args[1:]))

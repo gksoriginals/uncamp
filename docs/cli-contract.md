@@ -32,7 +32,7 @@ Argument errors also use this error envelope if a recognized contract command an
 | Command | Success fields beyond envelope | Purpose |
 | --- | --- | --- |
 | `doctor --json` | `hosts`, `missing`, `fixes` | Installation and host readiness |
-| `init --json` | `hosts`, `actions` | Install/configure skills, host hooks and project wiring |
+| `init --json` | `hosts`, `actions` | Install/configure skills, and project instructions |
 | `status --json` | `hosts`, `projects`, `sessions`, `open_sessions`, `decide_later_count`, `totals`; may include `items`, `decide_later`, compact `activity`, `discoveries`, `app_preferences` | App read model for configured or selected projects |
 | `uninstall --json` | `actions` | Remove host/project wiring; optionally purge records under explicit guards |
 | `prefs ... --json` | `project`, `preferences`; saved changes may include `actions` | Read or update app/project preferences |
@@ -49,7 +49,7 @@ tracectl init [--project PATH] [--project-only] [--host auto|all|NAME[,NAME...]]
               [--mode local|standard] [--skills NAME[,NAME...]] [--dry-run] [--json]
 ```
 
-Host install can be limited to selected skills. Project setup writes host rule surfaces and lifecycle hook wiring for the selected hosts and registers the project. A `.trace/opt-out` file skips project configuration. Host enable/disable is stored as a host opt-out setting.
+Host install can be limited to selected skills. Project setup writes host rule surfaces for the selected hosts and registers the project. A `.trace/opt-out` file skips project configuration. Host enable/disable is stored as a host opt-out setting.
 
 ### `status` and `projects`
 
@@ -87,7 +87,7 @@ tracectl memory set --project PATH --item ID [--base-event-id ID]
 
 `memory set` is retained for the native app's detailed-memory editor. It changes the current action and/or memory text by appending an event. If `--base-event-id` is supplied and the item has changed since it was read, the command rejects the stale edit. Agent skills use MCP for instruction creation and revision.
 
-The CLI intentionally exposes no helper dispatch for agent workflows. Commands such as item lookup/record, session status, workload notes and project review are provided by MCP so hosts do not need to follow a shell command protocol. Session lifecycle hooks call shared runtime code directly.
+The CLI intentionally exposes no helper dispatch for agent workflows. Commands such as item lookup/record, session status, workload notes and project review are provided by MCP so hosts do not need to follow a shell command protocol.
 
 ## Compatibility
 

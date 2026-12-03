@@ -86,14 +86,14 @@ This definition matches the package/catalog distinction in the
 [Cursor plugins repository](https://github.com/cursor/plugins/blob/main/README.md),
 and [OpenAI community plugins](https://github.com/openai/community-plugins).
 These examples treat plugins as manifest-bearing installable packages, with
-skills, hooks, and rules included as package capabilities where supported.
+skills and rules included as package capabilities where supported.
 
 ## Current code evidence
 
 - The CLI runtime is now located in `cli/trace_runtime/`; it owns the `tracectl` contract/dispatch, state management, measurement, lifecycle, and safety operations.
 - CLI response schemas and error formatting are separated into `cli/trace_runtime/contracts.py`; host profile data is loaded from the package manifest by `host_profiles.py`; `cli_contract.py` still coordinates CLI dispatch and application operations.
 - Skill-facing item and memory commands have moved into the CLI package so skills call the supported CLI instead of importing private runtime modules.
-- `plugins/trace/trace-install.json` now carries component ownership, host profiles, host package manifests, and generated destinations; canonical hooks and host configuration sources live below `plugins/trace/`. `scripts/sync_plugins.py` generates host outputs under ignored `build/plugins/` and updates repository mirrors.
+- `plugins/trace/trace-install.json` now carries component ownership, host profiles, host package manifests, and generated destinations; host instruction sources live below `plugins/trace/`. `scripts/sync_plugins.py` generates host outputs under ignored `build/plugins/` and updates repository mirrors.
 - The app is a SwiftUI macOS app and already consumes the CLI through a JSON
   process interface.
 - Installed runtime files live directly in a `trace_runtime/` package beside
@@ -121,7 +121,7 @@ aligned with the locked PRD and product intent.
    skills and app.
 6. Define the components and host profiles in `plugins/trace/`. Keep reusable
    lifecycle behavior in the CLI; keep canonical skill instructions under
-   `skills/`. Host-specific manifests, hook declarations, rules, and files are
+   `skills/`. host-specific manifests, rules, and files are
    package inputs, not a second source tree.
 7. Make `tracectl` the only install/configure/verify/repair/uninstall path.
    Route app onboarding through it. Have tooling assemble host packages and
@@ -209,7 +209,7 @@ resumes.
 
 1. Inventory OS-specific behavior: Trash/recycle operations, process discovery
    and stopping, process identity, file locking, cache measurement roots,
-   temporary directories, path normalization, shell invocation, and host hook
+   temporary directories, path normalization, shell invocation, and host instruction
    mechanisms.
 2. Put unavoidable OS operations behind small platform implementations while
    keeping product decisions and CLI contracts platform-neutral.

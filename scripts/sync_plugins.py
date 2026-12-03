@@ -19,18 +19,16 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "cli"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from install_project import hook_files
 from sync_rules import sync as sync_rule_sources
 from trace_runtime.install_manifest import SKILLS, bundle_files
 
 PACKAGE_MANIFEST = json.loads((ROOT / "plugins/trace/trace-install.json").read_text(encoding="utf-8"))
-PLUGIN_SOURCE = ROOT / Path(PACKAGE_MANIFEST["components"]["hooks"]).parent
+PLUGIN_SOURCE = ROOT / "plugins/trace"
 PLUGIN_ROOT = Path(PACKAGE_MANIFEST["generated_root"])
 HOST_PACKAGES = PACKAGE_MANIFEST["host_packages"]
 AGENT_PLUGIN = Path(".agents/plugins/trace")
 AGENT_SKILLS = Path(".agents/skills")
 BUNDLES = tuple(PLUGIN_ROOT / profile["output"] for profile in HOST_PACKAGES.values())
-HOOK_SOURCE = ROOT / PACKAGE_MANIFEST["components"]["hooks"]
 
 
 def bundle_path(package: str, relative: str) -> Path:
@@ -78,7 +76,6 @@ def _versioned(value, version: str):
 
 def bundle_artifacts() -> dict[Path, Artifact]:
     artifacts = {}
-    hooks = {path.name: Artifact.read(path) for path in hook_files(HOOK_SOURCE)}
     version = (ROOT / PACKAGE_MANIFEST["version_source"]).read_text(encoding="utf-8").strip()
     for package_name, profile in HOST_PACKAGES.items():
         output = PLUGIN_ROOT / profile["output"]
@@ -91,10 +88,6 @@ def bundle_artifacts() -> dict[Path, Artifact]:
                         if path.is_file() and "__pycache__" not in part.parts and path.suffix != ".pyc":
                             target = output / relative.replace("{skill_file}", f"{skill}/{part.as_posix()}")
                             artifacts[target] = Artifact.read(path)
-            elif definition == "$HOOKS":
-                for hook_name, artifact in hooks.items():
-                    target = output / relative.replace("{hook_file}", hook_name)
-                    artifacts[target] = artifact
             elif isinstance(definition, dict) and "inline" in definition:
                 artifacts[output / relative] = Artifact.json(_versioned(definition["inline"], version))
             else:
@@ -105,20 +98,9 @@ def bundle_artifacts() -> dict[Path, Artifact]:
 
 def repository_artifacts(bundles: dict[Path, Artifact]) -> dict[Path, Artifact]:
     artifacts = {
-        AGENT_PLUGIN / "hooks.json": bundles[bundle_path("antigravity", "hooks.json")],
         AGENT_PLUGIN / "plugin.json": bundles[bundle_path("antigravity", "plugin.json")],
+        AGENT_PLUGIN / "rules/AGENTS.md": Artifact.read(PLUGIN_SOURCE / "hosts/rules-src/agents-plugin.md"),
     }
-    for name in hook_files(HOOK_SOURCE):
-        path = Path("hooks") / name.name
-        artifacts[AGENT_PLUGIN / path] = bundles[bundle_path("antigravity", path.as_posix())]
-    rules = PLUGIN_SOURCE / "hosts/rules-src"
-    artifacts[AGENT_PLUGIN / "rules/AGENTS.md"] = Artifact.read(rules / "agents-plugin.md")
-    artifacts[Path(".cursor/hooks.json")] = Artifact(
-        bundles[bundle_path("cursor", "hooks/hooks.json")].content.replace(b"python3 hooks/", b"python3 plugins/trace/hooks/")
-    )
-    artifacts[Path(".codex/hooks.json")] = Artifact(
-        bundles[bundle_path("codex", "hooks/hooks.json")].content.replace(b"${PLUGIN_ROOT}/hooks/", b"plugins/trace/hooks/")
-    )
     for name, path in bundle_files(ROOT, SKILLS, include_cli_shim=False):
         artifact = Artifact.read(path)
         artifacts[AGENT_SKILLS / name] = artifact
@@ -126,15 +108,16 @@ def repository_artifacts(bundles: dict[Path, Artifact]) -> dict[Path, Artifact]:
     return artifacts
 
 
-def extra_hook_scripts(directory: Path, artifacts: dict[Path, Artifact]) -> set[Path]:
-    return {
-        path.relative_to(ROOT) for path in (ROOT / directory).glob("*.py")
-        if path.relative_to(ROOT) not in artifacts
-    }
+def obsolete_hook_files(root: Path) -> set[Path]:
+    paths = [root / "hooks.json", root / "hooks"]
+    paths.extend(path.relative_to(ROOT) for path in (ROOT / root / "hooks").rglob("*"))
+    return {relative for relative in paths if (ROOT / relative).exists()}
+
 
 
 def extra_repository_files(artifacts: dict[Path, Artifact]) -> set[Path]:
-    extras = extra_hook_scripts(AGENT_PLUGIN / "hooks", artifacts)
+    extras = obsolete_hook_files(AGENT_PLUGIN)
+    extras.update(path for path in (Path(".cursor/hooks.json"), Path(".codex/hooks.json")) if (ROOT / path).is_file())
     for root in (AGENT_SKILLS, AGENT_PLUGIN / "skills"):
         # Walk the generated mirrors directly so files excluded from the new
         # bundle manifest (including the retired CLI and helper scripts) are
@@ -163,8 +146,12 @@ def write_changes(root: Path, artifacts: dict[Path, Artifact], extras: set[Path]
     for rel, artifact in sorted(artifacts.items()):
         if not artifact.matches(root / rel):
             artifact.write(root / rel)
-    for rel in sorted(extras):
-        (root / rel).unlink(missing_ok=True)
+    for rel in sorted(extras, key=lambda path: (len(path.parts), path), reverse=True):
+        path = root / rel
+        if path.is_dir() and not path.is_symlink():
+            path.rmdir()
+        else:
+            path.unlink(missing_ok=True)
 
 
 def write_patch(destination: Path, artifacts: dict[Path, Artifact], extras: set[Path]) -> None:
@@ -212,7 +199,7 @@ def main() -> int:
     if not args.check and not args.out_patch:
         sync_rule_sources()
     artifacts = bundle_artifacts()
-    extras = set().union(*(extra_hook_scripts(bundle / "hooks", artifacts) for bundle in BUNDLES))
+    extras = set().union(*(obsolete_hook_files(bundle) for bundle in BUNDLES))
     if args.bundles_only:
         write_changes(ROOT, artifacts, extras)
         return 0

@@ -16,7 +16,7 @@ from _runtime_path import ensure_trace_runtime  # noqa: E402
 
 ensure_trace_runtime()
 
-from trace_runtime.hook_queue import enqueue_setup_review  # noqa: E402
+from trace_runtime.record_queue import enqueue_setup_review  # noqa: E402
 from trace_runtime.project_root import skills_may_act, trace_project_root  # noqa: E402
 
 

@@ -9,7 +9,7 @@ tracectl session-status [--session-id ID]
 tracectl session-usage --session ID (--from-stream FILE | --tokens FILE|-)
 tracectl session-start [--session-id ID] [--caches FILE|-]
 tracectl session-end [--session-id ID] [--tokens FILE|-] [--caches FILE|-] [--json]
-Use the ID and project CLI from SessionStart. Stop checkpoints usage. SessionEnd closes.
+Use the stable session ID for start, status, usage, and close.
 Caches: {"cache_paths":["/absolute/path"]}
 Host tokens: {"input":12,"output":8,"cached":4,"total":20}. Omit unavailable fields.
 Full lifecycle reports support --json. Session-status is compact.
@@ -43,8 +43,8 @@ For moved items, cleanup: {"operation_id":"move-1","outcome":"moved",
 For runtime stops use what.location runtime://KIND/EXACT-ID and the same identity in
 what.runtime_identity and cleanup.runtime_identity. The identity ID is the exact native
 identifier or its stable canonical encoding. Use cleanup.outcome stopped for a verified
-agent-performed native stop; stopped_default is for eligible processes Trace stops at
-SessionEnd. Include a unique cleanup.operation_id.
+agent-performed native stop. Older automatic stop receipts used stopped_default.
+Include a unique cleanup.operation_id.
 For an explicit one-task keep, use cleanup: {"operation_id":"keep-1","outcome":"kept"}; keep runtime identity in what only. cleanup.runtime_identity is valid only for stopped, stopped_default, or restarted. Always set correction_of (null for a first event); never call record with empty input.
 For processes, include PID, start time and executable path; other resource identities
 use the fields their project-native documentation requires.

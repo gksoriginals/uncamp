@@ -9,7 +9,7 @@ Skills run **in-session** or via **app-composed prompts** to Cursor/Codex. Full 
 | Loop | Gate |
 | --- | --- |
 | Hygienic setup / session-end / memory writer + Item / Actions | `evals/run.py --agent skill` |
-| Install unit (skills, rule, enqueue hooks, Cursor local plugin) | `./scripts/install-skills.sh --project …` |
+| Install unit (skills, rule, Cursor local plugin) | `./scripts/install-skills.sh --project …` |
 | Agent project review | Trace MCP `trace_review_project` + session-end skill; the old `full_pass.py` CLI handoff is retired |
 
 Markdown: `~/.trace/index.md`, `<project>/.trace/memory/*.md`, optional deferred `decide-later.md`.

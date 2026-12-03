@@ -114,7 +114,7 @@ class InsightsComposeTests(unittest.TestCase):
             self.assertEqual(conditions["detail"], "CPU · Mem · Disk · Proc")
             workloads = next(row for row in payload["kpis"] if row["id"] == "workloads")
             self.assertEqual(workloads["value"], "1")
-            self.assertEqual(workloads["detail"], "Stopped at SessionEnd")
+            self.assertEqual(workloads["detail"], "Verified during project work")
             trash = next(row for row in payload["kpis"] if row["id"] == "trash")
             self.assertEqual(trash["unit"], "1 item")
             self.assertIn("MB", trash["value"])

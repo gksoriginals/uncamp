@@ -1,22 +1,16 @@
-"""Session start and close, baseline measurements and host lifecycle adapters."""
+"""Explicit Trace session records and baseline measurements."""
 
 from __future__ import annotations
 
 import json
-import os
-import select
-import shlex
-import stat
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .core import exclusive_lock, SchemaError
-from . import deferred_start
-from .coverage_ledger import append_diagnostic, record_cue, record_pass
 from .storage import (
     cache_paths_from_json,
     changed_footprint,
@@ -31,18 +25,14 @@ from .storage import (
     snapshot_scratch,
     snapshot_tmp_baseline,
 )
-from .hook_queue import append_record, consume_pending, enqueue_hook, hook_event, is_checkpoint, is_end
-from .preferences import host_enabled
+from .record_queue import append_record
 from .project_root import skills_may_act, trace_project_root
 from .session import (
-    bind_host,
     cli_identity,
     close_record,
     env_id,
     new_session,
     parse_stamp,
-    payload_ids,
-    process_context,
     read_baseline,
     read_session,
     session_file,
@@ -52,10 +42,8 @@ from .session import (
 )
 from .core import (
     END_FOOTPRINT_BUDGET_SECONDS,
-    HOOK_PROCESS_PROBE_TIMEOUT_SECONDS,
     START_FOOTPRINT_BUDGET_SECONDS,
 )
-from .wake import format_wake_hook_output, session_cue
 from .workloads import anchor_matches, list_processes, ProcessFact, stop_session_workloads
 from .usage_tracking import (
     _safe_input_path,
@@ -63,9 +51,7 @@ from .usage_tracking import (
     footprint_summary,
     measured_trace,
     read_host_session,
-    record_cli_usage,
     session_summary,
-    usage_fields,
 )
 
 
@@ -224,7 +210,6 @@ def _open_session(
     prune_trace_tmp(root)
     previous = read_session(root, session_id) if session_file(root, session_id).exists() else None
     if previous and previous.get("ended_at") and late_open and not reopen:
-        deferred_pending = deferred_start.has_unclaimed(root, session_id, agent)
         old_anchor = previous.get("host_anchor")
         new_anchor = host_anchor
         host_changed = bool(
@@ -238,7 +223,7 @@ def _open_session(
                     and old_anchor.get("birth") != new_anchor.get("birth"))
             )
         )
-        reopen = deferred_pending or host_changed
+        reopen = host_changed
     if previous and (not reopen or not previous.get("ended_at")):
         if cache_paths and not previous.get("ended_at"):
             stored = _path_list(previous.get("cache_paths"))
@@ -254,14 +239,6 @@ def _open_session(
                 previous.setdefault("late_cache_paths", []).extend(str(path) for path in added)
                 write_session(root, previous)
         return previous
-    deferred = deferred_start.claim(root, session_id, agent) if late_open else None
-    if deferred:
-        attached_at = captured_at or datetime.now(timezone.utc).isoformat()
-        captured_at = deferred["captured_at"]
-        agent = deferred["host"]
-        late_open = False
-        host_anchor = deferred["anchor"] or host_anchor
-        process_rows = _baseline_facts(deferred["processes"])
     captured_at = captured_at or datetime.now(timezone.utc).isoformat()
     process_rows = list_processes() if process_rows is None else process_rows
     point = metrics if metrics is not None else capture_point()
@@ -305,9 +282,6 @@ def _open_session(
     write_baseline(root, session_id, {"process_baseline": process_baseline or None, "footprint_mark": mark})
     document["process_baseline_available"] = bool(process_baseline)
     document["late_open"] = late_open
-    if deferred:
-        document["deferred_project_baseline"] = True
-        document["project_baseline_at"] = attached_at
     document["host_anchor"] = host_anchor
     document["require_host_link"] = require_host_link
     document["tokens"]["trace"] = measured_trace(root, session_id)
@@ -350,6 +324,7 @@ def _close_session(
     host_anchor: dict | None = None,
     ended_at: str | None = None,
     provenance_started_at: str | None = None,
+    verified_stops: dict[tuple[int, str], dict] | None = None,
 ) -> dict[str, Any]:
     root = Path(project_root)
     prune_trace_tmp(root)
@@ -402,6 +377,21 @@ def _close_session(
         stopped = result["stopped"]
         kept = result["kept"]
         candidates = [*result["candidates"], *result["unresolved"]]
+    elif live is not None:
+        live_by_pid = {row.pid: row for row in live if not row.state.startswith("Z")}
+        keep_kinds = _keep_kinds(root)
+        for workload in owned:
+            identity = (workload.pid, workload.started_at)
+            current = live_by_pid.get(workload.pid)
+            if current and current.started_at == workload.started_at:
+                observed = {"pid": workload.pid, "started_at": workload.started_at,
+                            "kind": workload.kind, "command": workload.command}
+                if workload.keep_requested or workload.kind in keep_kinds:
+                    kept.append(observed)
+                else:
+                    candidates.append(observed)
+            elif receipt := (verified_stops or {}).get(identity):
+                stopped.append(receipt)
     mark = sidecar.get("footprint_mark") or {}
     captured_end = ended_at or datetime.now(timezone.utc).isoformat()
     if measure_footprint:
@@ -417,7 +407,7 @@ def _close_session(
                          stored_tmp if "tmp_dirs" in document else default_tmp_dirs())
         before_caches = mark.get("caches") or {}
         for path in document.get("late_cache_paths", []):
-            before_caches[path] = {"reason": "Cache size was first recorded after SessionStart"}
+            before_caches[path] = {"reason": "Cache size was first recorded after the session started"}
         tmp_baseline = mark.get("tmp_baseline") or {}
         tmp_sizes = tmp_baseline.get("sizes") if isinstance(tmp_baseline, dict) else None
         if not isinstance(tmp_sizes, dict):
@@ -444,7 +434,7 @@ def _close_session(
         outside = document.get("outside_project") or footprint_report([])
         disk_extra = 0
     if metrics is None:
-        remaining = {row["pid"] for row in [*kept, *result.get("unresolved", [])]} if stop else set()
+        remaining = {row["pid"] for row in [*kept, *(result.get("unresolved", []) if stop else candidates)]}
         disk_baseline = document["baseline"]["metrics"].get("disk_bytes", 0)
         point = capture_point(owned_pids=sorted(remaining), disk_bytes=disk_baseline + (disk_extra or 0))
     else:
@@ -482,24 +472,7 @@ def resolve(project_root: Path, requested: str | None):
         raise ValueError("Project is not Trace-configured or is opted out")
     rows = list_processes()
     identifier, aliases, anchor = cli_identity(root, requested, rows)
-    if requested and not env_id() and deferred_start.can_attach(root, requested):
-        aliases = [value for value in dict.fromkeys([identifier, *aliases]) if value != requested]
-        identifier = requested
     return root, identifier, aliases, anchor, rows
-
-
-def hook_owned_and_live(root: Path, identifier: str, rows) -> bool:
-    """True while a hook-opened session's host (anchor or its parent) is still running."""
-    try:
-        document = read_session(root, identifier)
-    except (OSError, ValueError, KeyError, SchemaError):
-        return False
-    anchor = document.get("host_anchor")
-    if document.get("ended_at") or document.get("late_open") or not isinstance(anchor, dict):
-        return False
-    return any(isinstance(identity, dict) and any(
-        anchor_matches(row, identity, check_group=False) and not row.state.startswith("Z") for row in rows)
-        for identity in (anchor, anchor.get("parent")))
 
 
 def ensure_window(root, identifier, anchor, rows, *, project_id=None, agent="unknown", cache_paths=None):
@@ -510,250 +483,6 @@ def ensure_window(root, identifier, anchor, rows, *, project_id=None, agent="unk
     if missing and document.get("late_open"):
         print(LATE_WARNING, file=sys.stderr)
     return document
-
-
-# Start and close Trace windows at host lifecycle boundaries.
-
-def read_payload() -> dict:
-    """Read one JSON object without waiting for hosts that leave stdin open."""
-    if sys.stdin.isatty():
-        return {}
-    fd = sys.stdin.fileno()
-    data = bytearray()
-    while select.select([fd], [], [], 0.05)[0]:
-        chunk = os.read(fd, 65536)
-        if not chunk:
-            break
-        data.extend(chunk)
-        try:
-            parsed = json.loads(data)
-        except (ValueError, UnicodeError):
-            continue
-        return parsed if isinstance(parsed, dict) else {}
-    return {}
-
-
-def project_for(payload: dict) -> tuple[Path, Path]:
-    cwd = os.environ.get("TRACE_PROJECT") or payload.get("cwd") or Path.cwd()
-    work = Path(cwd).expanduser().resolve()
-    root = trace_project_root(work)
-    roots = payload.get("workspace_roots")
-    if not payload.get("cwd") and not os.environ.get("TRACE_PROJECT") and isinstance(roots, list) and len(roots) == 1:
-        workspace = Path(roots[0]).expanduser().resolve()
-        return trace_project_root(workspace), workspace
-    return root, work
-
-
-def effective_host(configured: str, payload: dict) -> str:
-    if payload.get("cursor_version"):
-        return "cursor"
-    # Codex deliberately exports CLAUDE_PLUGIN_ROOT for compatibility. Old
-    # marketplace copies can still pass --host claude under that runtime.
-    if os.environ.get("CODEX_THREAD_ID") or os.environ.get("PLUGIN_ROOT"):
-        return "codex"
-    return configured or os.environ.get("TRACE_HOST") or "unknown"
-
-
-def _defer_to_project_adapter(root: Path, adapter: Path, host: str) -> bool:
-    """A global adapter yields when this host's project hook config already runs the project-local adapter."""
-    local = root / ".trace" / "hooks"
-    if adapter.resolve().is_relative_to(local.resolve()) if local.exists() else False:
-        return False
-    try:
-        from .host_profiles import load_host_profiles
-        hook_path = load_host_profiles().get(host, {}).get("hook_path")
-    except (OSError, ValueError, KeyError):
-        return False
-    if not hook_path:
-        return False
-    config = root / hook_path
-    for path in (config, config.with_name(config.stem + ".local" + config.suffix)):
-        try:
-            if str(local) in path.read_text(encoding="utf-8") or str(local.resolve()) in path.read_text(encoding="utf-8"):
-                return True
-        except OSError:
-            continue
-    return False
-
-
-def start(payload: dict, configured_host: str, adapter: Path | None = None) -> dict:
-    captured_at = datetime.now(timezone.utc).isoformat()
-    root, work = project_for(payload)
-    host = effective_host(configured_host, payload)
-    ids = payload_ids(payload)
-    explicit = (ids[0] if ids else "") or env_id()
-    configured = skills_may_act(root)
-    if not configured:
-        if not explicit or (root / ".trace" / "opt-out").is_file():
-            return {}
-        eligible = deferred_start.eligible_roots(work, host)
-        if not eligible:
-            return {}
-        rows = list_processes()
-        anchor, _ = process_context(rows)
-        if not deferred_start.capture(work, eligible, explicit, host, captured_at, rows, anchor):
-            return {}
-        identifier = explicit
-        rendered = format_wake_hook_output(
-            "Trace captured a process baseline. When working in a configured child project, "
-            "use Trace MCP to inspect the session and project guidance from that project "
-            f"(session_id={shlex.quote(identifier)}).")
-    else:
-        if not host_enabled(root, host):
-            return {}
-        if adapter is not None and _defer_to_project_adapter(root, adapter, host):
-            return {}
-        rows = list_processes()
-        anchor, fallback = process_context(rows)
-        identifier = explicit or fallback
-        if explicit:
-            bind_host(root, fallback, explicit)
-        cache_paths = [str(path) for path in cache_paths_from_json({"cache_paths": payload.get("cache_paths", [])})]
-        document = open_session(root, session_id=identifier, project_id=root.name, agent=host,
-                                process_rows=rows, captured_at=captured_at, late_open=not bool(explicit),
-                                host_anchor=anchor, require_host_link=True, cache_paths=cache_paths, reopen=True)
-        close_abandoned(root, exclude=identifier, cutoff=captured_at)
-        consumed = consume_pending(root, include_unscoped=True)
-        if consumed:
-            record_pass(root, drained=consumed, host=host, source="session-start")
-        rendered = format_wake_hook_output(session_cue(identifier, late=bool(document.get("late_open"))))
-    session_env = {"TRACE_SESSION_ID": identifier}
-    if host == "cursor":
-        rendered["env"] = session_env
-    elif host == "claude" and os.environ.get("CLAUDE_ENV_FILE"):
-        try:
-            path = Path(os.environ["CLAUDE_ENV_FILE"])
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "a", encoding="utf-8") as handle:
-                if stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
-                    handle.writelines(f"export {key}={shlex.quote(value)}\n" for key, value in session_env.items())
-        except OSError:
-            pass
-    context = rendered.get("additional_context") or rendered.get("hookSpecificOutput", {}).get("additionalContext")
-    if configured and isinstance(context, str):
-        record_cli_usage(root, identifier, "session-start-hook", len(context.encode("utf-8")), 0)
-    return rendered
-
-
-def enqueue(payload: dict, configured_host: str, event: str, adapter: Path) -> None:
-    root, work = project_for(payload)
-    name = hook_event(payload, event)
-    host = effective_host(configured_host, payload)
-    ids = payload_ids(payload)
-    identifier = (ids[0] if ids else "") or env_id()
-    if (root / ".trace" / "opt-out").is_file():
-        return
-    if not (root / ".trace").is_dir():
-        if not identifier:
-            return
-        routed = deferred_start.route(work, identifier, host, ending=is_end({"event": name}))
-        if routed is None or not skills_may_act(routed):
-            return
-        root = routed
-    elif _defer_to_project_adapter(root, adapter, host):
-        return
-    if not host_enabled(root, host):
-        return
-    local_adapter = adapter.resolve().is_relative_to(root / ".trace" / "hooks")
-    if local_adapter and configured_host:
-        host = configured_host
-    anchor, fallback = (None, "")
-    if not identifier:
-        anchor, fallback = process_context(list_processes(timeout=HOOK_PROCESS_PROBE_TIMEOUT_SECONDS))
-        if session_file(root, fallback).is_file():
-            identifier = fallback
-    if identifier and identifier not in ids:
-        ids.append(identifier)
-    stamp = datetime.now(timezone.utc).isoformat()
-    meta = {"hook_event_name": name}
-    if identifier:
-        meta["session_id"] = identifier
-    if isinstance(payload.get("cwd"), str):
-        meta["cwd"] = str(work)
-    record = {"schema_version": 1, "kind": "hook", "event": name, "host": host,
-              "project": str(root), "enqueued_at": stamp, "meta": meta, "local_adapter": local_adapter}
-    managed = skills_may_act(root) and (is_end(record) or is_checkpoint(record)) and bool(identifier)
-    if managed:
-        record["lifecycle"] = True
-    if not managed:
-        _record_hook(root, record)
-        return
-    if not fallback:
-        anchor, fallback = process_context(list_processes(timeout=HOOK_PROCESS_PROBE_TIMEOUT_SECONDS))
-    cumulative, delta = usage_fields(payload)
-    data = {"usage": cumulative or delta}
-    transcript = payload.get("transcript_path") or payload.get("transcriptPath")
-    if isinstance(transcript, str):
-        data["transcript_path"] = transcript
-    duration = payload.get("duration_ms", payload.get("durationMs"))
-    cutoff = None
-    if type(duration) is int and duration > 0:
-        try:
-            cutoff = (parse_stamp(stamp) - timedelta(milliseconds=duration)).isoformat()
-        except OverflowError:
-            pass
-    packet = {"project": str(root), "work": str(work), "ids": [*ids, fallback],
-              "stamp": stamp, "host": host, "data": data, "anchor": anchor, "cue": record,
-              "provenance_started_at": cutoff}
-    if os.environ.get("TRACE_HOOK_SYNC") == "1":
-        finish(packet)
-        return
-    log = root / ".trace" / "tmp" / "hook-worker.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(log, os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "a", encoding="utf-8") as handle:
-        subprocess.Popen([sys.executable, str(adapter), "--worker", json.dumps(packet)],
-                         stdin=subprocess.DEVNULL, stdout=handle, stderr=handle, start_new_session=True)
-
-
-def _record_hook(root: Path, record: dict) -> bool:
-    home = Path(os.environ.get("TRACE_HOME", str(Path.home() / ".trace")))
-    if not enqueue_hook(root, home, record):
-        return False
-    try:
-        record_cue(root, session_id=record["meta"].get("session_id", ""), host=record["host"],
-                   event=record["event"], enqueued_at=record["enqueued_at"], meta=record["meta"])
-    except OSError:
-        pass
-    return True
-
-
-def finish(packet: dict) -> dict:
-    root = Path(packet["project"])
-    if not skills_may_act(root) or not host_enabled(root, packet["host"]):
-        return {}
-    cue = packet["cue"]
-    _record_hook(root, cue)
-    identifier, *aliases = packet["ids"]
-    tokens, samples = read_host_session(packet["data"], Path(packet["work"]), packet["host"], identifier)
-    options = dict(tokens=tokens, transcript_samples=samples, agent=packet["host"],
-                   local_adapter=cue.get("local_adapter", False))
-    checkpoint = is_checkpoint(cue)
-    if checkpoint:
-        result = checkpoint_usage(root, identifier, stamp=packet["stamp"], host_anchor=packet["anchor"],
-                                  open_missing=True, **options)
-    else:
-        result = close_session(root, session_id=identifier, aliases=aliases, host_anchor=packet["anchor"],
-                               ended_at=packet["stamp"], provenance_started_at=packet["provenance_started_at"],
-                               **options)
-    handled = consume_pending(root, session_ids={identifier, *aliases}, before=parse_stamp(packet["stamp"]),
-                              checkpoint_only=checkpoint)
-    if handled:
-        record_pass(root, session_ids=[identifier], drained=handled, host=packet["host"],
-                    source="stop-checkpoint" if checkpoint else "session-end")
-    if not checkpoint and result.get("ended_at"):
-        deferred_start.discard(root, identifier, packet["host"])
-    return result
-
-
-def diagnose(exc: Exception) -> None:
-    # Hook diagnostics contain the failure type only, never host payload or transcript text.
-    try:
-        root, _ = project_for({})
-        if (root / ".trace").is_dir():
-            append_diagnostic(root, f"lifecycle hook failed: {type(exc).__name__}")
-    except OSError:
-        pass
 
 
 def _session_documents(root: Path):
@@ -809,11 +538,8 @@ def close_abandoned(root: Path, *, exclude: str | None = None, cutoff: str | Non
                     continue
                 tokens, samples = read_host_session({}, root, current.get("agent", "unknown"), identifier)
                 _close_session(root, session_id=identifier, ended_at=cutoff, tokens=tokens,
-                               transcript_samples=samples,
-                               late_close_reason="The recorded host process exited without SessionEnd")
-            handled = consume_pending(root, session_ids={identifier}, before=parse_stamp(cutoff))
-            if handled:
-                record_pass(root, session_ids=[identifier], drained=handled, source="late-session-end")
+                               transcript_samples=samples, stop=False,
+                               late_close_reason="The agent did not finish the Trace session")
         except (KeyError, OSError, TypeError, ValueError, SchemaError):
             continue
 

@@ -183,7 +183,7 @@ struct TraceBeaconGlyph: View {
 }
 
 /// Minimalist circuit node connector replacing generic bolt ⚡️.
-/// Symbolizes binding Trace hygiene hooks into the project.
+/// Symbolizes binding Trace instructions into the project.
 struct TraceInitializeGlyph: View {
     var size: CGFloat = 13
     var color: Color = TraceColor.onBrand

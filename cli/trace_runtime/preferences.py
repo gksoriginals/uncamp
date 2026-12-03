@@ -214,7 +214,7 @@ def read_mode(project_root: Path | str) -> Mode:
 
 
 def host_enabled(project_root: Path | str, host: str) -> bool:
-    """Check a project's configured hook hosts; missing legacy settings allow all hosts."""
+    """Check a project's configured agent hosts; missing legacy settings allow all hosts."""
     agents = load_preferences(project_root).get("agents")
     if agents is None:
         return True
@@ -246,7 +246,7 @@ def keep_workload_kind(project_root: Path | str, kind: str) -> Path:
 
 
 # Per-project Trace mode: default (explicit approval required) vs record_only.
-# SessionEnd still stops eligible session-owned processes in either mode.
+# Agents finish their own workloads in either mode.
 
 
 def find_project_root(start: Path | str) -> Path | None:

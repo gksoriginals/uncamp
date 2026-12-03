@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""full_pass.py drains hooks and lists items without enacting."""
+"""full_pass.py reviews setup cues and lists items without enacting."""
 
 from __future__ import annotations
 
@@ -27,10 +27,10 @@ class FullPassTests(unittest.TestCase):
             proj.mkdir()
             (proj / ".trace").mkdir()
             write_preferences(proj, mode="default", configured=True)
-            row = {"schema_version": 1, "kind": "hook", "event": "setup-file-change",
+            row = {"schema_version": 1, "kind": "setup-cue", "event": "setup-file-change",
                    "host": "test", "project": str(proj), "enqueued_at": "2026-01-01T00:00:00Z",
                    "meta": {"changed_path": "compose.yaml", "session_id": "s1"}}
-            (home / "hook-queue.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+            (proj / ".trace/pending-cues.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
             env = dict(os.environ, TRACE_HOME=str(home), PYTHONPATH=str(ROOT))
             completed = subprocess.run([sys.executable, str(SCRIPT), "--json", "--project-root", str(proj)],
                                        capture_output=True, text=True, check=False, env=env, cwd=str(ROOT))
@@ -49,14 +49,14 @@ class FullPassTests(unittest.TestCase):
             write_preferences(proj, mode="default", configured=True)
             row = {
                 "schema_version": 1,
-                "kind": "hook",
-                "event": "stop",
+                "kind": "setup-cue",
+                "event": "setup-file-change",
                 "host": "test",
                 "project": str(proj),
                 "enqueued_at": "2026-01-01T00:00:00Z",
                 "meta": {},
             }
-            (home / "hook-queue.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+            (proj / ".trace/pending-cues.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
             env = dict(os.environ)
             env["TRACE_HOME"] = str(home)
             env["PYTHONPATH"] = str(ROOT)
@@ -72,8 +72,8 @@ class FullPassTests(unittest.TestCase):
             payload = json.loads(completed.stdout)
             self.assertTrue(payload["ok"])
             self.assertEqual(payload["mode"], "default")
-            self.assertEqual(len(payload["hooks_drained"]), 1)
-            self.assertFalse((home / "hook-queue.jsonl").exists())
+            self.assertEqual(len(payload["setup_cues"]), 1)
+            self.assertIn('"status": "handled"', (proj / ".trace/pending-cues.jsonl").read_text())
             self.assertIn("not permission", payload["next"].lower())
             self.assertIn("explicit yes for the exact change", payload["next"].lower())
             self.assertIn("recheck exact identity", payload["next"].lower())

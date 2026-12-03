@@ -12,7 +12,7 @@ from _runtime_path import ensure_trace_runtime  # noqa: E402
 
 ensure_trace_runtime()
 
-from trace_runtime.hook_lifecycle import LATE_WARNING, _open_session, resolve
+from trace_runtime.session_lifecycle import LATE_WARNING, _open_session, resolve
 from trace_runtime.core import SchemaError, atomic_write_text, exclusive_lock  # noqa: E402
 from trace_runtime.session import read_session, session_file, workloads_file  # noqa: E402
 
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         for note in notes:
             current = live.get(note["pid"])
             if not rows:
-                # The agent's shell cannot read the process table; SessionEnd verifies the pid.
+                # Without a process table reading, the note cannot verify the PID.
                 note["unverified"] = True
                 continue
             if current and not note["started_at"]:

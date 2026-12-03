@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from trace_runtime.hook_queue import enqueue_setup_review, list_pending_for_project
+from trace_runtime.record_queue import enqueue_setup_review, consume_pending
 from trace_runtime.preferences import write_preferences
 
 
@@ -23,11 +23,12 @@ class SetupChangeCueTests(unittest.TestCase):
             write_preferences(root, mode="default", configured=True)
             secret_file = root / "Dockerfile"
             secret_file.write_text("TOKEN=must-not-be-copied\n", encoding="utf-8")
-            fake_home = Path(tmp) / "home"
-            enqueue_setup_review(root, changed_path="Dockerfile", host="test", session_id="s1", home=fake_home)
-            enqueue_setup_review(root, changed_path="Dockerfile", host="test", session_id="s1", home=fake_home)
-            enqueue_setup_review(root, changed_path="compose.yaml", host="test", session_id="s1", home=fake_home)
-            rows = list_pending_for_project(root, home=fake_home)
+            enqueue_setup_review(root, changed_path="Dockerfile", host="test", session_id="s1")
+            enqueue_setup_review(root, changed_path="Dockerfile", host="test", session_id="s1")
+            enqueue_setup_review(root, changed_path="compose.yaml", host="test", session_id="s1")
+            rows = consume_pending(root)
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(consume_pending(root), [])
             self.assertEqual({row["meta"]["changed_path"] for row in rows}, {"Dockerfile", "compose.yaml"})
             self.assertTrue(all("must-not-be-copied" not in json.dumps(row) for row in rows))
             self.assertTrue(all(row["event"] == "setup-file-change" for row in rows))
@@ -40,7 +41,7 @@ class SetupChangeCueTests(unittest.TestCase):
             write_preferences(root, mode="default", configured=True)
             for path in ("/etc/hosts", "../outside", ".trace/memory", "nested/.trace/memory"):
                 with self.subTest(path=path), self.assertRaises(ValueError):
-                    enqueue_setup_review(root, changed_path=path, home=Path(tmp) / "home")
+                    enqueue_setup_review(root, changed_path=path)
 
     def test_cli_refuses_unconfigured_and_symlink_escape(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

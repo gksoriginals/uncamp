@@ -96,7 +96,7 @@ def _thread_lock(path: Path) -> threading.Lock:
 
 @contextmanager
 def exclusive_lock(target: Path, *, timeout: float | None = None):
-    """Hold the target lock, optionally bounding a foreground hook's wait."""
+    """Hold the target lock, with an optional timeout."""
     path = lock_path(target)
     path.parent.mkdir(parents=True, exist_ok=True)
     thread_lock = _thread_lock(path)
@@ -679,8 +679,6 @@ def validate_index(document: dict) -> dict:
 
 MIN_HEALTH_WINDOW_SECONDS = 15
 HOOK_DEDUPE_BUCKET_SECONDS = 2
-HOOK_PROCESS_PROBE_TIMEOUT_SECONDS = 0.2
-HOOK_QUEUE_LOCK_TIMEOUT_SECONDS = 0.15
 STOP_GRACE_SECONDS = 0.4
 START_FOOTPRINT_BUDGET_SECONDS = 2.0
 END_FOOTPRINT_BUDGET_SECONDS = 3.0
@@ -692,8 +690,6 @@ TRACE_TMP_LOG_MAX_BYTES = 256 * 1024
 BRIEF_STDOUT_BYTES = 4096
 FORMATS_TOPIC_STDOUT_BYTES = 2048
 COMPACT_STDOUT_BYTES = 1024
-# SessionStart context stays in every later model turn, so it has its own cap.
-WAKE_CONTEXT_BYTES = 512
 SESSION_SMOKE_STDOUT_BYTES = 8 * 1024
 
 NOISE = {

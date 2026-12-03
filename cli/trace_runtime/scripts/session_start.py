@@ -19,7 +19,7 @@ from _runtime_path import ensure_trace_runtime  # noqa: E402
 ensure_trace_runtime()
 
 from trace_runtime.storage import cache_paths_from_json  # noqa: E402
-from trace_runtime.hook_lifecycle import ensure_window, resolve  # noqa: E402
+from trace_runtime.session_lifecycle import ensure_window, resolve  # noqa: E402
 from trace_runtime.core import SchemaError  # noqa: E402
 
 

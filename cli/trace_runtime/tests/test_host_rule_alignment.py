@@ -12,12 +12,6 @@ sys.path.insert(0, str(REPO / "cli"))
 
 from trace_runtime import cli_contract
 
-LEGACY = "Resources present in the task baseline are not task-owned; leave them alone unless the user explicitly directs that exact change."
-REQUIRED = (
-    "Research can establish a recommendation, not permission.",
-    "explicit yes for the exact action",
-    "“Would retire”",
-)
 RULE_BLOCK = re.compile(
     r"<!-- trace-rule:start(?: v=[^>]*)? -->(.*?)<!-- trace-rule:end -->", re.S
 )
@@ -94,21 +88,17 @@ class HostRuleAlignmentTests(unittest.TestCase):
                 with self.subTest(relative=relative):
                     self.assertEqual(blocks(target.read_text(encoding="utf-8")), [canonical])
 
-    def test_installed_host_rules_agree_on_user_directed_baseline_policy(self) -> None:
-        sources = (
-            "agent-rules/project-rule.md",
-            "plugins/trace/hosts/rules-src/agents-plugin.md",
-            "plugins/trace/hosts/rules-src/project-cursor.mdc",
-            ".agents/plugins/trace/rules/AGENTS.md",
-            ".agents/plugins/trace/skills/trace_runtime/agent-rules/project-rule.md",
-            ".agents/skills/trace_runtime/agent-rules/project-rule.md",
-        )
-        for relative in sources:
-            text = read(relative)
-            with self.subTest(relative=relative):
-                for phrase in REQUIRED:
-                    self.assertIn(phrase, text)
-                self.assertIn(LEGACY, text)
+    def test_rule_points_to_session_end_before_reply(self) -> None:
+        rule = read("agent-rules/project-rule.md").strip()
+        self.assertEqual(len(rule.splitlines()), 1)
+        self.assertIn("before your final answer", rule)
+        self.assertIn("trace-session-end", rule)
+
+    def test_session_end_skill_preserves_retirement_boundaries(self) -> None:
+        skill = read("skills/trace-session-end/SKILL.md")
+        for clause in ("Leave baseline, shared, and uncertain resources alone",
+                       "get explicit approval for the exact retirement", "macOS Trash", "Would retire"):
+            self.assertIn(clause, skill)
 
 
 if __name__ == "__main__":

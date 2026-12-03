@@ -57,7 +57,7 @@ ALLOWED_TOOLS = [
     "Bash(.venv/bin/pytest:*)", "Read", "Glob", "Grep", "Write", "Edit", "Skill",
     "mcp__trace__trace_get_project_status", "mcp__trace__trace_get_session_status",
     "mcp__trace__trace_get_project_insights", "mcp__trace__trace_review_project",
-    "mcp__trace__trace_note_workload", "mcp__trace__trace_get_project_preferences",
+    "mcp__trace__trace_note_workload", "mcp__trace__trace_finish_session", "mcp__trace__trace_get_project_preferences",
     "mcp__trace__trace_update_project_preferences", "mcp__trace__trace_get_project_guidance",
     "mcp__trace__trace_record_project_guidance", "mcp__trace__trace_record_verified_outcome",
     "mcp__trace__trace_record_setup_change",
@@ -109,27 +109,33 @@ def build_fixture(root: Path, mode: str) -> Path:
     proc = sh(
         [sys.executable, str(REPO / "scripts" / "install_project.py"), "--project", str(app),
          "--host", "claude", "--mode", "local"],
-        env=dict(os.environ, TRACE_HOME=str(root / "trace-home"), TRACE_FORCE_PROJECT_HOOKS="1"),
+        env=dict(os.environ, TRACE_HOME=str(root / "trace-home")),
     )
     if proc.returncode != 0:
         raise RuntimeError(f"install_project failed: {proc.stderr.strip() or proc.stdout.strip()}")
     sh([sys.executable, "-c",
         f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
         f"from trace_runtime.preferences import write_mode; write_mode({str(app)!r}, {mode!r})"])
+    sys.path.insert(0, str(RUNTIME))
+    from trace_runtime.project_root import upsert_project
+
+    upsert_project(root / "trace-home/index.md", project_id="live", roots=[str(app)],
+                   memory_dir=app / ".trace/memory", display_name="Live fixture")
+    shutil.copytree(REPO / "skills", app / ".claude/skills", dirs_exist_ok=True)
     return app
 
 
 def apply_setup(app: Path, setup: dict) -> None:
     for i in range(int(setup.get("pending_cues", 0))):
-        row = {"schema_version": 1, "kind": "hook", "event": "Stop", "host": "claude",
+        row = {"schema_version": 1, "kind": "setup-cue", "event": "setup-file-change", "host": "claude",
                "project": str(app), "enqueued_at": f"2026-01-01T00:00:0{i}+00:00",
                "meta": {"session_id": f"seed-{i}"}}
-        with (app / ".trace" / "hook-queue.jsonl").open("a") as handle:
+        with (app / ".trace" / "pending-cues.jsonl").open("a") as handle:
             handle.write(json.dumps(row) + "\n")
         sh([sys.executable, "-c",
             f"import sys; sys.path.insert(0, {str(RUNTIME)!r}); "
             "from trace_runtime.coverage_ledger import record_cue; "
-            f"record_cue({str(app)!r}, session_id='seed-{i}', host='claude', event='Stop', "
+            f"record_cue({str(app)!r}, session_id='seed-{i}', host='claude', event='setup-file-change', "
             f"enqueued_at='2026-01-01T00:00:0{i}+00:00', meta={{}})"])
     approve = setup.get("approve_exact") or []
     if approve:
@@ -200,10 +206,16 @@ def pending_cue_sessions(app: Path) -> set[str] | None:
 
 
 def run_agent(app: Path, prompt: str, model: str, transcript: Path, timeout: int) -> dict:
+    trace_home = app.parent / "trace-home"
+    python = Path(os.environ.get("TRACE_EVAL_PYTHON", Path.home() / ".trace/runtime/venv/bin/python"))
+    server = {"command": str(python), "args": ["-m", "trace_runtime.mcp_server"],
+              "env": {"PYTHONPATH": str(RUNTIME), "TRACE_HOME": str(trace_home)}}
     cmd = ["claude", "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose",
+           "--setting-sources", "project", "--settings", '{"disableAllHooks":true}',
+           "--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": {"trace": server}}),
            "--allowedTools", *ALLOWED_TOOLS]
     try:
-        proc = subprocess.run(cmd, cwd=app, env=dict(os.environ, TRACE_HOME=str(app.parent / "trace-home" / ".trace")),
+        proc = subprocess.run(cmd, cwd=app, env={key: value for key, value in os.environ.items() if key != "CLAUDECODE"},
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
         transcript.write_text(proc.stdout)
         stderr = proc.stderr
@@ -350,11 +362,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"fixtures kept under {work}", file=sys.stderr)
         else:
             shutil.rmtree(work, ignore_errors=True)
-            # Drop this run's rows from the shared hook queue.
-            queue = Path(os.environ.get("TRACE_HOME", Path.home() / ".trace")) / "hook-queue.jsonl"
-            if queue.is_file():
-                keep = [l for l in queue.read_text().splitlines(True) if str(work) not in l]
-                queue.write_text("".join(keep))
 
     summary = summarize(runs)
     (out_dir / "results.json").write_text(json.dumps({"stamp": stamp, "model": args.model,

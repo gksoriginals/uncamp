@@ -8,7 +8,8 @@ Trace exposes one agent-facing data interface: its local stdio MCP server. Skill
 | --- | --- |
 | `trace_get_project_status` | Current project mode, preferences and Item / Actions records |
 | `trace_get_session_status` | Current or named session record and usage summary |
-| `trace_note_workload` | Record a PID and verified process identity for host SessionEnd handling; never stops it |
+| `trace_finish_session` | Close the current record after agent-managed cleanup |
+| `trace_note_workload` | Record a PID and verified process identity for review by the agent |
 | `trace_get_project_insights` | Current project outcomes and resource insights |
 | `trace_review_project` | Review current records, coverage, queued setup cues and reconciliation hints |
 | `trace_get_project_preferences` | Read project preferences |
@@ -26,13 +27,13 @@ All project tools require the exact registered project root. A project that is u
 
 ## Host configuration
 
-Every host runs one shared runtime at `~/.trace/runtime`: the `trace_runtime` package and its own uv-built venv. The server command is `~/.trace/runtime/venv/bin/python -m trace_runtime.mcp_server` with `PYTHONPATH=~/.trace/runtime`, so nothing is resolved on each start. Codex and Cursor get that entry in their native MCP config. Claude Code gets it inside the Trace plugin (`trace@trace-local`), together with the skills and hooks; there is no `~/.claude.json` entry, and the plugin's tools appear as `mcp__plugin_trace_trace__*`. Host skill bundles and the runtime omit the `tracectl` executable and legacy helper scripts; the native app and installer CLI is installed separately. `uv` is required to build the runtime; if it cannot be built, installation fails before host skills or rules are written. Uninstall removes only the Trace-owned entry and preserves other host servers and settings.
+Every host runs one shared runtime at `~/.trace/runtime`: the `trace_runtime` package and its own uv-built venv. The server command is `~/.trace/runtime/venv/bin/python -m trace_runtime.mcp_server` with `PYTHONPATH=~/.trace/runtime`, so nothing is resolved on each start. Codex and Cursor get that entry in their native MCP config. Claude Code gets it inside the Trace plugin (`trace@trace-local`), together with the skills; there is no `~/.claude.json` entry, and the plugin's tools appear as `mcp__plugin_trace_trace__*`. Host skill bundles and the runtime omit the `tracectl` executable and legacy helper scripts; the native app and installer CLI is installed separately. `uv` is required to build the runtime; if it cannot be built, installation fails before host skills or rules are written. Uninstall removes only the Trace-owned entry and preserves other host servers and settings.
 
 The registration is shared by the host's desktop and terminal client when they read the same native config. Codex, Cursor and Claude Code are the currently supported/tested hosts. Other hosts must not be described as supported for Trace MCP until their native registration and live evaluation pass.
 
 ## Lifecycle boundary
 
-SessionStart and SessionEnd hooks execute outside agent MCP calls. Their small host adapters call the shared lifecycle runtime directly to open/close sessions, capture baselines and stop eligible session-owned processes. SessionStart context points the agent to `trace_note_workload` for workload bookkeeping. Agent-invoked Trace operations do not call `tracectl`.
+Coding agents use project instructions and skills to decide when to call Trace MCP. Workload notes capture process identity. After native cleanup and outcome recording, the agent calls `trace_finish_session`. It closes the record without signaling any workload.
 
 The native Trace app keeps its JSON `tracectl` contract for installer, app projection and app preference operations. `tracectl` no longer dispatches helper commands used by agent skills. See [CLI contract](cli-contract.md) for the app boundary.
 

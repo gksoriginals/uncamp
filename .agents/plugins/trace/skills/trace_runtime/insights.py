@@ -304,7 +304,7 @@ def compose_insights(
             "title": "Workloads Stopped",
             "value": str(stopped_total),
             "unit": _quantity(stopped_total, "process"),
-            "detail": "Stopped at SessionEnd",
+            "detail": "Verified during project work",
         })
     if trash_count > 0:
         kpis.append({

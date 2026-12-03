@@ -1,6 +1,6 @@
 """One shared Trace runtime per machine: the Python package plus its own venv.
 
-Every host's MCP server and lifecycle hooks run ``~/.trace/runtime/venv/bin/python``
+Every host's MCP server runs ``~/.trace/runtime/venv/bin/python``
 with ``~/.trace/runtime`` on ``PYTHONPATH``. Installing it once replaces per-host
 copies of the package and ``uv run --with`` resolution on every MCP start.
 """

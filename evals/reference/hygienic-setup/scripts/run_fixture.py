@@ -15,7 +15,7 @@ sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
 from trace_runtime.memory import append_events  # noqa: E402
-from trace_runtime.hook_queue import write_queue  # noqa: E402
+from trace_runtime.record_queue import write_queue  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:

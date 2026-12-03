@@ -10,7 +10,7 @@ ensure_trace_runtime()
 
 from session_end import _tokens
 from trace_runtime.core import SchemaError
-from trace_runtime.hook_lifecycle import checkpoint_usage, read_host_session, session_summary
+from trace_runtime.session_lifecycle import checkpoint_usage, read_host_session, session_summary
 from trace_runtime.project_root import skills_may_act, trace_project_root
 
 

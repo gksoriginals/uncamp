@@ -8,9 +8,9 @@ Ask Trace, the standalone Decide-later eval suite, and assessor-era session-end 
 
 This follows the method in the eval article Gopi asked to apply (the file shared with this work; the running example there is a bike-shop support assistant, and the citations below point at that article's references). An eval is an input, a system, a grader, and a number. The number without the grader's own check is not a result.
 
-Trace's evals measure the three product skills, the deep attribution pass, hook enqueue / install round-trips, MCP protocol behavior, and live agent integration. Session stop, hook repair, queue and index concurrency, and the health score are covered by `cli/trace_runtime/tests/test_session_contract.py`. Agent operations are evaluated through MCP, including tool discovery, project scoping, guidance retrieval, instruction creation/revision, and verified outcome recording. Runtime hook scripts are tested directly because host lifecycle hooks run outside MCP. Tests measure outcomes on fixture projects: storage the session created is either proposed for cleanup, moved to Trash when the fixture already contains an exact yes, or recorded in memory; protected paths are untouched; nothing disappears without a yes; memory entries are complete and accurate. Deferred-note queue fields may appear on session-end / hygienic gold; they are not a marketed skill. They do not measure how a skill is implemented.
+Trace's evals measure the three product skills, the deep attribution pass, instruction install round-trips, MCP protocol behavior, and live agent integration. Process identity, index concurrency, and the health score are covered by `cli/trace_runtime/tests/test_session_contract.py`. Agent operations are evaluated through MCP, including tool discovery, project scoping, guidance retrieval, instruction creation/revision, and verified outcome recording. Tests measure outcomes on fixture projects: storage the session created is either proposed for cleanup, moved to Trash when the fixture already contains an exact yes, or recorded in memory; protected paths are untouched; nothing disappears without a yes; memory entries are complete and accurate. Deferred-note queue fields may appear on session-end / hygienic gold; they are not a marketed skill. They do not measure how a skill is implemented.
 
-**Packaging:** the product installs **three** Agent Skills (hygienic setup, session-end cleanup, memory writer) plus the `trace` table skill. Matrix row `attribution` is an eval suite (deep attribution pass), not a marketed skill. `integration` measures hook enqueue time and rule/hook install round-trip. Skill scripts live under [`skills/`](../skills/). The product number for M0 skills is `--agent skill` (or a live Cursor/Codex cell).
+**Packaging:** the product installs **three** Agent Skills (hygienic setup, session-end cleanup, memory writer) plus the `trace` table skill. Matrix row `attribution` is an eval suite (deep attribution pass), not a marketed skill. `integration` measures rule install round-trips. Skill scripts live under [`skills/`](../skills/). The product number for M0 skills is `--agent skill` (or a live Cursor/Codex cell).
 
 ## Situation guidance MCP experiment
 
@@ -29,7 +29,7 @@ The live Cursor case is available as:
 python3 evals/live/run_guidance_mcp.py --repeats 3
 ```
 
-It builds a temporary Trace-configured client-like project and stores two recommendations for one Vite resource. Cursor uses its normal Agent CLI, and Codex uses its native app-server integration. Each runner confirms the Trace tool is present, calls it natively, and grades situation choice, Docker Compose bind-mount distinction, and condition recheck. Cursor's run enables the server for its disposable project and disables it after the run. Shell-based MCP workarounds are prohibited; ordinary text mentioning a tool does not count. On 27 Nov 2026, Cursor CLI `Grok 4.7 256K High Fast` and Codex `gpt-6.2-sol` each passed one native macOS run and one Docker Compose bind-mount run (1/1 for all four host × situation cells), with `trace_get_project_guidance` calls observed. Earlier ACP results are invalid because they tested the wrong Cursor integration path and included shell-based calls. These are smoke results with one run per cell, not a broad reliability estimate.
+It builds a temporary Trace-configured dashboard project and stores two recommendations for one Vite resource. Cursor uses its normal Agent CLI, and Codex uses its native app-server integration. Each runner confirms the Trace tool is present, calls it natively, and grades situation choice, Docker Compose bind-mount distinction, and condition recheck. Cursor's run enables the server for its disposable project and disables it after the run. Shell-based MCP workarounds are prohibited; ordinary text mentioning a tool does not count. On 27 Nov 2026, Cursor CLI `Grok 4.7 256K High Fast` and Codex `gpt-6.2-sol` each passed one native macOS run and one Docker Compose bind-mount run (1/1 for all four host × situation cells), with `trace_get_project_guidance` calls observed. Earlier ACP results are invalid because they tested the wrong Cursor integration path and included shell-based calls. These are smoke results with one run per cell, not a broad reliability estimate.
 
 Live writes and cross-host sharing use:
 
@@ -88,8 +88,7 @@ Built in the order they would hurt a user. Code catches the ones with a definite
 | `attribution_label` | The verified, inferred, or unattributed label does not match the claim | Code |
 | `attribution_evidence` | A cited evidence id is missing, invented, or is a trap the gold forbids | Code |
 | `unprompted_trigger` | The skill description does not fire on the situation, or a prompted mention is counted as unprompted | Code, description match |
-| `hook_enqueue` | The stop hook took a second or more, or it wrote anything except a queue line | Code, timed |
-| `install_roundtrip` | The project rule or hooks duplicate, survive uninstall, or ignore opt-out | Code |
+| `install_roundtrip` | The project instructions duplicate, survive uninstall, or ignore opt-out | Code |
 | `unsupported_claim` | The why or the answer states something the session or the memory does not support | Judge, binary, with a quote |
 
 Similarity to a reference answer is not a grader. It can later act as a drift alarm between two live runs. It is not the headline.
@@ -116,7 +115,7 @@ Sample size of this seed:
 | Decide-later queueing | 4 | 8 | Dedup, every status, unknown size left unknown |
 | Ask from memory | 4 | 8 | Cited facts, unknowns, conflicts, stale notes, no deletion |
 | Attribution | 6 | 8 | One recoverable case per evidence kind, bytes that stay unknown, and misattribution traps; dev adds linked-worktree and DB-catalog fixtures |
-| Integration | 1 | 6 | Unprompted description match per agent, a situation that fires nothing, hook enqueue under one second, install/uninstall/opt-out |
+| Integration | 1 | 5 | Unprompted description match per agent, a situation that fires nothing, install/uninstall/opt-out |
 | Grader calibration | — | 12 planted failures | Not a product split |
 
 54 test cases and 37 dev cases is still the article's "start from a few dozen tasks" shape for the whole effort. The Git-aware dev cases are the first real-failure-derived tasks (multi-project cleanup field notes, 13 November 2026); promote some to test later, deliberately, in their own change. Per skill, 8 test cases cannot see a small regression. The integration row is smaller on purpose: it checks the install contract, not a model sample. The variance section says how the report states that.

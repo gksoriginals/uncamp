@@ -28,7 +28,7 @@ flowchart LR
     D --> E[Record the outcome]
 ```
 
-The agent brings the resource judgment. Trace connects it to the project and session, applies the relevant checks, and records what happened. Lifecycle hooks provide session cues; they do not independently classify resources or remove files. Trace does not continuously monitor the Mac.
+The agent brings the resource judgment. Trace connects it to the project and session, applies the relevant checks, and records what happened. Trace uses skills and project instructions to reach the agent during normal work and before its final reply. There are no lifecycle hooks.
 
 ## Examples
 
@@ -72,7 +72,7 @@ The app launches deep reviews through Cursor or Codex. Trace skills and lifecycl
 ## Safety and privacy
 
 - Trace works within configured project-work scope; it is not a general-purpose Mac cleaner.
-- `record_only` projects report evidence-backed, explicitly directed pre-existing changes as “Would retire” but do not retire disk or tool-managed resources. Eligible session-owned processes still stop at SessionEnd unless kept.
+- `record_only` projects report evidence-backed, explicitly directed pre-existing changes as “Would retire” but do not retire disk or tool-managed resources. The agent still stops its unkept, task-owned workloads before replying.
 - In `default`, current research supports a recommendation; removal still requires the user’s explicit yes for the exact change. Trace rechecks identity and moves files to Trash, never permanently deleting them.
 - Session-owned workloads stop by default after identity verification, unless a keep preference applies. Uncertain ownership is left for review.
 - Project records are stored locally in the project's `.trace/` directory. App settings and presentation history are stored locally on the Mac.
@@ -92,13 +92,15 @@ Or choose a host explicitly:
 ./scripts/install-skills.sh --host cursor
 ```
 
-Connect a project and configure its agent hooks:
+Connect a project and install its agent instructions.
 
 ```sh
 ./cli/trace_runtime/scripts/tracectl init --project /path/to/project --host cursor --mode local
 ```
 
-Start a coding-agent session in that project. Where supported, lifecycle hooks establish the session context. In Codex, invoke the Trace skill with `$trace` (for example, `$trace setup`); `/trace` opens the slash-command picker. Run `tracectl doctor` to check the native installation.
+Start a coding-agent session in that project. The installed rule tells the agent to log resource-producing work as it happens and use the session-end skill before its final answer. It stops verified, unkept workloads through the project's native commands, records outcomes in Trace MCP, and closes the Trace record. Use `tracectl doctor` to check the native installation.
+
+If you install the skills and MCP server separately, add the [one-line Trace rule](agent-rules/project-rule.md) to the project instructions your host reads. Use `AGENTS.md` (or an existing `AGENTS.override.md`) in Codex, `CLAUDE.md` in Claude Code, or an always-applied `.cursor/rules/trace.mdc` in Cursor. On upgrade or uninstall, Trace removes recognized legacy registrations from host settings after backing up the original files beside them.
 
 ## Learn more
 

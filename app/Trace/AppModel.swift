@@ -301,7 +301,7 @@ final class AppModel: ObservableObject {
         await store.refresh(reloadSettings: false)
     }
 
-    /// Unconfigures a project: unwires rules/hooks from the repository, removes from project index, and refreshes.
+    /// Unconfigures a project: unwires project instructions from the repository, removes from project index, and refreshes.
     func unconfigureProject(_ project: ProjectIndexRow) async {
         let root = store.projectRoot(for: project)
         do {

@@ -16,7 +16,7 @@ def stage(destination: Path) -> None:
     for relative in (
         "cli/trace_runtime", "cli/tracectl", "skills", "agent-rules",
         "scripts/install_project.py", "scripts/sync_plugins.py", "scripts/sync_rules.py", "scripts/trash_existing.py",
-        "scripts/__init__.py", "plugins/trace/trace-install.json", "plugins/trace/hooks",
+        "scripts/__init__.py", "plugins/trace/trace-install.json",
         "plugins/trace/hosts",
     ):
         source = ROOT / relative

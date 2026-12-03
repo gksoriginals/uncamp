@@ -175,7 +175,7 @@ struct InsightsSnapshot: Equatable {
         case "workloads":
             return KPI(
                 id: id, title: "Workloads Stopped", value: "0", unit: "processes",
-                detail: "Stopped at SessionEnd", symbol: "stop.circle.fill",
+                detail: "Verified during project work", symbol: "stop.circle.fill",
                 accessibility: "Session-owned workloads stopped at session end"
             )
         default:
@@ -500,7 +500,7 @@ enum InsightsComposer {
                 title: "Workloads Stopped",
                 value: stoppedTotal.formatted(),
                 unit: quantity(stoppedTotal, "process"),
-                detail: "Stopped at SessionEnd",
+                detail: "Verified during project work",
                 symbol: "stop.circle.fill",
                 accessibility: "Session-owned workloads stopped at session end"
             ))

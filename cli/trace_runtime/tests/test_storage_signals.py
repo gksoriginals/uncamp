@@ -1,4 +1,4 @@
-"""Lean SessionStart cue; storage signal helpers stay cheap."""
+"""Storage signal helpers stay cheap."""
 
 from __future__ import annotations
 
@@ -12,22 +12,9 @@ sys.path.insert(0, str(ROOT))
 
 from trace_runtime.storage import collect_find_signals, lockfile_hashes
 from trace_runtime.preferences import write_preferences
-from trace_runtime.core import WAKE_CONTEXT_BYTES
-from trace_runtime.wake import format_wake_hook_output, session_cue
 
 
-class WakeTests(unittest.TestCase):
-    def test_session_cue_is_one_fixed_line_for_every_host(self) -> None:
-        cue = session_cue("s-1")
-        self.assertEqual(len(cue.splitlines()), 1)
-        self.assertLessEqual(len(cue.encode()), WAKE_CONTEXT_BYTES)
-        self.assertIn("trace_note_workload", cue)
-        self.assertIn("keep=true", cue)
-        for word in ("inventory", "--help", "doctor", "status", "formats", "brief", "full-pass"):
-            self.assertNotIn(word, cue)
-        payload = format_wake_hook_output(cue)
-        self.assertEqual(payload["hookSpecificOutput"]["additionalContext"], payload["additional_context"])
-        self.assertEqual(format_wake_hook_output("  "), {})
+class StorageSignalTests(unittest.TestCase):
 
     def test_lockfile_hashes_does_not_walk_dependency_trees(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

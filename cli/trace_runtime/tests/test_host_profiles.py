@@ -26,9 +26,9 @@ class HostProfilePackageTests(unittest.TestCase):
             env = dict(os.environ, PYTHONPATH=str(root))
             result = subprocess.run(
                 [sys.executable, "-c", "from trace_runtime.host_profiles import load_host_profiles; "
-                 "p=load_host_profiles(); print(','.join(sorted(p))); print(','.join(p['cursor']['hook_events']))"],
+                 "p=load_host_profiles(); print(','.join(sorted(p))); print(','.join(p['cursor']['project_rules']))"],
                 cwd=root, env=env, capture_output=True, text=True, check=True,
             )
             self.assertIn("codex", result.stdout.split(","))
             self.assertIn("cursor", result.stdout.split(","))
-            self.assertIn("sessionEnd", result.stdout)
+            self.assertIn(".cursor/rules/trace.mdc", result.stdout)

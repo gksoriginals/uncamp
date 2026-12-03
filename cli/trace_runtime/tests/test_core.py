@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from trace_runtime.project_root import load_index, upsert_project
 from trace_runtime.memory import append_events, read_events, write_events_markdown
-from trace_runtime.hook_queue import upsert_items, write_queue
+from trace_runtime.record_queue import upsert_items, write_queue
 from trace_runtime.core import redact_text
 from trace_runtime.trash import fingerprint, is_never_delete
 from trace_runtime.core import SchemaError

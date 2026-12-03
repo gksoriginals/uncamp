@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Close a session: stop owned workloads, score the baseline, print a short report.
+"""Close the record after native cleanup and print a short baseline report.
 
 Tokens, when supplied, come from a JSON file or stdin: {"input": N, "output": N, "total": N}.
 ``--caches`` is a JSON file or stdin: {"cache_paths": ["/absolute/path"]}.
@@ -17,12 +17,11 @@ from _runtime_path import ensure_trace_runtime  # noqa: E402
 
 ensure_trace_runtime()
 
-from trace_runtime.hook_lifecycle import (
-    hook_owned_and_live,
+from trace_runtime.session_lifecycle import (
     LATE_WARNING, _safe_input_path, close_session, footprint_summary, resolve, session_summary,
 )  # noqa: E402
 from trace_runtime.coverage_ledger import record_pass
-from trace_runtime.hook_queue import consume_pending
+from trace_runtime.record_queue import consume_pending
 from trace_runtime.session import host_tokens, session_file
 from trace_runtime.storage import cache_paths_from_json  # noqa: E402
 from trace_runtime.core import SchemaError  # noqa: E402
@@ -74,22 +73,18 @@ def main(argv: list[str] | None = None) -> int:
         root, identifier, aliases, anchor, rows = resolve(args.project_root, args.session_id)
         if not session_file(root, identifier).is_file():
             print(LATE_WARNING, file=sys.stderr)
-        elif hook_owned_and_live(root, identifier, rows):
-            # The host's SessionEnd hook closes this session; closing it early
-            # would end the stop window before the session's workloads are done.
-            print("This session is closed by the host's SessionEnd hook; nothing to do now.")
-            return 0
         document = close_session(
             root,
             session_id=identifier,
             aliases=aliases,
+            stop=False,
             host_anchor=anchor,
             tokens=_tokens(args.tokens, shared),
             cache_paths=_cache_paths(args.caches, shared),
             setup_before=args.setup_before,
             setup_after=args.setup_after,
         )
-        handled = consume_pending(root, session_ids={identifier, *aliases})
+        handled = consume_pending(root)
         if handled:
             record_pass(root, session_ids=[identifier], drained=handled, source="session-end")
     except (SchemaError, OSError, json.JSONDecodeError, ValueError) as exc:

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .core import atomic_write_text, exclusive_lock, HOOK_DEDUPE_BUCKET_SECONDS
-from .hook_queue import append_record
+from .record_queue import append_record
 from .session import (
     counts,
     host_tokens,

@@ -268,7 +268,7 @@ def close_record(
     if document.get("late_open"):
         reason = "The session baseline was captured after work could have started"
     elif document.get("deferred_project_baseline"):
-        reason = "Project storage measurements began after SessionStart"
+        reason = "Project storage measurements began after the session started"
     elif start is None or end is None or (end - start).total_seconds() < MIN_HEALTH_WINDOW_SECONDS:
         reason = f"The measured window was shorter than {MIN_HEALTH_WINDOW_SECONDS} seconds or unavailable"
     elif document.get("late_close"):

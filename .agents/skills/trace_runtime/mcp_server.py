@@ -180,7 +180,7 @@ class PreferenceUpdate(BaseModel):
 @mcp.tool(name="trace_setup_project", title="Set up Trace for a project",
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
 def trace_setup_project(project_path: str, agent: MCPHost, mode: Literal["local", "standard"] = "local") -> ProjectLifecycleResponse:
-    """Install Trace's project rule, session hooks and project registration for the current agent.
+    """Install Trace's project rule and project registration for the current agent.
 
     This does not install or change global coding-agent plugins. Use the app's
     Setup instructions for that first-time host installation.
@@ -251,7 +251,7 @@ def trace_record_setup_change(project_path: str, changed_path: str, host: str = 
     """Queue a project-relative setup file change for agent review; reads no file and performs no action."""
     try:
         root, _, _ = _configured_project(project_path)
-        from .hook_queue import enqueue_setup_review
+        from .record_queue import enqueue_setup_review
         record = enqueue_setup_review(root, changed_path=changed_path, host=host, session_id=session_id)
         return SetupCueResponse(ok=record is not None, queued=record is not None,
                                 changed_path=(record or {}).get("meta", {}).get("changed_path"))
@@ -280,7 +280,7 @@ def trace_get_session_status(project_path: str, session_id: str | None = None) -
     """Read a project's current or named Trace session and usage summary."""
     try:
         root, _, _ = _configured_project(project_path)
-        from .hook_lifecycle import resolve
+        from .session_lifecycle import resolve
         from .session import read_session, session_file
         from .usage_tracking import latest_session_id, unattributed_cli_count
         root, identifier, _, _, _ = resolve(root, session_id)
@@ -299,13 +299,12 @@ def trace_get_session_status(project_path: str, session_id: str | None = None) -
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
 def trace_note_workload(project_path: str, pid: int, session_id: str | None = None,
                         kind: str = "process", reason: str = "", keep: bool = False) -> WorkloadReceipt:
-    """Record a live session-owned PID for host SessionEnd handling; never stops it."""
+    """Record a live session-owned PID for the agent's end-of-task review."""
     try:
         root, _, _ = _configured_project(project_path)
-        from .hook_lifecycle import _open_session, resolve
+        from .session_lifecycle import _open_session, resolve
         from .core import atomic_write_text, exclusive_lock
         from .session import read_session, session_file, workloads_file
-        from .workloads import list_processes
         root, identifier, _, anchor, processes = resolve(root, session_id)
         matches = [p for p in processes if p.pid == pid]
         if processes and not matches:
@@ -338,6 +337,42 @@ def trace_note_workload(project_path: str, pid: int, session_id: str | None = No
         raise ToolError(str(exc)) from exc
 
 
+@mcp.tool(name="trace_finish_session", title="Finish Trace session",
+          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True))
+def trace_finish_session(project_path: str, session_id: str | None = None) -> SessionStatus:
+    """Close the current Trace record after native cleanup. Does not stop workloads."""
+    try:
+        from .session_lifecycle import close_session, resolve
+        from .session import session_file
+        from .usage_tracking import unattributed_cli_count
+
+        root, _, memory = _configured_project(project_path)
+        root, identifier, aliases, anchor, live = resolve(root, session_id)
+        document = None
+        if session_file(root, identifier).is_file():
+            stops = {}
+            for event in read_events(memory):
+                if event.get("event_type") != "cleanup_outcome" or event.get("claim") != "verified":
+                    continue
+                if (event.get("agent") or {}).get("session_id") != identifier:
+                    continue
+                cleanup = event.get("cleanup") or {}
+                identity = cleanup.get("runtime_identity") or {}
+                if cleanup.get("outcome") != "stopped" or identity.get("kind") != "process":
+                    continue
+                pid, started_at = str(identity.get("id", "")), identity.get("started_at")
+                if not pid.isdecimal() or not isinstance(started_at, str):
+                    continue
+                key = (int(pid), started_at)
+                stops[key] = {**identity, "pid": key[0], "kind": event["what"]["kind"]}
+            document = close_session(root, session_id=identifier, aliases=aliases,
+                                     host_anchor=anchor, stop=False, live=live, verified_stops=stops)
+        return SessionStatus(project_path=str(root), session_id=identifier,
+                             session=document, unattributed_cli_calls=unattributed_cli_count(root))
+    except (SchemaError, OSError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
 @mcp.tool(name="trace_get_project_preferences", title="Get project preferences",
           annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def trace_get_project_preferences(project_path: str) -> PreferenceReceipt:
@@ -357,23 +392,23 @@ def trace_review_project(project_path: str, session_id: str | None = None, drain
     try:
         from .approvals import approvals_from_event, load_project_approvals
         from .coverage_ledger import coverage_summary, record_pass
-        from .hook_lifecycle import close_abandoned, resolve
-        from .hook_queue import consume_pending
+        from .session_lifecycle import close_abandoned, resolve
+        from .record_queue import consume_pending
         from .preferences import peek_reconcile, read_mode
         from .trash import open_only_copy_risks
         root, _, memory = _configured_project(project_path)
         _, identifier, _, _, _ = resolve(root, session_id)
         close_abandoned(root, exclude=identifier)
-        hooks = consume_pending(root, include_unscoped=True, review=True) if drain_cues else []
-        if hooks:
-            record_pass(root, drained=hooks, source="mcp_review", status="completed")
+        cues = consume_pending(root) if drain_cues else []
+        if cues:
+            record_pass(root, drained=cues, source="mcp_review", status="completed")
         events = read_events(memory)
         by_id = {row.get("event_id"): row for row in events}
         items = [{**row, "approvals": approvals_from_event(by_id.get(row.get("event_id")))}
                  for row in current_items(events, project_root=root)]
         return ReviewResponse(project_path=str(root), mode=read_mode(root), items=items,
                               coverage=coverage_summary(root), reconcile_hint=peek_reconcile(root),
-                              setup_cues=hooks, standing_approvals=load_project_approvals(root),
+                              setup_cues=cues, standing_approvals=load_project_approvals(root),
                               trash_only_copy_risks=open_only_copy_risks(root))
     except (SchemaError, OSError, ValueError) as exc:
         raise ToolError(str(exc)) from exc

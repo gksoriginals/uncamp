@@ -14,7 +14,7 @@ sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
-from trace_runtime.hook_queue import write_queue  # noqa: E402
+from trace_runtime.record_queue import write_queue  # noqa: E402
 from trace_runtime.trash import fingerprint, move_to_trash  # noqa: E402
 
 

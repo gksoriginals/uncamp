@@ -6,19 +6,11 @@
     "cli": "cli/trace_runtime",
     "skills": "skills",
     "rules": "agent-rules",
-    "hooks": "plugins/trace/hooks",
     "project_install": {
       "owned_paths": [
         ".trace/bin/tracectl",
-        ".trace/hooks/enqueue.py",
-        ".trace/hooks/cue_context.py",
-        ".trace/hooks/resolve_shared.py",
         ".cursor/rules/trace.mdc",
         ".claude/rules/trace.md",
-        ".claude/settings.local.json",
-        ".claude/settings.json",
-        ".cursor/hooks.json",
-        ".codex/hooks.json",
         "AGENTS.md",
         "CLAUDE.md",
         "AGENTS.local.md",
@@ -36,7 +28,6 @@
       ],
       "owned_dirs": [
         ".trace/bin",
-        ".trace/hooks",
         ".trace/skills",
         ".cursor/rules",
         ".claude/rules",
@@ -61,13 +52,6 @@
         ".codex/AGENTS.md"
       ],
       "tier": "Tier 1",
-      "hook": "codex",
-      "hook_path": ".codex/hooks.json",
-      "hook_events": [
-        "SessionStart",
-        "Stop",
-        "SessionEnd"
-      ],
       "project_rules": [
         "AGENTS.md"
       ]
@@ -86,13 +70,6 @@
         ".claude/CLAUDE.md"
       ],
       "tier": "Tier 1",
-      "hook": "claude",
-      "hook_path": ".claude/settings.json",
-      "hook_events": [
-        "SessionStart",
-        "Stop",
-        "SessionEnd"
-      ],
       "project_rules": [
         "CLAUDE.md"
       ]
@@ -110,12 +87,6 @@
       ],
       "rules": [],
       "tier": "Tier 1",
-      "hook": "cursor",
-      "hook_path": ".cursor/hooks.json",
-      "hook_events": [
-        "sessionStart",
-        "sessionEnd"
-      ],
       "project_rules": [
         ".cursor/rules/trace.mdc"
       ]
@@ -136,15 +107,6 @@
         ".gemini/config/AGENTS.md"
       ],
       "tier": "Tier 1",
-      "hook": "antigravity",
-      "hook_path": ".gemini/config/hooks.json",
-      "hook_events": [
-        "SessionStart",
-        "Stop"
-      ],
-      "hook_matchers": {
-        "SessionStart": null
-      },
       "project_rules": [
         "GEMINI.md",
         "AGENTS.md",
@@ -163,16 +125,6 @@
         ".gemini/GEMINI.md"
       ],
       "tier": "Tier 1",
-      "hook": "gemini",
-      "hook_path": ".gemini/settings.json",
-      "hook_events": [
-        "SessionStart",
-        "SessionEnd"
-      ],
-      "hook_matchers": {
-        "SessionStart": null,
-        "SessionEnd": null
-      },
       "project_rules": [
         "GEMINI.md"
       ]
@@ -190,13 +142,7 @@
       "rules": [
         ".copilot/copilot-instructions.md"
       ],
-      "tier": "Tier 1 (hooks preview)",
-      "hook": "copilot",
-      "hook_path": ".copilot/hooks/trace.json",
-      "hook_events": [
-        "sessionStart",
-        "sessionEnd"
-      ],
+      "tier": "Tier 1",
       "project_rules": [
         ".github/copilot-instructions.md",
         "AGENTS.md"
@@ -216,13 +162,7 @@
         ".devin/global_rules.md",
         ".devin/rules/trace.md"
       ],
-      "tier": "Tier 1 (start fallback)",
-      "hook": "devin",
-      "hook_path": ".codeium/windsurf/hooks.json",
-      "hook_events": [
-        "pre_user_prompt",
-        "post_cascade_response"
-      ],
+      "tier": "Tier 1",
       "project_rules": [
         "AGENTS.md",
         ".devin/rules/trace.md"
@@ -239,13 +179,7 @@
       "rules": [
         ".agents/AGENTS.md"
       ],
-      "tier": "Tier 1 (hooks opt-in)",
-      "hook": "cline",
-      "hook_path": ".cline/hooks/TaskStart",
-      "hook_events": [
-        "TaskStart",
-        "TaskComplete"
-      ],
+      "tier": "Tier 1",
       "project_rules": [
         ".clinerules/trace.md",
         "AGENTS.md"
@@ -261,7 +195,6 @@
         ".roo/rules/trace.md"
       ],
       "tier": "Tier 2",
-      "hook_events": [],
       "project_rules": [
         ".roo/rules/trace.md"
       ]
@@ -277,13 +210,7 @@
       "rules": [
         ".config/agents/AGENTS.md"
       ],
-      "tier": "Tier 1 (agent.end fallback)",
-      "hook": "amp",
-      "hook_path": ".config/amp/plugins/trace.ts",
-      "hook_events": [
-        "session.start",
-        "agent.end"
-      ],
+      "tier": "Tier 1",
       "project_rules": [
         "AGENTS.md"
       ]
@@ -299,13 +226,7 @@
       "rules": [
         ".config/opencode/AGENTS.md"
       ],
-      "tier": "Tier 1 (next-start fallback)",
-      "hook": "opencode",
-      "hook_path": ".config/opencode/plugins/trace.js",
-      "hook_events": [
-        "session.created",
-        "session.execution.succeeded"
-      ],
+      "tier": "Tier 1",
       "project_rules": [
         "AGENTS.md"
       ]
@@ -320,7 +241,6 @@
         ".aider/AGENTS.md"
       ],
       "tier": "Tier 3",
-      "hook_events": [],
       "project_rules": [
         "AGENTS.md"
       ]
@@ -339,12 +259,6 @@
         ".config/goose/AGENTS.md"
       ],
       "tier": "Tier 1",
-      "hook": "goose",
-      "hook_path": ".agents/plugins/trace/hooks/hooks.json",
-      "hook_events": [
-        "SessionStart",
-        "SessionEnd"
-      ],
       "project_rules": [
         "AGENTS.md"
       ]
@@ -362,13 +276,7 @@
       "rules": [
         ".kiro/steering/trace.md"
       ],
-      "tier": "Tier 1 (SessionEnd CLI V3)",
-      "hook": "kiro",
-      "hook_path": ".kiro/hooks/trace.json",
-      "hook_events": [
-        "SessionStart",
-        "AgentStop"
-      ],
+      "tier": "Tier 1",
       "project_rules": [
         ".kiro/steering/trace.md"
       ]
@@ -385,7 +293,6 @@
         ".config/zed/AGENTS.md"
       ],
       "tier": "Tier 2",
-      "hook_events": [],
       "project_rules": [
         "AGENTS.md"
       ]
@@ -399,13 +306,7 @@
       ],
       "apps": [],
       "rules": [],
-      "tier": "Tier 1 (EA hooks)",
-      "hook": "junie",
-      "hook_path": ".junie/config.json",
-      "hook_events": [
-        "SessionStart",
-        "SessionEnd"
-      ],
+      "tier": "Tier 1",
       "project_rules": [
         ".junie/AGENTS.md",
         "AGENTS.md"
@@ -423,12 +324,6 @@
         ".factory/AGENTS.md"
       ],
       "tier": "Tier 1",
-      "hook": "factory",
-      "hook_path": ".factory/hooks.json",
-      "hook_events": [
-        "SessionStart",
-        "SessionEnd"
-      ],
       "project_rules": [
         "AGENTS.md"
       ]
@@ -439,16 +334,15 @@
     "antigravity": {
       "output": "antigravity",
       "files": {
-        "hooks.json": "hosts/hooks-src/antigravity.json",
         "plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
+            "description": "Trace skills for project-work session baselines and cleanup.",
             "version": "${TRACE_VERSION}"
           }
         },
-        "hooks/{hook_file}": "$HOOKS",
-        "rules/AGENTS.md": "hosts/rules-src/agents-plugin.md"
+        "rules/AGENTS.md": "hosts/rules-src/agents-plugin.md",
+        "skills/{skill_file}": "$SKILLS"
       }
     },
     "codex": {
@@ -457,13 +351,11 @@
         ".codex-plugin/plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
-            "version": "${TRACE_VERSION}",
-            "hooks": "./hooks/hooks.json"
+            "description": "Trace skills for project-work session baselines and cleanup.",
+            "version": "${TRACE_VERSION}"
           }
         },
-        "hooks/hooks.json": "hosts/hooks-src/codex.json",
-        "hooks/{hook_file}": "$HOOKS"
+        "skills/{skill_file}": "$SKILLS"
       }
     },
     "cursor": {
@@ -474,14 +366,12 @@
             "name": "trace",
             "displayName": "Trace",
             "version": "${TRACE_VERSION}",
-            "description": "Trace skills and hooks for project-work session baselines and cleanup.",
-            "rules": "./rules",
-            "hooks": "./hooks/hooks.json"
+            "description": "Trace skills for project-work session baselines and cleanup.",
+            "rules": "./rules"
           }
         },
-        "hooks/hooks.json": "hosts/hooks-src/cursor.json",
-        "hooks/{hook_file}": "$HOOKS",
-        "rules/trace.mdc": "hosts/rules-src/project-cursor.mdc"
+        "rules/trace.mdc": "hosts/rules-src/project-cursor.mdc",
+        "skills/{skill_file}": "$SKILLS"
       }
     },
     "marketplace": {
@@ -491,13 +381,7 @@
           "inline": {
             "name": "trace",
             "description": "Trace: session baselines, shared project guidance, and cleanup receipts for coding agents.",
-            "version": "${TRACE_VERSION}",
-            "hooks": "./hooks/hooks.json",
-            "extensions": {
-              "com.openai": {
-                "hooks": "./hooks/codex.json"
-              }
-            }
+            "version": "${TRACE_VERSION}"
           }
         },
         ".claude-plugin/plugin.json": {
@@ -511,8 +395,7 @@
           "inline": {
             "name": "trace",
             "description": "Trace: session baselines, shared project guidance, and cleanup receipts for coding agents.",
-            "version": "${TRACE_VERSION}",
-            "hooks": "./hooks/codex.json"
+            "version": "${TRACE_VERSION}"
           }
         },
         ".claude-plugin/marketplace.json": {
@@ -522,22 +405,19 @@
               "name": "trace"
             },
             "metadata": {
-              "description": "Trace for Claude Code: skills, lifecycle hooks and the Trace MCP server."
+              "description": "Trace for Claude Code: skills and the Trace MCP server."
             },
             "plugins": [
               {
                 "name": "trace",
                 "source": "./",
-                "description": "Trace skills, lifecycle hooks and MCP server (runs ~/.trace/runtime).",
+                "description": "Trace skills and MCP server (runs ~/.trace/runtime).",
                 "version": "${TRACE_VERSION}",
                 "category": "productivity"
               }
             ]
           }
         },
-        "hooks/hooks.json": "hosts/hooks-src/claude.json",
-        "hooks/codex.json": "hosts/hooks-src/codex.json",
-        "hooks/{hook_file}": "$HOOKS",
         "trace-install.json": "trace-install.json",
         "skills/{skill_file}": "$SKILLS",
         ".mcp.json": {

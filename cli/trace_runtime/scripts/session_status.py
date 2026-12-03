@@ -10,7 +10,7 @@ from _runtime_path import ensure_trace_runtime
 ensure_trace_runtime()
 
 from trace_runtime.core import SchemaError
-from trace_runtime.hook_lifecycle import resolve
+from trace_runtime.session_lifecycle import resolve
 from trace_runtime.session import read_session, session_file
 from trace_runtime.usage_tracking import latest_session_id, session_summary, unattributed_cli_count
 

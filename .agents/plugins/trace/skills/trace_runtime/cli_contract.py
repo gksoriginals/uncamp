@@ -72,19 +72,12 @@ def detect_hosts(home: Path, *, app_root: Path = Path("/Applications")) -> dict:
         for relative in adapter["rules"]:
             if detected and not disabled and not has_rule_block(home / relative):
                 missing.append(f"Trace rule block missing at {relative}")
-        hook_config = _host_hook_path(name, home) if adapter.get("hook") else None
-        if detected and not disabled and adapter.get("hook") and not host_hooks_configured(name, home):
-            missing.append(f"lifecycle hooks missing at {hook_config or _global_hook_shim(home)}")
         found[name] = {"detected": detected, "executable": executable,
                        "version": _version(executable) if executable else None,
                        "config_dir": str(config) if config else None, "apps": apps,
                        "tier": "disabled" if disabled else adapter["tier"] if detected else "not-detected",
                        "disabled_reason": "user-opt-out" if name in opted_out else "Trace install files were removed by the user" if removed else None,
-                       "disabled": disabled, "hook_config": str(hook_config) if hook_config else None,
-                       "hooks": ("configured" if hook_config and host_hooks_configured(name, home)
-                                 else "missing" if any("lifecycle hooks missing" in item for item in missing)
-                                 else "disabled" if disabled else "not-applicable"),
-                       "missing": missing,
+                       "disabled": disabled, "missing": missing,
                        "fix": f"tracectl init --host {name}" if missing or removed else None}
     return found
 
@@ -121,7 +114,7 @@ def host_has_install(home: Path, host: str) -> bool:
         return True
     if any(has_rule_block(home / relative) for relative in adapter["rules"]):
         return True
-    return bool(adapter.get("hook") and host_hooks_configured(host, home))
+    return host == "claude" and claude_plugin_enabled(home)
 
 
 def has_rule_block(path: Path) -> bool:
@@ -171,7 +164,7 @@ def _source_root() -> Path:
     for candidate in candidates:
         if ((candidate / "cli/trace_runtime/VERSION").is_file()
                 and (candidate / "scripts/install_project.py").is_file()
-                and (candidate / "plugins/trace/hooks/enqueue.py").is_file()):
+                and (candidate / "plugins/trace/trace-install.json").is_file()):
             return candidate.resolve()
     # Preserve helper-only installs: callers already have their own fallback
     # for operations that require the source checkout.
@@ -195,15 +188,9 @@ def _skills_roots(host: str) -> list[str]:
     }[host]
 
 
-_SHARED_HOOK_FILES = (".trace/hooks/enqueue.py", ".trace/hooks/cue_context.py",
-                      ".trace/hooks/resolve_shared.py", ".trace/bin/trace-hook")
-
-
 def _global_owned_files(host: str) -> list[str]:
     """Home-relative files `init --host` writes for one host (from the host profile data)."""
     owned = list(HOSTS[host]["rules"])
-    if HOSTS[host].get("hook") and HOSTS[host].get("hook_path"):
-        owned.append(HOSTS[host]["hook_path"])
     if host == "cursor":
         owned.append(".cursor/mcp.json")
     elif host == "codex":
@@ -218,7 +205,6 @@ def _global_owned_files(host: str) -> list[str]:
 def _record_created(home: Path, hosts: list[str]) -> dict:
     """Which owned files do not exist yet, so uninstall may remove only what init created."""
     created = {host: [rel for rel in _global_owned_files(host) if not (home / rel).exists()] for host in hosts}
-    created["_shared"] = [rel for rel in _SHARED_HOOK_FILES if not (home / rel).exists()]
     return created
 
 
@@ -260,7 +246,7 @@ def _is_trace_skill(folder: Path) -> bool:
 
 
 PLUGIN_ID = "trace@trace-local"
-_RENDERED = (".mcp.json", "hooks/hooks.json")
+_RENDERED = (".mcp.json",)
 
 
 def _render_marketplace(target: Path, home: Path) -> None:
@@ -316,14 +302,15 @@ def _install_claude_plugin(home: Path, marketplace: Path, *, dry_run: bool) -> l
     else:
         subprocess.run([claude, "plugin", "marketplace", "update", "trace-local"],
                        capture_output=True, text=True, env=env)
-    if not claude_plugin_enabled(home):
+    if claude_plugin_enabled(home):
+        subprocess.run([claude, "plugin", "update", PLUGIN_ID, "--scope", "user"],
+                       check=True, capture_output=True, text=True, env=env)
+    else:
         subprocess.run([claude, "plugin", "install", PLUGIN_ID, "--scope", "user"],
                        check=True, capture_output=True, text=True, env=env)
-    actions.append(f"installed Claude plugin {PLUGIN_ID} (skills, hooks, MCP) from {marketplace}")
+    actions.append(f"installed Claude plugin {PLUGIN_ID} (skills and MCP) from {marketplace}")
     # Pre-plugin Claude surfaces: copied skills, ~/.claude.json MCP entry, settings.json hooks.
     actions.append(remove_mcp("claude", home))
-    _remove_global_hooks("claude", home)
-    actions.append(f"removed Trace hooks from {home / '.claude' / 'settings.json'}")
     skills_root = home / ".claude" / "skills"
     for name in ("trace_runtime", *SKILLS, *LEGACY_SKILLS):
         folder = skills_root / name
@@ -363,6 +350,7 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
         if host in optouts:
             actions.append(f"skipped {host}: ~/.trace/host-opt-outs.json disables this host"); continue
         installed_hosts.append(host)
+        actions.extend(_remove_global_hooks(host, home, dry_run=dry_run))
         for relative in ([] if host == "claude" else _skills_roots(host)):
             target = home / relative
             if not dry_run:
@@ -415,34 +403,20 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
     if "cursor" in hosts and (source / "build" / "plugins" / "cursor").is_dir():
         source_plugin, target = source / "build" / "plugins" / "cursor", home / ".cursor" / "plugins" / "local" / "trace"
         if not dry_run:
-            for item in (".cursor-plugin", "hooks", "rules"):
+            actions.extend(_retire_legacy_plugin_hooks(target, home))
+            for item in (".cursor-plugin", "rules", "skills"):
                 src = source_plugin / item
                 if src.is_dir(): shutil.copytree(src, target / item, dirs_exist_ok=True)
         actions.append(f"{'would install' if dry_run else 'installed'} Cursor plugin -> {target}")
     if any(name in hosts for name in ("codex", "claude")) and (source / "build" / "plugins" / "marketplaces" / "trace").is_dir():
         source_plugin, target = source / "build" / "plugins" / "marketplaces" / "trace", home / ".trace-plugins" / "marketplace"
         if not dry_run:
+            actions.extend(_retire_legacy_plugin_hooks(target, home))
             shutil.copytree(source_plugin, target, dirs_exist_ok=True)
             _render_marketplace(target, home)
         actions.append(f"{'would install' if dry_run else 'installed'} plugin marketplace -> {target}")
         if "claude" in hosts and "claude" in installed_hosts:
             actions.extend(_install_claude_plugin(home, target, dry_run=dry_run))
-    for host in hosts:
-        if host not in installed_hosts:
-            continue  # opted out above
-        if not HOSTS[host].get("hook"):
-            actions.append(f"{host} rule-only tier; next SessionStart compares the prior baseline")
-            continue
-        if host == "claude":
-            actions.append("claude lifecycle hooks come from the Trace plugin")
-            continue
-        config = _host_hook_path(host, home)
-        if dry_run:
-            actions.append(f"would register global {host} lifecycle hooks -> {config}")
-        else:
-            _install_host_hooks(host, home)
-            actions.append(f"registered global {host} lifecycle hooks -> {config}")
-        if host == "cline": actions.append("enable Hooks in Cline settings to activate the installed lifecycle hooks")
     if not dry_run:
         manifest.parent.mkdir(parents=True, exist_ok=True)
         created = prior.get("created") if isinstance(prior.get("created"), dict) else {}
@@ -459,7 +433,10 @@ def init_hosts(hosts: list[str], home: Path, *, dry_run: bool, skills: list[str]
 def _configure_project_rules(project: Path, hosts: list[str], *, remove: bool = False) -> list[str]:
     actions = []
     for host in hosts:
-        for relative in _project_rule_paths(host):
+        relatives = _project_rule_paths(host)
+        if host == "codex" and (project / "AGENTS.override.md").is_file():
+            relatives = (*relatives, "AGENTS.override.md") if remove else ("AGENTS.override.md",)
+        for relative in relatives:
             path = project / relative
             if remove: remove_rule(path)
             else: upsert_rule(path)
@@ -905,25 +882,6 @@ def _move_to_trash(path: Path, home: Path, dry: bool, *, installed_metadata: boo
     return f"moved to Trash: {path}"
 
 
-def _global_hook_config(host: str, home: Path) -> Path:
-    return {"codex": home / ".codex" / "hooks.json", "cursor": home / ".cursor" / "hooks.json",
-            "claude": home / ".claude" / "settings.json"}[host]
-
-
-
-
-def _host_hook_path(host: str, home: Path) -> Path:
-    return home / HOSTS[host]["hook_path"]
-
-
-def host_hooks_configured(host: str, home: Path) -> bool:
-    if host == "claude":  # Claude's hooks ship in the Trace plugin
-        return claude_plugin_enabled(home)
-    path = _host_hook_path(host, home)
-    try: return path.is_file() and "trace-hook" in path.read_text(encoding="utf-8")
-    except OSError: return False
-
-
 def _project_installer_module():
     import importlib
     candidates = [_source_root()]
@@ -944,145 +902,30 @@ def _project_installer_module():
             sys.path.insert(0, str(candidate / "cli"))
             sys.path.insert(0, str(candidate / "scripts"))
             return importlib.import_module("install_project")
-    raise RuntimeError("Trace project hook adapter source is unavailable")
+    raise RuntimeError("Trace project installer source is unavailable")
 
 
-def _global_hook_shim(home: Path) -> Path:
-    return home / ".trace" / "bin" / "trace-hook"
+def _retire_legacy_plugin_hooks(target: Path, home: Path) -> list[str]:
+    # These paths are inside the dedicated Trace plugin installation.
+    return [_move_to_trash(path, home, False) for path in (target / "hooks", target / "hooks.json")
+            if path.exists()]
 
 
-def _write_hook_shim(home: Path) -> str:
-    """Copy the shared hook adapters into ~/.trace/hooks and write the one trace-hook shim."""
-    source = _source_root()
-    hook_dir = home / ".trace" / "hooks"
-    hook_dir.mkdir(parents=True, exist_ok=True)
-    for name in ("enqueue.py", "cue_context.py", "resolve_shared.py"):
-        shutil.copy2(source / "plugins" / "trace" / "hooks" / name, hook_dir / name)
-    shim = _global_hook_shim(home)
-    shim.parent.mkdir(parents=True, exist_ok=True)
-    shim.write_text("#!/usr/bin/env python3\nimport argparse, subprocess, sys\nfrom pathlib import Path\n"
-                    "p=argparse.ArgumentParser(); p.add_argument('--host',required=True); p.add_argument('--event',required=True); a=p.parse_args()\n"
-                    "base=Path(__file__).resolve().parent.parent/'hooks'\n"
-                    "start=a.event.lower() in {'sessionstart','session.start','session.created','taskstart','pre_user_prompt'}\n"
-                    "script='cue_context.py' if start else 'enqueue.py'\n"
-                    "args=[sys.executable,str(base/script),'--host',a.host]\n"
-                    "if script=='enqueue.py': args += ['--event',a.event]\n"
-                    "raise SystemExit(subprocess.call(args))\n", encoding="utf-8")
-    shim.chmod(0o755)
-    from .runtime_env import runtime_python
-    python = runtime_python(home)
-    return f"{shlex.quote(str(python if python.is_file() else sys.executable))} {shlex.quote(str(shim))}"
+def _remove_global_hooks(host: str, home: Path, *, dry_run: bool) -> list[str]:
+    from .legacy_hooks import HOST_CONFIGS, HOST_SCRIPTS, TRACE_COMMAND, remove_legacy_hooks
 
-
-def _install_host_hooks(host: str, home: Path) -> None:
-    command = _write_hook_shim(home)
-    if host in {"codex", "cursor", "claude", "factory"}:
-        project_installer = _project_installer_module()
-        config = _global_hook_config(host, home) if host != "factory" else _host_hook_path(host, home)
-        config.parent.mkdir(parents=True, exist_ok=True)
-        data = project_installer._load_json(config)
-        start_command = f"{command} --event SessionStart"
-        if host == "cursor":
-            updated = project_installer._cursor_hooks(data, command, start_command)
-        else:
-            updated = project_installer._claude_or_codex_hooks(data, command, start_command, host=host)
-        project_installer._atomic_write(config, json.dumps(updated, indent=2) + "\n")
-        return
-    config = _host_hook_path(host, home)
-    config.parent.mkdir(parents=True, exist_ok=True)
-    events = HOSTS[host]["hook_events"]
-    if host == "copilot":
-        try: data = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
-        except (OSError, ValueError): data = {}
-        hooks = data.setdefault("hooks", {})
-        for event in events:
-            rows = hooks.setdefault(event, [])
-            if not any("trace-hook" in json.dumps(row) for row in rows):
-                rows.append({"type": "command", "command": f"{command} --host {host} --event {event}"})
-        data["version"] = 1
-        config.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    elif host == "kiro":
-        hooks = [{"name": f"Trace {event}", "trigger": event,
-                  "action": {"type": "command", "command": f"{command} --host {host} --event {event}"}}
-                 for event in events]
-        config.write_text(json.dumps({"version": "v1", "hooks": hooks}, indent=2) + "\n", encoding="utf-8")
-    elif host in {"gemini", "antigravity", "devin"}:
-        try: data = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
-        except (OSError, ValueError): data = {}
-        hooks = data.setdefault("hooks", {})
-        for event in events:
-            rows = hooks.setdefault(event, [])
-            if not any("trace-hook" in json.dumps(row) for row in rows):
-                entry = {"hooks": [{"name": "trace", "type": "command", "command": f"{command} --host {host} --event {event}"}]}
-                matcher = HOSTS[host].get("hook_matchers", {}).get(event, event)
-                if matcher is not None:
-                    entry["matcher"] = matcher
-                rows.append(entry)
-        config.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    elif host == "goose":
-        plugin_root = config.parents[1]
-        plugin_root.mkdir(parents=True, exist_ok=True)
-        (plugin_root / "plugin.json").write_text(json.dumps({"name": "trace", "version": "1.0.0", "description": "Trace session lifecycle hooks"}, indent=2) + "\n", encoding="utf-8")
-        hooks = {event: [{"hooks": [{"type": "command", "command": f"{command} --host {host} --event {event}"}]}] for event in events}
-        config.write_text(json.dumps({"hooks": hooks}, indent=2) + "\n", encoding="utf-8")
-    elif host == "cline":
-        for event in events:
-            path = config.parent / event
-            path.write_text(f"#!/bin/sh\nexec {command} --host {host} --event {event}\n", encoding="utf-8")
-            path.chmod(0o755)
-    elif host == "amp":
-        config.write_text("import { spawnSync } from 'node:child_process';\n"
-                          "const call = (name, payload) => spawnSync(" + json.dumps(sys.executable) + ", [" + json.dumps(str(_global_hook_shim(home))) + ", '--host', 'amp', '--event', name], {input: JSON.stringify(payload), encoding: 'utf8'});\n"
-                          "export default function (amp) {\n"
-                          "  amp.on('session.start', (event) => call('session.start', event));\n"
-                          "  amp.on('agent.end', (event) => call('agent.end', event));\n"
-                          "}\n", encoding="utf-8")
-    elif host == "opencode":
-        config.write_text("import { Plugin } from '@opencode/plugin';\n"
-                          "import { spawnSync } from 'node:child_process';\n"
-                          "const call = (event) => spawnSync(" + json.dumps(sys.executable) + ", [" + json.dumps(str(_global_hook_shim(home))) + ", '--host', 'opencode', '--event', event.type], {input: JSON.stringify(event), encoding: 'utf8'});\n"
-                          "export default Plugin.define({ id: 'trace.lifecycle', async setup(ctx) {\n"
-                          "  const controller = new AbortController();\n"
-                          "  void (async () => { for await (const event of ctx.event.subscribe({types:['session.created','session.execution.succeeded','session.execution.failed','session.execution.interrupted'], signal:controller.signal})) call(event); })();\n"
-                          "  return () => controller.abort();\n"
-                          "}});\n", encoding="utf-8")
-    elif host == "junie":
-        try: data = json.loads(config.read_text(encoding="utf-8")) if config.is_file() else {}
-        except (OSError, ValueError): data = {}
-        hooks = data.setdefault("hooks", {})
-        for event in events:
-            hooks[event] = [*hooks.get(event, []), {"command": f"{command} --host {host} --event {event}", "_trace": True}]
-        config.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-
-def _remove_global_hooks(host: str, home: Path) -> None:
-    if host not in {"codex", "cursor", "claude"}:
-        path = _host_hook_path(host, home)
-        if host == "goose" and path.exists():
-            _move_to_trash(path.parents[1], home, False)
-            return
-        if path.is_file() and host not in {"amp", "opencode", "cline"}:
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-                def clean(value):
-                    if isinstance(value, list): return [item for item in value if "trace-hook" not in json.dumps(item) and not (isinstance(item, dict) and item.get("_trace"))]
-                    if isinstance(value, dict): return {k: clean(v) for k, v in value.items()}
-                    return value
-                path.write_text(json.dumps(clean(data), indent=2) + "\n", encoding="utf-8")
-            except (OSError, ValueError): pass
-        if host in {"amp", "opencode"} and path.exists(): _move_to_trash(path, home, False)
-        if host == "cline":
-            for event in HOSTS[host]["hook_events"]:
-                target = path.parent / event
-                if target.is_file() and "trace-hook" in target.read_text(encoding="utf-8", errors="ignore"):
-                    _move_to_trash(target, home, False)
-        return
-    config = _global_hook_config(host, home)
-    if config.is_file():
-        project_installer = _project_installer_module()
-        data = project_installer._strip_commands(project_installer._load_json(config))
-        hooks = data.get("hooks") or {}
-        project_installer._atomic_write(config, json.dumps(data, indent=2) + "\n")
+    actions = []
+    if relative := HOST_CONFIGS.get(host):
+        config = home / relative
+        if dry_run:
+            actions.append(f"would remove legacy Trace registrations from {config} if present")
+        elif backup := remove_legacy_hooks(config):
+            actions.append(f"removed legacy Trace registrations from {config}; backup: {backup}")
+    for relative in HOST_SCRIPTS.get(host, ()):
+        script = home / relative
+        if script.is_file() and not script.is_symlink() and TRACE_COMMAND.search(script.read_text()):
+            actions.append(_move_to_trash(script, home, dry_run))
+    return actions
 
 
 def _emit(name: str, data: dict, as_json: bool) -> None:
@@ -1115,7 +958,7 @@ def _doctor_state(home: Path, detected: dict) -> dict:
                   for name, row in detected.items() if row["disabled"])
     return {"status": "current" if current and not missing else "incomplete", "ok": current and not missing,
             "hosts": detected, "missing": missing, "fixes": sorted(set(fixes)), "advice": advice,
-            "allow_rule": "tracectl", "cli_name": "tracectl", "version": (_runtime_root() / "VERSION").read_text().strip(),
+            "allow_rule": "tracectl", "cli_name": "tracectl", "version": (Path(__file__).resolve().parent / "VERSION").read_text().strip(),
             "python3": python, "tracectl_installed": str(cli) if cli.is_file() else None,
             "runtime_dir": str(runtime) if runtime else None,
             "local_bin_on_path": any(Path(p).expanduser().resolve() == cli.parent.resolve() for p in os.environ.get("PATH", "").split(os.pathsep) if p)}
@@ -1132,9 +975,9 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         p = project_subs.add_parser(action); p.add_argument("--path", required=True); p.add_argument("--json", action="store_true")
     doctor = subs.add_parser("doctor"); doctor.add_argument("--json", action="store_true")
     uninstall = subs.add_parser("uninstall"); uninstall.add_argument("--project", type=Path); uninstall.add_argument("--host"); uninstall.add_argument("--dry-run", action="store_true"); uninstall.add_argument("--json", action="store_true"); uninstall.add_argument("--purge-records", action="store_true"); uninstall.add_argument("--yes", action="store_true")
-    prefs = subs.add_parser("prefs", description="Per-project behavior: default requires explicit user approval for the exact removal after safety checks; record_only previews complete, explicitly user-directed pre-existing changes without disk or tool action, while eligible session-owned processes still stop at SessionEnd."); pref_subs = prefs.add_subparsers(dest="prefs_action", required=True)
+    prefs = subs.add_parser("prefs", description="Per-project behavior: default requires explicit user approval for the exact removal after safety checks; record_only previews complete, explicitly user-directed pre-existing changes without disk or tool action, while agents still stop their unkept workloads."); pref_subs = prefs.add_subparsers(dest="prefs_action", required=True)
     pref_get = pref_subs.add_parser("get"); pref_get.add_argument("--project", type=Path, required=True); pref_get.add_argument("--json", action="store_true")
-    pref_mode = pref_subs.add_parser("set-mode", description="Set default (explicit user approval required before removal) or record_only (explicitly directed pre-existing changes previewed, no disk/tool retirement; SessionEnd process stops still apply)."); pref_mode.add_argument("--project", type=Path, required=True); pref_mode.add_argument("--mode", choices=("default", "record_only"), required=True); pref_mode.add_argument("--json", action="store_true")
+    pref_mode = pref_subs.add_parser("set-mode", description="Set default (explicit user approval required before removal) or record_only (explicitly directed pre-existing changes previewed, no disk/tool retirement; agents still stop their unkept workloads)."); pref_mode.add_argument("--project", type=Path, required=True); pref_mode.add_argument("--mode", choices=("default", "record_only"), required=True); pref_mode.add_argument("--json", action="store_true")
     pref_suppress = pref_subs.add_parser("suppress"); pref_suppress.add_argument("--project", type=Path, required=True); pref_suppress.add_argument("--location", required=True); pref_suppress.add_argument("--what-id"); pref_suppress.add_argument("--name"); pref_suppress.add_argument("--json", action="store_true")
     pref_suppress_item = pref_subs.add_parser("suppress-item"); pref_suppress_item.add_argument("--project", type=Path, required=True); pref_suppress_item.add_argument("--item-id", required=True); pref_suppress_item.add_argument("--location", required=True); pref_suppress_item.add_argument("--name"); pref_suppress_item.add_argument("--json", action="store_true")
     pref_unsuppress = pref_subs.add_parser("unsuppress"); pref_unsuppress.add_argument("--project", type=Path, required=True); pref_unsuppress.add_argument("--location"); pref_unsuppress.add_argument("--what-id"); pref_unsuppress.add_argument("--json", action="store_true")
@@ -1226,7 +1069,7 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         if args.project:
             project = args.project.expanduser().resolve()
             if (project / ".trace" / "opt-out").exists(): actions.append(f"skipped opted-out project: {project}")
-            elif args.dry_run: actions.append(f"would configure project rules/hooks/state: {project}")
+            elif args.dry_run: actions.append(f"would configure project instructions and state: {project}")
             else:
                 actions.extend(configure_project(home, project, hosts, args.mode))
         _emit("init", {"status": "dry-run" if args.dry_run else "installed", "hosts": detected, "actions": actions}, args.json); return 0
@@ -1264,6 +1107,7 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
         else:
             actions.extend(_purge_record_actions(home, args.project.expanduser().resolve() if args.project else None, dry=False))
     for host in hosts:
+        actions.extend(_remove_global_hooks(host, home, dry_run=args.dry_run))
         if host == "claude" and "claude" in installed_hosts:
             actions.extend(_uninstall_claude_plugin(home, dry_run=args.dry_run))
             actions.append(remove_mcp(host, home, dry_run=args.dry_run))
@@ -1290,9 +1134,6 @@ def _main(argv: list[str] | None = None, *, project_shim: Path | None = None) ->
             for skill in (*SKILLS, *LEGACY_SKILLS, "trace_runtime"):
                 if skill in LEGACY_SKILLS and not _is_trace_skill(home / root / skill): continue
                 actions.append(_move_to_trash(home / root / skill, home, args.dry_run))
-        if HOSTS[host].get("hook"):
-            if args.dry_run: actions.append(f"would remove Trace {host} hook registrations from {_host_hook_path(host, home)}")
-            else: _remove_global_hooks(host, home)
         mcp_hosts.discard(host)
     if "cursor" in hosts and "cursor" not in remaining_hosts: actions.append(_move_to_trash(home / ".cursor" / "plugins" / "local" / "trace", home, args.dry_run))
     if any(name in hosts for name in ("codex", "claude")) and not any(name in remaining_hosts for name in ("codex", "claude")):

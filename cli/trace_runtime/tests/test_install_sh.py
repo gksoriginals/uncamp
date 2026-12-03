@@ -70,7 +70,7 @@ class InstallShTests(unittest.TestCase):
             self.assertFalse((skills / "trace_runtime" / "scripts" / "tracectl").exists())
             plugin = home / ".cursor" / "plugins" / "local" / "trace"
             self.assertTrue((plugin / ".cursor-plugin" / "plugin.json").is_file())
-            self.assertTrue((plugin / "hooks" / "enqueue.py").is_file())
+            self.assertFalse((plugin / "hooks").exists())
             self.assertFalse((skills / "trace_runtime" / "scripts" / "trash_check.py").exists())
             self.assertTrue((skills / "trace_runtime" / "scripts" / "_runtime_path.py").is_file())
             self.assertTrue((skills / "trace_runtime" / "cli_contract.py").is_file())
@@ -143,7 +143,7 @@ class InstallShTests(unittest.TestCase):
             )
             self.assertEqual(r1.returncode, 0, r1.stderr + r1.stdout)
             market = home / ".trace-plugins" / "marketplace"
-            self.assertTrue((market / "hooks" / "enqueue.py").is_file())
+            self.assertFalse((market / "hooks").exists())
             self.assertTrue((market / ".codex-plugin" / "plugin.json").is_file())
             self.assertTrue((market / ".claude-plugin" / "marketplace.json").is_file())
             r2 = subprocess.run(

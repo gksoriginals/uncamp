@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
-"""Project rule line and stop/session-end hooks.
-
-Idempotent and removable. Hooks point at the shared session lifecycle adapters.
-A project with .trace/opt-out does not get the rule or the hooks.
-"""
+"""Install and remove project instructions and runtime artifacts."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import shlex
 import subprocess
 import shutil
 import os
@@ -18,24 +13,16 @@ import re
 import sys
 from pathlib import Path
 
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "cli"))
+from trace_runtime.legacy_hooks import project_hook_configs, remove_legacy_hooks
 
 START = "<!-- trace-rule:start v=2.0 -->"
 END = "<!-- trace-rule:end -->"
 RULE = (ROOT / "agent-rules" / "project-rule.md").read_text(encoding="utf-8").strip()
 
 BLOCK = f"{START}\n{RULE}\n{END}\n"
-ENQUEUE = ".trace/hooks/enqueue.py"
-HOOK_MARK = ".trace/hooks/enqueue.py"
-CODEX_TRUST_NOTE = (
-    "Codex runs a project hook only after it is trusted. Approve the prompt, or record the hash "
-    "Codex shows, in ~/.codex/config.toml. Trace does not write that file. Example:\n"
-    '[hooks.state."<absolute-hook-path>:stop:0:0"]\n'
-    'trusted_hash = "<hash Codex displays>"\n'
-    "Re-running the installer repairs a project whose hook copy is missing resolve_shared.py."
-)
-
 
 def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,7 +71,9 @@ def install_rules(project: Path, agents: set[str] | None = None) -> list[str]:
     has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
 
     if not has_agents_filter or "codex" in agents or "antigravity" in agents:
-        agents_file = project / "AGENTS.md"
+        agents_file = project / "AGENTS.override.md"
+        if not agents_file.is_file():
+            agents_file = project / "AGENTS.md"
         current = agents_file.read_text(encoding="utf-8") if agents_file.is_file() else ""
         _atomic_write(agents_file, _upsert(current))
         written.append(str(agents_file))
@@ -133,7 +122,7 @@ def install_local_rules(project: Path, agents: set[str] | None = None) -> list[s
 
 
 def remove_rules(project: Path) -> None:
-    for rel in ("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.local.md"):
+    for rel in ("AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.local.md"):
         path = project / rel
         if not path.is_file():
             continue
@@ -146,240 +135,6 @@ def remove_rules(project: Path) -> None:
         if rule.is_file() and re.search(r"<!-- trace-rule:start(?: v=[^>]*)? -->", rule.read_text(encoding="utf-8")):
             stripped = _strip(rule.read_text(encoding="utf-8"))
             _atomic_write(rule, stripped)
-
-
-def _load_json(path: Path) -> dict:
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _is_ours(command: str) -> bool:
-    return (
-        ".trace/hooks/" in command
-        or "plugins/trace/hooks/" in command
-        or HOOK_MARK in command
-        or "trace-hook" in command
-    )
-
-
-def _cursor_hooks(data: dict, base_command: str, start_command: str) -> dict:
-    data = dict(data)
-    data["version"] = data.get("version") or 1
-    hooks = dict(data.get("hooks") or {})
-    # sessionEnd is the session-end trigger: headless cursor-agent never fires stop.
-    for event, command in (
-        ("sessionStart", f"{start_command} --host cursor"),
-        ("sessionEnd", f"{base_command} --event sessionEnd --host cursor"),
-        ("stop", f"{base_command} --event stop --host cursor"),
-    ):
-        kept = [item for item in (hooks.get(event) or []) if not _is_ours(str(item.get("command", "")))]
-        kept.append({"command": command})
-        hooks[event] = kept
-    data["hooks"] = hooks
-    return data
-
-
-def _claude_or_codex_hooks(data: dict, base_command: str, start_command: str, *, host: str) -> dict:
-    data = dict(data)
-    hooks = dict(data.get("hooks") or {})
-    for event, command in (
-        ("SessionStart", f"{start_command} --host {host}"),
-        ("Stop", f"{base_command} --event Stop --host {host}"),
-        ("SessionEnd", f"{base_command} --event SessionEnd --host {host}"),
-    ):
-        groups = []
-        for group in hooks.get(event) or []:
-            inner = [item for item in (group.get("hooks") or []) if not _is_ours(str(item.get("command", "")))]
-            if inner:
-                group = dict(group)
-                group["hooks"] = inner
-                groups.append(group)
-        groups.append(
-            {
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": command,
-                        "timeout": 10 if event == "SessionStart" else 3,
-                    }
-                ]
-            }
-        )
-        hooks[event] = groups
-    data["hooks"] = hooks
-    return data
-
-
-def _claude_plugin_installed() -> bool:
-    """True when Claude Code has the Trace plugin enabled, so its hooks already run."""
-    if os.environ.get("TRACE_FORCE_PROJECT_HOOKS") == "1":
-        return False
-    try:
-        settings = json.loads((Path.home() / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return bool((settings.get("enabledPlugins") or {}).get("trace@trace-local"))
-
-
-def _git_tracked(project: Path, path: Path) -> bool:
-    """Hook files hold this machine's absolute paths; never rewrite a committed one."""
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(project), "ls-files", "--error-unmatch", str(path.relative_to(project))],
-            capture_output=True, text=True,
-        )
-    except (OSError, ValueError):
-        return False
-    return result.returncode == 0
-
-
-def _strip_commands(data: dict) -> dict:
-    data = dict(data)
-    hooks = dict(data.get("hooks") or {})
-    for event, groups in list(hooks.items()):
-        if not isinstance(groups, list):
-            continue
-        if groups and isinstance(groups[0], dict) and "command" in groups[0] and "hooks" not in groups[0]:
-            kept = [item for item in groups if not _is_ours(str(item.get("command", "")))]
-        else:
-            kept = []
-            for group in groups:
-                if not isinstance(group, dict):
-                    kept.append(group)
-                    continue
-                inner = [item for item in (group.get("hooks") or []) if not _is_ours(str(item.get("command", "")))]
-                if inner:
-                    group = dict(group)
-                    group["hooks"] = inner
-                    kept.append(group)
-        if kept:
-            hooks[event] = kept
-        else:
-            hooks.pop(event, None)
-    data["hooks"] = hooks
-    return data
-
-
-def _remove_trace_hooks(path: Path) -> None:
-    """Remove only Trace-owned hook entries while preserving the host's other settings."""
-    if not path.is_file():
-        return
-    original = _load_json(path)
-    if not isinstance(original.get("hooks"), dict):
-        return
-    cleaned = _strip_commands(original)
-    if cleaned == original:
-        return
-    if not any(cleaned.get("hooks", {}).values()):
-        cleaned.pop("hooks", None)
-    _atomic_write(path, json.dumps(cleaned, indent=2) + "\n")
-
-
-def hook_files(source: Path) -> list[Path]:
-    """The Python files shipped together from the canonical hook directory."""
-    return sorted(path for path in source.glob("*.py") if path.is_file())
-
-
-def install_hooks(project: Path, script_src: Path, agents: set[str] | None = None, *, mode: str = "standard") -> list[str]:
-    """Copy the hook adapters and their siblings.
-
-    Re-running replaces outdated adapters. sessionEnd is Cursor's
-    session-end trigger because headless cursor-agent does not fire stop.
-    """
-    dest_dir = project / ".trace" / "hooks"
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    for src in hook_files(script_src.parent):
-        dest = dest_dir / src.name
-        dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-        dest.chmod(0o755)
-    enqueue = dest_dir / "enqueue.py"
-    cue = dest_dir / "cue_context.py"
-    # The shared runtime's interpreter is stable across uv cache cleanups;
-    # the interpreter running this installer may be a temporary uv archive.
-    runtime_python = Path.home() / ".trace" / "runtime" / "venv" / "bin" / "python"
-    python = shlex.quote(str(runtime_python if runtime_python.is_file() else sys.executable))
-    command = f"{python} {shlex.quote(str(enqueue.resolve()))}"
-    start_command = f"{python} {shlex.quote(str(cue.resolve()))}"
-    skipped: list[str] = []
-
-    def write(path: Path, text: str) -> None:
-        if _git_tracked(project, path):
-            skipped.append(str(path.relative_to(project)))
-            return
-        _atomic_write(path, text)
-
-    has_agents_filter = agents is not None and len(agents) > 0 and "all" not in agents
-
-    if not has_agents_filter or "cursor" in agents or "windsurf" in agents or "copilot" in agents:
-        cursor = project / ".cursor" / "hooks.json"
-        write(
-            cursor,
-            json.dumps(_cursor_hooks(_load_json(cursor), command, start_command), indent=2) + "\n",
-        )
-
-    if not has_agents_filter or "codex" in agents or "antigravity" in agents:
-        codex = project / ".codex" / "hooks.json"
-        write(
-            codex,
-            json.dumps(
-                _claude_or_codex_hooks(_load_json(codex), command, start_command, host="codex"),
-                indent=2,
-            )
-            + "\n",
-        )
-
-    if not has_agents_filter or "claude" in agents:
-        claude = project / ".claude" / ("settings.local.json" if mode == "local" else "settings.json")
-        if _claude_plugin_installed():
-            # Plugin hooks are the wake-up source; strip project Trace hooks to avoid duplicate Stop rows.
-            cleaned = _strip_commands(_load_json(claude) if claude.is_file() else {})
-            hooks = cleaned.get("hooks") or {}
-            if all(not value for value in hooks.values()):
-                cleaned.pop("hooks", None)
-            write(claude, json.dumps(cleaned, indent=2) + "\n")
-        else:
-            write(
-                claude,
-                json.dumps(
-                    _claude_or_codex_hooks(_load_json(claude), command, start_command, host="claude"),
-                    indent=2,
-                )
-                + "\n",
-            )
-
-    if has_agents_filter:
-        if not {"cursor", "windsurf", "copilot"}.intersection(agents):
-            _remove_trace_hooks(project / ".cursor" / "hooks.json")
-        if not {"codex", "antigravity"}.intersection(agents):
-            _remove_trace_hooks(project / ".codex" / "hooks.json")
-        if "claude" not in agents:
-            _remove_trace_hooks(project / ".claude" / "settings.local.json")
-            _remove_trace_hooks(project / ".claude" / "settings.json")
-        elif mode == "local":
-            _remove_trace_hooks(project / ".claude" / "settings.json")
-        else:
-            _remove_trace_hooks(project / ".claude" / "settings.local.json")
-    return skipped
-
-
-def remove_hooks(project: Path) -> None:
-    for rel in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.local.json", ".claude/settings.json"):
-        path = project / rel
-        if not path.is_file():
-            continue
-        cleaned = _strip_commands(_load_json(path))
-        hooks = cleaned.get("hooks") or {}
-        empty = all(not value for value in hooks.values())
-        if empty:
-            cleaned.pop("hooks", None)
-        _atomic_write(path, json.dumps(cleaned, indent=2) + "\n")
-    # Project hook copies are inside .trace and are protected Trace state.
-    # Remove host references; retain the inert copies with project records.
 
 
 def opted_out(project: Path) -> bool:
@@ -473,7 +228,6 @@ def write_project_manifest(project: Path, source: Path, agents: set[str] | None,
 
 def wire(
     project: Path,
-    script_src: Path,
     agents: set[str] | None = None,
     *,
     mode: str = "standard",
@@ -482,7 +236,7 @@ def wire(
     project = project.expanduser().resolve()
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     if opted_out(project):
-        return f"opt-out present at {project}/.trace/opt-out; left rules and hooks off"
+        return f"opt-out present at {project}/.trace/opt-out; left instructions off"
     if mode not in {"local", "standard"}:
         raise ValueError(f"mode must be local|standard, got {mode!r}")
     created_paths, created_dirs = ownership or _project_install_ownership(project)
@@ -492,17 +246,11 @@ def wire(
         install_rules(project, agents)
     else:
         install_local_rules(project, agents)
+    for path in project_hook_configs(project):
+        remove_legacy_hooks(path)
     install_project_cli(project, ROOT, agents, mode)
-    skipped_hooks = install_hooks(project, script_src, agents, mode=mode)
     ensure_exclude(project)
     write_project_manifest(project, ROOT, agents, mode, created_paths, created_dirs)
-    drained = 0
-    try:
-        from trace_runtime.hook_queue import handoff_stranded  # noqa: E402
-
-        drained = len(handoff_stranded(project))
-    except Exception:
-        drained = 0
     # Default preferences (clean up with consent). Migrates legacy mode file.
     from trace_runtime.preferences import load_preferences, preferences_path, write_preferences  # noqa: E402
 
@@ -512,16 +260,7 @@ def wire(
         if not prefs_file.is_file():
             write_preferences(project, mode="default", suppressed_items=[])
     agent_msg = f" for {', '.join(sorted(agents))}" if agents and "all" not in agents else ""
-    rule_msg = " and rules" if mode == "standard" else " and local rules"
-    trust = ""
-    installs_codex = agents is None or "all" in agents or "codex" in agents or "antigravity" in agents
-    if installs_codex:
-        hook_path = project / ".trace" / "hooks" / "enqueue.py"
-        trust = "\n" + CODEX_TRUST_NOTE.replace("<absolute-hook-path>", str(hook_path.resolve()))
-    drain_msg = f"; handed off {drained} queued cue(s)" if drained else ""
-    skip_msg = (f"\nleft committed hook files unchanged (they would get this machine's paths): "
-                f"{', '.join(skipped_hooks)}; global hooks cover these hosts") if skipped_hooks else ""
-    return f"wired {mode} hooks{rule_msg} in {project}{agent_msg}{drain_msg}{skip_msg}{trust}"
+    return f"wired {mode} instructions in {project}{agent_msg}"
 
 
 def _trash_owned(project: Path, relative: str) -> None:
@@ -557,12 +296,12 @@ def _remove_owned_install(project: Path, manifest: dict | None, unchanged_create
         if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest:
             _trash_owned(project, path.relative_to(project).as_posix())
 
-    # Project hook adapters are installed from this source tree; preserve edited copies.
-    hook_source = ROOT / "plugins" / "trace" / "hooks"
-    for source in sorted(hook_source.glob("*.py")):
-        dest = project / ".trace" / "hooks" / source.name
-        if dest.is_file() and dest.read_bytes() == source.read_bytes():
-            _trash_owned(project, dest.relative_to(project).as_posix())
+    # An older manifest can establish ownership of retired project adapters.
+    for relative in sorted(unchanged_created):
+        if relative in {".trace/hooks/enqueue.py", ".trace/hooks/cue_context.py",
+                        ".trace/hooks/resolve_shared.py"}:
+            _trash_owned(project, relative)
+
     shim = project / ".trace" / "bin" / "tracectl"
     if shim.is_symlink() and shim.readlink().as_posix() == "../skills/trace_runtime/scripts/tracectl":
         _trash_owned(project, shim.relative_to(project).as_posix())
@@ -570,7 +309,7 @@ def _remove_owned_install(project: Path, manifest: dict | None, unchanged_create
     if manifest_path.is_file():
         _trash_owned(project, manifest_path.relative_to(project).as_posix())
 
-    for top in (project / ".trace" / "skills", project / ".trace" / "hooks", project / ".trace" / "bin"):
+    for top in (project / ".trace" / "skills", project / ".trace" / "bin"):
         if top.is_dir():
             for generated in top.rglob("*.pyc"):
                 _trash_owned(project, generated.relative_to(project).as_posix())
@@ -592,13 +331,6 @@ def _remove_owned_install(project: Path, manifest: dict | None, unchanged_create
                 parts = text.split("---", 2)
                 if len(parts) == 3 and "alwaysApply: true" in parts[1]:
                     text = parts[2]
-        elif relative.endswith(".json"):
-            try:
-                data = _load_json(path)
-                hooks = data.get("hooks") or {}
-                text = "{}" if set(data) <= {"hooks", "version"} and not any(hooks.values()) else json.dumps(_strip_commands(data))
-            except (OSError, ValueError):
-                continue
         if not text.strip() or text.strip() == "{}":
             _trash_owned(project, relative)
 
@@ -622,9 +354,10 @@ def unwire(project: Path) -> str:
                          if (project / relative).is_file()
                          and hashlib.sha256((project / relative).read_bytes()).hexdigest() == digest}
     remove_rules(project)
-    remove_hooks(project)
+    for path in project_hook_configs(project):
+        remove_legacy_hooks(path)
     _remove_owned_install(project, install_manifest, unchanged_created)
-    return f"removed Trace rules and hooks from {project}"
+    return f"removed Trace rules from {project}"
 
 
 def opt_out(project: Path) -> str:
@@ -636,7 +369,7 @@ def opt_out(project: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Install or remove the Trace project rule and hooks")
+    parser = argparse.ArgumentParser(description="Install or remove the Trace project rule")
     parser.add_argument("--project", required=True)
     parser.add_argument("--agents", help="Comma-separated coding agents (e.g. cursor,claude)")
     parser.add_argument("--host", help="Agent host (e.g. cursor, codex, claude, all)")
@@ -644,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
         "--mode",
         choices=("local", "standard"),
         default="standard",
-        help="local: hooks+exclude+untracked local rules; standard: tracked AGENTS.md/CLAUDE.md/rules",
+        help="local: exclude+untracked local rules; standard: tracked AGENTS.md/CLAUDE.md/rules",
     )
     parser.add_argument("--uninstall", action="store_true")
     parser.add_argument("--opt-out", action="store_true")
@@ -653,7 +386,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--created-dirs-json")
     args = parser.parse_args(argv)
     project = Path(args.project).expanduser()
-    script = ROOT / "plugins" / "trace" / "hooks" / "enqueue.py"
 
     agents_arg = args.agents or args.host
     selected_agents: set[str] | None = None
@@ -672,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
         ownership = None
         if args.created_paths_json or args.created_dirs_json:
             ownership = (json.loads(args.created_paths_json or "[]"), json.loads(args.created_dirs_json or "[]"))
-        print(wire(project, script, selected_agents, mode=args.mode, ownership=ownership))
+        print(wire(project, selected_agents, mode=args.mode, ownership=ownership))
     return 0
 
 

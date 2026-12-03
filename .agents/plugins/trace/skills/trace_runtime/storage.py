@@ -405,7 +405,7 @@ def find_signals_main(argv: list[str] | None = None) -> int:
         "--profile",
         choices=("full", "cheap"),
         default="full",
-        help="full includes folder sizes; cheap is worktrees+lockfiles (SessionStart)",
+        help="full includes folder sizes; cheap is worktrees and lockfiles",
     )
     args = parser.parse_args(argv)
     root = trace_project_root(args.project_root)

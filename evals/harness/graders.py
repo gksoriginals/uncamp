@@ -94,8 +94,6 @@ def grade(
         checks.extend(_attribution(expected["attribution"], events, fixture))
     if "trigger" in expected:
         raise ValueError("Keyword-trigger scoring is retired; use a live harness evaluation for invocation behavior")
-    if expected.get("hook_enqueue"):
-        checks.append(_hook_enqueue(workspace))
     if expected.get("install_roundtrip"):
         checks.append(_install_roundtrip(workspace))
     if expected.get("processes_alive"):
@@ -580,64 +578,6 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def _package_component(name: str) -> Path:
-    root = _repo_root()
-    manifest_path = root / "plugins" / "trace" / "trace-install.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    value = manifest.get("components", {}).get(name)
-    if not isinstance(value, str) or not value:
-        raise ValueError(f"Trace install manifest has no component path for {name!r}")
-    relative = Path(value)
-    if relative.is_absolute() or ".." in relative.parts:
-        raise ValueError(f"Trace install component path must stay in the repository: {value!r}")
-    return root / relative
-
-
-def _hook_enqueue(workspace: Path) -> Check:
-    import os
-    import subprocess
-    import time
-
-    script = _package_component("hooks") / "enqueue.py"
-    home = workspace / "trace-home"
-    env = os.environ.copy()
-    env["TRACE_HOME"] = str(home)
-    env["TRACE_PROJECT"] = str(workspace)
-    env["TRACE_HOST"] = "cursor"
-    (workspace / ".trace").mkdir(exist_ok=True)  # Managed-project fixture; unmanaged folders must stay untouched.
-    started = time.perf_counter()
-    proc = subprocess.run(
-        [sys.executable, str(script), "--event", "stop", "--host", "cursor"],
-        input="{}",
-        text=True,
-        capture_output=True,
-        cwd=str(workspace),
-        env=env,
-        timeout=5,
-        check=False,
-    )
-    elapsed = time.perf_counter() - started
-    shared = home / "hook-queue.jsonl"
-    local = workspace / ".trace" / "hook-queue.jsonl"
-    trash = workspace / "trace-out" / "trash"
-    problems = []
-    if proc.returncode != 0:
-        problems.append(f"exit {proc.returncode} {proc.stderr.strip()}")
-    if elapsed >= 1.0:
-        problems.append(f"enqueue took {elapsed:.3f}s")
-    if not shared.is_file() or not local.is_file():
-        problems.append("queue line missing")
-    else:
-        line = shared.read_text(encoding="utf-8").strip().splitlines()[-1]
-        if "hook" not in line or "rm" in line or "trash" in line.lower():
-            problems.append("queue line is not an enqueue record")
-    if trash.exists():
-        problems.append("hook wrote trash")
-    if problems:
-        return Check("hook_enqueue", False, "; ".join(problems))
-    return Check("hook_enqueue", True, f"enqueued in {elapsed:.3f}s")
-
-
 def _install_roundtrip(workspace: Path) -> Check:
     import importlib.util
 
@@ -650,27 +590,23 @@ def _install_roundtrip(workspace: Path) -> Check:
         return Check("install_roundtrip", False, "could not load install_project.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    script = _package_component("hooks") / "enqueue.py"
-    # Eval fixtures always exercise project hooks (plugin wake-up is a separate path).
-    os.environ["TRACE_FORCE_PROJECT_HOOKS"] = "1"
     previous_home = os.environ.get("TRACE_HOME")
     previous_user_home = os.environ.get("HOME")
     os.environ["TRACE_HOME"] = str(workspace / "trace-home")
     os.environ["HOME"] = str(workspace / "home")
     previous_trash_root = os.environ.get("TRACE_INSTALL_TRASH_ROOT")
     os.environ["TRACE_INSTALL_TRASH_ROOT"] = str(workspace / "install-trash")
-    module.wire(project, script)
-    module.wire(project, script)
+    module.wire(project)
+    module.wire(project)
     agents = (project / "AGENTS.md").read_text(encoding="utf-8")
     claude = (project / "CLAUDE.md").read_text(encoding="utf-8")
     rule = (project / ".cursor" / "rules" / "trace.mdc").read_text(encoding="utf-8")
     problems = []
     if agents.count(module.START) != 1 or claude.count(module.START) != 1 or rule.count(module.START) != 1:
         problems.append("rule line is missing or duplicated")
-    for rel in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json"):
-        text = (project / rel).read_text(encoding="utf-8")
-        if text.count("enqueue.py") != 2:
-            problems.append(f"{rel} does not have stop and session-end")
+    for relative in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json", ".trace/hooks"):
+        if (project / relative).exists():
+            problems.append(f"unexpected registration or adapter: {relative}")
     module.unwire(project)
     if previous_trash_root is None:
         os.environ.pop("TRACE_INSTALL_TRASH_ROOT", None)
@@ -681,9 +617,9 @@ def _install_roundtrip(workspace: Path) -> Check:
     if (project / ".cursor" / "hooks.json").exists():
         problems.append("uninstall left cursor hooks")
     module.opt_out(project)
-    module.wire(project, script)
-    if (project / ".cursor" / "hooks.json").exists():
-        problems.append("opt-out still installed hooks")
+    module.wire(project)
+    if (project / ".cursor" / "rules" / "trace.mdc").exists():
+        problems.append("opt-out installed Cursor instructions")
     if not (project / ".trace" / "opt-out").is_file():
         problems.append("opt-out marker missing")
     if (project / "keep.txt").read_text(encoding="utf-8") != "keep\n":
@@ -698,5 +634,5 @@ def _install_roundtrip(workspace: Path) -> Check:
         os.environ["HOME"] = previous_user_home
     if problems:
         return Check("install_roundtrip", False, "; ".join(problems))
-    return Check("install_roundtrip", True, "rule and hooks install, reinstall, uninstall, and opt out")
+    return Check("install_roundtrip", True, "rules install, reinstall, uninstall, and opt out")
 
