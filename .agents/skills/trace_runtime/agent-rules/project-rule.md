@@ -1,1 +1,1 @@
-If your work outlives its command or materially uses CPU, memory, or disk, log it immediately with Trace MCP and use trace-session-end before your final answer, including for side steps.
+If you start a server, preview, watcher, container, or other process that outlives its command, even for a quick check, or run work that materially uses CPU, memory, or disk, note it with Trace MCP right after launch and use trace-session-end before your final answer, including for side steps.

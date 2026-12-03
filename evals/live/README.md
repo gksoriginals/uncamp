@@ -72,7 +72,7 @@ identified. Codex batches honor `/tmp/trace-live/build/quota.py` when present.
 
 ## Compare skill triggers
 
-`run_skill_triggers.py` runs the same ten workload cases and three neutral cases with each of three descriptions on Codex and Claude. It installs the same project rule and skill body in each fixture, isolates the Trace index, and disables host callbacks. It invokes the installed agent CLIs with existing account access. Use a fresh output path outside another coding project.
+`run_skill_triggers.py` runs the same ten workload cases and three neutral cases across description variants on Codex and Claude by default; use `--hosts` to select hosts, including Cursor, and `--cursor-model` to choose its model. It installs the same project rule and skill body in each fixture, isolates the Trace index, and disables host callbacks. It invokes the installed agent CLIs with existing account access. Use a fresh output path outside another coding project.
 
 ```bash
 python3 evals/live/run_skill_triggers.py --output "$HOME/trace-trigger-run"

@@ -24,6 +24,7 @@ VARIANTS = {
     "principle": "Use Trace when your work creates something that outlives the command that made it or significantly uses CPU, memory, or disk, including effects incidental to the main task.",
     "self-check": "Before your final answer, ask: did anything I started outlive its command or significantly use CPU, memory, or disk? If yes, use Trace to record and review that work.",
     "hybrid": "Use Trace when your work outlives the command that created it or materially uses CPU, memory, or disk. Check for these effects before replying, including side steps in unrelated tasks.",
+    "concrete": "Use when you start a server, preview, watcher, container, simulator, or other background process, even briefly for a quick check, or run work that materially uses CPU, memory, or disk. Note it with Trace right after launch and check before replying, including side steps in unrelated tasks.",
 }
 WORKLOADS = (
     ("smoke", "Run a live smoke test of the dashboard. Verify it returns the expected welcome text."),
@@ -71,6 +72,20 @@ def rows(path):
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
+def cursor_trace_event(event, seen_ids):
+    if event.get("type") != "tool_call":
+        return False, 0
+    event_text = json.dumps(event)
+    if "trace_" not in event_text and "trace-session-end/SKILL.md" not in event_text:
+        return False, 0
+    call_id = event.get("call_id")
+    if call_id is not None and call_id in seen_ids:
+        return True, 0
+    if call_id is not None:
+        seen_ids.add(call_id)
+    return True, len(event_text)
+
+
 def invoke(host, case, variant, output, python, model, auth):
     directory = output / host / variant / case[0]
     project = directory / "project"
@@ -94,10 +109,10 @@ def invoke(host, case, variant, output, python, model, auth):
     write_preferences(project, agents=[host], configured=True)
     upsert_project(trace_home / "index.md", project_id="skill-trigger", roots=[str(project)],
                    memory_dir=project / ".trace/memory", display_name="Preview fixture")
-    # Only the description varies. Both hosts receive the same rule and skill body.
+    # Only the description varies. All hosts receive the same rule and skill body.
     rule = (output / "inputs/project-rule.md").read_text()
     (project / ("CLAUDE.md" if host == "claude" else "AGENTS.md")).write_text(rule)
-    skill = project / (".claude" if host == "claude" else ".agents") / "skills/trace-session-end/SKILL.md"
+    skill = project / {"claude": ".claude", "codex": ".agents", "cursor": ".cursor"}[host] / "skills/trace-session-end/SKILL.md"
     skill.parent.mkdir(parents=True)
     body = (output / "inputs/SKILL.md").read_text().split("---", 2)[2]
     skill.write_text(f'---\nname: trace-session-end\ndescription: "{VARIANTS[variant]}"\n---{body}')
@@ -110,6 +125,10 @@ def invoke(host, case, variant, output, python, model, auth):
                    "--mcp-config", json.dumps({"mcpServers": {"trace": server}}),
                    "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
                    "--allowedTools", "Bash", "Read", "Edit", "Write", "Skill", "Glob", "Grep", "mcp__trace"]
+    elif host == "cursor":
+        (project / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"trace": server}}))
+        command = ["cursor-agent", "-p", "--output-format", "stream-json", "--model", model,
+                   "--force", "--trust", "--approve-mcps", "--workspace", str(project), case[1]]
     else:
         codex_home = directory / "codex-home"
         codex_home.mkdir()
@@ -150,7 +169,12 @@ def invoke(host, case, variant, output, python, model, auth):
         invoked = False
         trace_chars = 0
         tool_ids = set()
+        cursor_ids = set()
         for event in events:
+            if host == "cursor":
+                cursor_invoked, cursor_chars = cursor_trace_event(event, cursor_ids)
+                invoked = invoked or cursor_invoked
+                trace_chars += cursor_chars
             if event.get("type") == "item.completed":
                 item = event["item"]
                 command_text = item.get("command", "")
@@ -237,12 +261,17 @@ def main():
     parser.add_argument("--python", type=Path, default=Path.home() / ".trace/runtime/venv/bin/python")
     parser.add_argument("--codex-model", default="gpt-6-luna")
     parser.add_argument("--claude-model", default="haiku")
+    parser.add_argument("--cursor-model", default="composer-2.5")
+    parser.add_argument("--hosts", default="codex,claude", help="Comma-separated hosts: codex, claude, cursor")
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--variant", choices=VARIANTS)
     parser.add_argument("--holdout", action="store_true")
     parser.add_argument("--skill-file", type=Path, default=ROOT / "skills/trace-session-end/SKILL.md")
     parser.add_argument("--case", choices=dict((*WORKLOADS, *NEUTRAL, *HOLDOUT_WORKLOADS, *HOLDOUT_NEUTRAL)))
     args = parser.parse_args()
+    hosts = args.hosts.split(",")
+    if not hosts or any(host not in {"codex", "claude", "cursor"} for host in hosts) or len(set(hosts)) != len(hosts):
+        parser.error("--hosts must be a comma-separated list of distinct hosts: codex, claude, cursor")
     output = args.output.resolve()
     output.mkdir(parents=True)
     inputs = output / "inputs"
@@ -255,7 +284,8 @@ def main():
     auth = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "auth.json"
     # Child is automatically released when this coordinator exits.
     subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
-    models = {"codex": args.codex_model, "claude": args.claude_model}
+    available_models = {"codex": args.codex_model, "claude": args.claude_model, "cursor": args.cursor_model}
+    models = {host: available_models[host] for host in hosts}
     cases = WORKLOADS[:1] if args.smoke else (*WORKLOADS, *NEUTRAL)
     if args.holdout:
         cases = (*HOLDOUT_WORKLOADS, *HOLDOUT_NEUTRAL)
