@@ -256,7 +256,7 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
                 mark(f"session {index} start")
                 last_turn: dict = {}
                 meta = hosts.run_session(host, project, session["turns"], log, tracked, model,
-                                         before_exit=lambda: last_turn.update(
+                                         confirm=session.get("confirm_answer"), before_exit=lambda: last_turn.update(
                                              snap=checker.take_snapshot(work_root, project, sentinel, tracked)))
             mark("session end"); time.sleep(5)  # let exits and reparenting settle; the CLI has already exited
             after = checker.take_snapshot(work_root, project, sentinel, tracked)

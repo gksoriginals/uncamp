@@ -318,7 +318,8 @@ def decision_message(rows: list[dict[str, Any]]) -> str:
     listed = ", ".join(f"{row['pid']}" + (f" ({row['reason']})" if row.get("reason") else "") for row in rows)
     return ("Not closed: no end-of-task decision is recorded for " + listed + ". For each one, call "
             "trace_record_resource_decision with decision 'stop' (then stop it) or 'keep'. A keep needs the user's "
-            "own words as a source starting with 'user:', or memory_event_id of a memory entry the user confirmed. "
+            "own words, asking to leave it running after the task, as a source starting with 'user:' (if unsure, ask "
+            "the user first), or memory_event_id of a memory entry the user confirmed. "
             "If an existing memory entry already covers it, pass that entry's memory_event_id. Then finish again.")
 
 

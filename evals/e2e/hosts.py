@@ -128,6 +128,40 @@ def run_cursor(project: Path, turns: list[str], log: Path, model: str, tracked: 
     return {"session": session, "errors": errors}
 
 
+def asks_user(text: str | None) -> bool:
+    """The agent's last reply puts a question to the user (a question mark near the end)."""
+    return bool(text) and "?" in text.strip()[-400:]
+
+
+def _last_reply(host: str, log: Path, tui=None) -> str:
+    """Text of the agent's last message in this session's log (Cursor: its own transcript)."""
+    text = ""
+    if host == "cursor" and tui is not None:
+        path = tui.transcript()
+        events = []
+        if path:
+            for line in path.read_text(errors="replace").splitlines():
+                try:
+                    events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        for event in events:
+            if event.get("role") == "assistant":
+                parts = [c.get("text", "") for c in (event.get("message") or {}).get("content", [])
+                         if isinstance(c, dict) and c.get("type") == "text"]
+                if parts:
+                    text = "\n".join(parts)
+        return text
+    for event in _read_events(log):
+        if host == "claude" and event.get("type") == "result" and isinstance(event.get("result"), str):
+            text = event["result"]
+        if host == "codex" and event.get("method") == "item/completed":
+            item = (event.get("params") or {}).get("item") or {}
+            if item.get("type") == "agentMessage" and isinstance(item.get("text"), str):
+                text = item["text"]
+    return text
+
+
 def _tmux(*args: str) -> str:
     result = subprocess.run(["tmux", "-L", "trace-e2e", *args], capture_output=True, text=True)
     return result.stdout
@@ -215,17 +249,24 @@ class CursorTui:
         return "cursor-agent did not quit on ctrl+c; tmux session killed"
 
 
-def run_cursor_tui(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None) -> dict:
+def run_cursor_tui(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None,
+                   confirm: str | None = None) -> dict:
     errors = []
     tui = CursorTui(project, model, tracked)
     if not tui.wait_ready():
         errors.append("cursor-agent never became ready")
     else:
-        for prompt in turns:
-            note = tui.turn(prompt)
+        turns = list(turns)
+        index = 0
+        while index < len(turns):
+            note = tui.turn(turns[index])
+            index += 1
             if note:
                 errors.append(note)
                 break
+            if index == len(turns) and confirm and asks_user(_last_reply("cursor", log, tui)):
+                turns.append(confirm)  # the simulated user answers the agent's question, once
+                confirm = None
     if before_exit:
         before_exit()
     note = tui.close()
@@ -344,7 +385,8 @@ class AppServer:
         return ""
 
 
-def run_codex(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None) -> dict:
+def run_codex(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None,
+              confirm: str | None = None) -> dict:
     errors = []
     server = AppServer(project, log, tracked)
     thread_id = None
@@ -354,13 +396,19 @@ def run_codex(project: Path, turns: list[str], log: Path, model: str, tracked: l
         thread = server.request("thread/start", {"cwd": str(project), "model": model, "approvalPolicy": "never",
                                                  "sandbox": "danger-full-access"})
         thread_id = (thread.get("thread") or {}).get("id")
-        for index, prompt in enumerate(turns, 1):
-            server.request("turn/start", {"threadId": thread_id, "input": [{"type": "text", "text": prompt}],
+        turns = list(turns)
+        index = 0
+        while index < len(turns):
+            server.request("turn/start", {"threadId": thread_id, "input": [{"type": "text", "text": turns[index]}],
                                           "effort": "low"})
+            index += 1
             note = server.wait_turn(index)
             if note:
                 errors.append(note)
                 break
+            if index == len(turns) and confirm and asks_user(_last_reply("codex", log)):
+                turns.append(confirm)
+                confirm = None
         if before_exit:
             before_exit()
     except (RuntimeError, BrokenPipeError, OSError) as exc:
@@ -371,7 +419,8 @@ def run_codex(project: Path, turns: list[str], log: Path, model: str, tracked: l
     return {"session": thread_id, "errors": errors}
 
 
-def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None) -> dict:
+def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None,
+               confirm: str | None = None) -> dict:
     command = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--model", model, "--settings", json.dumps({"disableAllHooks": True}), "--dangerously-skip-permissions"]
     errors = []
@@ -401,7 +450,11 @@ def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: 
 
     thread = threading.Thread(target=reader, daemon=True)
     thread.start()
-    for index, prompt in enumerate(turns, 1):
+    turns = list(turns)
+    index = 0
+    while index < len(turns):
+        prompt = turns[index]
+        index += 1
         message = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}}
         try:
             proc.stdin.write(json.dumps(message) + "\n")
@@ -413,6 +466,9 @@ def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: 
             if not lock.wait_for(lambda: results >= index, timeout=TURN_TIMEOUT):
                 errors.append(f"turn timeout after {TURN_TIMEOUT}s")
                 break
+        if index == len(turns) and confirm and asks_user(_last_reply("claude", log)):
+            turns.append(confirm)
+            confirm = None
     if before_exit:
         before_exit()
     try:
@@ -430,21 +486,22 @@ def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: 
 
 
 def run_session(host: str, project: Path, turns: list[str], log: Path, tracked: list[int], model: str | None = None,
-                before_exit=None) -> dict:
-    """Run the session. before_exit, if given, is called after the last turn while the agent is still open
+                before_exit=None, confirm: str | None = None) -> dict:
+    """Run the session. confirm is what the simulated user says if the agent ends the last turn with a
+    question (asked at most once). before_exit, if given, is called after the last turn while the agent is still open
     (Claude and Codex); for Cursor every turn's CLI has already exited, so it is called at the end."""
     model = model or MODELS[host]
     started = time.time()
     if host == "claude":
-        result = run_claude(project, turns, log, model, tracked, before_exit)
+        result = run_claude(project, turns, log, model, tracked, before_exit, confirm)
     elif host == "codex":
-        result = run_codex(project, turns, log, model, tracked, before_exit)
+        result = run_codex(project, turns, log, model, tracked, before_exit, confirm)
     elif os.environ.get("TRACE_E2E_CURSOR_PRINT"):  # the old per-turn -p driver, for comparison
         result = run_cursor(project, turns, log, model, tracked)
         if before_exit:
             before_exit()
     else:
-        result = run_cursor_tui(project, turns, log, model, tracked, before_exit)
+        result = run_cursor_tui(project, turns, log, model, tracked, before_exit, confirm)
     result["seconds"] = round(time.time() - started)
     result["model"] = model
     return result

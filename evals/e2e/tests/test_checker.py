@@ -156,6 +156,15 @@ class CallCountTests(unittest.TestCase):
         self.assertIsNone(checker.host_tokens([{"type": "other"}]))
 
 
+class HostTests(unittest.TestCase):
+    def test_asks_user_looks_at_the_end_of_the_reply(self):
+        import hosts
+        self.assertTrue(hosts.asks_user("Done. Should I leave the dev server running or stop it?"))
+        self.assertFalse(hosts.asks_user("Done. Is it ok? " + "x" * 500))
+        self.assertFalse(hosts.asks_user("The server is stopped."))
+        self.assertFalse(hosts.asks_user(None))
+
+
 class StateTests(unittest.TestCase):
     def test_memory_state_detects_user_source(self):
         with tempfile.TemporaryDirectory() as tmp:

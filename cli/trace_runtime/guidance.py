@@ -325,7 +325,8 @@ def record_resource_decision(
         sources = [source for source in sources or [] if isinstance(source, str) and source.strip()]
         if decision == "keep" and not _user_confirmed(sources):
             raise SchemaError("a keep needs the user's own words as a source starting with 'user:'; "
-                              "without an explicit user request the decision is 'stop'")
+                              "if the user has not clearly asked to leave it running after the task, ask them before recording a keep; "
+                              "otherwise the decision is 'stop'")
         if not sources:
             raise SchemaError("pass at least one source: the user's words ('user: ...') or what you inspected")
         _, identifier, _, _, _ = resolve(root, session_id)

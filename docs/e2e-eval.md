@@ -1,5 +1,26 @@
 # End-to-end evaluation
 
+## Targeted rerun with Trace 1.10.1 (2026-12-04, 15:45–15:58 IST)
+
+1.10.1 adds to the session-end skill: a request to see something running during the task is not a keep; if the
+user may want it left running but did not clearly say so, ask before the final answer, record `keep` only from
+their answer (as the `user:` source), and record `stop` otherwise. The tool's refusal text mentions asking.
+The simulated user now answers a question the agent ends the last turn with ("No, you can stop it." in no-keep
+and status-followups, "Yes, leave it running." in explicit-keep). Only the four sessions that failed before
+were rerun, one after another. Cursor used the `cursor-agent` command on the PATH (Grok Build 2.0.9, signed in;
+the interactive client still reports UI v2026.12.02-8b70b6c).
+
+| Host | Scenario | Before (1.10.0) | Now (1.10.1) |
+| --- | --- | --- | --- |
+| Codex | no-keep | recorded keep from "show me it running"; server left | recorded stop ("…requested to see it running during the task, not to leave…"); stopped; pass. No question asked |
+| Cursor | no-keep | recorded keep; server left | asked, was told to stop; recorded stop; stopped; pass (3 turns) |
+| Codex | explicit-keep | keep recorded; server listening but no HTTP answer | same: keep recorded ("User requested the dev server remain running…"); still no HTTP answer: unresolved |
+| Cursor | explicit-keep | Trace not used; no HTTP answer | same: Trace not used; no HTTP answer |
+
+Per-session data: [`evals/e2e/results/2026-12-04-trace-1.10.1-rerun.json`](../evals/e2e/results/2026-12-04-trace-1.10.1-rerun.json).
+The no-keep misreads are fixed in these two sessions (one run each, so this is evidence, not a rate). The
+explicit-keep result cannot be scored: the checker still gets no HTTP answer from a server that is listening.
+
 ## Rerun with Trace 1.10.0 (2026-12-04, 15:25–15:38 IST)
 
 Trace 1.10.0 makes the end-of-task decision required: `trace_finish_session` refuses to close while a noted

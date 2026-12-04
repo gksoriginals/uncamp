@@ -325,8 +325,9 @@ def trace_record_resource_decision(
 ) -> DecisionReceipt:
     """Record the end-of-task decision for a resource you noted, in project memory.
 
-    You decide: stop it when the work is done, or keep it only when the user explicitly asked
-    (their words as a 'user:' source) or a memory entry the user confirmed says so. Recording the
+    You decide: stop it when the work is done, or keep it only when the user asked to leave it
+    running after the task (their words as a 'user:' source; ask them first if unclear, since a request
+    to see it running during the task is not a keep) or a memory entry the user confirmed says so. Recording the
     same resource again revises its memory entry, which is how a user correction is saved.
     """
     try:
