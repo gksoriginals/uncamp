@@ -60,15 +60,19 @@ class MCPServerTests(unittest.TestCase):
         fake_swift.chmod(0o755)
 
     def client(self):
+        env = {
+            "HOME": str(self.trace_home),
+            "TRACE_HOME": str(self.trace_home),
+            "PATH": f"{self.fake_bin}:{os.environ.get('PATH', '')}",
+            "PYTHONPATH": str(self.project_source),
+        }
+        if sys.platform != "darwin":
+            # No macOS Trash on Linux CI: use the eval Trash folder instead.
+            env["TRACE_TRASH_ROOT"] = str(self.base / "eval-trash")
         server = StdioServerParameters(
             command=sys.executable,
             args=["-m", "trace_runtime.mcp_server"],
-            env={
-                "HOME": str(self.trace_home),
-                "TRACE_HOME": str(self.trace_home),
-                "PATH": f"{self.fake_bin}:{os.environ.get('PATH', '')}",
-                "PYTHONPATH": str(self.project_source),
-            },
+            env=env,
         )
         return Client(server)
 
