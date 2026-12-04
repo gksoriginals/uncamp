@@ -51,7 +51,7 @@ Forgetting moves the entry's notes to the Trash.
 
 - uncamp works inside configured projects. It is not a Mac cleaner and does not scan the whole Mac.
 - Removing anything on disk needs your explicit yes for that exact path. Files go to the Trash after protected-path and fingerprint checks.
-- `record_only` projects report "Would retire" and take no disk action.
+- Global host opt-outs live in `~/.uncamp/host-opt-outs.json` (`{"hosts":["cursor"]}`); `UNCAMP_DISABLED_HOSTS` adds comma-separated host names.
 - Project records live in the project's `.uncamp/` folder on your Mac.
 
 ## Learn more

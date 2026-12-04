@@ -4,22 +4,20 @@ import { mkdtemp, mkdir, writeFile, readFile, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { currentItems } from "../memory.js";
-import { loadPreferences, preferencesPath, readMode, suppress, writeMode } from "../preferences.js";
+import { loadPreferences, preferencesPath, suppress } from "../preferences.js";
 import { fingerprint, isUncampState, moveToTrash, TrashError } from "../trash.js";
 
 test("legacy preferences migrate and suppression writes durable preferences", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-preferences-"));
   const state = path.join(root, ".uncamp");
   await mkdir(state);
-  await writeFile(path.join(state, "project-mode.json"), JSON.stringify({ mode: "full" }));
   await writeFile(
     path.join(state, "suppressed-items.json"),
     JSON.stringify({ items: [{ location: "/workspace/builds", name: "Build outputs" }] }),
   );
   const prefs = await loadPreferences(root);
-  assert.equal(prefs.mode, "default");
+  assert.equal("mode" in prefs, false);
   assert.equal(prefs.suppressed_items[0].location, "/workspace/builds");
-  assert.equal(await readMode(root), "default");
   await suppress(root, { location: "/workspace/skills", name: "Skills" });
   const saved = JSON.parse(await readFile(preferencesPath(root), "utf8"));
   assert.equal(saved.suppressed_items.at(-1).location, "/workspace/skills");
@@ -27,7 +25,6 @@ test("legacy preferences migrate and suppression writes durable preferences", as
 
 test("durable uncamp state is protected while an uncamp tmp child can be trashed with exact fingerprint", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-trash-prefs-"));
-  await writeMode(root, "default");
   const old = process.env.UNCAMP_TRASH_ROOT;
   process.env.UNCAMP_TRASH_ROOT = path.join(root, "trash");
   t.after(() => (old === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = old)));
@@ -51,7 +48,6 @@ test("durable uncamp state is protected while an uncamp tmp child can be trashed
 
 test("uncamp tmp root and a symlink to durable state remain protected", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-trash-link-"));
-  await writeMode(root, "default");
   const tmp = path.join(root, ".uncamp", "tmp");
   await mkdir(tmp, { recursive: true });
   const durable = path.join(root, ".uncamp", "preferences.json");

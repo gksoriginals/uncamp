@@ -1,6 +1,6 @@
 {
   "name": "uncamp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Remembers what your coding agents start, and makes sure they clean up after themselves.",
   "type": "module",
   "bin": {

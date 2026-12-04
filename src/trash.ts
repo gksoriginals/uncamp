@@ -137,7 +137,6 @@ export async function moveToTrash(
   expected: string,
   opts: {
     consent?: string[];
-    mode?: string;
     enforceGitGuards?: boolean;
     allowUncampRecords?: boolean;
     neverTouch?: string[];
@@ -170,8 +169,6 @@ export async function moveToTrash(
       if (e instanceof TrashError) throw e;
     }
   }
-  if (opts.mode === "record_only")
-    throw new TrashError("record-only: project mode forbids Trash; record Item/Actions only");
   const { isSuppressed } = await import("./preferences.js");
   if (await isSuppressed(base, { location: target })) throw new TrashError(`suppressed: ${relative}`);
   if ((await fingerprint(target)) !== expected) throw new TrashError(`fingerprint-mismatch: ${relative}`);

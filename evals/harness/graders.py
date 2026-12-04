@@ -599,7 +599,7 @@ def _install_roundtrip(workspace: Path) -> Check:
     problems = []
     for _ in range(2):
         for host in rules:
-            result = uncamp("project", "setup", str(project), "--host", host, "--mode", "local")
+            result = uncamp("project", "setup", str(project), "--host", host)
             if result.returncode:
                 problems.append(f"setup {host} failed: {result.stderr.strip()[-200:]}")
     for host, relative in rules.items():

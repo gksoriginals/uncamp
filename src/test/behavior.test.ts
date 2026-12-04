@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { loadIndex, upsertProject, traceProjectRoot, isProjectUncampDir } from "../projectRoot.js";
 import { writeEventsMarkdown, readEvents, currentItems } from "../memory.js";
-import { suppress, unsuppress, isSuppressed, loadPreferences, writeMode } from "../preferences.js";
+import { suppress, unsuppress, isSuppressed, loadPreferences } from "../preferences.js";
 import { loadProjectApprovals } from "../approvals.js";
 import { fingerprint, isNeverDelete, isUncampState, moveToTrash, TrashError } from "../trash.js";
 import { commandHash } from "../workloads.js";
@@ -68,16 +68,15 @@ test("project root resolution ignores a bare ancestor and recognizes project sta
   assert.equal(traceProjectRoot(leaf), root);
 });
 
-test("legacy preferences migrate to uncamp paths and normalize modes", async () => {
+test("suppression preferences migrate without mode state", async () => {
   const root = await tmp();
   await mkdir(path.join(root, ".uncamp"), { recursive: true });
-  await writeFile(path.join(root, ".uncamp/project-mode.json"), JSON.stringify({ mode: "discovery" }));
   await writeFile(
     path.join(root, ".uncamp/suppressed-items.json"),
     JSON.stringify({ items: [{ location: "/workspace/output" }] }),
   );
   const p = await loadPreferences(root);
-  assert.equal(p.mode, "record_only");
+  assert.equal("mode" in p, false);
   assert.equal(p.suppressed_items[0].location, "/workspace/output");
   await access(path.join(root, ".uncamp/preferences.json"));
 });
@@ -151,20 +150,6 @@ test("trash refuses tracked files, suppressed targets, and never-delete paths", 
   await assert.rejects(moveToTrash(root, "tracked.txt", await fingerprint(file)), /tracked/);
   assert.equal(isNeverDelete(path.join(os.homedir(), "Documents", "note.md")), true);
   assert.equal(isUncampState(path.join(root, ".uncamp", "memory", "a.md")), true);
-});
-
-test("record-only mode prevents Trash moves", async (t) => {
-  const root = await tmp(),
-    file = path.join(root, "out");
-  await writeFile(file, "x");
-  await writeMode(root, "record_only");
-  const old = process.env.UNCAMP_TRASH_ROOT;
-  process.env.UNCAMP_TRASH_ROOT = path.join(root, "trash");
-  t.after(() => {
-    if (old === undefined) delete process.env.UNCAMP_TRASH_ROOT;
-    else process.env.UNCAMP_TRASH_ROOT = old;
-  });
-  await assert.rejects(moveToTrash(root, "out", await fingerprint(file), { mode: "record_only" }), /record-only/);
 });
 
 test("resource identity ignores pid, port, and path arguments but distinguishes program arguments", () => {

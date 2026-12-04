@@ -5,7 +5,7 @@ import { readFile, mkdir, writeFile, access, readdir } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { configuredProject, defaultIndexPath, loadIndex, upsertProject } from "../projectRoot.js";
-import { loadPreferences, writePreferences, readMode, suppress } from "../preferences.js";
+import { loadPreferences, suppress } from "../preferences.js";
 import { currentItems, readEvents, writeEventsMarkdown } from "../memory.js";
 import {
   getProjectGuidance,
@@ -22,13 +22,19 @@ import { SchemaError } from "../core.js";
 import { configureProject, unconfigureProject } from "../setup.js";
 
 const server = new McpServer(
-  { name: "uncamp", version: "0.1.0" },
+  { name: "uncamp", version: "0.1.1" },
   {
-    instructions:
-      "uncamp provides project setup, per-project memory, workload notes, preferences, and two mechanics: stopping a noted workload after an identity check, and moving an approved path to Trash after safety checks. The agent makes every decision; uncamp never decides what to keep or stop.",
+    instructions: [
+      "uncamp provides project setup, per-project memory, workload notes, preferences, and two mechanics: ",
+      "stopping a noted workload after an identity check, and moving an approved path to Trash after ",
+      "safety checks. The agent makes every decision; uncamp never decides what to keep or stop.",
+    ].join(""),
   },
 );
 const obj = z.record(z.string(), z.any());
+const preferenceUpdate = z
+  .object({ suppress_location: z.string().optional(), suppress_item_id: z.string().optional() })
+  .strict();
 const result = (data: any) => ({
   content: [{ type: "text" as const, text: JSON.stringify(data) }],
   structuredContent: data,
@@ -43,7 +49,6 @@ tool("uncamp_get_project_status", "Read configured project status and current me
   return {
     project_id: entry.id,
     project_path: root,
-    mode: prefs.mode,
     preferences: prefs,
     items: await currentItems(await readEvents(memory), root),
   };
@@ -128,7 +133,8 @@ tool(
       workloads,
       still_running,
       reminder: unkept.length
-        ? `Still running although the decision is stop: ${unkept.join(", ")}. Stop them with uncamp_stop_workload before your final answer.`
+        ? `Still running although the decision is stop: ${unkept.join(", ")}. ` +
+          "Stop them with uncamp_stop_workload before your final answer."
         : "",
     };
   },
@@ -150,17 +156,9 @@ tool(
     const { root } = await configuredProject(a.project_path),
       raw = path.resolve(root, a.path);
     if (!raw.startsWith(root + path.sep)) throw new SchemaError(`outside-selected-project: ${a.path}`);
-    if (!(await readMode(root))) throw new Error("preferences unavailable");
     const fp = await fingerprint(raw);
     if (a.expected_fingerprint && fp !== a.expected_fingerprint)
       throw new SchemaError(`fingerprint-mismatch: ${path.relative(root, raw)}`);
-    if ((await readMode(root)) === "record_only")
-      return {
-        status: "would_retire",
-        path: raw,
-        fingerprint: fp,
-        detail: "record_only project: nothing moved. Report this as Would retire.",
-      };
     if (!a.user_approval.trim())
       throw new SchemaError(
         "explicit user approval for this exact path is required (pass the user's words as user_approval)",
@@ -181,13 +179,12 @@ tool("uncamp_get_project_preferences", "Read uncamp project preferences", projec
 });
 tool(
   "uncamp_update_project_preferences",
-  "Update project mode or suppressions",
-  { ...project, update: obj },
+  "Update project suppressions",
+  { ...project, update: preferenceUpdate },
   async (a) => {
     const { root } = await configuredProject(a.project_path),
       u = a.update;
     if (!Object.keys(u).length) throw new SchemaError("provide at least one preference change");
-    if (u.mode) await writePreferences(root, { mode: u.mode });
     if (u.suppress_location) await suppress(root, { location: u.suppress_location, whatId: u.suppress_item_id });
     return { ok: true, preferences: await loadPreferences(root) };
   },
@@ -196,7 +193,6 @@ tool("uncamp_review_project", "Review project records", { ...project }, async (a
   const { root, memory } = await configuredProject(a.project_path);
   return {
     project_path: root,
-    mode: await readMode(root),
     suppressions: (await loadPreferences(root)).suppressed_items,
     items: await currentItems(await readEvents(memory), root),
     standing_approvals: [],
@@ -244,10 +240,10 @@ tool(
 tool(
   "uncamp_setup_project",
   "Configure project rules and registration",
-  { ...project, agent: z.enum(["codex", "claude", "cursor"]), mode: z.enum(["local", "standard"]).default("local") },
+  { ...project, agent: z.enum(["codex", "claude", "cursor"]) },
   async (a) => {
     const root = path.resolve(a.project_path);
-    await configureProject(root, [a.agent], a.mode);
+    await configureProject(root, [a.agent]);
     await upsertProject(defaultIndexPath(), {
       project_id: path.basename(root),
       memory_dir: path.join(root, ".uncamp", "memory"),
@@ -276,8 +272,13 @@ tool("uncamp_clear_project_memory", "Move project memory to Trash", { ...project
   } catch {
     return { ok: true, project_path: root, status: "already_clear" };
   }
-  const script =
-    'import Foundation\nlet url = URL(fileURLWithPath: CommandLine.arguments[1])\nvar result: NSURL?\ndo { try FileManager.default.trashItem(at: url, resultingItemURL: &result); print(result?.path ?? "") } catch { fputs("\\(error)\\n", stderr); exit(1) }';
+  const script = [
+    "import Foundation",
+    "let url = URL(fileURLWithPath: CommandLine.arguments[1])",
+    "var result: NSURL?",
+    'do { try FileManager.default.trashItem(at: url, resultingItemURL: &result); print(result?.path ?? "") }',
+    'catch { fputs("\\(error)\\n", stderr); exit(1) }',
+  ].join("\n");
   const r = spawnSync("swift", ["-", memory], { input: script, encoding: "utf8" });
   if (r.status !== 0) throw new Error(r.stderr || "Trash move failed");
   return {

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { redactText, dumpFrontmatter, loadFrontmatter, SchemaError } from "../core.js";
 import { writeEventsMarkdown, readEvents, currentItems } from "../memory.js";
-import { normalizeMode, writePreferences, loadPreferences, suppress, isSuppressed } from "../preferences.js";
+import { loadPreferences, suppress, isSuppressed } from "../preferences.js";
 import { appendEvents } from "../memory.js";
 import { loadIndex, upsertProject } from "../projectRoot.js";
 
@@ -143,11 +143,9 @@ test("resource observations require finite readings and explicit attribution", a
   );
 });
 
-test("preferences normalize legacy modes and scope suppressions", async () => {
+test("preferences omit project modes and scope suppressions", async () => {
   const root = await temp();
-  assert.equal(normalizeMode("discovery"), "record_only");
-  await writePreferences(root, { mode: "record_only" });
-  assert.equal((await loadPreferences(root)).mode, "record_only");
+  assert.equal("mode" in (await loadPreferences(root)), false);
   await suppress(root, { location: "/tmp/build", whatId: "build-output" });
   assert.equal(await isSuppressed(root, { location: "/tmp/build", whatId: "build-output" }), true);
   assert.equal(await isSuppressed(root, { location: "/tmp/build", whatId: "other" }), false);

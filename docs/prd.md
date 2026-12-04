@@ -61,7 +61,7 @@ No interviews, market size or user outcomes are claimed here.
 
 ## 6. Experience
 
-**Install.** `npx uncamp install` configures skills, the rule, the plugin and MCP for each host and backs up every host config it edits. Each project is set up through the `uncamp` skill.
+**Install.** `npx uncamp install` configures skills, the rule, the plugin and MCP for each host and backs up every host config it edits. Host installs can be skipped with `~/.uncamp/host-opt-outs.json` or `UNCAMP_DISABLED_HOSTS`; project setup can be opted out with `.uncamp/opt-out`. Files move to the Trash only after the user approves the exact path. Each project is set up through the `uncamp` skill.
 
 **In the agent.** The agent notes what it starts, decides each resource's end-of-task outcome (memory first, then investigation), and follows the decisions before its final reply. Its closing note is short and never ends in a question, for example:
 

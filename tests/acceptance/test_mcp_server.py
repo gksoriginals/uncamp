@@ -47,7 +47,7 @@ class MCPServerTests(unittest.TestCase):
         subprocess.run(["git", "init", "--quiet", str(self.root)], check=True)
         (self.root / ".uncamp").mkdir()
         (self.root / ".uncamp" / "preferences.json").write_text(
-            '{"schema_version":1,"configured":true,"mode":"default"}\n', encoding="utf-8")
+            '{"schema_version":1,"configured":true}\n', encoding="utf-8")
         self.uncamp_home = self.base / "uncamp-home"
         self.uncamp_home.mkdir()
         self.memory = self.root / ".uncamp" / "memory"
@@ -98,10 +98,9 @@ class MCPServerTests(unittest.TestCase):
                 })
                 (self.root / ".uncamp").mkdir(exist_ok=True)
                 (self.root / ".uncamp" / "preferences.json").write_text(
-                    '{"schema_version":1,"configured":true,"mode":"default"}\n', encoding="utf-8")
+                    '{"schema_version":1,"configured":true}\n', encoding="utf-8")
                 status = await client.call_tool("uncamp_get_project_status", {"project_path": str(self.root)})
                 self.assertFalse(status.is_error, status.content)
-                self.assertEqual(status.structured_content["mode"], "default")
                 workload = await client.call_tool("uncamp_note_workload", {
                     "project_path": str(self.root), "session_id": "mcp-workload-test", "pid": os.getpid(),
                     "kind": "test-process",
@@ -114,13 +113,17 @@ class MCPServerTests(unittest.TestCase):
                 self.assertFalse(session.is_error, session.content)
                 self.assertEqual(session.structured_content["session_id"], workload.structured_content["session_id"])
                 preferences = await client.call_tool("uncamp_update_project_preferences", {
-                    "project_path": str(self.root), "update": {"mode": "record_only"}
+                    "project_path": str(self.root), "update": {"suppress_location": "dist"}
                 })
                 self.assertFalse(preferences.is_error, preferences.content)
-                self.assertEqual(preferences.structured_content["preferences"]["mode"], "record_only")
+                self.assertNotIn("mode", preferences.structured_content["preferences"])
+                rejected_mode = await client.call_tool("uncamp_update_project_preferences", {
+                    "project_path": str(self.root), "update": {"mode": "record_only"}
+                })
+                self.assertTrue(rejected_mode.is_error)
                 review = await client.call_tool("uncamp_review_project", {"project_path": str(self.root)})
                 self.assertFalse(review.is_error, review.content)
-                self.assertEqual(review.structured_content["mode"], "record_only")
+                self.assertNotIn("mode", review.structured_content)
                 result = await client.call_tool("uncamp_get_project_guidance", {
                     "project_path": str(self.root),
                 })
@@ -251,7 +254,7 @@ class MCPServerTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_move_to_trash_needs_approval_and_respects_record_only_and_git(self):
+    def test_move_to_trash_needs_approval_and_respects_git(self):
         async def run():
             (self.root / "dist").mkdir()
             (self.root / "dist" / "out.js").write_text("built\n", encoding="utf-8")
@@ -270,12 +273,6 @@ class MCPServerTests(unittest.TestCase):
                 state = await client.call_tool("uncamp_move_to_trash", {**args, "path": ".uncamp/preferences.json",
                                                                      "user_approval": "yes"})
                 self.assertTrue(state.is_error)
-                await client.call_tool("uncamp_update_project_preferences", {**args, "update": {"mode": "record_only"}})
-                preview = await client.call_tool("uncamp_move_to_trash", {**args, "path": "dist", "user_approval": "yes"})
-                self.assertFalse(preview.is_error, preview.content)
-                self.assertEqual(preview.structured_content["status"], "would_retire")
-                self.assertTrue((self.root / "dist").exists())
-                await client.call_tool("uncamp_update_project_preferences", {**args, "update": {"mode": "default"}})
                 stale = await client.call_tool("uncamp_move_to_trash", {**args, "path": "dist", "user_approval": "yes",
                                                                      "expected_fingerprint": "stale"})
                 self.assertTrue(stale.is_error)
@@ -292,7 +289,7 @@ class MCPServerTests(unittest.TestCase):
         async def run():
             async with self.client() as client:
                 setup = await client.call_tool("uncamp_setup_project", {
-                    "project_path": str(self.root), "agent": "codex", "mode": "local",
+                    "project_path": str(self.root), "agent": "codex",
                 })
                 self.assertFalse(setup.is_error, setup.content)
                 self.assertEqual(setup.structured_content["status"], "configured")
@@ -301,7 +298,7 @@ class MCPServerTests(unittest.TestCase):
                 self.assertTrue((self.root / ".uncamp" / "preferences.json").is_file())
 
                 added_cursor = await client.call_tool("uncamp_setup_project", {
-                    "project_path": str(self.root), "agent": "cursor", "mode": "local",
+                    "project_path": str(self.root), "agent": "cursor",
                 })
                 self.assertFalse(added_cursor.is_error, added_cursor.content)
                 preferences = json.loads((self.root / ".uncamp" / "preferences.json").read_text(encoding="utf-8"))
@@ -337,7 +334,7 @@ class MCPServerTests(unittest.TestCase):
                     project.mkdir()
                     subprocess.run(["git", "init", "--quiet", str(project)], check=True)
                     configured = await client.call_tool("uncamp_setup_project", {
-                        "project_path": str(project), "agent": host, "mode": "local",
+                        "project_path": str(project), "agent": host,
                     })
                     self.assertFalse(configured.is_error, configured.content)
                     expected_rule = project / (".cursor/rules/uncamp.mdc" if host == "cursor" else "CLAUDE.local.md")

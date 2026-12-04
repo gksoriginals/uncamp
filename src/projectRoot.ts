@@ -87,7 +87,9 @@ export async function upsertProject(
       rows.splice(0, rows.length, ...filtered);
     }
     const meta = { schema_version: 1, projects: rows };
-    const body = `uncamp project index. Skills maintain this file. The app reads it; Home does not call a model to open.\n\n\`\`\`json\n${JSON.stringify(rows, null, 2)}\n\`\`\`\n`;
+    const body =
+      `uncamp project index. Skills maintain this file. The app reads it; Home does not call a model to open.\n\n` +
+      `\`\`\`json\n${JSON.stringify(rows, null, 2)}\n\`\`\`\n`;
     await atomicWriteText(file, dumpFrontmatter(meta, body));
     return { schema_version: 1, projects: rows };
   });
@@ -100,7 +102,9 @@ export async function removeProject(file: string, root: string) {
         (x: any) => !(x.roots ?? []).some((p: string) => path.resolve(p) === resolved),
       );
     const meta = { schema_version: 1, projects: rows },
-      body = `uncamp project index. Skills maintain this file.\n\n\`\`\`json\n${JSON.stringify(rows, null, 2)}\n\`\`\`\n`;
+      body =
+        `uncamp project index. Skills maintain this file.\n\n` +
+        `\`\`\`json\n${JSON.stringify(rows, null, 2)}\n\`\`\`\n`;
     await atomicWriteText(file, dumpFrontmatter(meta, body));
     return { schema_version: 1, projects: rows };
   });
@@ -111,11 +115,7 @@ export function isProjectUncampDir(candidate: string) {
   try {
     if (realpathSync(state) === realpathSync(path.join(process.env.HOME || "~", ".uncamp"))) return false;
   } catch {}
-  if (
-    ["preferences.json", "opt-out", "project-mode.json", "suppressed-items.json"].some((name) =>
-      existsSync(path.join(state, name)),
-    )
-  )
+  if (["preferences.json", "opt-out", "suppressed-items.json"].some((name) => existsSync(path.join(state, name))))
     return true;
   for (const name of ["hooks", "memory"]) {
     const p = path.join(state, name);

@@ -41,7 +41,6 @@ test("generated project surfaces and session-end skill retain safety boundaries"
     "Leave pre-existing, shared, and uncertain resources alone",
     "explicit approval for the exact path",
     "Trash",
-    "Would retire",
     "Never assume a keep",
     "explicit",
   ])

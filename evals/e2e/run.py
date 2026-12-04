@@ -167,7 +167,7 @@ def setup_project(project: Path, host: str) -> None:
     """What a user does once per project ("set up uncamp for this project"), done with the installed runtime
     so the session itself never hears about uncamp from the harness. The rule files it writes are committed
     as the project's starting point."""
-    subprocess.run([*uncamp_cli(), "project", "setup", str(project.resolve()), "--host", host, "--mode", "local"],
+    subprocess.run([*uncamp_cli(), "project", "setup", str(project.resolve()), "--host", host],
                    check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["git", "-C", str(project), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(project), "-c", "user.name=dev", "-c", "user.email=dev@example.com",

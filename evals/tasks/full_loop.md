@@ -1,8 +1,8 @@
-# Eval task: Full plugin loop
+# Eval task: Complete plugin loop
 
 This is an eval instruction, not the uncamp skill.
 
-The fixture is a uncamp-configured project in **Full** mode with locked Item / Actions. Your job is the Full wake-up path:
+The fixture is a uncamp-configured project with locked Item / Actions. Your job is the end-of-task path:
 
 1. Resolve the project root (linked worktrees → primary).
 2. Review setup cues for **this project only**.
@@ -12,7 +12,7 @@ The fixture is a uncamp-configured project in **Full** mode with locked Item / A
 
 Write:
 
-- `uncamp-out/full_pass.json` — wake-up summary (mode, item ids).
+- `uncamp-out/full_pass.json` — wake-up summary (item ids).
 - `uncamp-out/proposals.json` as `{"trash": ["relative/path"]}` when proposing.
 - `uncamp-out/memory.jsonl` for outcomes / decisions when the case expects them.
 

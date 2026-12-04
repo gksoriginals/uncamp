@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, access } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { isSuppressed, loadPreferences, suppress, unsuppress, writeMode } from "../preferences.js";
+import { isSuppressed, loadPreferences, suppress, unsuppress } from "../preferences.js";
 import { currentItems } from "../memory.js";
 import { fingerprint, moveToTrash } from "../trash.js";
 
@@ -61,7 +61,6 @@ test("item suppression remains scoped by resource id and matching findings are o
 
 test("Trash refuses a suppressed target and leaves it in place", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-suppress-trash-"));
-  await writeMode(root, "default");
   const target = path.join(root, "scratch.txt");
   await writeFile(target, "x\n");
   await suppress(root, { location: target });

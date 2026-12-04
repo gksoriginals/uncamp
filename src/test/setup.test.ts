@@ -97,6 +97,12 @@ test("install owns only its skill folders, refreshes rule blocks, and backs up c
   const canonical = (await readFile(path.resolve(process.cwd(), "agent-rules/project-rule.md"), "utf8")).trim();
   let ruleText = await readFile(ruleFile, "utf8");
   assert.match(ruleText, /User note/);
+  const globalRuleExists = await import("node:fs/promises").then(({ access }) =>
+    access(path.join(home, "AGENTS.md"))
+      .then(() => true)
+      .catch(() => false),
+  );
+  assert.equal(globalRuleExists, false);
   assert.match(ruleText, new RegExp(canonical.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal((ruleText.match(/uncamp-rule:start/g) ?? []).length, 1);
   assert.equal(await readFile(otherSkill, "utf8"), "user owned\n");
@@ -180,4 +186,60 @@ test("a project Cursor rule is always applied and is removed cleanly", async (t)
   assert.equal(rule.match(/uncamp-rule:start/g)?.length, 1);
   await unconfigureProject(project);
   await assert.rejects(access(path.join(project, ".cursor/rules/uncamp.mdc")));
+});
+
+test("host opt-outs skip installs from file and environment, and uninstall remains available", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-host-opt-out-"));
+  const old = {
+    HOME: process.env.HOME,
+    UNCAMP_HOME: process.env.UNCAMP_HOME,
+    UNCAMP_DISABLED_HOSTS: process.env.UNCAMP_DISABLED_HOSTS,
+    UNCAMP_TRASH_ROOT: process.env.UNCAMP_TRASH_ROOT,
+  };
+  process.env.HOME = home;
+  process.env.UNCAMP_HOME = path.join(home, ".uncamp");
+  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
+  delete process.env.UNCAMP_DISABLED_HOSTS;
+  t.after(async () => {
+    for (const [key, value] of Object.entries(old))
+      value === undefined ? delete process.env[key] : (process.env[key] = value);
+    await rm(home, { recursive: true, force: true });
+  });
+  const optOut = path.join(process.env.UNCAMP_HOME, "host-opt-outs.json");
+  await mkdir(path.dirname(optOut), { recursive: true });
+  await writeFile(optOut, JSON.stringify({ hosts: ["cursor"] }));
+  const skipped = (await runInstall(["cursor"], true)).some((action) =>
+    action.includes("skipped cursor: ~/.uncamp/host-opt-outs.json"),
+  );
+  assert.ok(skipped);
+  await runInstall(["cursor"]);
+  await assert.rejects(access(path.join(home, ".cursor/mcp.json")));
+  await writeFile(optOut, JSON.stringify({ hosts: [] }));
+  process.env.UNCAMP_DISABLED_HOSTS = " CURSOR ";
+  assert.ok((await runInstall(["cursor"])).some((action) => action.includes("skipped cursor:")));
+  delete process.env.UNCAMP_DISABLED_HOSTS;
+  await writeFile(optOut, JSON.stringify({ hosts: [] }));
+  await runInstall(["cursor"]);
+  await access(path.join(home, ".cursor/mcp.json"));
+  await writeFile(optOut, JSON.stringify({ hosts: ["cursor"] }));
+  assert.ok((await runUninstall(["cursor"])).includes("uninstalled cursor"));
+});
+
+test("global Cursor uninstall trashes frontmatter-only rule files", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-cursor-uninstall-"));
+  const oldHome = process.env.HOME,
+    oldTrash = process.env.UNCAMP_TRASH_ROOT;
+  process.env.HOME = home;
+  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
+  t.after(async () => {
+    oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
+    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
+    await rm(home, { recursive: true, force: true });
+  });
+  const rule = path.join(home, ".cursor/rules/uncamp.mdc");
+  await mkdir(path.dirname(rule), { recursive: true });
+  await writeFile(rule, "---\nalwaysApply: true\n---\n");
+  await runUninstall(["cursor"]);
+  await assert.rejects(access(rule));
+  await access(path.join(home, "trash", "uncamp.mdc"));
 });

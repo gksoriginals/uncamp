@@ -24,7 +24,7 @@ Every noted resource needs a recorded decision, `stop` or `keep`, or `uncamp_fin
 
 ## Before your final answer
 
-Follow each decision. Stop task-started processes whose decision is `stop` with `uncamp_stop_workload` or the project's native lifecycle; recheck the exact identity first and verify the process is gone. Leave kept ones running and say so. Leave pre-existing, shared, and uncertain resources alone. Files go only to the Trash through `uncamp_move_to_trash`; in default mode get the user's explicit approval for the exact path first, and in record-only mode report "Would retire" instead. Then call `uncamp_finish_session`. If it refuses, record the decisions it lists and call it again.
+Follow each decision. Stop task-started processes whose decision is `stop` with `uncamp_stop_workload` or the project's native lifecycle; recheck the exact identity first and verify the process is gone. Leave kept ones running and say so. Leave pre-existing, shared, and uncertain resources alone. Files go only to the Trash through `uncamp_move_to_trash`; only after the user's explicit approval for the exact path. Then call `uncamp_finish_session`. If it refuses, record the decisions it lists and call it again.
 
 ## When the user corrects you
 

@@ -34,7 +34,7 @@ Product name in user-facing text is lowercase `uncamp`.
 ## Layout
 - `src/cli.ts` — `#!/usr/bin/env node`. Commands: `--version`, `--help`, `mcp` (stdio server),
   `install [--host codex,claude,cursor] [--dry-run]`, `uninstall [--host ...] [--dry-run]`,
-  `project register <path>` (index only, like `upsert_project`), `project setup <path> --host <h> [--mode local]`
+  `project register <path>` (index only, like `upsert_project`), `project setup <path> --host <h>`
   (like `configure_project`), `project remove <path>`. JSON output for install/uninstall
   (`{"status": "installed"|"uninstalled"|"dry-run", "actions": [...]}`). Unknown host -> exit 2, no writes.
   Default hosts: the ones of the three that are detected (binary on PATH or config dir exists).

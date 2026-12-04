@@ -123,6 +123,7 @@ class CLITests(unittest.TestCase):
 
         rule = (REPO / "agent-rules" / "project-rule.md").read_text().strip()
         self.assertIn(rule.splitlines()[0], (self.home / ".codex/AGENTS.md").read_text())
+        self.assertFalse((self.home / "AGENTS.md").exists())
 
         # Installing twice is a no-op, not a duplicate, and refreshes the runtime from the current build.
         (self.home / ".uncamp/runtime/dist/cli.js").write_text("stale")
@@ -143,7 +144,7 @@ class CLITests(unittest.TestCase):
         for relative in (".uncamp/runtime", ".uncamp/install-manifest.json", ".uncamp-plugins/marketplace",
                          ".cursor/plugins/local/uncamp", *(f"{root}/{skill}" for root in SKILL_ROOTS.values() for skill in SKILLS)):
             self.assertFalse((self.home / relative).exists(), relative)
-        for relative in ("AGENTS.md", ".codex/AGENTS.md", ".claude/CLAUDE.md"):
+        for relative in (".codex/AGENTS.md", ".claude/CLAUDE.md"):
             path = self.home / relative
             self.assertTrue(not path.exists() or "uncamp-rule:start" not in path.read_text(), relative)
         for root in SKILL_ROOTS.values():

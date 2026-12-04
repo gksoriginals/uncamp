@@ -28,7 +28,7 @@ Rule used for every verdict:
 | `workloads.py` – `plan_stops`, `candidate_record`, host-infrastructure and baseline filters | code decides which processes are "session-owned" and should stop | Replace: the agent decides per resource from memory |
 | **`uncamp_note_workload(keep=…)`** | agent sets a keep flag; session close skips kept PIDs | **Replace** with per-project resource memory (keep redesign below) |
 | `preferences.keep_workload_kinds` / `keep_workload_kind` | "always keep every workload of kind X" | **Delete** – kind-based keeps are a hardcoded decision; replaced by memory entries |
-| `preferences.py` – mode (`default`/`record_only`), host enable, suppressions | user preferences | Keep (user-set config) |
+| `preferences.py` – host enable, suppressions | user preferences | Keep (user-set config) |
 | `preferences.py` – reconcile hints | hook-era "reconcile on next pass" nudge | Delete |
 | `session.py` / `session_lifecycle.py` – session record + workload notes | which PIDs the agent noted in this task | Keep, simplified (record only) |
 | `session_lifecycle.py` – baselines (`.uncamp/state/*.baseline.z`), `capture_point`, abandoned-session sweep | snapshot processes/caches/tmp at start to diff at end | Delete (code-made "what changed" judgment; the agent knows what it started) |

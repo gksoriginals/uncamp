@@ -12,17 +12,17 @@ uncamp exposes one agent-facing data interface: its local stdio MCP server. Skil
 | `uncamp_view_memory` | Show one entry: its markdown note, recommendations and revision history |
 | `uncamp_edit_memory` | Write a new revision of an entry (history kept); refused without a `user:` source and on a stale `base_event_id` |
 | `uncamp_delete_memory` | Move every note of an entry to the Trash and forget its resource identity; refused without a `user:` source |
-| `uncamp_get_project_status` | Project mode, preferences and current memory items |
+| `uncamp_get_project_status` | Project preferences and current memory items |
 | `uncamp_get_project_guidance` | The project memory catalogue, or chosen items in full by id |
 | `uncamp_record_project_guidance` | Create or compare-and-swap revise a scoped recommendation, including per-resource end-of-task decisions |
 | `uncamp_record_verified_outcome` | Record an already completed action after uncamp checks it against the machine |
 | `uncamp_note_workload` | Record a live PID's identity and purpose; opens the session |
 | `uncamp_get_session_status` | The current or named session and its noted workloads |
 | `uncamp_stop_workload` | Stop a noted workload after a fresh identity check (SIGTERM, wait, SIGKILL; children included) |
-| `uncamp_move_to_trash` | Move one exact project path to macOS Trash after approval, mode, protected-path, git and fingerprint checks |
+| `uncamp_move_to_trash` | Move one exact project path to macOS Trash after approval, protected-path, git and fingerprint checks |
 | `uncamp_finish_session` | Close the session and report which noted workloads are still running; stops nothing |
-| `uncamp_review_project` | Mode, suppressions, memory items with approvals, standing approvals |
-| `uncamp_get_project_preferences` / `uncamp_update_project_preferences` | Read or change mode and item suppressions |
+| `uncamp_review_project` | Suppressions, memory items with approvals, standing approvals |
+| `uncamp_get_project_preferences` / `uncamp_update_project_preferences` | Read or change item suppressions |
 
 All project tools require the exact registered project root. A project that is unconfigured or opted out is rejected. Most tools only read or write uncamp records. Two do mechanics the agent has already decided on: `uncamp_stop_workload` and `uncamp_move_to_trash`. No tool decides what to keep or stop, and recorded guidance never authorizes an action.
 

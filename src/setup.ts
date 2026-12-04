@@ -181,14 +181,28 @@ async function runClaude(args: string[]) {
 }
 
 export async function runInstall(requested?: string[], dry = false) {
-  const selected = validateHosts(requested ?? hosts.filter((host) => existsSync(path.join(home(), `.${host}`))));
   const base = home();
+  const selectedHosts = validateHosts(requested ?? hosts.filter((host) => existsSync(path.join(base, `.${host}`))));
+  const stateRoot = process.env.UNCAMP_HOME || path.join(base, ".uncamp");
+  const optOutFile = path.join(stateRoot, "host-opt-outs.json");
+  const optOuts = new Set<string>();
+  try {
+    const data = JSON.parse(await readFile(optOutFile, "utf8"));
+    for (const host of Array.isArray(data.hosts) ? data.hosts : [])
+      if (typeof host === "string" && host.trim()) optOuts.add(host.trim().toLowerCase());
+  } catch {}
+  for (const host of (process.env.UNCAMP_DISABLED_HOSTS ?? "").split(","))
+    if (host.trim()) optOuts.add(host.trim().toLowerCase());
+  const selected = selectedHosts.filter((host) => !optOuts.has(host));
   const source = root();
   const runtime = path.join(base, ".uncamp/runtime");
   const cli = path.join(runtime, "dist/cli.js");
   const manifestFile = path.join(base, ".uncamp/install-manifest.json");
-  const actions: string[] = [];
+  const actions: string[] = selectedHosts
+    .filter((host) => optOuts.has(host))
+    .map((host) => `skipped ${host}: ~/.uncamp/host-opt-outs.json disables this host`);
   const created = new Set<string>();
+  if (!selected.length) return actions;
   if (dry) {
     actions.push(`would refresh runtime -> ${runtime}`);
     for (const host of selected) {
@@ -198,7 +212,7 @@ export async function runInstall(requested?: string[], dry = false) {
       }
       const rules =
         host === "codex"
-          ? [".codex/AGENTS.md", "AGENTS.md"]
+          ? [".codex/AGENTS.md"]
           : host === "cursor"
             ? [".cursor/rules/uncamp.mdc"]
             : [".claude/CLAUDE.md"];
@@ -249,7 +263,7 @@ export async function runInstall(requested?: string[], dry = false) {
       text += '[plugins."uncamp@uncamp-local"]\nenabled = true\n';
       await configEdit(file, text, actions);
       if (!mcpMatches || mcpHosts.has(host) || old.includes("trace_runtime.mcp_server")) mcpHosts.add(host);
-      for (const rel of [".codex/AGENTS.md", "AGENTS.md"]) {
+      for (const rel of [".codex/AGENTS.md"]) {
         const result = await editRule(path.join(base, rel));
         if (result.changed) {
           actions.push(`edited ${path.join(base, rel)}${result.backup ? `; backup: ${result.backup}` : ""}`);
@@ -357,7 +371,7 @@ export async function runUninstall(requested?: string[], dry = false) {
         text = removeTomlSection(text, 'plugins."uncamp@uncamp-local"');
         await configEdit(file, text, actions);
       }
-      for (const rel of [".codex/AGENTS.md", "AGENTS.md"]) {
+      for (const rel of [".codex/AGENTS.md"]) {
         const result = await editRule(path.join(base, rel), true);
         if (result.changed) {
           actions.push(`edited ${path.join(base, rel)}${result.backup ? `; backup: ${result.backup}` : ""}`);
@@ -375,10 +389,12 @@ export async function runUninstall(requested?: string[], dry = false) {
           actions.push(`edited ${file}${backup ? `; backup: ${backup}` : ""}`);
         }
       }
-      const result = await editRule(path.join(base, ".cursor/rules/uncamp.mdc"), true);
-      if (result.changed) {
-        const ruleFile = path.join(base, ".cursor/rules/uncamp.mdc");
-        actions.push(`edited ${ruleFile}${result.backup ? `; backup: ${result.backup}` : ""}`);
+      const ruleFile = path.join(base, ".cursor/rules/uncamp.mdc");
+      const result = await editRule(ruleFile, true);
+      if (result.changed) actions.push(`edited ${ruleFile}${result.backup ? `; backup: ${result.backup}` : ""}`);
+      if ((await exists(ruleFile)) && onlyFrontmatter(await readFile(ruleFile, "utf8"))) {
+        const moved = await trash(ruleFile);
+        if (moved) actions.push(`moved empty Cursor rule to Trash: ${ruleFile} -> ${moved}`);
       }
     } else {
       const failed = await runClaude(["plugin", "uninstall", "uncamp@uncamp-local", "--scope", "user"]);
@@ -422,7 +438,7 @@ export async function runUninstall(requested?: string[], dry = false) {
   }
   return actions;
 }
-export async function configureProject(project: string, agents: string[], mode = "local") {
+export async function configureProject(project: string, agents: string[]) {
   const root = path.resolve(project);
   if (!hosts.includes(agents[0] ?? "")) throw new Error("unknown host");
   if (existsSync(path.join(root, ".uncamp", "opt-out")))
@@ -430,7 +446,7 @@ export async function configureProject(project: string, agents: string[], mode =
   const prefs = await import("./preferences.js");
   const old = await prefs.loadPreferences(root);
   const merged = [...new Set([...(old.agents ?? []), ...agents])].sort();
-  await writePreferences(root, { mode: old.mode, configured: true, agents: merged });
+  await writePreferences(root, { configured: true, agents: merged });
   const rulePath = agents.includes("cursor")
     ? ".cursor/rules/uncamp.mdc"
     : agents.includes("claude")
