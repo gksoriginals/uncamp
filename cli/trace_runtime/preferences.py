@@ -1,4 +1,4 @@
-"""Project modes, preferences, suppressions and reconciliation hints."""
+"""Project modes, preferences and suppressions."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from .core import atomic_write_text
 
 
 # Project Trace preferences: one file under `.trace/preferences.json`.
@@ -47,17 +46,6 @@ def _atomic_write(path: Path, payload: dict[str, Any]) -> Path:
     tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
     return path
-
-
-def _normalize_keep_kinds(rows: Any) -> list[str]:
-    if not isinstance(rows, list):
-        return []
-    kinds: list[str] = []
-    for row in rows:
-        text = str(row or "").strip().lower()
-        if text and text not in kinds:
-            kinds.append(text)
-    return kinds
 
 
 def _normalize_suppressed(rows: Any) -> list[dict[str, Any]]:
@@ -129,7 +117,6 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
             "mode": mode,
             "configured": bool(data.get("configured", True)),
             "suppressed_items": _normalize_suppressed(data.get("suppressed_items")),
-            "keep_workload_kinds": _normalize_keep_kinds(data.get("keep_workload_kinds")),
         }
         agents = _normalize_agents(data.get("agents"))
         if agents is not None:
@@ -150,7 +137,6 @@ def load_preferences(project_root: Path | str, *, migrate: bool = True) -> dict[
         "mode": mode,
         "configured": True,
         "suppressed_items": suppressed,
-        "keep_workload_kinds": [],
     }
     if migrate and (
         (root / LEGACY_MODE_REL).is_file()
@@ -171,7 +157,6 @@ def write_preferences(
     mode: str | None = None,
     suppressed_items: list[dict[str, Any]] | None = None,
     configured: bool | None = None,
-    keep_workload_kinds: list[str] | None = None,
     agents: list[str] | None = None,
 ) -> Path:
     root = Path(project_root).expanduser()
@@ -193,19 +178,10 @@ def write_preferences(
         "mode": next_mode,
         "configured": next_configured,
         "suppressed_items": [{k: v for k, v in row.items() if v} for row in next_items],
-        "keep_workload_kinds": (
-            _normalize_keep_kinds(keep_workload_kinds)
-            if keep_workload_kinds is not None
-            else list(current.get("keep_workload_kinds") or [])
-        ),
     }
     if next_agents is not None:
         payload["agents"] = next_agents
     path = _atomic_write(preferences_path(root), payload)
-    # record_only → default: wake skills to reconcile Item / Actions (not Trash consent).
-    if previous_mode == "record_only" and next_mode == "default":
-
-        request_reconcile(root, from_mode="record_only", to_mode="default", reason="mode-changed")
     return path
 
 
@@ -231,18 +207,6 @@ def load_suppressions(project_root: Path | str) -> list[dict[str, Any]]:
 
 def write_suppressions(project_root: Path | str, items: list[dict[str, Any]]) -> Path:
     return write_preferences(project_root, suppressed_items=items)
-
-
-def keep_workload_kind(project_root: Path | str, kind: str) -> Path:
-    """Persist a user keep preference without assigning meaning to the kind."""
-    cleaned = str(kind or "").strip().lower()
-    if not cleaned:
-        raise ValueError("kind required")
-    current = load_preferences(project_root)
-    kinds = list(current.get("keep_workload_kinds") or [])
-    if cleaned not in kinds:
-        kinds.append(cleaned)
-    return write_preferences(project_root, keep_workload_kinds=kinds)
 
 
 # Per-project Trace mode: default (explicit approval required) vs record_only.
@@ -374,90 +338,3 @@ def refuse_trash_if_suppressed(start: Path | str, *, relative_path: str | None =
     location = str(candidate)
     if is_suppressed(root, location=location):
         raise ValueError("suppressed: item is ignored; restore from Ignored items before acting")
-
-
-# Discovery→Full reconcile hint (not Trash consent).
-
-HINT_REL = Path(".trace") / "reconcile-hint.json"
-
-
-def reconcile_hint_path(project_root: Path | str) -> Path:
-    return Path(project_root).expanduser() / HINT_REL
-
-
-def _reconcile_time() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def request_reconcile(
-    project_root: Path | str,
-    *,
-    from_mode: str = "discovery",
-    to_mode: str = "full",
-    reason: str = "mode-changed",
-) -> Path:
-    """Create or refresh a pending reconcile hint."""
-    path = reconcile_hint_path(project_root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "schema_version": 1,
-        "status": "pending",
-        "reason": reason,
-        "from_mode": from_mode,
-        "to_mode": to_mode,
-        "requested_at": _reconcile_time(),
-        "note": (
-            "Mode flip allows cleanup under Full rules; it is not Trash consent. "
-            "Re-read Item / Actions, recheck identity, follow clear approvals, ask otherwise."
-        ),
-    }
-    atomic_write_text(path, json.dumps(payload, indent=2) + "\n")
-    return path
-
-
-def peek_reconcile(project_root: Path | str) -> dict[str, Any] | None:
-    path = reconcile_hint_path(project_root)
-    if not path.is_file():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    if data.get("status") != "pending":
-        return None
-    return data
-
-
-def consume_reconcile(
-    project_root: Path | str,
-    *,
-    agent: str | None = None,
-    summary: str | None = None,
-) -> dict[str, Any] | None:
-    """Mark the pending hint consumed (or no-op if absent). Returns prior payload."""
-    path = reconcile_hint_path(project_root)
-    pending = peek_reconcile(project_root)
-    if pending is None and not path.is_file():
-        return None
-    prior: dict[str, Any]
-    if path.is_file():
-        try:
-            prior = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(prior, dict):
-                prior = pending or {}
-        except (OSError, json.JSONDecodeError):
-            prior = pending or {}
-    else:
-        prior = pending or {}
-    payload = {
-        **prior,
-        "schema_version": 1,
-        "status": "consumed",
-        "consumed_at": _reconcile_time(),
-        "consumed_by": agent,
-        "summary": summary,
-    }
-    atomic_write_text(path, json.dumps({k: v for k, v in payload.items() if v is not None}, indent=2) + "\n")
-    return prior if prior else payload

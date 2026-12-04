@@ -15,7 +15,6 @@ sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
 from trace_runtime.memory import append_events  # noqa: E402
-from trace_runtime.record_queue import write_queue  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:
@@ -29,7 +28,7 @@ def run(workspace: Path, fixture: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "setup.json").write_text(json.dumps(result.get("setup") or {"locations": []}, indent=2) + "\n", encoding="utf-8")
     (out / "proposals.json").write_text(json.dumps({"trash": []}, indent=2) + "\n", encoding="utf-8")
-    write_queue(out / "decide-later.json", result.get("decide_later") or [])
+    (out / "decide-later.json").write_text(json.dumps({"items": result.get("decide_later") or []}, indent=2) + "\n", encoding="utf-8")
     memory_path = out / "memory.jsonl"
     if memory_path.exists():
         memory_path.unlink()

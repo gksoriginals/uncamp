@@ -80,7 +80,7 @@ class MCPServerTests(unittest.TestCase):
                     "trace_get_project_status", "trace_get_session_status", "trace_note_workload", "trace_finish_session",
                     "trace_get_project_preferences",
                     "trace_update_project_preferences", "trace_review_project",
-                    "trace_get_project_insights", "trace_record_setup_change",
+                    "trace_stop_workload", "trace_move_to_trash",
                     "trace_get_project_guidance", "trace_record_project_guidance",
                     "trace_record_verified_outcome",
                     "trace_setup_project", "trace_remove_project", "trace_clear_project_memory",
@@ -103,19 +103,13 @@ class MCPServerTests(unittest.TestCase):
                 self.assertFalse(session.is_error, session.content)
                 self.assertEqual(session.structured_content["session_id"], workload.structured_content["session_id"])
                 preferences = await client.call_tool("trace_update_project_preferences", {
-                    "project_path": str(self.root), "update": {"mode": "record_only", "keep_workload_kind": "vite"}
+                    "project_path": str(self.root), "update": {"mode": "record_only"}
                 })
                 self.assertFalse(preferences.is_error, preferences.content)
                 self.assertEqual(preferences.structured_content["preferences"]["mode"], "record_only")
-                insights = await client.call_tool("trace_get_project_insights", {"project_path": str(self.root)})
-                self.assertFalse(insights.is_error, insights.content)
-                review = await client.call_tool("trace_review_project", {"project_path": str(self.root), "drain_cues": False})
+                review = await client.call_tool("trace_review_project", {"project_path": str(self.root)})
                 self.assertFalse(review.is_error, review.content)
-                cue = await client.call_tool("trace_record_setup_change", {
-                    "project_path": str(self.root), "changed_path": "compose.yaml", "host": "test", "session_id": "s1"
-                })
-                self.assertFalse(cue.is_error, cue.content)
-                self.assertTrue(cue.structured_content["queued"])
+                self.assertEqual(review.structured_content["mode"], "record_only")
                 result = await client.call_tool("trace_get_project_guidance", {
                     "project_path": str(self.root),
                 })
@@ -137,9 +131,11 @@ class MCPServerTests(unittest.TestCase):
             try:
                 async with self.client() as client:
                     args = {"project_path": str(self.root)}
-                    for child, keep in zip(children, (False, True, False)):
-                        note = await client.call_tool("trace_note_workload", {**args, "pid": child.pid, "keep": keep})
+                    for child in children:
+                        note = await client.call_tool("trace_note_workload", {**args, "pid": child.pid, "reason": "test"})
                         self.assertFalse(note.is_error, note.content)
+                    # Keeps live in project memory, not on the workload note.
+                    self.assertTrue(all("keep" not in row for row in note.structured_content["workloads"]))
                     stopped = children[2]
                     stopped.terminate()
                     stopped.wait(timeout=5)
@@ -155,8 +151,8 @@ class MCPServerTests(unittest.TestCase):
                     self.assertFalse(first.is_error, first.content)
                     session = first.structured_content["session"]
                     self.assertTrue(session["ended_at"])
-                    self.assertEqual([row["pid"] for row in session["kept"]], [children[1].pid])
-                    self.assertEqual([row["pid"] for row in session["stopped"]], [stopped.pid])
+                    running = {row["pid"]: row["running"] for row in session["workloads"]}
+                    self.assertEqual(running, {children[0].pid: True, children[1].pid: True, stopped.pid: False})
                     second = await client.call_tool("trace_finish_session", args)
                     self.assertFalse(second.is_error, second.content)
                     self.assertEqual(first.structured_content["session"]["ended_at"],
@@ -167,6 +163,72 @@ class MCPServerTests(unittest.TestCase):
                     if child.poll() is None:
                         child.terminate()
                     child.wait(timeout=5)
+
+        asyncio.run(run())
+
+    def test_stop_workload_stops_only_a_noted_process_with_a_matching_identity(self):
+        async def run():
+            noted = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], cwd=self.root,
+                                     start_new_session=True)
+            stranger = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], cwd=self.root,
+                                        start_new_session=True)
+            try:
+                async with self.client() as client:
+                    args = {"project_path": str(self.root), "session_id": "stop-test"}
+                    note = await client.call_tool("trace_note_workload", {**args, "pid": noted.pid, "reason": "preview"})
+                    self.assertFalse(note.is_error, note.content)
+                    refused = await client.call_tool("trace_stop_workload", {**args, "pid": stranger.pid})
+                    self.assertTrue(refused.is_error)
+                    result = await client.call_tool("trace_stop_workload", {**args, "pid": noted.pid, "grace_seconds": 2})
+                    self.assertFalse(result.is_error, result.content)
+                    self.assertTrue(result.structured_content["gone"])
+                    noted.wait(timeout=5)
+                    self.assertIsNone(stranger.poll())
+                    again = await client.call_tool("trace_stop_workload", {**args, "pid": noted.pid})
+                    self.assertFalse(again.is_error, again.content)
+                    self.assertFalse(again.structured_content["stopped"])
+            finally:
+                for child in (noted, stranger):
+                    if child.poll() is None:
+                        child.terminate()
+                    child.wait(timeout=5)
+
+        asyncio.run(run())
+
+    def test_move_to_trash_needs_approval_and_respects_record_only_and_git(self):
+        async def run():
+            (self.root / "dist").mkdir()
+            (self.root / "dist" / "out.js").write_text("built\n", encoding="utf-8")
+            (self.root / "tracked.txt").write_text("tracked\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(self.root), "add", "tracked.txt"], check=True)
+            async with self.client() as client:
+                args = {"project_path": str(self.root)}
+                unapproved = await client.call_tool("trace_move_to_trash", {**args, "path": "dist"})
+                self.assertTrue(unapproved.is_error)
+                outside = await client.call_tool("trace_move_to_trash", {**args, "path": str(self.base / "bin"),
+                                                                       "user_approval": "yes"})
+                self.assertTrue(outside.is_error)
+                tracked = await client.call_tool("trace_move_to_trash", {**args, "path": "tracked.txt",
+                                                                       "user_approval": "yes, trash it"})
+                self.assertTrue(tracked.is_error)
+                state = await client.call_tool("trace_move_to_trash", {**args, "path": ".trace/preferences.json",
+                                                                     "user_approval": "yes"})
+                self.assertTrue(state.is_error)
+                await client.call_tool("trace_update_project_preferences", {**args, "update": {"mode": "record_only"}})
+                preview = await client.call_tool("trace_move_to_trash", {**args, "path": "dist", "user_approval": "yes"})
+                self.assertFalse(preview.is_error, preview.content)
+                self.assertEqual(preview.structured_content["status"], "would_retire")
+                self.assertTrue((self.root / "dist").exists())
+                await client.call_tool("trace_update_project_preferences", {**args, "update": {"mode": "default"}})
+                stale = await client.call_tool("trace_move_to_trash", {**args, "path": "dist", "user_approval": "yes",
+                                                                     "expected_fingerprint": "stale"})
+                self.assertTrue(stale.is_error)
+                moved = await client.call_tool("trace_move_to_trash", {**args, "path": "dist",
+                                                                     "user_approval": "yes, remove dist"})
+                self.assertFalse(moved.is_error, moved.content)
+                self.assertEqual(moved.structured_content["status"], "moved_to_trash")
+                self.assertFalse((self.root / "dist").exists())
+                self.assertTrue(Path(moved.structured_content["trash_destination"]).exists())
 
         asyncio.run(run())
 

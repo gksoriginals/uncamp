@@ -5,9 +5,8 @@ from __future__ import annotations
 import fcntl
 import json
 import re
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Iterable
 
 from .core import (
     append_line,

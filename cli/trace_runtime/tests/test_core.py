@@ -14,7 +14,6 @@ sys.path.insert(0, str(ROOT))
 
 from trace_runtime.project_root import load_index, upsert_project
 from trace_runtime.memory import append_events, read_events, write_events_markdown
-from trace_runtime.record_queue import upsert_items, write_queue
 from trace_runtime.core import redact_text
 from trace_runtime.trash import fingerprint, is_never_delete
 from trace_runtime.core import SchemaError
@@ -102,34 +101,6 @@ class SharedCoreTests(unittest.TestCase):
             self.assertEqual(rows[0]["id"], "trace-hash")
             self.assertEqual(rows[0]["agents"], ["claude", "codex"])
 
-    def test_queue_dedupe(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "q.json"
-            item = {
-                "schema_version": 1,
-                "id": "dl1",
-                "project_id": "p",
-                "agent": "codex",
-                "session_id": "s",
-                "artifact_id": "a",
-                "action": "remove",
-                "why_doubtful": "unknown",
-                "bytes": None,
-                "completeness": "unknown",
-                "evidence_ids": ["t1"],
-                "would_resolve": "list consumers",
-                "first_observed": "2026-11-11T10:00:00+05:30",
-                "last_observed": "2026-11-11T10:00:00+05:30",
-                "status": "open",
-            }
-            write_queue(path, [item])
-            item2 = dict(item)
-            item2["last_observed"] = "2026-11-11T10:05:00+05:30"
-            item2["evidence_ids"] = ["t2"]
-            items = upsert_items(path, [item2])
-            self.assertEqual(len(items), 1)
-            self.assertEqual(items[0]["last_observed"], "2026-11-11T10:05:00+05:30")
-            self.assertEqual(items[0]["evidence_ids"], ["t1", "t2"])
 
     def test_reject_bad_event(self):
         with tempfile.TemporaryDirectory() as tmp:

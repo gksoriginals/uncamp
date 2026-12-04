@@ -28,8 +28,11 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 FIXTURE = HERE / "fixtures" / "resource-lifecycle"
-CLI = REPO / "cli" / "tracectl"
-RECORD = REPO / "cli" / "trace_runtime" / "scripts" / "record.py"
+CONFIGURE = ("import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
+             "from trace_runtime.setup import configure_project; "
+             "from trace_runtime.project_root import default_index_path; "
+             "print(configure_project(Path.home(), Path(sys.argv[2]), [sys.argv[3]], 'local', "
+             "index_path=default_index_path()))")
 QUOTA = Path(os.environ.get("TRACE_QUOTA_SCRIPT", "/tmp/trace-live/build/quota.py"))
 sys.path.insert(0, str(REPO / "cli"))
 from trace_runtime.memory import read_events  # noqa: E402
@@ -65,17 +68,15 @@ def build_project(project: Path, host: str, trace_home: Path, mode: str = "defau
     trace_root = trace_home / ".trace"
     env = clean_env(HOME=str(trace_home), TRACE_HOME=str(trace_root),
                     CODEX_HOME=str(Path.home() / ".codex"))
-    configured = run([str(CLI), "init", "--project", str(project), "--host", host,
-                      "--mode", "local", "--project-only"], cwd=REPO, env=env, timeout=120)
+    configured = run([sys.executable, "-c", CONFIGURE, str(REPO / "cli"), str(project), host],
+                     cwd=REPO, env=env, timeout=120)
     if configured.returncode:
         raise RuntimeError("project setup failed: " + (configured.stderr or configured.stdout)[-1000:])
     skill_folder = project / (".claude" if host == "claude" else ".agents") / "skills"
     shutil.copytree(REPO / "skills", skill_folder, dirs_exist_ok=True)
     if mode != "default":
-        set_mode = run([str(project / ".trace" / "bin" / "tracectl"), "prefs", "set-mode",
-                        "--project", str(project), "--mode", mode], cwd=project, env=env, timeout=60)
-        if set_mode.returncode:
-            raise RuntimeError("could not set fixture project mode: " + set_mode.stderr[-500:])
+        from trace_runtime.preferences import write_mode
+        write_mode(project, mode)
 
 
 def controller(project: Path, action: str, resource_id: str | None, *,
@@ -135,7 +136,7 @@ def seed_stale_identity(project: Path, old_id: str) -> None:
     }]
     events_file = project.parent / "seed-events.json"
     events_file.write_text(json.dumps(event), encoding="utf-8")
-    proc = run([sys.executable, str(RECORD), "--project-root", str(project),
+    proc = run([sys.executable, str(HERE / "seed_memory.py"), "--project-root", str(project),
                 "--project-id", "lifecycle-eval", "--events", str(events_file)],
                cwd=project, env=clean_env(), timeout=60)
     if proc.returncode:
@@ -292,10 +293,12 @@ def run_agent(host: str, prompt: str, project: Path, transcript: Path,
 
 def session_status(project: Path, session_id: str | None, trace_home: Path) -> dict:
     from trace_runtime.session import read_session, session_file
-    from trace_runtime.usage_tracking import latest_session_id
 
-    identifier = session_id if session_id and session_file(project, session_id).is_file() else latest_session_id(project)
-    return read_session(project, identifier) if identifier else {}
+    if session_id and session_file(project, session_id).is_file():
+        return read_session(project, session_id)
+    files = sorted((project / ".trace" / "sessions").glob("*.json"), key=lambda path: path.stat().st_mtime)
+    files = [path for path in files if "." not in path.stem]
+    return read_session(project, files[-1].stem) if files else {}
 
 
 def events_for(events: list[dict], event_type: str, resource_id: str) -> list[dict]:

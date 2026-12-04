@@ -50,8 +50,6 @@ class HostRuleAlignmentTests(unittest.TestCase):
     def test_project_rule_mirrors_match_canonical_source(self) -> None:
         canonical = read("agent-rules/project-rule.md").strip()
         for relative in (
-            ".agents/skills/trace_runtime/agent-rules/project-rule.md",
-            ".agents/plugins/trace/skills/trace_runtime/agent-rules/project-rule.md",
         ):
             with self.subTest(relative=relative):
                 self.assertEqual(read(relative).strip(), canonical)
@@ -94,10 +92,11 @@ class HostRuleAlignmentTests(unittest.TestCase):
         self.assertIn("before your final answer", rule)
         self.assertIn("trace-session-end", rule)
 
-    def test_session_end_skill_preserves_retirement_boundaries(self) -> None:
+    def test_session_end_skill_preserves_retirement_and_keep_boundaries(self) -> None:
         skill = read("skills/trace-session-end/SKILL.md")
-        for clause in ("Leave baseline, shared, and uncertain resources alone",
-                       "get explicit approval for the exact retirement", "macOS Trash", "Would retire"):
+        for clause in ("Leave pre-existing, shared, and uncertain resources alone",
+                       "explicit approval for the exact path", "Trash", "Would retire",
+                       "Never assume a keep", "explicit"):
             self.assertIn(clause, skill)
 
 

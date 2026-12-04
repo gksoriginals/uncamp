@@ -1,37 +1,22 @@
-"""Session records, host identity, usage readers and health thresholds."""
+"""Trace session records: which workloads the agent noted, and when the session ended.
+
+Trace does not score sessions, take baselines or decide what to stop. A session
+record holds the agent's workload notes and, at finish, which of them are still
+running, so the agent can follow its own end-of-task decisions.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import os
-import re
-import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .core import (
-    MIN_HEALTH_WINDOW_SECONDS,
-    SchemaError,
-    atomic_write_bytes,
-    atomic_write_text,
-    exclusive_lock,
-    metric_off,
-)
-
-
-# Session, baseline, and health-score contract.
+from .core import SchemaError, atomic_write_text, exclusive_lock
 
 SCHEMA_VERSION = 1
-RESOURCE_METRICS = (
-    ("processes", "workloads", "count"),
-    ("memory_bytes", "health", "bytes"),
-    ("cpu_percent", "health", "percent"),
-    ("disk_bytes", "storage", "bytes"),
-)
-METRIC_IDS = tuple(row[0] for row in RESOURCE_METRICS)
-
 
 _PS_LSTART = "%a %b %d %H:%M:%S %Y"
 
@@ -95,219 +80,12 @@ def workloads_file(project_root: Path | str, session_id: str) -> Path:
     return root / ".trace" / "sessions" / f"{safe_session_id(session_id)}.workloads.json"
 
 
-def empty_metrics() -> dict[str, int]:
-    return {key: 0 for key in (*METRIC_IDS, "tokens")}
 
 
-def _number(value: Any, label: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise SchemaError(f"{label} must be a number")
-    return int(value)
 
 
-def normalize_metrics(raw: Any, *, label: str = "metrics") -> dict[str, int]:
-    data = raw if isinstance(raw, dict) else {}
-    metrics = empty_metrics()
-    for key in metrics:
-        if key in data and data[key] is not None:
-            metrics[key] = _number(data[key], f"{label}.{key}")
-    return metrics
 
 
-def score_session(
-    baseline: dict[str, Any],
-    after: dict[str, Any],
-    *,
-    setup_before: int = 0,
-    setup_after: int = 0,
-    tokens: dict[str, Any] | None = None,
-    outside: dict[str, Any] | None = None,
-    leftover_detail: str = "",
-) -> dict[str, Any]:
-    """Compare point readings using the shared per-dimension noise floors."""
-    before = normalize_metrics(baseline)
-    later = normalize_metrics(after)
-    rows: list[dict[str, Any]] = []
-    off_metrics: list[dict[str, Any]] = []
-    for key, dimension, unit in RESOURCE_METRICS:
-        start = before[key]
-        end = later[key]
-        is_off = metric_off(key, start, end)
-        row = {
-            "id": key,
-            "dimension": dimension,
-            "before": start,
-            "after": end,
-            "unit": unit,
-            "off": is_off,
-            "detail": leftover_detail if is_off else "",
-        }
-        rows.append(row)
-        if is_off:
-            off_metrics.append(row)
-    off_count = len(off_metrics)
-    total = len(RESOURCE_METRICS)
-    score = int(round(100 * (total - off_count) / total)) if total else 100
-    passed = off_count == 0
-    workload_keys = ("processes",)
-    workload_before = sum(before[key] for key in workload_keys)
-    workload_after = sum(later[key] for key in workload_keys)
-    workload_off = any(metric_off(key, before[key], later[key]) for key in workload_keys)
-    health_off = any(metric_off(key, before[key], later[key]) for key in ("memory_bytes", "cpu_percent"))
-    disk_off = metric_off("disk_bytes", before["disk_bytes"], later["disk_bytes"])
-    setup_off = int(setup_after) > 0
-    dimensions = {
-        "storage": {
-            "before": before["disk_bytes"],
-            "after": later["disk_bytes"],
-            "unit": "bytes",
-            "off": disk_off,
-            "detail": leftover_detail if disk_off else "",
-        },
-        "workloads": {
-            "before": workload_before,
-            "after": workload_after,
-            "unit": "count",
-            "off": workload_off,
-            "detail": leftover_detail if workload_off else "",
-        },
-        "setup": {
-            "before": int(setup_before),
-            "after": int(setup_after),
-            "unit": "count",
-            "off": setup_off,
-            "detail": "Setup cues still queued" if setup_off else "",
-        },
-        "health": {
-            "before": before["memory_bytes"],
-            "after": later["memory_bytes"],
-            "unit": "bytes",
-            "off": health_off,
-            "detail": leftover_detail if health_off else "",
-        },
-    }
-    return {
-        "health": {
-            "score": score,
-            "passed": passed,
-            "off_count": off_count,
-            "label": "Back to baseline" if passed else f"{off_count} off",
-            "metrics": rows,
-        },
-        "dimensions": dimensions,
-        "tokens": token_report(tokens),
-        "outside_project": outside
-        or {"bytes": None, "lower_bound": False, "parts": []},
-    }
-
-
-def new_session(
-    *,
-    session_id: str,
-    project_id: str,
-    project_root: str,
-    agent: str,
-    metrics: dict[str, Any] | None = None,
-    captured_at: str | None = None,
-    outside: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    stamp = captured_at or utc_now()
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "session_id": session_id,
-        "project_id": project_id,
-        "project_root": project_root,
-        "agent": agent or "unknown",
-        "started_at": stamp,
-        "ended_at": None,
-        "baseline": {"captured_at": stamp, "metrics": normalize_metrics(metrics)},
-        "after": None,
-        "health": None,
-        "tokens": token_report(None, reason="Session has not ended"),
-        "outside_project": outside or {"bytes": None, "lower_bound": False, "parts": []},
-        "dimensions": None,
-        "stopped": [],
-        "kept": [],
-        "candidates": [],
-    }
-
-
-def close_record(
-    document: dict[str, Any],
-    *,
-    metrics: dict[str, Any],
-    captured_at: str | None = None,
-    setup_before: int = 0,
-    setup_after: int = 0,
-    tokens: dict[str, Any] | None = None,
-    outside: dict[str, Any] | None = None,
-    stopped: list[dict[str, Any]] | None = None,
-    kept: list[dict[str, Any]] | None = None,
-    candidates: list[dict[str, Any]] | None = None,
-    leftover_detail: str = "",
-) -> dict[str, Any]:
-    stamp = captured_at or utc_now()
-    baseline = (document.get("baseline") or {}).get("metrics") or {}
-    scored = score_session(
-        baseline,
-        metrics,
-        setup_before=setup_before,
-        setup_after=setup_after,
-        tokens=tokens,
-        outside=outside if outside is not None else document.get("outside_project"),
-        leftover_detail=leftover_detail,
-    )
-    document = dict(document)
-    document["ended_at"] = stamp
-    if document.get("late_close_reason"):
-        document["close_reason"] = document["late_close_reason"]
-    document["after"] = {"captured_at": stamp, "metrics": normalize_metrics(metrics)}
-    health = scored["health"]
-    start, end = parse_stamp(document.get("started_at")), parse_stamp(stamp)
-    reason = None
-    if document.get("late_open"):
-        reason = "The session baseline was captured after work could have started"
-    elif document.get("deferred_project_baseline"):
-        reason = "Project storage measurements began after the session started"
-    elif start is None or end is None or (end - start).total_seconds() < MIN_HEALTH_WINDOW_SECONDS:
-        reason = f"The measured window was shorter than {MIN_HEALTH_WINDOW_SECONDS} seconds or unavailable"
-    elif document.get("late_close"):
-        reason = document["late_close_reason"]
-    elif document.get("late_cache_paths"):
-        reason = "Some cache measurements began after the session baseline"
-    elif scored["outside_project"].get("lower_bound"):
-        reason = "Some storage measurements are incomplete"
-    elif not document.get("process_baseline_available", document.get("process_baseline") is not None):
-        reason = "The session-start process baseline was unavailable"
-    health["reliability"] = "partial" if reason else "reliable"
-    if reason:
-        health.update(score=None, passed=False, label="Partial baseline", reason=reason)
-    if scored["outside_project"].get("lower_bound"):
-        scored["dimensions"]["storage"].update(reliability="partial", reason="Some storage measurements are incomplete")
-    document["health"] = health
-    document["dimensions"] = scored["dimensions"]
-    document["tokens"] = scored["tokens"]
-    document["outside_project"] = scored["outside_project"]
-    document["stopped"] = list(stopped or [])
-    document["kept"] = list(kept or [])
-    document["candidates"] = list(candidates or [])
-    return document
-
-
-def write_session(project_root: Path | str, document: dict[str, Any]) -> Path:
-    document = dict(document)
-    bulky = ("process_baseline", "footprint_mark", "cache_paths", "reported_cache_paths", "tmp_dirs",
-             "candidates", "stop_phase",
-             "late_cache_paths")
-    sidecar = read_baseline(project_root, document)
-    moved = {key: document.pop(key) for key in bulky if key in document}
-    if moved:
-        sidecar.setdefault("session_fields", {}).update(moved)
-        write_baseline(project_root, document["session_id"], sidecar)
-    path = session_file(project_root, document["session_id"])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, json.dumps(document, indent=2, ensure_ascii=False) + "\n")
-    return path
 
 
 def read_session(project_root: Path | str, session_id: str) -> dict[str, Any]:
@@ -315,22 +93,32 @@ def read_session(project_root: Path | str, session_id: str) -> dict[str, Any]:
     if not path.is_file():
         raise SchemaError(f"no session file at {path}")
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
+    if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION:
         raise SchemaError("session schema_version must be 1")
-    sidecar = read_baseline(Path(project_root), data)
-    data.update(sidecar.get("session_fields") or {})
     return data
 
 
-# Host identity contract.
+def write_session(project_root: Path | str, document: dict[str, Any]) -> Path:
+    path = session_file(project_root, document["session_id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(path, json.dumps(document, indent=2, ensure_ascii=False) + "\n")
+    return path
+
+
+def new_session(*, session_id: str, project_root: Path, agent: str = "unknown",
+                host_anchor: dict | None = None) -> dict[str, Any]:
+    return {"schema_version": SCHEMA_VERSION, "session_id": session_id, "project_id": project_root.name,
+            "project_root": str(project_root), "agent": agent or "unknown", "started_at": utc_now(),
+            "ended_at": None, "host_anchor": host_anchor}
+
+
+# Host identity.
 #
-# Accept session, conversation, then thread IDs, in snake_case/camelCase or
-# as {session|conversation|thread: {id: ...}}. An explicit host value wins
+# Accept session, conversation, then thread IDs. An explicit host value wins
 # against a CLI alias. A headless process uses its host environment or a
 # local ID derived from its process-session identity. No project-wide active
 # session is inferred, since multiple coding sessions can share a checkout.
 
-ID_FIELDS = ("session", "conversation", "thread")
 ENV_FIELDS = ("CODEX_THREAD_ID", "CURSOR_SESSION_ID", "CLAUDE_SESSION_ID", "TRACE_SESSION_ID")
 
 
@@ -342,15 +130,6 @@ def _id(value) -> str:
     return ""
 
 
-def payload_ids(payload: dict) -> list[str]:
-    keys = {re.sub(r"[_-]", "", key).lower(): value for key, value in payload.items()}
-    values = []
-    for field in ID_FIELDS:
-        nested = keys.get(field)
-        value = _id(keys.get(field + "id")) or (_id(nested.get("id")) if isinstance(nested, dict) else "")
-        if value and value not in values:
-            values.append(value)
-    return values
 
 
 def env_id() -> str:
@@ -425,93 +204,120 @@ def cli_identity(root: Path, requested: str | None, rows) -> tuple[str, list[str
     return chosen, aliases, anchor
 
 
-# Read numeric usage only from explicit host usage fields or a host transcript.
-
-FIELDS = {
-    "input": ("input", "input_tokens", "prompt_tokens"),
-    "output": ("output", "output_tokens", "completion_tokens"),
-    "total": ("total", "total_tokens"),
-    "cached": ("cached", "cached_input_tokens", "cached_tokens", "cache_read_tokens", "cache_read_input_tokens"),
-    "cache_write": ("cache_write", "cache_creation_input_tokens", "cache_write_tokens", "cache_creation_tokens"),
-}
-# Providers that report cache reads/writes beside (not inside) input tokens (Claude, Cursor).
-_ADDITIVE_CACHE_KEYS = {"cachereadinputtokens", "cachecreationinputtokens", "cachereadtokens", "cachewritetokens"}
 
 
-def counts(data: dict | None) -> dict:
-    result = {}
-    source = {key.replace("_", "").lower(): value for key, value in (data or {}).items()}
-    for target, keys in FIELDS.items():
-        for key in keys:
-            value = source.get(key.replace("_", ""))
-            if type(value) is int and value >= 0:
-                result[target] = value
-                break
-    if "input" in result and "output" in result:
-        additive = bool(_ADDITIVE_CACHE_KEYS & set(source)) or source.get("cacheadditive") is True
-        if additive:
-            result["cache_additive"] = True
-        result.setdefault("total", result["input"] + result["output"] + (
-            result.get("cached", 0) + result.get("cache_write", 0) if additive else 0))
-    return result
+# Session operations used by the MCP server.
+
+def resolve(project_root: Path | str, requested: str | None):
+    """Resolve the caller's session: (root, session_id, aliases, host_anchor, live process rows)."""
+    from .project_root import skills_may_act, trace_project_root
+    from .workloads import list_processes
+    root = trace_project_root(project_root)
+    if not skills_may_act(root):
+        raise ValueError("Project is not Trace-configured or is opted out")
+    rows = list_processes()
+    identifier, aliases, anchor = cli_identity(root, requested, rows)
+    return root, identifier, aliases, anchor, rows
 
 
-def host_tokens(data: dict | None) -> dict:
-    data = data or {}
-    if isinstance(data.get("host"), dict):
-        data = data["host"]
-    usage = counts(data)
-    if not usage and type(data.get("session")) is int and data["session"] >= 0:
-        usage = {"total": data["session"]}
-    if usage:
-        return {**usage, "source": data.get("source") or "legacy"}
-    return {"status": "unknown", "reason": data.get("reason") or "Host and CLI supplied no token usage"}
+def load_notes(project_root: Path, session_id: str) -> list[dict[str, Any]]:
+    path = workloads_file(project_root, session_id)
+    try:
+        rows = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = rows.get("workloads") if isinstance(rows, dict) else rows
+    return [row for row in rows or [] if isinstance(row, dict) and str(row.get("pid", "")).isdecimal()]
 
 
-def token_report(data: dict | None, *, reason: str | None = None, trace: dict | None = None) -> dict:
-    host = host_tokens(data)
-    if reason and not data:
-        host["reason"] = reason
-    prior_trace = (data or {}).get("trace")
-    return {"host": host, "trace": trace if trace is not None else (
-        prior_trace if isinstance(prior_trace, dict) else trace_estimate([])
-    )}
+def _fact(note: dict[str, Any]):
+    from .workloads import ProcessFact
+    return ProcessFact(pid=int(note["pid"]), ppid=int(note.get("ppid") or 0), pgid=int(note.get("pgid") or 0),
+                       started_at=str(note.get("started_at") or ""), cwd=str(note.get("cwd") or ""),
+                       command=str(note.get("command") or ""), kind=str(note.get("kind") or "process"),
+                       birth=note.get("birth"))
 
 
-def trace_estimate(samples: list[dict], *, transcript: bool = False) -> dict:
-    sizes = [row["stdout_bytes"] + row["stderr_bytes"] for row in samples]
-    direct = sum(sizes)
-    context = sum(size * row.get("remaining_turns", len(sizes) - index)
-                  for index, (size, row) in enumerate(zip(sizes, samples)))
-    method = "transcript+cli_bytes/4" if transcript else "cli_bytes/4; remaining calls proxy"
-    if any(row.get("mixed_output_excluded") for row in samples):
-        method += "; mixed tool output excluded"
-    return {"direct_estimate": (direct + 3) // 4, "context_estimate": (context + 3) // 4,
-            "method": method,
-            "calls": len(samples)}
+def note_workload(project_root: Path | str, pid: int, *, session_id: str | None = None,
+                  kind: str = "process", reason: str = "", agent: str = "unknown") -> tuple[str, list[dict]]:
+    """Record a live PID's identity and purpose in the caller's session. Opens the session if needed."""
+    from .workloads import executable_path
+    root, identifier, _, anchor, processes = resolve(project_root, session_id)
+    matches = [row for row in processes if row.pid == pid]
+    if processes and not matches:
+        raise SchemaError(f"workload {pid} is not a live process")
+    current = matches[0] if matches else None
+    note: dict[str, Any] = {"pid": pid, "kind": kind or "process", "noted_at": utc_now()}
+    if current:
+        note.update(ppid=current.ppid, pgid=current.pgid, started_at=current.started_at, cwd=current.cwd,
+                    command=current.command, birth=current.birth,
+                    executable=executable_path(pid, current.command))
+    else:
+        note["unverified"] = True
+    if reason.strip():
+        note["reason"] = reason.strip()
+    path = workloads_file(root, identifier)
+    with exclusive_lock(session_file(root, identifier)):
+        document = read_session(root, identifier) if session_file(root, identifier).is_file() else None
+        if document is None or document.get("ended_at"):
+            document = new_session(session_id=identifier, project_root=root, agent=agent, host_anchor=anchor)
+            write_session(root, document)
+        key = lambda row: (row.get("pid"), row.get("started_at"), row.get("pgid"))
+        combined = {key(row): row for row in [*load_notes(root, identifier), note]}
+        atomic_write_text(path, json.dumps(list(combined.values()), indent=2) + "\n")
+    return identifier, list(combined.values())
 
 
-def baseline_file(project_root: Path | str, session_id: str) -> Path:
-    return Path(project_root).expanduser() / ".trace" / "state" / f"{safe_session_id(session_id)}.baseline.z"
+def _still_running(note: dict[str, Any], live) -> bool:
+    from .workloads import identity_matches
+    if note.get("unverified") or not note.get("started_at"):
+        return any(row.pid == int(note["pid"]) and not row.state.startswith("Z") for row in live)
+    expected = _fact(note)
+    return any(row.pid == expected.pid and not row.state.startswith("Z") and identity_matches(row, expected)
+               for row in live)
 
 
-def read_baseline(root: Path, document: dict) -> dict:
-    path = baseline_file(root, document["session_id"])
-    if path.is_file():
-        raw = path.read_bytes()
-        try:
-            return json.loads(zlib.decompress(raw).decode("utf-8"))
-        except zlib.error:
-            return json.loads(raw.decode("utf-8"))
-    # Read pre-state-dir sidecars during upgrade.
-    legacy = session_file(root, document["session_id"]).with_suffix(".baseline.json")
-    if legacy.is_file():
-        return json.loads(legacy.read_text(encoding="utf-8"))
-    return {key: document[key] for key in ("process_baseline", "footprint_mark") if key in document}
+def finish_session(project_root: Path | str, session_id: str | None = None) -> tuple[str, dict | None]:
+    """Close the caller's session record and list which noted workloads are still running.
+
+    Trace reports facts only; whether a running workload should have stayed is the agent's decision.
+    """
+    root, identifier, aliases, _, live = resolve(project_root, session_id)
+    if not session_file(root, identifier).is_file():
+        return identifier, None
+    with exclusive_lock(session_file(root, identifier)):
+        document = read_session(root, identifier)
+        if document.get("ended_at"):
+            return identifier, document
+        notes = [row for name in dict.fromkeys([identifier, *aliases]) for row in load_notes(root, name)]
+        document["workloads"] = [{**{key: row.get(key) for key in ("pid", "kind", "reason", "started_at", "command")},
+                                  "running": _still_running(row, live)} for row in notes]
+        document["ended_at"] = utc_now()
+        write_session(root, document)
+    return identifier, document
 
 
-def write_baseline(root: Path, session_id: str, baseline: dict) -> None:
-    path = baseline_file(root, session_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(baseline, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    atomic_write_bytes(path, zlib.compress(payload, level=9))
+def stop_noted_workload(project_root: Path | str, pid: int, *, session_id: str | None = None,
+                        grace_seconds: float = 5.0) -> dict[str, Any]:
+    """Stop a workload noted in this session after a fresh identity check: SIGTERM, wait, then SIGKILL."""
+    from .workloads import descendants, list_processes, stop_planned
+    root, identifier, aliases, _, live = resolve(project_root, session_id)
+    notes = [row for name in dict.fromkeys([identifier, *aliases]) for row in load_notes(root, name)
+             if int(row["pid"]) == pid]
+    if not notes:
+        raise SchemaError(f"workload {pid} was not noted in this session; note it with trace_note_workload first")
+    note = notes[-1]
+    if note.get("unverified") or not note.get("started_at"):
+        raise SchemaError(f"workload {pid} has no verified identity; stop it with the project's native lifecycle")
+    expected = _fact(note)
+    if not _still_running(note, live):
+        return {"pid": pid, "session_id": identifier, "stopped": False, "gone": True,
+                "detail": "The noted process is no longer running (or its PID now belongs to another process)."}
+    by_pid = {row.pid: row for row in live}
+    tree = [by_pid[child] for child in sorted(descendants(live, {pid}) - {pid}) if child in by_pid]
+    planned = [expected, *tree]
+    records = stop_planned(planned, live, recheck=list_processes, wait_s=max(0.0, float(grace_seconds)))
+    gone = not _still_running(note, list_processes())
+    return {"pid": pid, "session_id": identifier, "stopped": any(row["pid"] == pid for row in records),
+            "gone": gone, "also_stopped": [row["pid"] for row in records if row["pid"] != pid],
+            "detail": "Stopped and verified gone." if gone else "The process is still running after SIGKILL; check it natively."}

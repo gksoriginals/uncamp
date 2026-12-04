@@ -12,15 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from trace_runtime.approvals import exact_item_approved, require_exact_or_ask  # noqa: E402
-from trace_runtime.storage import (  # noqa: E402
-    collect_find_signals,
-    diff_find_signals,
-    write_find_signals,
-)
-from trace_runtime.trash import rescue_paths  # noqa: E402
 from trace_runtime.trash import _DIR_FP_MAX_ENTRIES, fingerprint  # noqa: E402
 from trace_runtime.core import SchemaError, validate_memory_event  # noqa: E402
-from trace_runtime.storage import account_after_trash, allocated_bytes  # noqa: E402
 
 
 def _base_event(**overrides):
@@ -108,80 +101,7 @@ class OpenGapTests(unittest.TestCase):
             decision = require_exact_or_ask(path, approvals=[])
             self.assertFalse(decision["may_skip_ask"])
 
-    def test_find_signals_and_rescue(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / ".trace").mkdir()
-            (root / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"record_only","configured":true,"suppressed_items":[]}\n',
-                encoding="utf-8",
-            )
-            (root / "package-lock.json").write_text('{"lockfileVersion":3}\n', encoding="utf-8")
-            unique = root / "scratch" / "only-copy.txt"
-            unique.parent.mkdir()
-            unique.write_text("keep me\n", encoding="utf-8")
-            signals = collect_find_signals(root)
-            self.assertEqual(signals["project_root"], str(root.resolve()))
-            self.assertTrue(any(row["path"] == "package-lock.json" for row in signals["lockfiles"]))
-            written = write_find_signals(root)
-            self.assertTrue(written.is_file())
-            previous = json.loads(written.read_text(encoding="utf-8"))
-            (root / "package-lock.json").write_text('{"lockfileVersion":3,"x":1}\n', encoding="utf-8")
-            (root / "yarn.lock").write_text("# yarn\n", encoding="utf-8")
-            current = collect_find_signals(root)
-            delta = diff_find_signals(current, previous)
-            self.assertTrue(delta["has_previous"])
-            self.assertTrue(delta["changed"])
-            self.assertIn("yarn.lock", delta["lockfiles_added"])
-            self.assertIn("package-lock.json", delta["lockfiles_changed"])
-            unchanged = diff_find_signals(previous, previous)
-            self.assertFalse(unchanged["changed"])
-            missing = diff_find_signals(current, None)
-            self.assertFalse(missing["has_previous"])
-            self.assertFalse(missing["changed"])
-            self.assertTrue(missing.get("baseline_needed"))
-            result = rescue_paths(root, [unique])
-            self.assertTrue(result["enacted"])
-            rescued = Path(result["items"][0]["rescue_to"])
-            self.assertTrue(rescued.is_file())
-            self.assertEqual(rescued.read_text(encoding="utf-8"), "keep me\n")
-            self.assertTrue(unique.is_file())  # original still present until Trash
 
-    def test_space_account_and_tool_removed_schema(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "blob.bin"
-            path.write_bytes(b"12345")
-            allocated = allocated_bytes(path)
-            self.assertEqual(allocated, 5)
-            account = account_after_trash(
-                path_before=path,
-                allocated_before=allocated,
-                free_before=1000,
-                free_after=1000,
-            )
-            self.assertEqual(account["bytes_moved_to_trash"], 5)
-            self.assertEqual(account["free_space_delta_bytes"], 0)
-        moved = _base_event()
-        moved["cleanup"]["bytes_moved_to_trash"] = 5
-        moved["cleanup"]["free_space_delta_bytes"] = 0
-        validate_memory_event(moved)
-        tool = _base_event()
-        tool["cleanup"] = {
-            "outcome": "tool_removed",
-            "operation_id": "docker-1",
-            "tool": "docker",
-            "bytes_moved_to_trash": 0,
-        }
-        validate_memory_event(tool)
-        bad = _base_event()
-        bad["cleanup"] = {
-            "outcome": "tool_removed",
-            "operation_id": "docker-2",
-            "tool": "docker",
-            "trash_destination": "/Trash/nope",
-        }
-        with self.assertRaises(SchemaError):
-            validate_memory_event(bad)
 
 
 if __name__ == "__main__":

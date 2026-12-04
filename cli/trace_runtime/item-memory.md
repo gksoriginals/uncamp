@@ -44,4 +44,4 @@ Use `trace_get_project_guidance` to retrieve candidates. The agent decides which
 
 Record a completed change separately with `trace_record_verified_outcome`; it is a receipt, not a new recurring instruction. Revise guidance when evidence, scope, conditions, or user direction changes. A new session alone is not a reason to revise it.
 
-The app reads and edits the same project guidance records. Its native app integration uses the app-facing CLI contract; coding agents use Trace MCP. Agent plugins do not use `tracectl`.
+Coding agents read and write these records only through Trace MCP. A per-resource end-of-task decision (stop, keep, or leave alone) is an ordinary guidance item; a keep counts only when its sources include the user's own words (`user: ...`).

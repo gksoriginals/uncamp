@@ -2,7 +2,6 @@
 
 from .project_root import default_index_path, skills_may_act, trace_project_root, upsert_project
 from .memory import append_events, default_memory_dir, default_memory_log, validate_event, write_events_markdown
-from .record_queue import default_queue_path, upsert_items, write_queue
 from .core import redact_text
 from .preferences import (
     allows_cleanup,
@@ -31,7 +30,6 @@ __all__ = [
     "default_index_path",
     "default_memory_dir",
     "default_memory_log",
-    "default_queue_path",
     "fingerprint",
     "fingerprint_matches",
     "is_never_delete",
@@ -46,11 +44,9 @@ __all__ = [
     "trace_project_root",
     "suppress",
     "unsuppress",
-    "upsert_items",
     "upsert_project",
     "validate_event",
     "write_events_markdown",
     "write_mode",
     "write_preferences",
-    "write_queue",
 ]

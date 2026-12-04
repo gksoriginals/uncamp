@@ -35,7 +35,7 @@ class ResourceLifecycleIsolationTests(unittest.TestCase):
             with patch.object(runner, "run", side_effect=fake_run):
                 runner.build_project(project, "codex", trace_home)
 
-            setup = next(env for args, env in calls if str(args[0]).endswith("tracectl"))
+            setup = next(env for args, env in calls if "configure_project" in " ".join(map(str, args)))
             self.assertEqual(setup["HOME"], str(trace_home))
             self.assertEqual(setup["TRACE_HOME"], str(trace_home / ".trace"))
             self.assertNotEqual(setup["TRACE_HOME"], str(Path.home() / ".trace"))

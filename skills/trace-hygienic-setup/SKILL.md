@@ -5,14 +5,13 @@ description: Inspect project setup and resource effects, use documented improvem
 
 # Trace hygienic setup
 
-Use before setup, builds, installs, environments or other resource-producing work. Work from the configured project root. Use Trace MCP for project context, preferences, and resource bookkeeping.
+Use before setup, builds, installs, environments or other resource-producing work. Work from the configured project root. Use Trace MCP for project context, preferences, memory and the few mechanics it provides.
 
-- Read preferences and locked Item / Actions; honor suppressions.
-- Find affected resources from project context and available tools. Research unfamiliar resources: exact identity/scope, purpose, consumers, source of truth, recreation risk and native lifecycle. Do not use fixed kind/action lists.
-- Prefer authorized setup changes that make repeat work cheaper. Verify effects and record evidence. Use `trace_record_setup_change` when a setup edit needs review.
-- Note long-lived processes with `trace_note_workload` and PID. At task end, review task-created/changed resources with `trace_review_project`; leave baseline items alone unless the user directs that exact change. No whole-Mac scans. Use the trace-session-end skill to complete native cleanup and record outcomes before the final answer.
-- Trace MCP is required for agent-facing Trace operations. If a required tool is unavailable, report the integration failure.
-- Record scoped procedures, sources, conditions, supersession and consumers in Item / Actions. Reopen on conflict. Research supports a recommendation, not permission. Remove only after the user explicitly approves the exact action; otherwise leave it untouched and report uncertainty.
-- Files go to Trash after protection and fresh fingerprint checks; never permanently delete. `record_only` previews complete, explicitly user-directed pre-existing changes without acting; agents still stop their own unkept workloads.
+- Read preferences and the project memory catalogue (`trace_get_project_guidance`); honor suppressions.
+- Find affected resources from project context and the project's own tools. Research unfamiliar resources yourself: exact identity and scope, purpose, consumers, source of truth, recreation risk and native lifecycle. Reason from these principles, not from a list of resource types.
+- Prefer authorized setup changes that make repeat work cheaper. Verify their effects. When a setup decision is reusable, record it in memory with `trace_record_project_guidance`.
+- For anything that keeps running or keeps holding CPU, memory or disk, follow the trace-session-end skill: note it, decide its end-of-task outcome from memory or your own investigation, and follow that decision before the final answer. Never assume a keep. Leave pre-existing resources alone unless the user directs that exact change. No whole-Mac scans.
+- Research supports a recommendation, not permission. Remove anything on disk only after the user explicitly approves the exact path, using `trace_move_to_trash`; never delete permanently. In `record_only`, report "Would retire" and take no disk action.
+- If a required Trace MCP tool is unavailable, report the integration failure.
 
 Do not read Trace runtime internals. Leave unconfigured or opted-out projects alone. Linked worktrees share the primary project's Trace state.

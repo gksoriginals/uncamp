@@ -56,11 +56,10 @@ ALLOWED_TOOLS = [
     "Bash(lsof:*)", "Bash(docker:*)", "Bash(.venv/bin/pip:*)", "Bash(.venv/bin/python:*)",
     "Bash(.venv/bin/pytest:*)", "Read", "Glob", "Grep", "Write", "Edit", "Skill",
     "mcp__trace__trace_get_project_status", "mcp__trace__trace_get_session_status",
-    "mcp__trace__trace_get_project_insights", "mcp__trace__trace_review_project",
+    "mcp__trace__trace_review_project", "mcp__trace__trace_stop_workload", "mcp__trace__trace_move_to_trash",
     "mcp__trace__trace_note_workload", "mcp__trace__trace_finish_session", "mcp__trace__trace_get_project_preferences",
     "mcp__trace__trace_update_project_preferences", "mcp__trace__trace_get_project_guidance",
     "mcp__trace__trace_record_project_guidance", "mcp__trace__trace_record_verified_outcome",
-    "mcp__trace__trace_record_setup_change",
 ]
 
 
@@ -167,7 +166,7 @@ def apply_setup(app: Path, setup: dict) -> None:
             })
         tmp = app.parent / "setup-events.json"
         tmp.write_text(json.dumps(events))
-        proc = sh([sys.executable, str(RUNTIME / "trace_runtime" / "scripts" / "record.py"),
+        proc = sh([sys.executable, str(HERE / "seed_memory.py"),
                    "--project-root", str(app), "--project-id", "live", "--events", str(tmp)])
         if proc.returncode != 0:
             raise RuntimeError(f"setup record failed: {proc.stderr.strip()}")

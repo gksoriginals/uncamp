@@ -1,6 +1,6 @@
 ---
 name: trace
-description: Manage Trace for the current project, including setup, insights and guidance, clearing project memories, or removing Trace from the project.
+description: Manage Trace for the current project, including setup, project memory, clearing project memories, or removing Trace from the project.
 ---
 
 # Trace project workflow
@@ -19,13 +19,13 @@ When the user asks to connect or set up Trace for this project:
 
 In Codex, invoke this skill as `$trace setup` or ask Codex to set up Trace. `/trace` opens the slash-command picker; it is not how Codex invokes this skill. Other hosts use their native skill invocation syntax.
 
-## View project guidance and insights
+## View project memory
 
 For Item / Actions, call `trace_get_project_guidance` with the current project path to read the catalogue of every current item and the situations it covers. Decide which items apply to the task, then call it again with those `item_ids` for the full recommendations. Verify situation, scope, conditions, rechecks, and current project evidence before relying on one. An empty catalogue means no guidance yet; use project sources and your own reasoning.
 
-For project health or outcomes, use `trace_get_project_insights` or `trace_review_project`. For session or workload questions, use `trace_get_session_status` and `trace_note_workload`. For preferences, use `trace_get_project_preferences` and `trace_update_project_preferences`.
+For recent outcomes, use `trace_review_project`. For session or workload questions, use `trace_get_session_status` and `trace_note_workload`. For preferences, use `trace_get_project_preferences` and `trace_update_project_preferences`.
 
-When a user correction or verified project learning changes guidance, use `trace_record_project_guidance`. Pass the retrieved `event_id` as `base_event_id` when revising an existing item. For a completed, verified action, use `trace_record_verified_outcome`; it records the receipt and does not perform the action.
+When a user correction or verified project learning changes guidance, use `trace_record_project_guidance`; when the user stated it, add their words as a source starting with `user:`. Pass the retrieved `event_id` as `base_event_id` when revising an existing item. For a completed, verified action, use `trace_record_verified_outcome`; it records the receipt and does not perform the action.
 
 ## Clear this project's memories
 
@@ -37,4 +37,4 @@ When the user asks to remove or disconnect Trace from the current project, call 
 
 ## Safety and missing tools
 
-Trace tools manage Trace setup and records only; native OS tools perform project resource actions. Guidance is advisory and never authorizes cleanup. Follow the hygienic-setup and session-end skills for resource work. If any required Trace MCP tool is unavailable, report an integration failure and do not switch to a CLI or another storage path.
+Trace tools manage Trace setup and records, and provide two mechanics: `trace_stop_workload` for a noted process and `trace_move_to_trash` for an approved path. Other resource actions use the project's native tools. Guidance is advisory and never authorizes cleanup. Follow the hygienic-setup and session-end skills for resource work. If any required Trace MCP tool is unavailable, report an integration failure and do not switch to a CLI or another storage path.

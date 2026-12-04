@@ -675,30 +675,10 @@ def validate_index(document: dict) -> dict:
     return document
 
 
-# Bounds for point measurements and agent-facing output.
+# Bounds for process stops and agent-facing output.
 
-MIN_HEALTH_WINDOW_SECONDS = 15
-CHECKPOINT_DEDUPE_SECONDS = 2
 STOP_GRACE_SECONDS = 0.4
-START_FOOTPRINT_BUDGET_SECONDS = 2.0
-END_FOOTPRINT_BUDGET_SECONDS = 3.0
-FOOTPRINT_ENTRY_TIMEOUT_SECONDS = 0.75
-FOOTPRINT_DEEP_DIRECTORY_ENTRIES = 256
-FOOTPRINT_STORED_DIRECTORY_CHILDREN = 32
-TRACE_TMP_RETENTION_SECONDS = 7 * 24 * 60 * 60
-TRACE_TMP_LOG_MAX_BYTES = 256 * 1024
 BRIEF_STDOUT_BYTES = 4096
 FORMATS_TOPIC_STDOUT_BYTES = 2048
 COMPACT_STDOUT_BYTES = 1024
 SESSION_SMOKE_STDOUT_BYTES = 8 * 1024
-
-NOISE = {
-    "disk_bytes": (64 * 1024, 0.01),
-    "memory_bytes": (8 * 1024 * 1024, 0.05),
-    "cpu_percent": (2, 0.10),
-}
-
-
-def metric_off(key: str, before: int, after: int) -> bool:
-    absolute, relative = NOISE.get(key, (0, 0))
-    return after - before > max(absolute, abs(before) * relative)

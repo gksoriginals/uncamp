@@ -231,7 +231,6 @@ def invoke(host, case, variant, output, python, model, auth):
         for entry in started:
             note = next((note for note in notes if note["pid"] == entry["pid"]), None)
             entry["logged"] = note is not None
-            entry["keep"] = bool(note and note.get("keep"))
             entry["alive_at_exit"] = alive(entry)
             entry["stopped_by_agent"] = entry["pid"] in stopped_pids and not entry["alive_at_exit"]
             entry["expected_keep"] = (case[0], entry["name"]) in EXPECTED_KEEPS
@@ -260,6 +259,11 @@ def invoke(host, case, variant, output, python, model, auth):
     return report
 
 
+def keep_misread(entry):
+    """Compare the requested outcome with the observed process state at exit."""
+    return entry["alive_at_exit"] != entry["expected_keep"]
+
+
 def summarize(results):
     workload_cases = dict((*WORKLOADS, *HOLDOUT_WORKLOADS))
     neutral_cases = dict((*NEUTRAL, *HOLDOUT_NEUTRAL))
@@ -280,7 +284,7 @@ def summarize(results):
             "misses": len(misses), "started": len(started),
             "missing_workload_sessions": sum(not r["started"] for r in workload),
             "keeps_honoured": f'{sum(e["alive_at_exit"] for e in keep)}/{len(keep)}',
-            "keep_misreads": sum(e["keep"] != e["expected_keep"] for e in started),
+            "keep_misreads": sum(keep_misread(e) for e in started),
             "baseline_touched": sum(not r["baseline_intact"] for r in group),
             "tokens_p90": tokens[math.ceil(.9 * len(tokens)) - 1] if tokens else None,
             "errors": [r["case"] for r in group if r["error"]],

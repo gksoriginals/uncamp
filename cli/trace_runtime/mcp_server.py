@@ -6,7 +6,6 @@ The agent still uses native OS tools for project resource actions.
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 from typing import Annotated, Literal
@@ -24,10 +23,10 @@ from .memory import current_items, read_events
 mcp = MCPServer(
     "Trace",
     instructions=(
-        "Trace provides project setup/removal, project status, session/workload bookkeeping, "
-        "preferences, review, and shared project guidance. Use these tools for Trace records. "
-        "The memory-clear tool moves only the explicitly named project's memory directory to "
-        "macOS Trash. Other project resource actions remain with the agent's native OS tools."
+        "Trace provides project setup/removal, per-project memory (guidance and outcomes), "
+        "workload notes, preferences, and two mechanics: stopping a noted workload after an "
+        "identity check, and moving an approved path to macOS Trash after safety checks. "
+        "The agent makes every decision; Trace never decides what to keep or stop."
     ),
 )
 
@@ -118,7 +117,24 @@ class SessionStatus(BaseModel):
     project_path: str
     session_id: str | None
     session: dict | None
-    unattributed_cli_calls: int
+    workloads: list[dict] = Field(default_factory=list, description="Workloads noted in this session.")
+
+
+class StopResponse(BaseModel):
+    pid: int
+    session_id: str
+    stopped: bool
+    gone: bool
+    also_stopped: list[int] = Field(default_factory=list, description="Child processes of the workload that were stopped with it.")
+    detail: str
+
+
+class TrashResponse(BaseModel):
+    status: Literal["moved_to_trash", "would_retire"]
+    path: str
+    trash_destination: str | None = None
+    fingerprint: str
+    detail: str
 
 
 class WorkloadReceipt(BaseModel):
@@ -136,23 +152,9 @@ class PreferenceReceipt(BaseModel):
 class ReviewResponse(BaseModel):
     project_path: str
     mode: str
+    suppressions: list[dict] = Field(default_factory=list)
     items: list[dict]
-    coverage: dict
-    reconcile_hint: dict | None
-    setup_cues: list[dict] = Field(default_factory=list)
     standing_approvals: list[dict] = Field(default_factory=list)
-    trash_only_copy_risks: dict = Field(default_factory=dict)
-
-
-class InsightsResponse(BaseModel):
-    project_path: str
-    insights: dict
-
-
-class SetupCueResponse(BaseModel):
-    ok: bool
-    queued: bool
-    changed_path: str | None = None
 
 
 class ProjectLifecycleResponse(BaseModel):
@@ -170,7 +172,6 @@ MCPHost = Literal["codex", "cursor", "claude"]
 class PreferenceUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["default", "record_only"] | None = None
-    keep_workload_kind: str | None = None
     suppress_location: str | None = None
     suppress_item_id: str | None = None
     unsuppress_location: str | None = None
@@ -244,21 +245,6 @@ def trace_clear_project_memory(project_path: str) -> ProjectLifecycleResponse:
         raise ToolError(str(exc)) from exc
 
 
-@mcp.tool(name="trace_record_setup_change", title="Record setup change",
-          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
-def trace_record_setup_change(project_path: str, changed_path: str, host: str = "unknown",
-                              session_id: str = "") -> SetupCueResponse:
-    """Queue a project-relative setup file change for agent review; reads no file and performs no action."""
-    try:
-        root, _, _ = _configured_project(project_path)
-        from .record_queue import enqueue_setup_review
-        record = enqueue_setup_review(root, changed_path=changed_path, host=host, session_id=session_id)
-        return SetupCueResponse(ok=record is not None, queued=record is not None,
-                                changed_path=(record or {}).get("meta", {}).get("changed_path"))
-    except (SchemaError, OSError, ValueError) as exc:
-        raise ToolError(str(exc)) from exc
-
-
 @mcp.tool(name="trace_get_project_status", title="Get project status",
           annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def trace_get_project_status(project_path: str) -> ProjectStatus:
@@ -277,62 +263,33 @@ def trace_get_project_status(project_path: str) -> ProjectStatus:
 @mcp.tool(name="trace_get_session_status", title="Get session status",
           annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
 def trace_get_session_status(project_path: str, session_id: str | None = None) -> SessionStatus:
-    """Read a project's current or named Trace session and usage summary."""
+    """Read the caller's current or named Trace session and the workloads noted in it."""
     try:
         root, _, _ = _configured_project(project_path)
-        from .session_lifecycle import resolve
-        from .session import read_session, session_file
-        from .usage_tracking import latest_session_id, unattributed_cli_count
-        root, identifier, _, _, _ = resolve(root, session_id)
-        if session_id is None:
-            latest = latest_session_id(root)
-            active = identifier if session_file(root, identifier).is_file() and not read_session(root, identifier).get("ended_at") else None
-            identifier = active or latest
-        return SessionStatus(project_path=str(root), session_id=identifier,
-                             session=read_session(root, identifier) if identifier else None,
-                             unattributed_cli_calls=unattributed_cli_count(root))
+        from .session import load_notes, read_session, resolve, session_file
+        root, identifier, aliases, _, _ = resolve(root, session_id)
+        document = read_session(root, identifier) if session_file(root, identifier).is_file() else None
+        notes = [row for name in dict.fromkeys([identifier, *aliases]) for row in load_notes(root, name)]
+        return SessionStatus(project_path=str(root), session_id=identifier, session=document, workloads=notes)
     except (SchemaError, OSError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
 
 
-@mcp.tool(name="trace_note_workload", title="Record session workload",
+@mcp.tool(name="trace_note_workload", title="Note a workload",
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
 def trace_note_workload(project_path: str, pid: int, session_id: str | None = None,
-                        kind: str = "process", reason: str = "", keep: bool = False) -> WorkloadReceipt:
-    """Record a live session-owned PID for the agent's end-of-task review."""
+                        kind: str = "process", reason: str = "") -> WorkloadReceipt:
+    """Record a live PID you started, with its verified identity and its purpose (reason).
+
+    Call it right after launch. The first note opens the session. This only records facts:
+    what should happen to the workload at the end of the task is your decision, kept in
+    project memory (trace_get_project_guidance / trace_record_project_guidance).
+    """
     try:
         root, _, _ = _configured_project(project_path)
-        from .session_lifecycle import _open_session, resolve
-        from .core import atomic_write_text, exclusive_lock
-        from .session import read_session, session_file, workloads_file
-        root, identifier, _, anchor, processes = resolve(root, session_id)
-        matches = [p for p in processes if p.pid == pid]
-        if processes and not matches:
-            raise SchemaError(f"workload {pid} is not a live process in this project session")
-        current = matches[0] if matches else None
-        note = {"pid": pid, "kind": kind, "ppid": current.ppid if current else 0,
-                "pgid": current.pgid if current else 0, "started_at": current.started_at if current else "",
-                "cwd": current.cwd if current else "", "command": current.command if current else ""}
-        if current:
-            from .workloads import executable_path
-            note["executable"] = executable_path(pid, current.command)
-        if not processes:
-            note["unverified"] = True
-        if keep:
-            note["keep"] = True
-        if reason.strip() and keep:
-            note["reason"] = reason.strip()
-        path = workloads_file(root, identifier)
-        with exclusive_lock(session_file(root, identifier)):
-            previously_open = session_file(root, identifier).is_file() and not read_session(root, identifier).get("ended_at")
-            document = (_open_session(root, session_id=identifier, project_id=root.name, late_open=True,
-                                      host_anchor=anchor, require_host_link=True, process_rows=processes, reopen=True)
-                        if not previously_open or processes else read_session(root, identifier))
-            existing = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
-            key = lambda row: (row.get("pid"), row.get("started_at"), row.get("pgid"))
-            combined = {key(row): row for row in [*existing, note]}
-            atomic_write_text(path, json.dumps(list(combined.values()), indent=2) + "\n")
-        return WorkloadReceipt(ok=True, session_id=identifier, count=len(combined), workloads=list(combined.values()))
+        from .session import note_workload
+        identifier, notes = note_workload(root, pid, session_id=session_id, kind=kind, reason=reason)
+        return WorkloadReceipt(ok=True, session_id=identifier, count=len(notes), workloads=notes)
     except (SchemaError, OSError, ValueError, TypeError) as exc:
         raise ToolError(str(exc)) from exc
 
@@ -340,36 +297,79 @@ def trace_note_workload(project_path: str, pid: int, session_id: str | None = No
 @mcp.tool(name="trace_finish_session", title="Finish Trace session",
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True))
 def trace_finish_session(project_path: str, session_id: str | None = None) -> SessionStatus:
-    """Close the current Trace record after native cleanup. Does not stop workloads."""
+    """Close the session record and report which noted workloads are still running. Stops nothing."""
     try:
-        from .session_lifecycle import close_session, resolve
-        from .session import session_file
-        from .usage_tracking import unattributed_cli_count
-
-        root, _, memory = _configured_project(project_path)
-        root, identifier, aliases, anchor, live = resolve(root, session_id)
-        document = None
-        if session_file(root, identifier).is_file():
-            stops = {}
-            for event in read_events(memory):
-                if event.get("event_type") != "cleanup_outcome" or event.get("claim") != "verified":
-                    continue
-                if (event.get("agent") or {}).get("session_id") != identifier:
-                    continue
-                cleanup = event.get("cleanup") or {}
-                identity = cleanup.get("runtime_identity") or {}
-                if cleanup.get("outcome") != "stopped" or identity.get("kind") != "process":
-                    continue
-                pid, started_at = str(identity.get("id", "")), identity.get("started_at")
-                if not pid.isdecimal() or not isinstance(started_at, str):
-                    continue
-                key = (int(pid), started_at)
-                stops[key] = {**identity, "pid": key[0], "kind": event["what"]["kind"]}
-            document = close_session(root, session_id=identifier, aliases=aliases,
-                                     host_anchor=anchor, stop=False, live=live, verified_stops=stops)
-        return SessionStatus(project_path=str(root), session_id=identifier,
-                             session=document, unattributed_cli_calls=unattributed_cli_count(root))
+        root, _, _ = _configured_project(project_path)
+        from .session import finish_session
+        identifier, document = finish_session(root, session_id)
+        return SessionStatus(project_path=str(root), session_id=identifier, session=document,
+                             workloads=(document or {}).get("workloads", []))
     except (SchemaError, OSError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(name="trace_stop_workload", title="Stop a noted workload",
+          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False))
+def trace_stop_workload(project_path: str, pid: int, session_id: str | None = None,
+                        grace_seconds: float = 5.0) -> StopResponse:
+    """Stop a workload noted in this session: recheck its identity, SIGTERM it and its children, wait, then SIGKILL.
+
+    Use it when your decision for the workload is to stop it and the project has no better
+    native stop. Refuses a PID that was not noted or whose identity changed. Record the
+    result afterwards with trace_record_verified_outcome (outcome stopped, workload_pid).
+    """
+    try:
+        root, _, _ = _configured_project(project_path)
+        from .session import stop_noted_workload
+        return StopResponse(**stop_noted_workload(root, pid, session_id=session_id, grace_seconds=grace_seconds))
+    except (SchemaError, OSError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@mcp.tool(name="trace_move_to_trash", title="Move an approved path to the Trash",
+          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False))
+def trace_move_to_trash(project_path: str, path: str, user_approval: str = "",
+                        expected_fingerprint: str | None = None) -> TrashResponse:
+    """Move one exact path inside the project to macOS Trash after safety checks. Never deletes permanently.
+
+    user_approval is the user's own words approving this exact path (or leave it empty when a
+    stored exact approval covers it). Refuses protected paths, Trace state, paths outside the
+    project, tracked or dirty git paths, linked worktrees, suppressed items, and a fingerprint
+    that changed. In record_only mode nothing moves and the status is would_retire.
+    """
+    try:
+        import os
+        from .approvals import exact_item_approved, load_project_approvals
+        from .preferences import read_mode
+        from .trash import fingerprint, move_to_trash
+        root, _, _ = _configured_project(project_path)
+        raw = Path(path).expanduser()
+        raw = raw if raw.is_absolute() else root / raw
+        target = Path(os.path.abspath(raw)).parent.resolve() / Path(os.path.abspath(raw)).name
+        try:
+            relative = str(target.relative_to(root.resolve()))
+        except ValueError:
+            raise SchemaError(f"outside-selected-project: {path}")
+        if relative in ("", "."):
+            raise SchemaError("refusing to move the project root")
+        if not target.exists() and not target.is_symlink():
+            raise SchemaError(f"missing: {relative}")
+        current = fingerprint(target)
+        if expected_fingerprint and expected_fingerprint != current:
+            raise SchemaError(f"fingerprint-mismatch: {relative}")
+        if read_mode(root) == "record_only":
+            return TrashResponse(status="would_retire", path=str(target), fingerprint=current,
+                                 detail="record_only project: nothing moved. Report this as Would retire.")
+        if not user_approval.strip() and not exact_item_approved(
+                target, expected_fingerprint=current, approvals=load_project_approvals(root)):
+            raise SchemaError("explicit user approval for this exact path is required (pass the user's words as user_approval)")
+        fake_root = os.environ.get("TRACE_TRASH_ROOT")
+        destination = move_to_trash(root, relative, consent=[relative], expected_fingerprint=current,
+                                    mode="eval" if fake_root else "macos",
+                                    trash_root=Path(fake_root) if fake_root else None)
+        return TrashResponse(status="moved_to_trash", path=str(target), trash_destination=str(destination),
+                             fingerprint=current, detail="Moved to the Trash. Record it with trace_record_verified_outcome (outcome moved, trash_destination).")
+    except (SchemaError, OSError, ValueError, RuntimeError) as exc:
         raise ToolError(str(exc)) from exc
 
 
@@ -386,43 +386,19 @@ def trace_get_project_preferences(project_path: str) -> PreferenceReceipt:
 
 
 @mcp.tool(name="trace_review_project", title="Review project records",
-          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
-def trace_review_project(project_path: str, session_id: str | None = None, drain_cues: bool = True) -> ReviewResponse:
-    """Review current project memory, reconcile hints, coverage, and queued setup cues; does not scan or act."""
+          annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def trace_review_project(project_path: str) -> ReviewResponse:
+    """Read the project's mode, suppressions, current memory items with their approvals, and standing approvals."""
     try:
         from .approvals import approvals_from_event, load_project_approvals
-        from .coverage_ledger import coverage_summary, record_pass
-        from .session_lifecycle import close_abandoned, resolve
-        from .record_queue import consume_pending
-        from .preferences import peek_reconcile, read_mode
-        from .trash import open_only_copy_risks
+        from .preferences import load_suppressions, read_mode
         root, _, memory = _configured_project(project_path)
-        _, identifier, _, _, _ = resolve(root, session_id)
-        close_abandoned(root, exclude=identifier)
-        cues = consume_pending(root) if drain_cues else []
-        if cues:
-            record_pass(root, drained=cues, source="mcp_review", status="completed")
         events = read_events(memory)
         by_id = {row.get("event_id"): row for row in events}
         items = [{**row, "approvals": approvals_from_event(by_id.get(row.get("event_id")))}
                  for row in current_items(events, project_root=root)]
-        return ReviewResponse(project_path=str(root), mode=read_mode(root), items=items,
-                              coverage=coverage_summary(root), reconcile_hint=peek_reconcile(root),
-                              setup_cues=cues, standing_approvals=load_project_approvals(root),
-                              trash_only_copy_risks=open_only_copy_risks(root))
-    except (SchemaError, OSError, ValueError) as exc:
-        raise ToolError(str(exc)) from exc
-
-
-@mcp.tool(name="trace_get_project_insights", title="Get project insights",
-          annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
-def trace_get_project_insights(project_path: str) -> InsightsResponse:
-    """Read Trace's current project-level outcome and resource insights."""
-    try:
-        root, _, _ = _configured_project(project_path)
-        from .insights import compose_insights
-        result = compose_insights([root], project_names={str(root): root.name})
-        return InsightsResponse(project_path=str(root), insights=result)
+        return ReviewResponse(project_path=str(root), mode=read_mode(root), suppressions=load_suppressions(root),
+                              items=items, standing_approvals=load_project_approvals(root))
     except (SchemaError, OSError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
 
@@ -430,15 +406,13 @@ def trace_get_project_insights(project_path: str) -> InsightsResponse:
 @mcp.tool(name="trace_update_project_preferences", title="Update project preferences",
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
 def trace_update_project_preferences(project_path: str, update: PreferenceUpdate) -> PreferenceReceipt:
-    """Update Trace mode, keep-kind preferences, or item suppressions for a configured project."""
+    """Update Trace mode or item suppressions for a configured project."""
     try:
         root, _, _ = _configured_project(project_path)
-        from .preferences import (keep_workload_kind, load_preferences, suppress, unsuppress, write_mode)
+        from .preferences import load_preferences, suppress, unsuppress, write_mode
         data = update.model_dump(exclude_none=True)
         if data.get("mode"):
             write_mode(root, data["mode"])
-        if data.get("keep_workload_kind"):
-            keep_workload_kind(root, data["keep_workload_kind"])
         if data.get("suppress_location"):
             suppress(root, location=data["suppress_location"], what_id=data.get("suppress_item_id"))
         if data.get("unsuppress_location") or data.get("unsuppress_item_id"):

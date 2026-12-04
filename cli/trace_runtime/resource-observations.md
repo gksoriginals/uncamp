@@ -19,7 +19,7 @@ Use `resource_observation` events for actual numeric measurements captured by a 
   "agent": {"harness": "codex", "session_id": "session-id"},
   "project": {"id": "project-id"},
   "created": {"at": "2026-11-21T12:00:00Z", "source": "observed"},
-  "can_go_when": "Retain as project evidence while useful; a newer observation can supersede it in the insights summary.",
+  "can_go_when": "Retain as project evidence while useful; a newer observation can supersede it.",
   "evidence_ids": ["native-tool-receipt-or-log-reference"],
   "correction_of": null,
   "resource_observation": {
@@ -47,4 +47,4 @@ The harness chooses whether a measurement would help the current resource decisi
 - Battery charge percentage is context only. Call something drain only when the harness measures power/energy over a stated duration and records charging state and scope. Do not infer drain from a percentage snapshot.
 - Use the source's precision and limits. If a metric or process cannot be measured with available tools, omit it; never fabricate a zero or substitute another dimension.
 
-Observations are point-in-time/task-scoped. Trace does not sample, poll or refresh them in the background. Project impact charts keep projects separate and display recorded observations with their provenance; they must not label them live/current or infer a trend, battery drain, energy savings or causal attribution from a single host snapshot.
+Observations are point-in-time/task-scoped. Trace does not sample, poll or refresh them in the background. Reports keep projects separate, show each observation's provenance, and never label it live or infer a trend, battery drain, energy savings or causal attribution from a single snapshot.

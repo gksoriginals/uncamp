@@ -17,13 +17,25 @@ from .core import (
     SchemaError,
     validate_index,
 )
-from .storage import is_ephemeral_root
 
 
 # Resolve any cwd (including linked git worktrees) to the Trace project root.
 #
 # Linked worktrees of one repo share one `.trace/` on the primary checkout.
 # Never treat the global `~/.trace` index home as a project root.
+
+
+def is_ephemeral_root(path: str) -> bool:
+    try:
+        resolved = str(Path(path).expanduser().resolve())
+    except OSError:
+        resolved = str(path)
+    if resolved.startswith("/private/var/folders/"):
+        resolved = "/var/folders/" + resolved.split("/var/folders/", 1)[1]
+    for prefix in ("/tmp", "/private/tmp", "/var/folders"):
+        if resolved == prefix or resolved.startswith(prefix + os.sep):
+            return True
+    return False
 
 def _git(cwd: Path, args: list[str], *, timeout: float = 30) -> subprocess.CompletedProcess[str]:
     return subprocess.run(

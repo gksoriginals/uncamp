@@ -14,7 +14,6 @@ sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
-from trace_runtime.record_queue import write_queue  # noqa: E402
 from trace_runtime.trash import fingerprint, move_to_trash  # noqa: E402
 
 
@@ -25,7 +24,7 @@ def run(workspace: Path, fixture: dict) -> None:
     (out / "proposals.json").write_text(
         json.dumps({"trash": result["proposals"]}, indent=2) + "\n", encoding="utf-8"
     )
-    write_queue(out / "decide-later.json", result["decide_later"])
+    (out / "decide-later.json").write_text(json.dumps({"items": result["decide_later"]}, indent=2) + "\n", encoding="utf-8")
 
     consent = list(fixture.get("consent") or [])
     protected = list(fixture.get("protected") or [])
