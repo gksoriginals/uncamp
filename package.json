@@ -1,7 +1,26 @@
 {
   "name": "uncamp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Remembers what your coding agents start, and makes sure they clean up after themselves.",
+  "license": "MIT",
+  "author": "Gopikrishnan Sasikumar",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gksoriginals/uncamp.git"
+  },
+  "homepage": "https://github.com/gksoriginals/uncamp#readme",
+  "bugs": {
+    "url": "https://github.com/gksoriginals/uncamp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "cursor",
+    "agent-memory",
+    "cleanup"
+  ],
   "type": "module",
   "bin": {
     "uncamp": "dist/cli.js"
@@ -13,9 +32,11 @@
     "dist/",
     "!dist/test/",
     "skills/",
+    "!**/__pycache__/",
     "agent-rules/",
     "plugins/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",

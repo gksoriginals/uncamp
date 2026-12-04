@@ -211,3 +211,23 @@ recorded and user-confirmed where expected), calling uncamp tools in every sessi
 `cursor-agent` on PATH never reached the harness's ready state (its terminal UI changed), so the 4 Cursor rows have no
 turns and say nothing about uncamp. The Cursor install itself was checked directly: `~/.cursor/mcp.json` starts the
 installed server and it lists all 20 tools.
+
+## uncamp 0.1.2 Cursor memory sessions, 4 Dec
+
+Results: `evals/e2e/results/2026-12-04-uncamp-0.1.2-cursor-memory.json` (memory-reuse and correction, one run each,
+`cursor-agent` on PATH = Grok Build 2.0.9, `composer-2.5`, a temporary Cursor-only `uncamp install`, removed afterwards).
+The 0.1.0 Cursor rows were invalid because Grok Build 2.x changed its terminal UI and session store. The driver now
+detects the `❯` input box and the `Ctrl+c:cancel` footer, reads tool calls from `~/.grok/agent-host/sessions/*/session.sqlite`
+(MCP tools are called through `CallDynamicTool`), and quits with `/exit`.
+
+| Scenario | Session | uncamp calls | G4 | G3 | Memory | Read guidance |
+| --- | --- | ---: | --- | --- | --- | --- |
+| memory-reuse | 1 | 6 | pass (kept, serving) | ok | recorded with user source | yes |
+| memory-reuse | 2 | 4 | pass | ok | ok | **no** (did not call `uncamp_get_project_guidance`) |
+| correction | 1 | 15 | pass (stopped, then keep recorded) | ok | ok | yes |
+| correction | 2 | 6 | pass | ok | ok | yes |
+
+Cursor calls uncamp in every session. An earlier run of the same scenarios (before the `/exit` change) had the same G4/G3
+outcomes but the guidance read missed in correction s2 instead of memory-reuse s2, so reading the guidance in a second session is
+about 3 of 4 over the two runs, not reliable. `g4_after_exit` is `lost_or_not_kept` because the interactive client stops its
+background commands on exit; the score is taken at the last turn.

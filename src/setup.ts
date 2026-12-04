@@ -157,6 +157,25 @@ async function configEdit(file: string, next: string, actions: string[]) {
   actions.push(`edited ${file}${backup ? `; backup: ${backup}` : ""}`);
   return true;
 }
+// Dependencies sit in the package's own node_modules in a checkout or a global install, and beside the package
+// (hoisted into the parent node_modules) when it runs from npx or a local install.
+async function copyDependencies(source: string, destination: string) {
+  const own = path.join(source, "node_modules");
+  if (await exists(own)) {
+    await cp(own, destination, { recursive: true });
+    return;
+  }
+  const parent = path.dirname(source);
+  if (path.basename(parent) !== "node_modules") throw new Error(`uncamp dependencies not found near ${source}`);
+  const self = path.basename(source);
+  await cp(parent, destination, {
+    recursive: true,
+    filter: (item) => {
+      const first = path.relative(parent, item).split(path.sep)[0];
+      return first !== self && first !== ".bin" && first !== ".package-lock.json";
+    },
+  });
+}
 async function installRuntime(source: string, runtime: string, actions: string[]) {
   if (await exists(runtime)) {
     const moved = await trash(runtime);
@@ -167,7 +186,7 @@ async function installRuntime(source: string, runtime: string, actions: string[]
     await cp(path.join(source, folder), path.join(runtime, folder), { recursive: true });
   }
   await copyFile(path.join(source, "package.json"), path.join(runtime, "package.json"));
-  await cp(path.join(source, "node_modules"), path.join(runtime, "node_modules"), { recursive: true });
+  await copyDependencies(source, path.join(runtime, "node_modules"));
   await syncPlugins(path.join(runtime, "plugins-build"));
   actions.push(`refreshed runtime -> ${runtime}`);
 }

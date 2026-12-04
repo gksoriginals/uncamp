@@ -23,8 +23,10 @@ keep, and leave everything else alone?
      full access), then a `turn/start` per user turn, waiting for `turn/completed`. Command sessions the agent
      starts survive between turns, as in the Codex app or TUI.
    - **Cursor** (`composer-2.5`): the interactive `cursor-agent` in a detached tmux pane (`-L uncamp-e2e`),
-     driven by send-keys. A turn is done when the pane shows "Add a follow-up" without "ctrl+c to stop" for
-     three 2 s polls. Tool calls are read from Cursor's own agent transcript after the session. `cursor-agent -p`
+     driven by send-keys. The client is ready when the pane shows the `│ ❯` input box; a turn is done when
+     that box shows without "Ctrl+c:cancel" in the footer for three 2 s polls. Tool calls are read from
+     Grok Build's own session store (`~/.grok/agent-host/sessions/<id>/session.sqlite`), where MCP tools appear
+     as `CallDynamicTool` calls that the harness renames after the MCP tool. The session is closed with `/exit`. `cursor-agent -p`
      is not used by default because it keeps a turn open until every background command it started has
      exited (it waits for the task notification), which is what made the earlier Cursor turns hang for 600 s.
      `UNCAMP_E2E_CURSOR_PRINT=1` restores the per-turn `-p` driver; `UNCAMP_E2E_CURSOR_BIN` pins a binary.

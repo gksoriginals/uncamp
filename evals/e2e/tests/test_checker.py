@@ -165,6 +165,49 @@ class HostTests(unittest.TestCase):
         self.assertFalse(hosts.asks_user("The server is stopped."))
         self.assertFalse(hosts.asks_user(None))
 
+    def test_grok_build_screens(self):
+        import hosts
+        box = "  ╭────────╮\n  │ ❯      │\n  ╰────────╯\n"
+        starting = "Grok Build 2.0.9\n  Tip: Press Ctrl+O to toggle auto-approve mode.\n"
+        self.assertFalse(hosts.CursorTui.is_ready(starting))
+        self.assertTrue(hosts.CursorTui.is_ready(starting + box))
+        running = "  ⠧ Sleep 6 seconds… 1.3s\n" + box + "  Shift+Tab:mode  │  Ctrl+c:cancel  │  Ctrl+x:shortcuts\n"
+        done = "  Worked for 11s\n" + box + "  Shift+Tab:mode  │  Ctrl+x:shortcuts\n"
+        self.assertTrue(hosts.CursorTui.is_busy(running))
+        self.assertFalse(hosts.CursorTui.is_busy(done))
+
+    def test_session_events_keep_messages_and_drop_context(self):
+        import hosts
+        import sqlite3
+        with tempfile.TemporaryDirectory() as tmp:
+            db = sqlite3.connect(Path(tmp) / "session.sqlite")
+            db.execute("create table cursorDiskKV (key text unique on conflict replace, value blob)")
+            blobs = [
+                {"role": "system", "content": "prompt"},
+                {"role": "user", "content": "ctx", "providerOptions": {"cursor": {"requestContextCompleteness": {}}}},
+                {"role": "user", "content": [{"type": "text", "text": "hi"}], "providerOptions": {"cursor": {"requestId": "r"}}},
+                {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "c1", "toolName": "uncamp-uncamp_get_memory", "args": {}}]},
+                {"role": "tool", "content": [{"type": "tool-result", "toolCallId": "c1", "toolName": "uncamp-uncamp_get_memory", "result": "x" * 400}]},
+                {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "g1", "toolName": "GetDynamicTools",
+                                                   "args": {"namespace": "uncamp", "toolName": "uncamp_note_workload"}}]},
+                {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "d1", "toolName": "CallDynamicTool",
+                                                   "args": {"namespace": "uncamp", "toolName": "uncamp_note_workload", "arguments": {}}}]},
+                {"role": "tool", "content": [{"type": "tool-result", "toolCallId": "d1", "toolName": "CallDynamicTool", "result": "y" * 800}]},
+                {"role": "assistant", "content": [{"type": "text", "text": "done"}]},
+            ]
+            for index, blob in enumerate(blobs):
+                db.execute("insert into cursorDiskKV values (?, ?)", (f"agentKv:blob:{index}", json.dumps(blob).encode()))
+            db.execute("insert into cursorDiskKV values ('agentKv:blob:bin', ?)", (b"\n @\n",))
+            db.commit()
+            db.close()
+            events = hosts.session_events(Path(tmp))
+            self.assertEqual([e["role"] for e in events], ["user", "assistant", "tool", "assistant", "assistant", "tool", "assistant"])
+            counts = checker.count_uncamp_calls(events)
+            # a direct tool call and one through CallDynamicTool; the GetDynamicTools lookup is not a call
+            self.assertEqual(counts["total"], 2)
+            self.assertEqual(counts["uncamp_note_workload"], 1)
+            self.assertGreaterEqual(counts["uncamp_tokens_estimate"], 200)
+
 
 class StateTests(unittest.TestCase):
     def test_memory_state_detects_user_source(self):

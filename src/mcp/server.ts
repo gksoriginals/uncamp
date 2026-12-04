@@ -21,8 +21,10 @@ import { listeningPid } from "../workloads.js";
 import { SchemaError } from "../core.js";
 import { configureProject, unconfigureProject } from "../setup.js";
 
+const pkg = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
+
 const server = new McpServer(
-  { name: "uncamp", version: "0.1.1" },
+  { name: "uncamp", version: pkg.version },
   {
     instructions: [
       "uncamp provides project setup, per-project memory, workload notes, preferences, and two mechanics: ",

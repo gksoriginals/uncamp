@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -141,18 +142,9 @@ def _last_reply(host: str, log: Path, tui=None) -> str:
     """Text of the agent's last message in this session's log (Cursor: its own transcript)."""
     text = ""
     if host == "cursor" and tui is not None:
-        path = tui.transcript()
-        events = []
-        if path:
-            for line in path.read_text(errors="replace").splitlines():
-                try:
-                    events.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
-        for event in events:
-            if event.get("role") == "assistant":
-                parts = [c.get("text", "") for c in (event.get("message") or {}).get("content", [])
-                         if isinstance(c, dict) and c.get("type") == "text"]
+        for event in tui.events()[1]:
+            if event.get("role") == "assistant" and isinstance(event.get("content"), list):
+                parts = [c.get("text", "") for c in event["content"] if isinstance(c, dict) and c.get("type") == "text"]
                 if parts:
                     text = "\n".join(parts)
         return text
@@ -171,13 +163,65 @@ def _tmux(*args: str) -> str:
     return result.stdout
 
 
+def session_events(directory: Path) -> list[dict]:
+    """Message events from a Grok Build session store, oldest first.
+
+    The store is a SQLite key-value table of content-addressed blobs; message blobs are JSON
+    (`{"role", "content"}`), the rest is binary. System and request-context blobs are dropped, so
+    only the user's prompts, reasoning, replies, tool calls and tool results are kept.
+    """
+    import sqlite3
+    path = directory / "session.sqlite"
+    if not path.exists():
+        return []
+    events = []
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        rows = db.execute("select value from cursorDiskKV order by rowid").fetchall()
+        db.close()
+    except sqlite3.Error:
+        return []
+    for (blob,) in rows:
+        try:
+            event = json.loads(bytes(blob))
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(event, dict) or event.get("role") not in ("user", "assistant", "tool"):
+            continue
+        if "requestContextCompleteness" in json.dumps(event.get("providerOptions") or {}):
+            continue
+        event.pop("providerOptions", None)
+        events.append(event)
+    return _name_mcp_calls(events)
+
+
+def _name_mcp_calls(events: list[dict]) -> list[dict]:
+    """Grok Build calls MCP tools through `CallDynamicTool {namespace, toolName, arguments}` and looks their
+    schemas up with `GetDynamicTools`. Name a call after its MCP tool (`uncamp__uncamp_note_workload`, result
+    included) so the counters see it, and keep schema lookups from counting as calls."""
+    named: dict[str, str] = {}
+    for event in events:
+        for part in event["content"] if isinstance(event.get("content"), list) else []:
+            if not isinstance(part, dict) or part.get("type") not in ("tool-call", "tool-result"):
+                continue
+            args = part.get("args") if isinstance(part.get("args"), dict) else {}
+            if part.get("toolName") == "GetDynamicTools" and "toolName" in args:
+                args["describes"] = args.pop("toolName")
+            elif part.get("toolName") == "CallDynamicTool" and part.get("type") == "tool-call":
+                named[part.get("toolCallId")] = f"{args.get('namespace', '')}__{args.get('toolName', '')}"
+            if part.get("toolName") == "CallDynamicTool" and part.get("toolCallId") in named:
+                part["toolName"] = named[part["toolCallId"]]
+    return events
+
+
 class CursorTui:
     """The interactive cursor-agent in a detached tmux pane, driven by send-keys.
 
     `cursor-agent -p` keeps a turn open while any background command it started is still running (it waits
     for the task notification), so servers cannot be left running across turns there. The interactive
-    client ends the turn and keeps the background task, like the Cursor app. A turn is busy while the pane
-    shows "ctrl+c to stop". Tool calls are read afterwards from Cursor's own agent transcript.
+    client ends the turn and keeps the background task, like the Cursor app. A turn is busy while the footer
+    offers "Ctrl+c:cancel". Tool calls are read afterwards from the agent's own session store
+    (`~/.grok/agent-host/sessions/<id>/session.sqlite`, Grok Build 2.x).
     """
 
     def __init__(self, project: Path, model: str, tracked: list[int]):
@@ -201,10 +245,19 @@ class CursorTui:
         return subprocess.run(["tmux", "-L", "uncamp-e2e", "has-session", "-t", self.name],
                               capture_output=True).returncode == 0
 
+    @staticmethod
+    def is_ready(screen: str) -> bool:
+        """Grok Build 2.x shows an input box whose line starts with `❯` once it can take a prompt."""
+        return bool(re.search(r"^\s*│ ❯", screen, re.M)) and "╰" in screen
+
+    @staticmethod
+    def is_busy(screen: str) -> bool:
+        return "Ctrl+c:cancel" in screen or "ctrl+c to stop" in screen
+
     def wait_ready(self, timeout: float = 90) -> bool:
         end = time.time() + timeout
         while time.time() < end:
-            if "Plan, search, build anything" in self.pane() or "Add a follow-up" in self.pane():
+            if self.is_ready(self.pane()):
                 return True
             time.sleep(1)
         return False
@@ -225,9 +278,9 @@ class CursorTui:
             now = time.time()
             if screen != last:
                 last, last_change = screen, now
-            busy = "ctrl+c to stop" in screen
+            busy = self.is_busy(screen)
             busy_seen = busy_seen or busy
-            if not busy and (busy_seen or now - started > 20) and "Add a follow-up" in screen:
+            if not busy and (busy_seen or now - started > 20) and self.is_ready(screen):
                 idle_polls += 1
                 if idle_polls >= 3:
                     return ""
@@ -238,22 +291,43 @@ class CursorTui:
             if now - started > TURN_TIMEOUT:
                 return f"turn timeout after {TURN_TIMEOUT}s"
 
-    def transcript(self) -> Path | None:
-        work = self.project.parent.name
-        found = [p for p in Path.home().glob(f".cursor/projects/*{work}*/agent-transcripts/*/*.jsonl")
-                 if p.stat().st_mtime >= self.started - 5]
-        return max(found, key=lambda p: p.stat().st_mtime) if found else None
+    def session_dir(self) -> Path | None:
+        """This run's session in the agent-host store: the newest whose workspace is the project."""
+        wanted = {str(self.project), str(self.project.resolve())}
+        best, best_at = None, 0
+        for meta in Path.home().glob(".grok/agent-host/sessions/*/meta.json"):
+            try:
+                data = json.loads(meta.read_text())
+            except (OSError, json.JSONDecodeError):
+                continue
+            at = data.get("updatedAtMs", 0)
+            if wanted & set(data.get("workspacePaths") or []) and at >= (self.started - 5) * 1000 and at > best_at:
+                best, best_at = meta.parent, at
+        return best
+
+    def events(self) -> tuple[str | None, list[dict]]:
+        """Session id and message events (prompt, reasoning, text, tool calls and results), in order."""
+        directory = self.session_dir()
+        return (directory.name if directory else None), session_events(directory) if directory else []
 
     def close(self) -> str:
+        # Grok Build 2.x ignores Ctrl+C at the prompt; `/exit` quits it cleanly, like leaving the Cursor app.
+        _tmux("send-keys", "-t", self.name, "-l", "/exit")
+        time.sleep(1)
+        _tmux("send-keys", "-t", self.name, "Enter")
+        for _ in range(15):
+            if not self.alive():
+                return ""
+            time.sleep(1)
         _tmux("send-keys", "-t", self.name, "C-c")
         time.sleep(1)
         _tmux("send-keys", "-t", self.name, "C-c")
-        for _ in range(20):
+        for _ in range(10):
             if not self.alive():
                 return ""
             time.sleep(1)
         _tmux("kill-session", "-t", self.name)
-        return "cursor-agent did not quit on ctrl+c; tmux session killed"
+        return "cursor-agent did not quit on /exit or ctrl+c; tmux session killed"
 
 
 def run_cursor_tui(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None,
@@ -279,14 +353,13 @@ def run_cursor_tui(project: Path, turns: list[str], log: Path, model: str, track
     note = tui.close()
     if note:
         errors.append(note)
-    transcript = tui.transcript()
-    session = None
-    if transcript:
-        session = transcript.parent.name
+    session, events = tui.events()
+    if events:
         with log.open("a") as out:
-            out.write(transcript.read_text(errors="replace"))
+            for event in events:
+                out.write(json.dumps(event) + "\n")
     else:
-        errors.append("no Cursor transcript found")
+        errors.append("no Cursor session found")
     return {"session": session, "errors": errors, "driver": "cursor-agent TUI in tmux"}
 
 

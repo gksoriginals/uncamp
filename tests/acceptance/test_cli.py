@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -157,6 +158,26 @@ class CLITests(unittest.TestCase):
             if name in after:
                 self.assertEqual(json.loads(after[name]) if name.endswith(".json") else after[name],
                                  json.loads(data) if name.endswith(".json") else data, name)
+
+    def test_install_works_when_dependencies_are_hoisted_beside_the_package(self):
+        # `npx uncamp install` runs the package from <cache>/node_modules/uncamp with its dependencies beside it.
+        hoisted = Path(self.temp.name) / "npx" / "node_modules"
+        package = hoisted / "uncamp"
+        package.mkdir(parents=True)
+        for name in ("dist", "skills", "agent-rules", "plugins"):
+            shutil.copytree(REPO / name, package / name, ignore=shutil.ignore_patterns("test", "__pycache__"))
+        shutil.copy(REPO / "package.json", package / "package.json")
+        for entry in (REPO / "node_modules").iterdir():
+            if entry.name not in (".bin", "typescript", "@types", ".package-lock.json"):
+                (shutil.copytree if entry.is_dir() else shutil.copy)(entry, hoisted / entry.name)
+        result = subprocess.run(["node", str(package / "dist" / "cli.js"), "install", "--host", "cursor"], env=self.env,
+                                text=True, capture_output=True, timeout=180)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        runtime = self.home / ".uncamp" / "runtime"
+        self.assertTrue((runtime / "node_modules" / "zod").is_dir())
+        self.assertFalse((runtime / "node_modules" / "uncamp").exists())
+        version = subprocess.run(["node", str(runtime / "dist" / "cli.js"), "--version"], text=True, capture_output=True)
+        self.assertEqual(version.returncode, 0, version.stderr)
 
     def test_project_register_writes_the_index(self):
         project = Path(self.temp.name) / "proj"

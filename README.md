@@ -62,4 +62,4 @@ Forgetting moves the entry's notes to the Trash.
 
 ## Licence
 
-No licence has been chosen yet and the repository is private (open question 3 in the [PRD](docs/prd.md)).
+[MIT](LICENSE).

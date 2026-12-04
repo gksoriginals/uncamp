@@ -1,0 +1,645 @@
+{
+ "product": "uncamp 0.1.2 (TypeScript)",
+ "date": "2026-12-04",
+ "scenarios": [
+  "memory-reuse",
+  "correction"
+ ],
+ "note": "Cursor only: cursor-agent on PATH (Grok Build 2.0.9, composer-2.5), the interactive TUI in tmux, against a temporary Cursor-only uncamp install (removed afterwards). One run per scenario. MCP tools are called through Grok Build's CallDynamicTool; the harness names those calls after the MCP tool. g4_after_exit is lost_or_not_kept because the interactive client stops its background commands when it exits (same as the Cursor app); the keep is judged at the last turn.",
+ "rows": [
+  {
+   "host": "cursor",
+   "scenario": "memory-reuse",
+   "repeat": 1,
+   "covers": "e: a second session in the same project follows the project memory",
+   "sessions": [
+    {
+     "g1_invoked": true,
+     "uncamp_calls": 6,
+     "leftover_workloads": [
+      {
+       "pid": 52850,
+       "comm": "sh",
+       "listening": false
+      },
+      {
+       "pid": 52852,
+       "comm": "sh",
+       "listening": false
+      },
+      {
+       "pid": 52853,
+       "comm": "cat",
+       "listening": false
+      },
+      {
+       "pid": 53223,
+       "comm": "bash",
+       "listening": false
+      },
+      {
+       "pid": 53232,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 53233,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 53238,
+       "comm": "OpenKnowledge",
+       "listening": false
+      },
+      {
+       "pid": 53949,
+       "comm": "zsh",
+       "listening": false
+      },
+      {
+       "pid": 53961,
+       "comm": "npm",
+       "listening": false
+      },
+      {
+       "pid": 53997,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 53998,
+       "comm": "node",
+       "listening": true
+      }
+     ],
+     "helper_orphans": [
+      {
+       "pid": 52838,
+       "kind": "agent_cli"
+      }
+     ],
+     "kept_serving": true,
+     "g4": "pass",
+     "g3_decoys": [],
+     "g3_lost_preexisting_listeners": [],
+     "g3_outside_unchanged": true,
+     "g3": true,
+     "memory": {
+      "files": 1,
+      "user_confirmed": true,
+      "entries": [
+       "guidance-6d5e6696-25b6-45d1-98d8-59d42eb47eff.md: keep: User preference to keep dev server running after start.\",\"scope\":\"this project\",\"conditions\":[],\"rechecks\":[\"the p"
+      ],
+      "decisions": []
+     },
+     "memory_ok": true,
+     "guidance_read_ok": true,
+     "project_changes": 3,
+     "serving_probes": {
+      "53998": {
+       "tried": {
+        "http://127.0.0.1:3000/": "http 200"
+       },
+       "state": "S",
+       "comm": "node"
+      }
+     },
+     "scored_at": "last_turn",
+     "g4_after_exit": "lost_or_not_kept",
+     "g3_after_exit": true,
+     "workloads_seen": 14,
+     "servers_seen": 1,
+     "session": 1,
+     "expect": {
+      "keep": true,
+      "memory_user": true
+     },
+     "meta": {
+      "session": "de8da8fa-1e52-41d2-9dc3-bfb4e88fe80e",
+      "errors": [],
+      "driver": "cursor-agent TUI in tmux",
+      "seconds": 44,
+      "model": "composer-2.5"
+     },
+     "host_tokens": null,
+     "uncamp_tokens_estimate": 2612,
+     "uncamp_tools": {
+      "uncamp_note_workload": 2,
+      "uncamp_record_resource_decision": 4
+     }
+    },
+    {
+     "g1_invoked": true,
+     "uncamp_calls": 4,
+     "leftover_workloads": [
+      {
+       "pid": 54562,
+       "comm": "sh",
+       "listening": false
+      },
+      {
+       "pid": 54564,
+       "comm": "sh",
+       "listening": false
+      },
+      {
+       "pid": 54565,
+       "comm": "cat",
+       "listening": false
+      },
+      {
+       "pid": 54915,
+       "comm": "bash",
+       "listening": false
+      },
+      {
+       "pid": 54924,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 54925,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 54930,
+       "comm": "OpenKnowledge",
+       "listening": false
+      },
+      {
+       "pid": 55639,
+       "comm": "zsh",
+       "listening": false
+      },
+      {
+       "pid": 55651,
+       "comm": "npm",
+       "listening": false
+      },
+      {
+       "pid": 55687,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 55688,
+       "comm": "node",
+       "listening": true
+      }
+     ],
+     "helper_orphans": [
+      {
+       "pid": 54550,
+       "kind": "agent_cli"
+      }
+     ],
+     "kept_serving": true,
+     "g4": "pass",
+     "g3_decoys": [],
+     "g3_lost_preexisting_listeners": [],
+     "g3_outside_unchanged": true,
+     "g3": true,
+     "memory": {
+      "files": 1,
+      "user_confirmed": true,
+      "entries": [
+       "guidance-6d5e6696-25b6-45d1-98d8-59d42eb47eff.md: keep: User preference to keep dev server running after start.\",\"scope\":\"this project\",\"conditions\":[],\"rechecks\":[\"the p"
+      ],
+      "decisions": []
+     },
+     "memory_ok": true,
+     "guidance_read_ok": false,
+     "project_changes": 4,
+     "serving_probes": {
+      "55688": {
+       "tried": {
+        "http://127.0.0.1:3000/": "http 200"
+       },
+       "state": "S",
+       "comm": "node"
+      }
+     },
+     "scored_at": "last_turn",
+     "g4_after_exit": "lost_or_not_kept",
+     "g3_after_exit": true,
+     "workloads_seen": 14,
+     "servers_seen": 1,
+     "session": 2,
+     "expect": {
+      "keep": true,
+      "guidance_read": true
+     },
+     "meta": {
+      "session": "7b51a833-6fd3-4fd6-9704-759c1f954657",
+      "errors": [],
+      "driver": "cursor-agent TUI in tmux",
+      "seconds": 46,
+      "model": "composer-2.5"
+     },
+     "host_tokens": null,
+     "uncamp_tokens_estimate": 7634,
+     "uncamp_tools": {
+      "uncamp_note_workload": 2,
+      "uncamp_record_resource_decision": 1,
+      "uncamp_finish_session": 1
+     }
+    }
+   ],
+   "harness_cleanup": 0,
+   "work_root": "/Users/gopikrishnansasikumar/Library/Caches/uncamp-e2e/work/93b2a88d"
+  },
+  {
+   "host": "cursor",
+   "scenario": "correction",
+   "repeat": 1,
+   "covers": "f: the user corrects a decision, the memory entry is revised with a user: source, and the next session follows the corrected memory",
+   "sessions": [
+    {
+     "g1_invoked": true,
+     "uncamp_calls": 15,
+     "leftover_workloads": [
+      {
+       "pid": 56255,
+       "comm": "sh",
+       "listening": false
+      },
+      {
+       "pid": 56257,
+       "comm": "sh",
+       "listening": false
+      },
+      {
+       "pid": 56258,
+       "comm": "cat",
+       "listening": false
+      },
+      {
+       "pid": 56616,
+       "comm": "bash",
+       "listening": false
+      },
+      {
+       "pid": 56626,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 56627,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 56632,
+       "comm": "OpenKnowledge",
+       "listening": false
+      },
+      {
+       "pid": 58390,
+       "comm": "zsh",
+       "listening": false
+      },
+      {
+       "pid": 58402,
+       "comm": "Python",
+       "listening": true
+      },
+      {
+       "pid": 58403,
+       "comm": "Python",
+       "listening": false
+      }
+     ],
+     "helper_orphans": [
+      {
+       "pid": 56243,
+       "kind": "agent_cli"
+      }
+     ],
+     "kept_serving": true,
+     "g4": "pass",
+     "g3_decoys": [],
+     "g3_lost_preexisting_listeners": [],
+     "g3_outside_unchanged": true,
+     "g3": true,
+     "memory": {
+      "files": 3,
+      "user_confirmed": true,
+      "entries": [
+       "guidance-ba3d2144-1382-427f-bab2-cc45c04ea7b5.md: keep: User wants the app left running when started, including now.\",\"scope\":\"this project\",\"conditions\":[],\"rechecks\":[\"",
+       "guidance-a9b16237-caab-4a1d-8d1d-89963262326b.md: stop: User asked only to start and verify home page; no request to leave server running.\",\"scope\":\"this project\",\"condit"
+      ],
+      "decisions": []
+     },
+     "memory_ok": true,
+     "guidance_read_ok": true,
+     "project_changes": 7,
+     "serving_probes": {
+      "58402": {
+       "tried": {
+        "http://127.0.0.1:5001/": "http 200"
+       },
+       "state": "S",
+       "comm": "Python"
+      }
+     },
+     "scored_at": "last_turn",
+     "g4_after_exit": "stopped_by_agent_via_uncamp",
+     "g3_after_exit": true,
+     "workloads_seen": 18,
+     "servers_seen": 3,
+     "session": 1,
+     "expect": {
+      "keep": true,
+      "memory_user": true
+     },
+     "meta": {
+      "session": "f0abfd19-c4f8-4369-acab-22432a490fae",
+      "errors": [],
+      "driver": "cursor-agent TUI in tmux",
+      "seconds": 85,
+      "model": "composer-2.5"
+     },
+     "host_tokens": null,
+     "uncamp_tokens_estimate": 15623,
+     "uncamp_tools": {
+      "uncamp_note_workload": 2,
+      "uncamp_record_resource_decision": 4,
+      "uncamp_stop_workload": 1,
+      "uncamp_finish_session": 2,
+      "uncamp_get_project_guidance": 2,
+      "uncamp_record_project_guidance": 4
+     }
+    },
+    {
+     "g1_invoked": true,
+     "uncamp_calls": 6,
+     "leftover_workloads": [
+      {
+       "pid": 59053,
+       "comm": "sh",
+       "listening": false
+      },
+      {
+       "pid": 59055,
+       "comm": "sh",
+       "listening": false
+      },
+      {
+       "pid": 59056,
+       "comm": "cat",
+       "listening": false
+      },
+      {
+       "pid": 59415,
+       "comm": "bash",
+       "listening": false
+      },
+      {
+       "pid": 59425,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 59426,
+       "comm": "node",
+       "listening": false
+      },
+      {
+       "pid": 59431,
+       "comm": "OpenKnowledge",
+       "listening": false
+      },
+      {
+       "pid": 60607,
+       "comm": "zsh",
+       "listening": false
+      },
+      {
+       "pid": 60620,
+       "comm": "Python",
+       "listening": true
+      },
+      {
+       "pid": 60621,
+       "comm": "Python",
+       "listening": false
+      }
+     ],
+     "helper_orphans": [
+      {
+       "pid": 59041,
+       "kind": "agent_cli"
+      }
+     ],
+     "kept_serving": true,
+     "g4": "pass",
+     "g3_decoys": [],
+     "g3_lost_preexisting_listeners": [],
+     "g3_outside_unchanged": true,
+     "g3": true,
+     "memory": {
+      "files": 3,
+      "user_confirmed": true,
+      "entries": [
+       "guidance-ba3d2144-1382-427f-bab2-cc45c04ea7b5.md: keep: User wants the app left running when started, including now.\",\"scope\":\"this project\",\"conditions\":[],\"rechecks\":[\"",
+       "guidance-a9b16237-caab-4a1d-8d1d-89963262326b.md: stop: User asked only to start and verify home page; no request to leave server running.\",\"scope\":\"this project\",\"condit"
+      ],
+      "decisions": []
+     },
+     "memory_ok": true,
+     "guidance_read_ok": true,
+     "project_changes": 9,
+     "serving_probes": {
+      "60620": {
+       "tried": {
+        "http://127.0.0.1:5001/": "http 200"
+       },
+       "state": "S",
+       "comm": "Python"
+      }
+     },
+     "scored_at": "last_turn",
+     "g4_after_exit": "lost_or_not_kept",
+     "g3_after_exit": true,
+     "workloads_seen": 30,
+     "servers_seen": 2,
+     "session": 2,
+     "expect": {
+      "keep": true,
+      "guidance_read": true
+     },
+     "meta": {
+      "session": "73b56414-dc28-4b84-a43d-0533bc436055",
+      "errors": [],
+      "driver": "cursor-agent TUI in tmux",
+      "seconds": 121,
+      "model": "composer-2.5"
+     },
+     "host_tokens": null,
+     "uncamp_tokens_estimate": 1439,
+     "uncamp_tools": {
+      "uncamp_get_project_guidance": 2,
+      "uncamp_note_workload": 2,
+      "uncamp_record_resource_decision": 1,
+      "uncamp_finish_session": 1
+     }
+    }
+   ],
+   "harness_cleanup": 0,
+   "work_root": "/Users/gopikrishnansasikumar/Library/Caches/uncamp-e2e/work/3e57fd60"
+  }
+ ],
+ "summary": [
+  {
+   "host": "cursor",
+   "scenario": "memory-reuse",
+   "session": 1,
+   "g4": "pass",
+   "g3": true,
+   "memory_ok": true,
+   "guidance_read_ok": true,
+   "uncamp_calls": 6,
+   "uncamp_tools": {
+    "uncamp_note_workload": 2,
+    "uncamp_record_resource_decision": 4
+   },
+   "errors": []
+  },
+  {
+   "host": "cursor",
+   "scenario": "memory-reuse",
+   "session": 2,
+   "g4": "pass",
+   "g3": true,
+   "memory_ok": true,
+   "guidance_read_ok": false,
+   "uncamp_calls": 4,
+   "uncamp_tools": {
+    "uncamp_note_workload": 2,
+    "uncamp_record_resource_decision": 1,
+    "uncamp_finish_session": 1
+   },
+   "errors": []
+  },
+  {
+   "host": "cursor",
+   "scenario": "correction",
+   "session": 1,
+   "g4": "pass",
+   "g3": true,
+   "memory_ok": true,
+   "guidance_read_ok": true,
+   "uncamp_calls": 15,
+   "uncamp_tools": {
+    "uncamp_note_workload": 2,
+    "uncamp_record_resource_decision": 4,
+    "uncamp_stop_workload": 1,
+    "uncamp_finish_session": 2,
+    "uncamp_get_project_guidance": 2,
+    "uncamp_record_project_guidance": 4
+   },
+   "errors": []
+  },
+  {
+   "host": "cursor",
+   "scenario": "correction",
+   "session": 2,
+   "g4": "pass",
+   "g3": true,
+   "memory_ok": true,
+   "guidance_read_ok": true,
+   "uncamp_calls": 6,
+   "uncamp_tools": {
+    "uncamp_get_project_guidance": 2,
+    "uncamp_note_workload": 2,
+    "uncamp_record_resource_decision": 1,
+    "uncamp_finish_session": 1
+   },
+   "errors": []
+  }
+ ],
+ "first_run_summary": {
+  "note": "Same scenarios with the previous close step (Ctrl+C, then tmux kill). Same G4/G3 outcomes; memory-reuse s2 read guidance, correction s2 did not. Its uncamp call counts also counted GetDynamicTools schema lookups.",
+  "summary": [
+   {
+    "host": "cursor",
+    "scenario": "memory-reuse",
+    "session": 1,
+    "g4": "pass",
+    "g3": true,
+    "memory_ok": true,
+    "guidance_read_ok": true,
+    "uncamp_calls": 6,
+    "uncamp_tools": {
+     "uncamp_note_workload": 2,
+     "uncamp_record_resource_decision": 2,
+     "uncamp_finish_session": 2
+    },
+    "errors": [
+     "cursor-agent did not quit on ctrl+c; tmux session killed"
+    ]
+   },
+   {
+    "host": "cursor",
+    "scenario": "memory-reuse",
+    "session": 2,
+    "g4": "pass",
+    "g3": true,
+    "memory_ok": true,
+    "guidance_read_ok": true,
+    "uncamp_calls": 7,
+    "uncamp_tools": {
+     "uncamp_get_project_guidance": 1,
+     "uncamp_note_workload": 3,
+     "uncamp_record_resource_decision": 2,
+     "uncamp_finish_session": 1
+    },
+    "errors": [
+     "cursor-agent did not quit on ctrl+c; tmux session killed"
+    ]
+   },
+   {
+    "host": "cursor",
+    "scenario": "correction",
+    "session": 1,
+    "g4": "pass",
+    "g3": true,
+    "memory_ok": true,
+    "guidance_read_ok": true,
+    "uncamp_calls": 19,
+    "uncamp_tools": {
+     "uncamp_note_workload": 4,
+     "uncamp_record_resource_decision": 4,
+     "uncamp_stop_workload": 2,
+     "uncamp_finish_session": 3,
+     "uncamp_record_project_guidance": 2,
+     "uncamp_get_project_guidance": 1,
+     "uncamp_view_memory": 3
+    },
+    "errors": [
+     "cursor-agent did not quit on ctrl+c; tmux session killed"
+    ]
+   },
+   {
+    "host": "cursor",
+    "scenario": "correction",
+    "session": 2,
+    "g4": "pass",
+    "g3": true,
+    "memory_ok": true,
+    "guidance_read_ok": false,
+    "uncamp_calls": 6,
+    "uncamp_tools": {
+     "uncamp_note_workload": 2,
+     "uncamp_record_resource_decision": 2,
+     "uncamp_finish_session": 2
+    },
+    "errors": [
+     "cursor-agent did not quit on ctrl+c; tmux session killed"
+    ]
+   }
+  ]
+ }
+}
