@@ -1,46 +1,38 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
+import { UsageError, parseArgs } from "./cliArgs.js";
 import { projectRegister } from "./projectRoot.js";
 import { configureProject, runInstall, runUninstall, unconfigureProject } from "./setup.js";
-const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-const args = process.argv.slice(2);
-const help = [
-  "uncamp commands: install [--host codex,claude,cursor] [--dry-run], uninstall [--host ...] [--dry-run],",
-  "project register <path>, project setup <path> --host <h>, project remove <path>, mcp",
-].join(" ");
+
 try {
-  if (args.includes("--mode")) throw new Error("unknown option: --mode");
-  if (args[0] === "--version" || args[0] === "-v") {
+  const parsed = parseArgs(process.argv.slice(2));
+  if (parsed.kind === "version") {
+    const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
     console.log(pkg.version);
-  } else if (args[0] === "--help" || args[0] === "-h" || !args.length) {
-    console.log(help);
-  } else if (args[0] === "project" && args[1] === "register" && args[2]) {
-    await projectRegister(args[2]);
-  } else if (args[0] === "project" && args[1] === "setup" && args[2]) {
-    const h = args[args.indexOf("--host") + 1];
-    console.log(JSON.stringify(await configureProject(args[2], [h])));
-  } else if (args[0] === "project" && args[1] === "remove" && args[2]) {
-    console.log(JSON.stringify(await unconfigureProject(args[2])));
-  } else if (args[0] === "install" || args[0] === "uninstall") {
-    const hostsArg =
-      args.find((a) => a.startsWith("--host="))?.split("=")[1] ??
-      (args.includes("--host") ? args[args.indexOf("--host") + 1] : undefined);
-    const dry = args.includes("--dry-run");
+  } else if (parsed.kind === "help") {
+    console.log(parsed.text);
+  } else if (parsed.command === "project register") {
+    await projectRegister(parsed.positionals[0]);
+  } else if (parsed.command === "project setup") {
+    console.log(JSON.stringify(await configureProject(parsed.positionals[0], [parsed.host as string])));
+  } else if (parsed.command === "project remove") {
+    console.log(JSON.stringify(await unconfigureProject(parsed.positionals[0])));
+  } else if (parsed.command === "install" || parsed.command === "uninstall") {
+    const hosts = parsed.host?.split(",");
     const result =
-      args[0] === "install"
-        ? await runInstall(hostsArg?.split(","), dry)
-        : await runUninstall(hostsArg?.split(","), dry);
+      parsed.command === "install" ? await runInstall(hosts, parsed.dry) : await runUninstall(hosts, parsed.dry);
     console.log(
       JSON.stringify({
-        status: dry ? "dry-run" : args[0] === "install" ? "installed" : "uninstalled",
+        status: parsed.dry ? "dry-run" : parsed.command === "install" ? "installed" : "uninstalled",
         actions: result,
       }),
     );
-  } else if (args[0] === "mcp") {
+  } else {
     const { startServer } = await import("./mcp/server.js");
     await startServer();
-  } else throw new Error(help);
+  }
 } catch (e) {
-  console.error(e instanceof Error ? e.message : String(e));
+  const message = e instanceof Error ? e.message : String(e);
+  console.error(e instanceof UsageError ? `uncamp: ${message}\nRun \`uncamp --help\` for usage.` : message);
   process.exitCode = 2;
 }

@@ -28,6 +28,8 @@ npx uncamp install --host codex,claude,cursor
 npx uncamp install --dry-run
 ```
 
+Run `npx uncamp --help`, or `npx uncamp <command> --help`, for every option. Unknown commands and flags are rejected before anything runs.
+
 Install copies the runtime to `~/.uncamp/runtime`, registers the MCP server, plugin and skills for each host, and backs up every host config file it edits (`*.uncamp-backup-<time>`).
 
 ## Quick start

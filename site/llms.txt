@@ -1,0 +1,22 @@
+# uncamp
+
+> uncamp is a plugin for Claude Code, Codex and Cursor. The coding agent decides what to stop when its work is done, using per-project memory the user can see and edit, instead of hardcoded process killers or hooks. When the agent starts a dev server, watcher or container, it notes it, checks the project's memory, decides, and stops it with an identity-checked stop. Files go to the Trash, never permanently deleted.
+
+To install it: run `npx uncamp install --host <claude|codex|cursor>` for your own agent (Node.js 22+, macOS), start a new session, and check that the `uncamp_*` MCP tools are available. Exact steps and verification are in the install guide.
+
+## Install
+
+- [Install guide for agents](https://gksoriginals.github.io/uncamp/install.md): per-agent commands, how to verify, first thing to try, uninstall
+- [Site](https://gksoriginals.github.io/uncamp/): overview for humans
+
+## Docs
+
+- [README](https://github.com/gksoriginals/uncamp/blob/main/README.md): idea, install, memory, safety, opt-out
+- [Engineering guide](https://github.com/gksoriginals/uncamp/blob/main/docs/engineering.md): how skills, rules, MCP and memory fit together
+- [MCP interface](https://github.com/gksoriginals/uncamp/blob/main/docs/mcp-interface.md): the tools uncamp exposes
+
+## Optional
+
+- [npm package](https://www.npmjs.com/package/uncamp)
+- [Source and issues](https://github.com/gksoriginals/uncamp)
+- [License: MIT](https://github.com/gksoriginals/uncamp/blob/main/LICENSE)

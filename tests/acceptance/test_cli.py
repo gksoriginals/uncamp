@@ -179,6 +179,29 @@ class CLITests(unittest.TestCase):
         version = subprocess.run(["node", str(runtime / "dist" / "cli.js"), "--version"], text=True, capture_output=True)
         self.assertEqual(version.returncode, 0, version.stderr)
 
+    def test_help_for_every_command_changes_nothing(self):
+        before = snapshot(self.home)
+        for words in (["install"], ["uninstall"], ["project", "register"], ["project", "setup"], ["project", "remove"], ["mcp"]):
+            for flag in ("--help", "-h"):
+                result = self.run_cli(*words, flag)
+                self.assertTrue(result.stdout.startswith("uncamp " + " ".join(words)), (words, result.stdout))
+        self.assertIn("Commands:", self.run_cli("--help").stdout)
+        self.assertIn("Commands:", self.run_cli().stdout)
+        self.assertEqual(snapshot(self.home), before)
+        self.assertFalse((self.home / ".uncamp").exists())
+
+    def test_unknown_flags_and_bad_lines_are_rejected_without_installing(self):
+        before = snapshot(self.home)
+        for line in (["install", "--bogus"], ["install", "--hots", "cursor"], ["install", "--host"],
+                     ["install", "--host", "--dry-run"], ["install", "extra"], ["uninstall", "--yes"],
+                     ["mcp", "--x"], ["project", "setup", str(self.home)], ["frobnicate"]):
+            result = self.run_cli(*line, check=False)
+            self.assertEqual(result.returncode, 2, (line, result.stdout, result.stderr))
+            self.assertEqual(result.stdout, "", line)
+            self.assertIn("uncamp:", result.stderr)
+        self.assertEqual(snapshot(self.home), before)
+        self.assertFalse((self.home / ".uncamp").exists())
+
     def test_project_register_writes_the_index(self):
         project = Path(self.temp.name) / "proj"
         project.mkdir()
