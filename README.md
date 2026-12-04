@@ -1,20 +1,40 @@
 # uncamp
 
-uncamp is a plugin for coding agents (Claude Code, Codex and Cursor) that helps them leave the Mac the way they found it. When an agent starts a dev server, a watcher, a container or anything else that keeps running or keeps using CPU, memory or disk, uncamp has it note the resource, decide what should happen to it when the work is done, and follow that decision before it replies.
+Remembers what your coding agents start, and makes sure they clean up after themselves.
 
-uncamp is only a plugin: skills, a one-line agent rule, and a small MCP server, shown through the coding agent's own interface. There are no hooks, no background process and no separate app.
+[![npm](https://img.shields.io/npm/v/uncamp.svg)](https://www.npmjs.com/package/uncamp)
+[![CI](https://github.com/gksoriginals/uncamp/actions/workflows/evals.yml/badge.svg)](https://github.com/gksoriginals/uncamp/actions/workflows/evals.yml)
+[![License: MIT](https://img.shields.io/github/license/gksoriginals/uncamp.svg)](LICENSE)
 
-## The idea
+<!-- demo: add a short GIF of an agent starting a preview, then stopping it when the task ends -->
 
-The coding agent makes the decisions. uncamp gives it a per-project memory and a few safe mechanics.
+A plugin for [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) and [Cursor](https://cursor.com). The agent decides what to stop, using per-project memory you can see and edit, instead of hardcoded process killers or hooks.
 
-- **The agent decides.** When it first meets a resource, the agent checks the project's memory. If nothing covers the resource, it looks at what started it, whether the user asked for it, and what depends on it, decides what should happen at the end of the task, and writes that decision to memory.
-- **Memory carries the decision forward.** At the end of the task the agent follows the memory. Next time the same kind of situation comes up in that project, the memory is already there.
-- **The user corrects by talking.** If the user says "keep that running" or "don't leave it up next time", the agent revises the memory entry and records the user's words as its source.
-- **Never assume a keep.** A resource stays after the task only when the user explicitly asked for it or a memory entry the user confirmed says so. Asking for a URL or a port is not a keep request.
-- **uncamp does the mechanics.** Stopping a noted process with an identity check, moving a file to the Trash after safety checks, and reading and writing memory. uncamp never deletes permanently and never empties the Trash.
+[Install](#install) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Memory](#memory) · [Safety](#safety) · [Opt out](#opt-out-of-a-host) · [Uninstall](#uninstall) · [Development](#development)
 
-## Example
+## Install
+
+Requires [Node.js](https://nodejs.org/) 22 or newer.
+
+```sh
+npx uncamp install
+```
+
+This installs for whichever of Claude Code, Codex and Cursor it finds on this Mac. To choose hosts, or to preview the actions without changing anything:
+
+```sh
+npx uncamp install --host cursor
+npx uncamp install --host codex,claude,cursor
+npx uncamp install --dry-run
+```
+
+Install copies the runtime to `~/.uncamp/runtime`, registers the MCP server, plugin and skills for each host, and backs up every host config file it edits (`*.uncamp-backup-<time>`).
+
+## Quick start
+
+1. Install, as above.
+2. In a project, ask the agent to set up uncamp. In Codex you can also run `$uncamp setup`.
+3. Then work as usual:
 
 > You: start the preview and give me the URL.
 >
@@ -24,42 +44,58 @@ The coding agent makes the decisions. uncamp gives it a per-project memory and a
 >
 > The agent revises the memory entry to "keep running", with your words as the source. From then on it leaves that preview up in this project.
 
-## Install
+## How it works
 
-uncamp is a Node 22 package (`uncamp` on npm; not published yet). From this checkout:
+uncamp is only a plugin: skills, a one-line agent rule, and a small MCP server, shown through the coding agent's own interface. There are no hooks, no background process and no separate app.
 
-```sh
-npm install && npm run build
-node dist/cli.js install                                  # detected hosts among Claude Code, Codex, Cursor
-node dist/cli.js install --host codex,claude,cursor
-node dist/cli.js uninstall --host codex,claude,cursor     # keeps project memory
-```
-
-Once it is on npm this becomes `npx uncamp install`. Install copies the runtime to `~/.uncamp/runtime`, registers the
-MCP server, plugin and skills for each host, and backs up every host config file it edits (`*.uncamp-backup-<time>`).
-v1 supports Claude Code, Codex and Cursor; Gemini CLI and Antigravity bundles are later work.
-
-Then, in a project, ask the agent to set up uncamp (`$uncamp setup` in Codex, or "set up uncamp for this project").
+- **The agent decides.** When it first meets a resource, the agent checks the project's memory. If nothing covers the resource, it looks at what started it, whether you asked for it, and what depends on it, then decides what should happen at the end of the task and writes that decision to memory.
+- **Memory carries the decision forward.** At the end of the task the agent follows the memory. Next time the same kind of situation comes up in that project, the memory is already there.
+- **You correct by talking.** If you say "keep that running" or "don't leave it up next time", the agent revises the memory entry and records your words as its source.
+- **Never assume a keep.** A resource stays after the task only when you explicitly asked for it, or a memory entry you confirmed says so. Asking for a URL or a port is not a keep request.
+- **uncamp does the mechanics.** Stopping a noted process with an identity check, moving a file to the Trash after safety checks, and reading and writing memory. uncamp never deletes permanently and never empties the Trash.
 
 ## Memory
 
-Each project's memory is markdown notes in `.uncamp/memory/`. Ask the agent to show, change or forget what uncamp
-remembers: it lists and views entries freely, and edits or forgets one only with your own words as the source.
-Forgetting moves the entry's notes to the Trash.
+Each project's memory is markdown notes in `.uncamp/memory/`. Ask the agent to show, change or forget what uncamp remembers: it lists and views entries freely, and edits or forgets one only with your own words as the source. Forgetting moves the entry's notes to the Trash.
 
-## Safety and privacy
+## Safety
 
 - uncamp works inside configured projects. It is not a Mac cleaner and does not scan the whole Mac.
+- A keep needs your words: either you asked for it, or they are recorded as the source of a memory entry.
+- Stopping a noted process requires an identity check, so the wrong process is not killed.
 - Removing anything on disk needs your explicit yes for that exact path. Files go to the Trash after protected-path and fingerprint checks.
-- Global host opt-outs live in `~/.uncamp/host-opt-outs.json` (`{"hosts":["cursor"]}`); `UNCAMP_DISABLED_HOSTS` adds comma-separated host names.
-- Project records live in the project's `.uncamp/` folder on your Mac.
 
-## Learn more
+## Opt out of a host
 
-- [Engineering guide](docs/engineering.md): how skills, rules, MCP and memory fit together.
-- [Abstraction audit](docs/abstraction-audit.md): what uncamp's code still decides and why.
-- [Release gates](docs/release-gates.md) and [skill-trigger results](docs/skill-trigger-eval.md).
+To keep uncamp off one host without uninstalling the others, add it to `~/.uncamp/host-opt-outs.json`:
 
-## Licence
+```json
+{ "hosts": ["cursor"] }
+```
 
-[MIT](LICENSE).
+`UNCAMP_DISABLED_HOSTS` adds comma-separated host names (`cursor`, `codex`, `claude`) for the current process.
+
+## Uninstall
+
+```sh
+npx uncamp uninstall
+npx uncamp uninstall --host cursor
+npx uncamp uninstall --dry-run
+```
+
+This removes the plugin, MCP entries, skills and runtime, and leaves each project's memory in `.uncamp/` in place.
+
+## Development
+
+```sh
+npm install && npm run build
+npm test                  # unit tests
+npm run test:acceptance   # install/uninstall and MCP, in a throwaway HOME
+npm run check:sync        # canonical rule outputs and plugin bundles
+```
+
+Further reading: [engineering guide](docs/engineering.md), [abstraction audit](docs/abstraction-audit.md), [release gates](docs/release-gates.md) and [eval results](docs/e2e-eval.md).
+
+## License
+
+[MIT](LICENSE)

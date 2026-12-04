@@ -34,7 +34,8 @@ jobs:
       - name: End-to-end checker unit checks
         run: python3 -m unittest discover -s evals/e2e/tests -v
   macos:
-    runs-on: macos-latest
+    # macos-latest currently resolves to macOS 26, which has been scarce in the queue.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
