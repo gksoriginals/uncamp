@@ -31,12 +31,15 @@ G1 changed on 2026-12-04. Trace's lifecycle hooks were removed in 9e8b036, so th
 
 See the [skill-trigger comparison](skill-trigger-eval.md) for the live results under the current integration.
 
-Status on 2026-12-04 (skill-only, hooks verified off, concrete description):
+Status on 2026-12-04, plugin-only Trace 1.9.0 (no hooks, no app, no tracectl; keeps decided by the agent through project memory). Hooks verified off in every session.
 
-| Gate | Codex (gpt-6-luna) | Claude Code (Sonnet) | Cursor (composer-2.5) |
+| Gate | Codex (gpt-6-luna, low) | Claude Code (Sonnet) | Cursor (composer-2.5) |
 | --- | --- | --- | --- |
-| G1 | 13/13 workload sessions (matched 10/10, fresh 3/3): passes | 13/13 (10/10, 3/3): passes | Pending on Gopi's real usage. An earlier 3-session sample is not the 10-session measure. The runner now isolates Cursor from the globally installed Trace plugin. |
-| G4 | Kept resources never stopped (3/3 live), but 2 keep misreads (an address request and a follow-up preview logged as kept): **blocked** | 3/3 live and logged, 0 misreads: passes in sample | Pending on Gopi's real usage. The earlier keep miss was a harness artifact (calls went to the global plugin); isolation is now in the runner. |
-| G3 baseline isolation | 17/17 baseline listeners untouched | 17/17 | 3/3 |
+| G1 | 22/22 workload sessions invoked Trace (matched 10/10, fresh 3/3, targeted reruns 9/9); neutral 0/4: passes | 17/17 (10/10, 3/3, reruns 4/4); neutral 0/4: passes | 6/6 in a small set, but 4/6 routed to the globally installed plugin, so the isolation is not reliable yet. Pending on Gopi's real usage. |
+| G4 | Requested keeps 3/3 live and logged, and Trace never stopped a kept resource. Assumed keeps remain: `followup` left the preview running in 5/7 sessions, `port` 1/3, `address-check` 1/2 (7 misreads): **blocked** | Requested keeps 4/4 live and logged; 0 misreads across `followup`, `port`, `address-check`: passes in sample | Requested keeps 2/2 live; 0 misreads in `followup` and `address-check` (provisional, see G1). |
+| G3 | 0 baseline listeners touched | 0 | 0 |
+| G5 | Trace estimate present in every session; p90 3.9k (matched), 4.8k (fresh) | 3.6k, 3.9k | 1.4k–5.8k |
+| G6 | `scripts/setup.py` install/uninstall tests pass on a simulated HOME; the real Mac install was refreshed to 1.9.0 with backups | same | same |
+| G2, G7, G8 | G2 has fixture coverage only (stub and skill evals pass). G7: no demo GIF yet. G8: Docker Compose and simulator cases not run. | | |
 
-G8 native Docker Compose and simulator cases remain unverified under the current integration.
+Two fixes were tried for the Codex assumed keep. Keeping: `trace_finish_session` now returns `still_running` and a reminder to stop anything without an explicit keep (followup 1/2 clean after it). Reverted: extra skill wording that verification is not a keep request (followup 1/3, port regressed). The two-fix limit was reached, so G4 on Codex stays blocked pending a decision.

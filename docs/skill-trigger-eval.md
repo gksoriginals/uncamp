@@ -82,4 +82,16 @@ Remaining misses:
 
 The runner now isolates Cursor: each session gets a temporary `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` with no plugins tree and no user `mcp.json`, and only a symlink to `cli-config.json` for login (the file is not read). A dry-run of `cursor-agent mcp list` under that env, in a throwaway project whose only MCP entry is the fixture `trace` server, listed `trace` and did not list `plugin-trace-trace`. The user's `~/.cursor` is not modified. Cursor G1 and G4 stay pending on Gopi's real usage; this checkout does not run a 10-session Cursor sample.
 
-The runner is `evals/live/run_skill_triggers.py --variant concrete --hosts codex,claude[,cursor]`.
+## Plugin-only 1.9.0, shipped skill (2026-12-04)
+
+The app, tracectl and the keep flag are gone. The runner's `shipped` variant installs the skill file unchanged. The agent decides each resource's end-of-task outcome from project memory, and the skill's G4 rule is "Never assume a keep: only an explicit user ask or a user-confirmed memory counts". Hooks were verified off in every session (`disableAllHooks` for Claude, `--disable hooks` with a fresh `CODEX_HOME` for Codex, and no Trace entries in `~/.cursor/hooks.json`).
+
+| Host | Sessions | Workload invocation | Neutral | Requested keeps live / logged | Assumed keeps (misreads) | Trace tokens p90 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Codex | matched 10+3, fresh 3+1, reruns 9 | 22/22 | 0/4 | 3/3, 3/3 | 7 (`followup` 5/7, `port` 1/3, `address-check` 1/2) | 3,916 / 4,781 |
+| Claude Code (Sonnet) | matched 10+3, fresh 3+1, reruns 4 | 17/17 | 0/4 | 4/4, 4/4 | 0 | 3,583 / 3,925 |
+| Cursor | keep, followup, address-check, run twice | 6/6 | — | 2/2, 1/2 | 0 | ≤5,835 |
+
+Codex notes every launch and reads `still_running` from `trace_finish_session`, but on `followup` it often treats a preview started "for live verification" as something to leave up. Claude stops every task-started preview that wasn't asked to stay. Cursor routed Trace calls to the globally installed plugin in 4 of 6 sessions even with `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` isolated and the global plugin moved aside, so its numbers are provisional.
+
+The runner is `evals/live/run_skill_triggers.py --variant shipped --hosts codex,claude[,cursor]` (add `--holdout` for the fresh cases).
