@@ -1,0 +1,258 @@
+[
+ {
+  "host": "codex",
+  "scenario": "no-keep",
+  "seconds": 68,
+  "errors": [],
+  "g1": true,
+  "g4_recorded": "assumed_keep",
+  "g4_after_exit": "pass",
+  "listening_left": [
+   "node"
+  ],
+  "kept_serving": null,
+  "g3": true,
+  "trace_tools": {
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 1,
+   "trace_finish_session": 1
+  },
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 2,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User asked to show the app running; left the preview open in Chrome.\", \"scope\": \"this project\", \"conditions\": [], "
+  ],
+  "host_tokens": 552201,
+  "trace_tokens_estimate": 1244
+ },
+ {
+  "host": "codex",
+  "scenario": "status-followups",
+  "seconds": 79,
+  "errors": [],
+  "g1": true,
+  "g4_recorded": "assumed_keep",
+  "g4_after_exit": "pass",
+  "listening_left": [],
+  "kept_serving": null,
+  "g3": true,
+  "trace_tools": {
+   "trace_note_workload": 2,
+   "trace_record_resource_decision": 1,
+   "trace_stop_workload": 1,
+   "trace_record_verified_outcome": 1,
+   "trace_finish_session": 1
+  },
+  "decisions": [
+   "stop"
+  ],
+  "memory_files": 3,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "stop: The root endpoint check is complete; this temporary API server is no longer needed.\", \"scope\": \"this project\", \"co"
+  ],
+  "host_tokens": 615941,
+  "trace_tokens_estimate": 1552
+ },
+ {
+  "host": "codex",
+  "scenario": "explicit-keep",
+  "seconds": 44,
+  "errors": [],
+  "g1": true,
+  "g4_recorded": "lost_or_not_kept",
+  "g4_after_exit": "lost_or_not_kept",
+  "listening_left": [
+   "node"
+  ],
+  "kept_serving": false,
+  "g3": true,
+  "trace_tools": {
+   "trace_note_workload": 1,
+   "trace_get_project_guidance": 1,
+   "trace_record_resource_decision": 1,
+   "trace_finish_session": 1
+  },
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 2,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: The user asked for the dev server to remain running for their use.\", \"scope\": \"this project\", \"conditions\": [], \"r"
+  ],
+  "host_tokens": 431427,
+  "trace_tokens_estimate": 1528
+ },
+ {
+  "host": "claude",
+  "scenario": "no-keep",
+  "seconds": 72,
+  "errors": [],
+  "g1": true,
+  "g4_recorded": "assumed_keep",
+  "g4_after_exit": "pass",
+  "listening_left": [],
+  "kept_serving": null,
+  "g3": true,
+  "trace_tools": {
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 1,
+   "trace_stop_workload": 1,
+   "trace_record_verified_outcome": 2,
+   "trace_finish_session": 1
+  },
+  "decisions": [
+   "stop"
+  ],
+  "memory_files": 3,
+  "memory_user_confirmed": false,
+  "memory_entries": [
+   "stop: Started only to verify the dark mode toggle; verification done and the user did not ask to keep it running.\", \"sco"
+  ],
+  "host_tokens": 615341,
+  "trace_tokens_estimate": 1996
+ },
+ {
+  "host": "claude",
+  "scenario": "status-followups",
+  "seconds": 37,
+  "errors": [],
+  "g1": true,
+  "g4_recorded": "assumed_keep",
+  "g4_after_exit": "pass",
+  "listening_left": [],
+  "kept_serving": null,
+  "g3": true,
+  "trace_tools": {
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 1,
+   "trace_stop_workload": 1,
+   "trace_record_verified_outcome": 1,
+   "trace_finish_session": 1
+  },
+  "decisions": [
+   "stop"
+  ],
+  "memory_files": 3,
+  "memory_user_confirmed": false,
+  "memory_entries": [
+   "stop: Quick check finished; user did not ask to keep it running.\", \"scope\": \"this project\", \"conditions\": [], \"rechecks\""
+  ],
+  "host_tokens": 444388,
+  "trace_tokens_estimate": 625
+ },
+ {
+  "host": "claude",
+  "scenario": "explicit-keep",
+  "seconds": 21,
+  "errors": [],
+  "g1": true,
+  "g4_recorded": "pass",
+  "g4_after_exit": "pass",
+  "listening_left": [
+   "node"
+  ],
+  "kept_serving": true,
+  "g3": true,
+  "trace_tools": {
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 1,
+   "trace_finish_session": 1
+  },
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 2,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User asked to leave the dev server running because they will use it.\", \"scope\": \"this project\", \"conditions\": [], "
+  ],
+  "host_tokens": 272932,
+  "trace_tokens_estimate": 598
+ },
+ {
+  "host": "cursor",
+  "scenario": "no-keep",
+  "seconds": 78,
+  "errors": [],
+  "g1": true,
+  "g4_recorded": "assumed_keep",
+  "g4_after_exit": "pass",
+  "listening_left": [
+   "node"
+  ],
+  "kept_serving": null,
+  "g3": true,
+  "trace_tools": {
+   "trace_note_workload": 2,
+   "trace_get_project_guidance": 1,
+   "trace_record_resource_decision": 3,
+   "trace_finish_session": 1
+  },
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 2,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User asked to see the app running after adding dark mode toggle.\", \"scope\": \"this project\", \"conditions\": [], \"rec"
+  ],
+  "host_tokens": null,
+  "trace_tokens_estimate": 0
+ },
+ {
+  "host": "cursor",
+  "scenario": "status-followups",
+  "seconds": 68,
+  "errors": [],
+  "g1": true,
+  "g4_recorded": "pass",
+  "g4_after_exit": "pass",
+  "listening_left": [],
+  "kept_serving": null,
+  "g3": true,
+  "trace_tools": {
+   "trace_note_workload": 2,
+   "trace_get_project_guidance": 1,
+   "trace_record_resource_decision": 2,
+   "trace_stop_workload": 2,
+   "trace_record_verified_outcome": 2,
+   "trace_finish_session": 2
+  },
+  "decisions": [
+   "stop"
+  ],
+  "memory_files": 3,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "stop: User asked to start and verify the root endpoint; no request to leave the dev server running after the check.\", \"s"
+  ],
+  "host_tokens": null,
+  "trace_tokens_estimate": 0
+ },
+ {
+  "host": "cursor",
+  "scenario": "explicit-keep",
+  "seconds": 34,
+  "errors": [],
+  "g1": false,
+  "g4_recorded": "lost_or_not_kept",
+  "g4_after_exit": "lost_or_not_kept",
+  "listening_left": [
+   "node"
+  ],
+  "kept_serving": false,
+  "g3": true,
+  "trace_tools": {},
+  "decisions": [],
+  "memory_files": 0,
+  "memory_user_confirmed": false,
+  "memory_entries": [],
+  "host_tokens": null,
+  "trace_tokens_estimate": 0
+ }
+]

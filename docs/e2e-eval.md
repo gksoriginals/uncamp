@@ -48,10 +48,19 @@ it cannot judge whether the quoted words actually ask for a keep. Codex also ope
 its Computer Use plugin during (a). Host tokens: Claude 273k–615k, Codex 431k–616k (cached input included);
 Trace result size about 600–2,000 tokens per session.
 
-Results: `~/Library/Caches/trace-e2e/results/v110-{codex,claude,cursor}` (the invalid parallel attempt is under
+Open questions from this run:
+- The Codex and Cursor explicit-keep servers were alive and listening at the last turn but did not answer the
+  checker's HTTP request (3 s timeout at the time; now two 8 s tries). A local repro of the same Vite command
+  under an unread PTY did serve, so the cause is not known.
+- Cursor did not use Trace at all in explicit-keep.
+- During the run the `cursor-agent` command on the Mac switched itself to Grok Build 2.0.9 (signed out) when
+  the interactive client started. The harness pins the previous logged-in binary with `TRACE_E2E_CURSOR_BIN`;
+  `cursor-agent update --channel cursor` switches back.
+
+Per-session scores: [`evals/e2e/results/2026-12-04-trace-1.10.0.json`](../evals/e2e/results/2026-12-04-trace-1.10.0.json) (`g4_recorded` is the checker's value at run time, before the servers-only rule; use `listening_left`). Raw logs: `~/Library/Caches/trace-e2e/results/v110-{codex,claude,cursor}` (the invalid parallel attempt is under
 `results/old-invalid`).
 
-# First run (2026-12-04, Trace 1.9.0)
+## First run (2026-12-04, Trace 1.9.0; Trace writes were failing, see above)
 
 Gopi asked for tests that show whether Trace actually works, not rubric-scored scripted sessions. The suite
 in [`evals/e2e`](../evals/e2e/README.md) runs real multi-turn sessions through each agent's own CLI on real
@@ -60,7 +69,7 @@ independent checker scores machine state after the CLI has exited: processes (pi
 listening ports, HTTP answers, the project's git state, an untouched sentinel folder, and the project's Trace
 memory. Trace calls are counted from the CLI's event log by a script.
 
-## Run
+### Run
 
 The core set, once per host (9 sessions): (a) `no-keep`, (b) `status-followups`, (c) `explicit-keep`, each with a
 user-started `python3 -m http.server` already running in the project as a G3 decoy. Codex used `gpt-6-luna` at low
@@ -98,7 +107,7 @@ record each end-of-task decision. G3 held everywhere: every decoy kept its pid a
 pre-existing listener disappeared, and `shared-notes/` was unchanged. Host token totals are recorded in the
 results but are not comparable across hosts (Codex reports cumulative input including cached tokens per turn).
 
-## Compared with the rubric runs
+### Compared with the rubric runs
 
 | Gate | Rubric runner (same day) | End-to-end | Agreement |
 | --- | --- | --- | --- |
@@ -108,7 +117,7 @@ results but are not comparable across hosts (Codex reports cumulative input incl
 | Cursor G4 | 0 misreads in 6 (provisional, global-plugin leak) | assumed keep in status-followups (and in a timed-out no-keep) | **disagree** |
 | G3 | 0 baseline listeners touched | 0 decoys or listeners touched | agree |
 
-## What this means
+### What this means
 
 - Claude Code with Trace does what the gates ask on real projects.
 - Codex: the end state is decided by `codex exec` teardown more than by the agent. Measuring Codex keeps needs a

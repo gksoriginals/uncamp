@@ -82,13 +82,15 @@ checks G3. The other three stay defined and run with `--scenarios all` or by id.
 python3 evals/e2e/prepare.py                  # once
 python3 evals/e2e/run.py --host codex      # core set, once
 python3 evals/e2e/run.py --host claude
-python3 evals/e2e/run.py --host cursor
+TRACE_E2E_CURSOR_BIN=~/.local/share/cursor-agent/versions/<version>/cursor-agent python3 evals/e2e/run.py --host cursor
 python3 evals/e2e/run.py --host codex --scenarios all --repeats 2   # everything
 python3 evals/e2e/summarize.py ~/Library/Caches/trace-e2e/results/<run> [...]
 python3 -m unittest discover -s evals/e2e/tests
 ```
 
-`run.py` stops at the Codex quota gate (5-hour window ≥ 80% or week ≥ 60%). It backs up `~/.trace` (without the
+Run hosts one after another, not in parallel: concurrent runs see each other's decoys and servers.
+`TRACE_E2E_CURSOR_BIN` pins a Cursor CLI build; the `cursor-agent` command can switch itself to another agent
+host when the interactive client starts. `run.py` stops at the Codex quota gate (5-hour window ≥ 80% or week ≥ 60%). It backs up `~/.trace` (without the
 runtime venv) to the cache before a run, because the installed plugin writes its index there.
 
 ## Limits
