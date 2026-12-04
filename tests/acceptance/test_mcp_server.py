@@ -210,6 +210,21 @@ class MCPServerTests(unittest.TestCase):
         self.refuses("uncamp_inspect_path", project_path=str(linked), path=str(outside))
         self.assertEqual(outside.read_text(), "main source")
 
+    def test_evaluator_stdio_client_forwards_the_isolated_trash_destination(self):
+        def operation(tool, **extra):
+            result = subprocess.run(["node", str(REPO / "evals/e2e/mcp.mjs"), str(REPO / "dist/cli.js"), tool,
+                                     json.dumps({"project_path": str(self.root), **extra})], env=self.env,
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for host in ("codex", "claude", "cursor"):
+            operation("uncamp_setup_project", agent=host)
+        operation("uncamp_remove_project")
+        for name in ("AGENTS.local.md", "CLAUDE.local.md", "uncamp.mdc"):
+            self.assertTrue((self.base / "trash" / name).is_file(), "MCP client dropped the evaluator's Trash destination: " + name)
+        self.assertFalse((self.root / "AGENTS.local.md").exists())
+        self.assertFalse((self.root / "CLAUDE.local.md").exists())
+        self.assertFalse((self.root / ".cursor/rules/uncamp.mdc").exists())
+
     def test_opt_out_unconfigured_and_state_symlinks_fail_closed(self):
         (self.root / ".uncamp/opt-out").write_text("")
         self.refuses("uncamp_list_memory"); self.refuses("uncamp_note_resource", name="x", location="x")

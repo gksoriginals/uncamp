@@ -612,7 +612,9 @@ def _install_roundtrip(workspace: Path) -> Check:
     for relative in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json", ".uncamp/hooks"):
         if (project / relative).exists():
             problems.append(f"unexpected registration or adapter: {relative}")
-    uncamp("uncamp_remove_project")
+    removed = uncamp("uncamp_remove_project")
+    if removed.returncode:
+        problems.append(f"remove failed: {removed.stderr.strip()[-300:]}")
     for relative in rules.values():
         path = project / relative
         if path.exists() and start in path.read_text(encoding="utf-8"):

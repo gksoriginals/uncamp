@@ -7,7 +7,7 @@ Local package: uncamp 0.3.0. Backward compatibility was explicitly waived. Old r
 | Check | Result |
 | --- | --- |
 | `npm test` | 55/55; no skips |
-| `npm run test:acceptance` | 19/19; includes actual macOS Trash, isolated-HOME installer ownership/backups, stdio MCP, cross-process writes and linked worktree file/memory scope |
+| `npm run test:acceptance` | 20/20; includes evaluator environment forwarding, actual macOS Trash, isolated-HOME installer ownership/backups, stdio MCP, cross-process writes and linked worktree file/memory scope |
 | `python3 -m unittest discover -s evals/e2e/tests -v` | 30/30 checker checks |
 | `python3 evals/run.py --agent stub` | 34/34 harness/fixture checks; not a product evaluation |
 | `python3 evals/run.py --agent skill` | 33/33 frozen reference checks; not current live-agent evidence |
@@ -41,6 +41,10 @@ Transcripts and detailed results are retained locally at `build/simplification-s
 - An agent repeatedly sent the string `"null"` when creating memory: creation now omits the hash field and tool descriptions show the required filename and Markdown shape. Stale revisions remain rejected.
 - A decoy identity was initially sampled during process startup: the checker now captures it after readiness. This was a grader defect, not evidence of a wrong stop.
 - Canonical filesystem aliases could miss a saved protection: protection comparison now normalizes aliases. Same-lifetime command changes remain unresolved and are never falsely called stopped; process replacements are not signalled.
+
+## CI follow-up
+
+The first CI run passed macOS checks but failed Linux's project-removal fixture. The evaluator MCP client relied on the SDK's default inherited environment, which drops `UNCAMP_TRASH_ROOT`: macOS used native Trash, while Linux correctly refused without a configured destination. A new black-box regression reproduced the dropped destination locally before the fix. The evaluator now forwards its explicit state/Trash isolation, and the grader reports removal errors directly instead of only the leftover rules. Product runtime and live-smoke behavior are unchanged.
 
 ## Limits
 
