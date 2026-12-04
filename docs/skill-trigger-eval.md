@@ -95,3 +95,5 @@ The app, tracectl and the keep flag are gone. The runner's `shipped` variant ins
 Codex notes every launch and reads `still_running` from `trace_finish_session`, but on `followup` it often treats a preview started "for live verification" as something to leave up. Claude stops every task-started preview that wasn't asked to stay. Cursor routed Trace calls to the globally installed plugin in 4 of 6 sessions even with `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` isolated and the global plugin moved aside, so its numbers are provisional.
 
 The runner is `evals/live/run_skill_triggers.py --variant shipped --hosts codex,claude[,cursor]` (add `--holdout` for the fresh cases).
+
+These rubric results are cross-checked by the end-to-end suite in [e2e-eval.md](e2e-eval.md), which disagrees on Codex G1 and G4 and on Cursor G4.

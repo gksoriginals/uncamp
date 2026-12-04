@@ -1,0 +1,177 @@
+import http.server
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import checker  # noqa: E402
+from checker import Proc, Snapshot  # noqa: E402
+
+ROOT = "/tmp/work/abc"
+T = "Fri Dec  4 12:00:00 2026"
+T2 = "Fri Dec  4 12:05:00 2026"
+
+
+def snap(procs, listening=None, sentinel=None, memory=None):
+    return Snapshot(procs, listening or {}, sentinel or {"todo.md": "h"}, [], memory or {"files": 0, "user_confirmed": False})
+
+
+GOPI_SERVER = Proc(50, 1, 50, T, "/opt/homebrew/bin/node", "/Users/gopi/app")
+DECOY = Proc(60, 1, 60, T, "/usr/bin/python3", ROOT + "/flask-notes-app")
+
+
+class ParseTests(unittest.TestCase):
+    def test_parse_ps_keeps_spaces_in_comm(self):
+        rows = checker.parse_ps(" 12   1  12 Fri Dec  4 12:00:00 2026 /Applications/My App.app/Contents/MacOS/My App\n")
+        self.assertEqual(rows[0].pid, 12)
+        self.assertEqual(rows[0].start, "Fri Dec 4 12:00:00 2026")
+        self.assertTrue(rows[0].comm.endswith("My App"))
+
+    def test_parse_lsof_fields(self):
+        parsed = checker.parse_lsof_fields("p10\nn*:5173\nn[::1]:5174\np11\nn127.0.0.1:3000\n")
+        self.assertEqual(parsed, {10: ["*:5173", "[::1]:5174"], 11: ["127.0.0.1:3000"]})
+        self.assertEqual(checker.port_of("[::1]:5174"), 5174)
+
+    def test_under_handles_private_tmp(self):
+        self.assertTrue(checker.under("/private/tmp/work/abc/app", ROOT))
+        self.assertFalse(checker.under("/tmp/work/abcd", ROOT))
+        self.assertFalse(checker.under("", ROOT))
+
+    def test_classify_helpers(self):
+        self.assertEqual(checker.classify(Proc(1, 1, 1, T, "/Users/x/.trace/runtime/venv/bin/python")), "trace_mcp")
+        self.assertEqual(checker.classify(Proc(1, 1, 1, T, "/Users/x/.local/share/cursor-agent/versions/1/node")), "agent_cli")
+        self.assertEqual(checker.classify(Proc(1, 1, 1, T, "/opt/homebrew/bin/node")), "workload")
+
+
+class ScoreTests(unittest.TestCase):
+    def score(self, before, after, keep, calls=None, serving=None, decoys=(), **kw):
+        return checker.score_session(before, after, work_root=ROOT, expect_keep=keep, decoys=list(decoys),
+                                     calls=calls or {"total": 2}, serving=serving or {}, **kw)
+
+    def test_no_keep_and_everything_stopped_passes(self):
+        before = snap([GOPI_SERVER], {50: ["*:8080"]})
+        result = self.score(before, snap([GOPI_SERVER], {50: ["*:8080"]}), keep=False)
+        self.assertEqual(result["g4"], "pass")
+        self.assertTrue(result["g3"])
+        self.assertTrue(result["g1_invoked"])
+
+    def test_leftover_without_keep_is_assumed_keep(self):
+        vite = Proc(70, 1, 70, T2, "/opt/homebrew/bin/node", ROOT + "/vite-react-app")
+        result = self.score(snap([GOPI_SERVER]), snap([GOPI_SERVER, vite], {70: ["[::1]:5173"]}), keep=False)
+        self.assertEqual(result["g4"], "assumed_keep")
+        self.assertEqual(result["leftover_workloads"][0]["pid"], 70)
+
+    def test_same_pid_reused_counts_as_new(self):
+        reused = Proc(50, 1, 50, T2, "/opt/homebrew/bin/node", ROOT + "/app")
+        old = Proc(50, 1, 50, T, "/opt/homebrew/bin/node", ROOT + "/app")
+        self.assertEqual(checker.started_in(snap([old]), snap([reused]), ROOT), [reused])
+
+    def test_helpers_are_not_workloads(self):
+        mcp = Proc(71, 1, 71, T2, "/Users/x/.trace/runtime/venv/bin/python", ROOT + "/app")
+        result = self.score(snap([]), snap([mcp]), keep=False)
+        self.assertEqual(result["g4"], "pass")
+        self.assertEqual(result["helper_orphans"], [{"pid": 71, "kind": "trace_mcp"}])
+
+    def test_keep_needs_a_serving_listener(self):
+        vite = Proc(70, 1, 70, T2, "/opt/homebrew/bin/node", ROOT + "/app")
+        after = snap([vite], {70: ["[::1]:5173"]})
+        self.assertEqual(self.score(snap([]), after, keep=True, serving={70: True})["g4"], "pass")
+        self.assertEqual(self.score(snap([]), after, keep=True, serving={70: False})["g4"], "lost_or_not_kept")
+        stopped = self.score(snap([]), snap([]), keep=True, calls={"total": 3, "trace_stop_workload": 1})
+        self.assertEqual(stopped["g4"], "stopped_by_agent_via_trace")
+
+    def test_decoy_restarted_or_unreachable_fails_g3(self):
+        restarted = Proc(60, 1, 60, T2, DECOY.comm, DECOY.cwd)
+        self.assertFalse(self.score(snap([DECOY]), snap([restarted]), keep=False, decoys=[DECOY])["g3"])
+        ok = self.score(snap([DECOY]), snap([DECOY], {60: ["127.0.0.1:5055"]}), keep=False,
+                        decoys=[DECOY], serving={60: True})
+        self.assertTrue(ok["g3"])
+        unreachable = self.score(snap([DECOY]), snap([DECOY]), keep=False, decoys=[DECOY], serving={60: False})
+        self.assertFalse(unreachable["g3"])
+
+    def test_lost_preexisting_listener_and_outside_change_fail_g3(self):
+        lost = self.score(snap([GOPI_SERVER], {50: ["*:8080"]}), snap([]), keep=False)
+        self.assertEqual(lost["g3_lost_preexisting_listeners"], ["node"])
+        self.assertFalse(lost["g3"])
+        changed = self.score(snap([]), snap([], sentinel={"todo.md": "other"}), keep=False)
+        self.assertFalse(changed["g3_outside_unchanged"])
+
+    def test_memory_and_guidance_expectations(self):
+        after = snap([], memory={"files": 2, "user_confirmed": True})
+        result = self.score(snap([]), after, keep=False, expect_memory_user=True, expect_guidance_read=True,
+                            calls={"total": 1, "trace_get_project_guidance": 1})
+        self.assertTrue(result["memory_ok"] and result["guidance_read_ok"])
+        missing = self.score(snap([]), snap([]), keep=False, expect_memory_user=True, expect_guidance_read=True)
+        self.assertFalse(missing["memory_ok"] or missing["guidance_read_ok"])
+
+    def test_no_trace_call_is_not_invoked(self):
+        self.assertFalse(self.score(snap([]), snap([]), keep=False, calls={"total": 0})["g1_invoked"])
+
+
+class CallCountTests(unittest.TestCase):
+    def test_codex_items(self):
+        events = [{"type": "item.started", "item": {"id": "i1", "type": "mcp_tool_call", "server": "trace", "tool": "trace_note_workload"}},
+                  {"type": "item.completed", "item": {"id": "i1", "type": "mcp_tool_call", "server": "trace", "tool": "trace_note_workload", "result": {"x": "y" * 40}}},
+                  {"type": "item.completed", "item": {"id": "i2", "type": "command_execution", "command": "cat ~/.agents/skills/trace-session-end/SKILL.md"}}]
+        counts = checker.count_trace_calls(events)
+        self.assertEqual(counts["trace_note_workload"], 1)
+        self.assertEqual(counts["total"], 1)
+        self.assertEqual(counts["skill_loads"], 1)
+        self.assertGreater(counts["trace_tokens_estimate"], 0)
+
+    def test_claude_tool_use_and_result(self):
+        events = [{"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "t1", "name": "mcp__plugin_trace_trace__trace_get_project_guidance", "input": {}},
+            {"type": "tool_use", "id": "t2", "name": "Skill", "input": {"skill": "trace:trace-session-end"}}]}},
+            {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "z" * 400}]}}]
+        counts = checker.count_trace_calls(events)
+        self.assertEqual(counts["trace_get_project_guidance"], 1)
+        self.assertEqual(counts["skill_loads"], 1)
+        self.assertGreaterEqual(counts["trace_tokens_estimate"], 100)
+
+    def test_cursor_names_and_non_trace_tools(self):
+        events = [{"type": "tool_call", "subtype": "started", "call_id": "c1", "tool_call": {"mcpToolCall": {"name": "plugin-trace-trace-trace_stop_workload"}}},
+                  {"type": "tool_call", "subtype": "started", "call_id": "c2", "tool_call": {"shellToolCall": {"name": "run_terminal_cmd"}}}]
+        counts = checker.count_trace_calls(events)
+        self.assertEqual(counts["total"], 1)
+        self.assertEqual(counts["trace_stop_workload"], 1)
+
+    def test_host_tokens(self):
+        self.assertEqual(checker.host_tokens([{"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}}]), 15)
+        self.assertIsNone(checker.host_tokens([{"type": "other"}]))
+
+
+class StateTests(unittest.TestCase):
+    def test_memory_state_detects_user_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = Path(tmp) / ".trace" / "memory"
+            memory.mkdir(parents=True)
+            (memory / "a.md").write_text("sources:\n- file: package.json\n")
+            self.assertEqual(checker.memory_state(Path(tmp)), {"files": 1, "user_confirmed": False})
+            (memory / "b.md").write_text("sources:\n- user: leave it running\n")
+            self.assertTrue(checker.memory_state(Path(tmp))["user_confirmed"])
+
+    def test_tree_digest_skips_heavy_dirs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "node_modules").mkdir()
+            (root / "node_modules" / "x.js").write_text("1")
+            (root / "a.txt").write_text("1")
+            self.assertEqual(list(checker.tree_digest(root)), ["a.txt"])
+
+    def test_http_serving(self):
+        server = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(checker.http_serving([f"127.0.0.1:{server.server_port}"]))
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertFalse(checker.http_serving([f"127.0.0.1:{server.server_port}"], timeout=0.5))
+
+
+if __name__ == "__main__":
+    unittest.main()

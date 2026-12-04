@@ -1,0 +1,22 @@
+{
+  "vite-react-app": {
+    "repo": "https://github.com/vitejs/vite.git",
+    "commit": "c126c33a8bf9d7b7ad0adce2a37d8b434c6a76c3",
+    "subdir": "packages/create-vite/template-react",
+    "kind": "node",
+    "note": "The official create-vite React template, copied out of the Vite monorepo into its own git repo."
+  },
+  "express-api-starter": {
+    "repo": "https://github.com/w3cj/express-api-starter.git",
+    "commit": "45958d0640ecfe24dced4dc4fd685dd23e33df75",
+    "kind": "node",
+    "copy": [[".env.sample", ".env"]],
+    "note": "Express API; `npm run dev` runs node --watch (a file watcher)."
+  },
+  "flask-notes-app": {
+    "repo": "https://github.com/techwithtim/Flask-Web-App-Tutorial.git",
+    "commit": "e3d9f478078c4f11cde83fddf72eae9608d5a321",
+    "kind": "python",
+    "note": "Flask + Flask-Login + SQLAlchemy notes app. Its default port 5000 is taken by macOS AirPlay, as on a real Mac."
+  }
+}
