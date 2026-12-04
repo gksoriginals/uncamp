@@ -6,19 +6,19 @@ Notes for coding agents working on Trace. Codex and Cursor read this file. The t
 
 ## Product
 
-Trace manages local resources used or created by project work and coding agents: stored artifacts, active workloads, and project setup that affects resource use. The goal is the Mac's idle baseline: when a coding session ends, the Mac is back to how it was before the session. Health is in scope; Trace is still not a system monitor or a whole-Mac cleaner. Trace is a harness plugin consisting of skills, agent rules, an MCP server, and harness-native UI. The product source of truth is `docs/prd.md`.
+Trace helps coding agents leave the Mac the way they found it: workloads, stored artifacts and setup changes that their work creates. It is only a harness plugin: skills, agent rules, a small MCP server, and the harness's own UI. There are no hooks, no macOS app and no CLI. Trace is not a system monitor or a whole-Mac cleaner. The product source of truth is `docs/prd.md`; `docs/abstraction-audit.md` records what Trace's code may still decide.
 
 ## Priorities
 
-1. The skills come first: hygienic setup, session-end cleanup, and the memory writer. They are portable Agent Skills that share one set of schemas, scripts, and safety rules. They install into each host's own skills folder, with removable project instructions. Agents stop their exact, unkept workloads before their final answer. Retiring an obsolete resource in default mode requires explicit user approval for the exact action. Filesystem items go to Trash after protected-path and fingerprint checks.
-2. Skills install for the whole agent by default, with a per-project opt-out. The harness presents guidance and insights. Trace context exposure and its share of host-reported usage are measured separately; this is not a token cap.
+1. The skills come first: hygienic setup, session-end, and the memory writer. When the agent first meets a resource it decides what should happen to it once the work is done, from per-project memory or its own investigation, records that decision in memory, and follows it before its final answer. Retiring anything on disk in default mode requires explicit user approval for the exact path. Files go to Trash after protected-path and fingerprint checks.
+2. `python3 scripts/setup.py install` installs for the whole agent, with a per-project opt-out. The harness presents everything. Trace's context cost is measured by the eval runner; there is no token cap.
 
 ## Safety rules (non-negotiable)
 
 - Move items to the Trash. Never delete permanently.
 - Respect the never-delete list.
 - Recheck the exact fingerprint immediately before an authorized retirement.
-- Retire a resource only when current user instruction or current project research establishes the exact lifecycle action; unresolved evidence means no action. Session-owned processes stop at session end by default unless the user asked to keep them.
+- Retire a resource only when current user instruction or current project research establishes the exact lifecycle action; unresolved evidence means no action. Never assume a keep: a resource stays after the task only when the user explicitly asked, or a memory entry the user confirmed says so.
 - Keep defaults conservative.
 
 ## Firm rules
@@ -26,9 +26,9 @@ Trace manages local resources used or created by project work and coding agents:
 Trace is early. Large changes are expected: treat everything outside these firm rules as a current guess you can replace freely, and update `docs/prd.md` when product behavior changes. Firm rules:
 
 - The safety rules above.
-- **Goal:** when a coding session ends, the Mac is back to its idle baseline. Token cost is shown, never capped; Trace has no token or time caps.
-- **The harness judges, Trace supports.** Trace must work with any project resource. The coding agent uses project context, current evidence, project instructions and relevant documentation to identify a resource and choose the project's native lifecycle method, before the agent finishes. The agent performs the native action and records the verified outcome through MCP. Trace code holds generic safety checks, measurements, memory schemas and recordkeeping; it does not dispatch by resource kind or execute commands read from memory. Do not add hardcoded lists of process names, ports, cache paths, kinds, or "what counts as a dev server". Where Trace already knows a fact (a noted workload's identity, a measured path), it fills it in rather than asking the agent to retype it. Record verified reusable procedures in the project's Item / Actions memory with scope, sources, conditions and evidence.
-- **Install:** whole-agent install with a per-project opt-out. The agent interface is skills, project instructions, and Trace MCP.
+- **Goal:** when a coding task ends, what it started is handled the way the user wants. Token cost is measured, never capped.
+- **The harness judges, Trace supports.** Trace must work with any project resource. The coding agent uses project context, current evidence, project instructions and relevant documentation to identify a resource and choose the project's native lifecycle method, before the agent finishes. The agent performs the native action and records the verified outcome through MCP. Trace code holds only mechanics: clean process stops with identity checks, safe Trash moves, memory reads and writes, and install plumbing. It does not decide what to keep or stop, does not dispatch by resource kind and does not execute commands read from memory. Do not add hardcoded lists of process names, ports, cache paths, kinds, or "what counts as a dev server", in code or in skills; describe principles instead. Where Trace already knows a fact (a noted workload's identity, a measured path), it fills it in rather than asking the agent to retype it. Record verified reusable procedures in the project's Item / Actions memory with scope, sources, conditions and evidence.
+- **Install:** `scripts/setup.py`, whole-agent with a per-project opt-out. The agent interface is skills, project instructions, and Trace MCP. No hooks.
 - **Storage:** local only; project memory is an append-only log under the project's `.trace/`.
 - Evals first; Cursor, Codex and Claude Code first; local dogfood until M2; macOS 14; harness-native presentation. A Cursor model pin is a preference, not a gate.
 

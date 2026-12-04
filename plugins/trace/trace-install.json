@@ -336,7 +336,7 @@
         "plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace skills for project-work session baselines and cleanup.",
+            "description": "Trace: coding agents decide what happens to what their work starts, with per-project memory.",
             "version": "${TRACE_VERSION}"
           }
         },
@@ -350,7 +350,7 @@
         ".codex-plugin/plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace skills for project-work session baselines and cleanup.",
+            "description": "Trace: coding agents decide what happens to what their work starts, with per-project memory.",
             "version": "${TRACE_VERSION}"
           }
         },
@@ -365,7 +365,7 @@
             "name": "trace",
             "displayName": "Trace",
             "version": "${TRACE_VERSION}",
-            "description": "Trace skills for project-work session baselines and cleanup.",
+            "description": "Trace: coding agents decide what happens to what their work starts, with per-project memory.",
             "rules": "./rules"
           }
         },
@@ -379,21 +379,21 @@
         "plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace: session baselines, shared project guidance, and cleanup receipts for coding agents.",
+            "description": "Trace: per-project resource memory, workload notes, and safe stop and Trash mechanics for coding agents.",
             "version": "${TRACE_VERSION}"
           }
         },
         ".claude-plugin/plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace: session baselines, shared project guidance, and cleanup receipts for coding agents.",
+            "description": "Trace: per-project resource memory, workload notes, and safe stop and Trash mechanics for coding agents.",
             "version": "${TRACE_VERSION}"
           }
         },
         ".codex-plugin/plugin.json": {
           "inline": {
             "name": "trace",
-            "description": "Trace: session baselines, shared project guidance, and cleanup receipts for coding agents.",
+            "description": "Trace: per-project resource memory, workload notes, and safe stop and Trash mechanics for coding agents.",
             "version": "${TRACE_VERSION}"
           }
         },

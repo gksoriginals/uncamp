@@ -69,7 +69,9 @@ counts.
 
 ## What storage cleans – change
 
-Before: every session start/end pruned `.trace/tmp` (permanent unlink of old `hook-worker.log` and `*.full-pass.json`,
-truncation of the hook log) and snapshotted caches and tmp scratch. After: Trace cleans nothing on its own. Files are
-only moved to the Trash by the agent through `trace_move_to_trash`, after its safety checks. Old `.trace/tmp` and
-`.trace/state/*.baseline.z` files are retired to the Trash by `scripts/setup.py install` as legacy leftovers.
+Before: every session start and end pruned `.trace/tmp` on its own: it permanently unlinked `hook-worker.log` and
+`*.full-pass.json` files older than seven days and truncated the hook log above 256 KB. It also snapshotted cache roots
+and tmp scratch for baselines (read-only). After: Trace cleans nothing on its own and reads no cache or tmp roots.
+Files leave a project only when the agent moves an approved path to the Trash through `trace_move_to_trash`, after its
+safety checks. Old `.trace/tmp` logs and `.trace/state/*.baseline.z` sidecars from earlier versions are left in place;
+the agent can retire them like any other file.
