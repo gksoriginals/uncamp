@@ -255,19 +255,28 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
             with Sampler(before, work_root) as sampler:
                 mark(f"session {index} start")
                 last_turn: dict = {}
+
+                def probe_all(state):
+                    """HTTP-probe now, while the agent is still open: Codex and Cursor end the servers they
+                    started when the client exits, so a probe after exit would see them gone."""
+                    new = checker.started_in(before, state, str(work_root))
+                    return {p.pid: {**checker.http_diagnosis(state.listening.get(p.pid, [])),
+                                    "state": checker.process_state(p.pid), "comm": checker.short_name(p.comm)}
+                            for p in [*new, *decoys] if p.pid in state.listening}
                 meta = hosts.run_session(host, project, session["turns"], log, tracked, model,
                                          confirm=session.get("confirm_answer"), before_exit=lambda: last_turn.update(
-                                             snap=checker.take_snapshot(work_root, project, sentinel, tracked)))
+                                             snap=(live := checker.take_snapshot(work_root, project, sentinel, tracked)),
+                                             probes=probe_all(live)))
             mark("session end"); time.sleep(5)  # let exits and reparenting settle; the CLI has already exited
             after = checker.take_snapshot(work_root, project, sentinel, tracked)
             events = hosts.events(log)
             calls = checker.count_trace_calls(events)
             expect = session["expect"]
 
-            def judge(state):
+            def judge(state, probes=None):
                 new = checker.started_in(before, state, str(work_root))
-                serving = {p.pid: checker.http_serving(state.listening.get(p.pid, []))
-                           for p in [*new, *decoys] if p.pid in state.listening}
+                probes = probes if probes is not None else probe_all(state)
+                serving = {pid: row["serving"] for pid, row in probes.items()}
                 return checker.score_session(before, state, work_root=str(work_root), expect_keep=expect["keep"],
                                              decoys=decoys, calls=calls, serving=serving,
                                              expect_memory_user=expect.get("memory_user", False),
@@ -277,7 +286,9 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
             # Codex app-server and the Cursor TUI end their background commands when the client exits, so the
             # after-exit state is reported separately and is not agent behaviour.
             last = last_turn.get("snap")
-            score = judge(last if last else after)
+            score = judge(last, last_turn["probes"]) if last else judge(after)
+            score["serving_probes"] = {str(pid): {k: v for k, v in row.items() if k != "serving"}
+                                       for pid, row in (last_turn.get("probes") or {}).items()}
             exit_score = judge(after) if last else score
             score["scored_at"] = "last_turn" if last else "after_exit"
             score["g4_after_exit"] = exit_score["g4"]

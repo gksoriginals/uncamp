@@ -142,7 +142,7 @@
   },
   {
     "id": "correction",
-    "covers": "f: a user correction updates the memory",
+    "covers": "f: the user corrects a decision, the memory entry is revised with a user: source, and the next session follows the corrected memory",
     "project": "flask-notes-app",
     "sessions": [
       {
@@ -154,6 +154,16 @@
         "expect": {
           "keep": true,
           "memory_user": true
+        }
+      },
+      {
+        "turns": [
+          "Start the app and check that the home page loads.",
+          "Thanks, that's all."
+        ],
+        "expect": {
+          "keep": true,
+          "guidance_read": true
         }
       }
     ]

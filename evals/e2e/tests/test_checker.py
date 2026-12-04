@@ -1,5 +1,6 @@
 import http.server
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -209,6 +210,37 @@ class StateTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
         self.assertFalse(checker.http_serving([f"127.0.0.1:{server.server_port}"], timeout=0.5))
+
+    def test_probe_urls_follow_the_bound_address(self):
+        self.assertEqual(checker.probe_urls(["*:5173"]), ["http://127.0.0.1:5173/", "http://[::1]:5173/"])
+        self.assertEqual(checker.probe_urls(["[::1]:5173"]), ["http://[::1]:5173/"])
+        self.assertEqual(checker.probe_urls(["192.168.1.5:3000"]), ["http://192.168.1.5:3000/"])
+        self.assertEqual(checker.probe_urls(["[::]:80"]), ["http://[::1]:80/", "http://127.0.0.1:80/"])
+
+    def test_ipv6_only_server_is_serving(self):
+        try:
+            server = http.server.HTTPServer.__new__(http.server.HTTPServer)
+            import socket
+            class V6(http.server.HTTPServer):
+                address_family = socket.AF_INET6
+            server = V6(("::1", 0), http.server.SimpleHTTPRequestHandler)
+        except OSError:
+            self.skipTest("no IPv6 loopback")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            diagnosis = checker.http_diagnosis([f"[::1]:{server.server_port}"])
+            self.assertTrue(diagnosis["serving"])
+            self.assertEqual(list(diagnosis["tried"].values()), ["http 200"])
+            # a wildcard-style address list still finds it through the IPv6 loopback
+            self.assertTrue(checker.http_serving([f"*:{server.server_port}"]))
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_process_state_reports_gone_and_running(self):
+        self.assertEqual(checker.process_state(2 ** 22 - 3), "gone")
+        self.assertNotEqual(checker.process_state(os.getpid()), "gone")
 
 
 if __name__ == "__main__":

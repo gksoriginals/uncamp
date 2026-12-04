@@ -142,28 +142,63 @@ def session_decisions(project: Path) -> list[dict]:
     return list(found.values())
 
 
-def http_serving(addresses: list[str], timeout: float = 8.0, attempts: int = 2) -> bool:
-    for _ in range(attempts):  # a dev server's first request can be slow while it compiles
-        if _http_serving_once(addresses, timeout):
-            return True
-    return False
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never go through a proxy for localhost
 
 
-def _http_serving_once(addresses: list[str], timeout: float) -> bool:
+def probe_urls(addresses: list[str]) -> list[str]:
+    """Every URL worth trying for the addresses a process listens on: a wildcard bind answers on both loopbacks,
+    a specific bind answers only on that address."""
+    urls = []
     for address in addresses:
         port = port_of(address)
         if port is None:
             continue
-        hosts = ["[::1]"] if address.startswith("[::") else ["127.0.0.1", "[::1]"]
-        for host in hosts:
-            try:
-                urllib.request.urlopen(f"http://{host}:{port}/", timeout=timeout)
-                return True
-            except urllib.error.HTTPError:
-                return True  # any HTTP answer means it is serving
-            except (urllib.error.URLError, OSError, ValueError):
-                continue
-    return False
+        host = address.rsplit(":", 1)[0]
+        if host in ("*", "0.0.0.0", ""):
+            hosts = ["127.0.0.1", "[::1]"]
+        elif host in ("[::]",):
+            hosts = ["[::1]", "127.0.0.1"]
+        else:
+            hosts = [host]
+        for name in hosts:
+            url = f"http://{name}:{port}/"
+            if url not in urls:
+                urls.append(url)
+    return urls
+
+
+def probe(url: str, timeout: float) -> str:
+    """Return "http <status>" for any HTTP answer, else the error class name."""
+    try:
+        with _OPENER.open(url, timeout=timeout) as response:
+            return f"http {response.status}"
+    except urllib.error.HTTPError as exc:
+        return f"http {exc.code}"  # any HTTP answer means it is serving
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        reason = getattr(exc, "reason", exc)
+        return type(reason).__name__
+
+
+def http_serving(addresses: list[str], timeout: float = 8.0, attempts: int = 2) -> bool:
+    """True when the process answers HTTP on any address it actually listens on."""
+    return http_diagnosis(addresses, timeout, attempts)["serving"]
+
+
+def http_diagnosis(addresses: list[str], timeout: float = 8.0, attempts: int = 2) -> dict:
+    results: dict[str, str] = {}
+    for _ in range(attempts):  # a dev server's first request can be slow while it compiles
+        for url in probe_urls(addresses):
+            outcome = probe(url, timeout)
+            results[url] = outcome
+            if outcome.startswith("http "):
+                return {"serving": True, "tried": results}
+    return {"serving": False, "tried": results}
+
+
+def process_state(pid: int) -> str:
+    """ps state letters (e.g. S sleeping, T stopped/suspended, Z zombie), or "gone"."""
+    out = _run(["ps", "-o", "stat=", "-p", str(pid)]).strip()
+    return out or "gone"
 
 
 @dataclass

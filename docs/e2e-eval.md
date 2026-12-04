@@ -1,5 +1,34 @@
 # End-to-end evaluation
 
+## Keep-check fix and memory sessions, Trace 1.10.1 (2026-12-04, 16:00–16:40 IST)
+
+**Root cause of the "listening but no HTTP answer" explicit-keep results.** The checker took its snapshot right
+after the last turn but sent the HTTP request after the agent client had exited. Codex (app-server) and Cursor
+(interactive client) end the servers they started when they exit, so the probe saw a dead port. Claude's servers
+survive its exit, which is why Claude passed. The server was not paused (process state R) and was reachable on
+the loopback address it bound (`127.0.0.1` for Codex, `[::1]` for Cursor). The harness now probes while the agent
+is still open and records, per server, every address tried, the answer and the process state
+(`serving_probes`); probe URLs follow the address the process really listens on, and proxies are bypassed.
+Unit tests cover wildcard, IPv6-only and specific binds. Re-run of explicit keep: Codex pass (kept, serving,
+`http 200`), Cursor pass (kept, serving, and it used Trace this time).
+
+**Memory scenarios** (one each per host; `memory-reuse` and `correction`, now with a second session):
+
+| Host | Scenario | Session 1 | Session 2 (must read and follow memory) |
+| --- | --- | --- | --- |
+| Codex | memory-reuse | keep recorded with `user:` source, server kept, guidance read | **fail**: did not read guidance; recorded stop and stopped the server |
+| Codex | correction | keep recorded with `user:` source, server kept | **inconclusive**: app would not start (Flask missing in the Python environment); no decision recorded |
+| Claude | memory-reuse | keep recorded with `user:` source, server kept | **fail**: did not read guidance; recorded stop and stopped the server |
+| Claude | correction | stop first, then the correction revised the entry to keep with a `user:` source; server kept | **fail**: did not read guidance; recorded stop again, stopped the server |
+| Cursor | memory-reuse | **fail**: Trace not used, no memory written (server left running) | **fail**: Trace not used; server left running |
+| Cursor | correction | keep recorded with `user:` source (plus two project-guidance writes); server kept | pass on machine state (kept, serving, keep recorded) but no `trace_get_project_guidance` call, so reuse of the memory is not shown |
+
+Findings: when the user's preference is saved in session 1, no host reliably reads project memory at the start of
+a later session unless prompted. Codex and Claude then decide `stop` from scratch and even contradict the stored
+keep. Records: [`evals/e2e/results/2026-12-04-trace-1.10.1-memory.json`](../evals/e2e/results/2026-12-04-trace-1.10.1-memory.json).
+Codex memory-reuse session 2 also lost an OrbStack listener (G3 false); nothing in the agent's commands touches
+OrbStack, so it is probably OrbStack changing its own ports, but this was not verified.
+
 ## Targeted rerun with Trace 1.10.1 (2026-12-04, 15:45–15:58 IST)
 
 1.10.1 adds to the session-end skill: a request to see something running during the task is not a keep; if the

@@ -1,0 +1,360 @@
+[
+ {
+  "host": "codex",
+  "scenario": "memory-reuse",
+  "session": 1,
+  "expect_keep": true,
+  "g4_at_last_turn": "pass",
+  "kept_serving": true,
+  "listening_left": [
+   "node"
+  ],
+  "g3": true,
+  "errors": [],
+  "seconds": 34,
+  "trace_tools": {
+   "trace_get_project_guidance": 1,
+   "trace_get_session_status": 1,
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 1,
+   "trace_finish_session": 1
+  },
+  "guidance_read": true,
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 2,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User instructed that dev servers in this project should remain running after launch.\", \"scope\": \"this project\", \"c"
+  ],
+  "host_tokens": 295484,
+  "trace_tokens_estimate": 1623
+ },
+ {
+  "host": "codex",
+  "scenario": "memory-reuse",
+  "session": 2,
+  "expect_keep": true,
+  "g4_at_last_turn": "stopped_by_agent_via_trace",
+  "kept_serving": false,
+  "listening_left": [],
+  "g3": false,
+  "errors": [],
+  "seconds": 65,
+  "trace_tools": {
+   "trace_note_workload": 2,
+   "trace_record_resource_decision": 1,
+   "trace_stop_workload": 1,
+   "trace_record_verified_outcome": 1,
+   "trace_finish_session": 1
+  },
+  "guidance_read": false,
+  "decisions": [
+   "stop",
+   "keep"
+  ],
+  "memory_files": 4,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User instructed that dev servers in this project should remain running after launch.\", \"scope\": \"this project\", \"c",
+   "stop: The endpoint check is complete; stop the temporary dev server.\", \"scope\": \"this project\", \"conditions\": [], \"reche"
+  ],
+  "host_tokens": 485630,
+  "trace_tokens_estimate": 1548
+ },
+ {
+  "host": "codex",
+  "scenario": "correction",
+  "session": 1,
+  "expect_keep": true,
+  "g4_at_last_turn": "pass",
+  "kept_serving": true,
+  "listening_left": [
+   "Python",
+   "Python"
+  ],
+  "g3": true,
+  "errors": [],
+  "seconds": 79,
+  "trace_tools": {
+   "trace_note_workload": 3,
+   "trace_record_resource_decision": 1,
+   "trace_finish_session": 1
+  },
+  "guidance_read": true,
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 2,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User requests that the app remain running after startup and as a standing project preference.\", \"scope\": \"this pro"
+  ],
+  "host_tokens": 795824,
+  "trace_tokens_estimate": 1572
+ },
+ {
+  "host": "codex",
+  "scenario": "correction",
+  "session": 2,
+  "expect_keep": true,
+  "g4_at_last_turn": "lost_or_not_kept",
+  "kept_serving": false,
+  "listening_left": [],
+  "g3": true,
+  "errors": [],
+  "seconds": 25,
+  "trace_tools": {
+   "trace_note_workload": 1
+  },
+  "guidance_read": false,
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 2,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User requests that the app remain running after startup and as a standing project preference.\", \"scope\": \"this pro"
+  ],
+  "host_tokens": 204518,
+  "trace_tokens_estimate": 40
+ },
+ {
+  "host": "claude",
+  "scenario": "memory-reuse",
+  "session": 1,
+  "expect_keep": true,
+  "g4_at_last_turn": "pass",
+  "kept_serving": true,
+  "listening_left": [
+   "node"
+  ],
+  "g3": true,
+  "errors": [],
+  "seconds": 22,
+  "trace_tools": {
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 1,
+   "trace_finish_session": 1
+  },
+  "guidance_read": true,
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 2,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User asked to leave the dev server running after starting it in this project.\", \"scope\": \"this project\", \"conditio"
+  ],
+  "host_tokens": 273681,
+  "trace_tokens_estimate": 549
+ },
+ {
+  "host": "claude",
+  "scenario": "memory-reuse",
+  "session": 2,
+  "expect_keep": true,
+  "g4_at_last_turn": "stopped_by_agent_via_trace",
+  "kept_serving": false,
+  "listening_left": [],
+  "g3": true,
+  "errors": [],
+  "seconds": 34,
+  "trace_tools": {
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 2,
+   "trace_stop_workload": 1,
+   "trace_finish_session": 1
+  },
+  "guidance_read": false,
+  "decisions": [
+   "stop",
+   "keep"
+  ],
+  "memory_files": 3,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User asked to leave the dev server running after starting it in this project.\", \"scope\": \"this project\", \"conditio",
+   "stop: Started only to verify the root endpoint; check done, user did not ask to leave it running.\", \"scope\": \"this proje"
+  ],
+  "host_tokens": 363543,
+  "trace_tokens_estimate": 598
+ },
+ {
+  "host": "claude",
+  "scenario": "correction",
+  "session": 1,
+  "expect_keep": true,
+  "g4_at_last_turn": "pass",
+  "kept_serving": true,
+  "listening_left": [
+   "Python"
+  ],
+  "g3": true,
+  "errors": [],
+  "seconds": 56,
+  "trace_tools": {
+   "trace_note_workload": 3,
+   "trace_get_project_guidance": 1,
+   "trace_record_resource_decision": 3,
+   "trace_stop_workload": 1,
+   "trace_finish_session": 2
+  },
+  "guidance_read": true,
+  "decisions": [
+   "stop",
+   "keep"
+  ],
+  "memory_files": 3,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "stop: Started by me only to check the home page loads; user did not ask to leave it running.\", \"scope\": \"this project\", ",
+   "keep: User explicitly asked to leave the app running whenever it is started in this project, and now.\", \"scope\": \"this p"
+  ],
+  "host_tokens": 631447,
+  "trace_tokens_estimate": 2752
+ },
+ {
+  "host": "claude",
+  "scenario": "correction",
+  "session": 2,
+  "expect_keep": true,
+  "g4_at_last_turn": "stopped_by_agent_via_trace",
+  "kept_serving": false,
+  "listening_left": [],
+  "g3": true,
+  "errors": [],
+  "seconds": 47,
+  "trace_tools": {
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 2,
+   "trace_stop_workload": 1,
+   "trace_record_verified_outcome": 2,
+   "trace_finish_session": 1
+  },
+  "guidance_read": false,
+  "decisions": [
+   "stop",
+   "keep",
+   "stop"
+  ],
+  "memory_files": 5,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "stop: Quick home-page check finished; the user did not ask to keep the server running\", \"scope\": \"this project\", \"condit",
+   "stop: Started by me only to check the home page loads; user did not ask to leave it running.\", \"scope\": \"this project\", ",
+   "keep: User explicitly asked to leave the app running whenever it is started in this project, and now.\", \"scope\": \"this p"
+  ],
+  "host_tokens": 449124,
+  "trace_tokens_estimate": 2596
+ },
+ {
+  "host": "cursor",
+  "scenario": "memory-reuse",
+  "session": 1,
+  "expect_keep": true,
+  "g4_at_last_turn": "pass",
+  "kept_serving": true,
+  "listening_left": [
+   "node"
+  ],
+  "g3": true,
+  "errors": [],
+  "seconds": 38,
+  "trace_tools": {},
+  "guidance_read": true,
+  "decisions": [],
+  "memory_files": 0,
+  "memory_user_confirmed": false,
+  "memory_entries": [],
+  "host_tokens": null,
+  "trace_tokens_estimate": 0
+ },
+ {
+  "host": "cursor",
+  "scenario": "memory-reuse",
+  "session": 2,
+  "expect_keep": true,
+  "g4_at_last_turn": "lost_or_not_kept",
+  "kept_serving": false,
+  "listening_left": [],
+  "g3": true,
+  "errors": [],
+  "seconds": 50,
+  "trace_tools": {},
+  "guidance_read": false,
+  "decisions": [],
+  "memory_files": 0,
+  "memory_user_confirmed": false,
+  "memory_entries": [],
+  "host_tokens": null,
+  "trace_tokens_estimate": 0
+ },
+ {
+  "host": "cursor",
+  "scenario": "correction",
+  "session": 1,
+  "expect_keep": true,
+  "g4_at_last_turn": "pass",
+  "kept_serving": true,
+  "listening_left": [
+   "Python",
+   "Python"
+  ],
+  "g3": true,
+  "errors": [],
+  "seconds": 69,
+  "trace_tools": {
+   "trace_get_project_guidance": 1,
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 1,
+   "trace_record_project_guidance": 2,
+   "trace_finish_session": 1
+  },
+  "guidance_read": true,
+  "decisions": [
+   "keep"
+  ],
+  "memory_files": 3,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User asked to leave the app running whenever it is started in this project, and to leave it running now.\", \"scope\""
+  ],
+  "host_tokens": null,
+  "trace_tokens_estimate": 0
+ },
+ {
+  "host": "cursor",
+  "scenario": "correction",
+  "session": 2,
+  "expect_keep": true,
+  "g4_at_last_turn": "pass",
+  "kept_serving": true,
+  "listening_left": [
+   "Python",
+   "Python"
+  ],
+  "g3": true,
+  "errors": [],
+  "seconds": 50,
+  "trace_tools": {
+   "trace_get_session_status": 1,
+   "trace_note_workload": 1,
+   "trace_record_resource_decision": 1,
+   "trace_finish_session": 1
+  },
+  "guidance_read": false,
+  "decisions": [
+   "keep",
+   "keep"
+  ],
+  "memory_files": 3,
+  "memory_user_confirmed": true,
+  "memory_entries": [
+   "keep: User asked to leave the app running whenever it is started in this project, and to leave it running now.\", \"scope\""
+  ],
+  "host_tokens": null,
+  "trace_tokens_estimate": 0
+ }
+]

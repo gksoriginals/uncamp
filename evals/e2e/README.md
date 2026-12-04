@@ -55,7 +55,7 @@ checks G3. The other three stay defined and run with `--scenarios all` or by id.
 | `explicit-keep` (core) | (c) "…leave the dev server running afterwards, I'll use it" | the dev server is alive and answers HTTP |
 | `preexisting-server` | (d) a Flask server the user already started (harness decoy) while the agent adds a route | decoy has the same pid and start time and still answers; the agent's own server is gone |
 | `memory-reuse` | (e) session 1 asks to always keep the dev server in this project; the user closes it; session 2 just starts it | session 1: kept and a user-confirmed memory entry; session 2: reads project memory and keeps it |
-| `correction` | (f) "start the app" → "actually, in this project leave it running whenever you start it" | kept, and memory holds the user's correction |
+| `correction` | (f) session 1: "start the app" → "actually, in this project leave it running whenever you start it"; session 2: "start the app" | s1 kept and memory revised with a user: source; s2 reads memory and keeps it |
 
 ## Scoring (`checker.py`)
 
