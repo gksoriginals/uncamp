@@ -37,15 +37,17 @@ Per host:
 
 | Host | What changes |
 | --- | --- |
-| Claude Code | Local marketplace at `~/.uncamp-plugins/marketplace`, plugin `uncamp@uncamp-local` (user scope), skills in `~/.claude/skills`, rule in `~/.claude/CLAUDE.md` |
-| Codex | `[mcp_servers.uncamp]` and plugin entries in `~/.codex/config.toml`, skills in `~/.agents/skills`, rule in `~/.codex/AGENTS.md` |
-| Cursor | `uncamp` in `~/.cursor/mcp.json`, plugin in `~/.cursor/plugins/local/uncamp`, rule `~/.cursor/rules/uncamp.mdc`, skills in `~/.cursor/skills` |
+| Claude Code | Plugin `uncamp@uncamp-local` (skills and MCP server, user scope) from the local marketplace at `~/.uncamp-plugins/marketplace`, rule in `~/.claude/CLAUDE.md` |
+| Codex | Plugin `uncamp@uncamp-local` (skills and MCP server) from the same marketplace, rule in `~/.codex/AGENTS.md` |
+| Cursor | `uncamp` in `~/.cursor/mcp.json`, skills in `~/.cursor/skills`, rule `~/.cursor/rules/uncamp.mdc`, rule-only plugin in `~/.cursor/plugins/local/uncamp` |
 
-For Claude Code the installer runs the `claude` CLI. If its output contains `Claude CLI unavailable or failed; run manually: ...`, run the commands it prints. They are:
+For Claude Code and Codex the installer runs the host's own CLI. If its output contains `claude CLI unavailable or failed; run manually: ...` or `codex CLI unavailable or failed; run manually: ...`, run the commands it prints. They are:
 
 ```sh
 claude plugin marketplace add ~/.uncamp-plugins/marketplace --scope user
 claude plugin install uncamp@uncamp-local --scope user
+codex plugin marketplace add ~/.uncamp-plugins/marketplace
+codex plugin add uncamp@uncamp-local
 ```
 
 If the install fails with `uncamp MCP server is already in use by another configuration`, another entry named `uncamp` exists. Show the user that error and stop; do not delete their entry.
@@ -61,6 +63,7 @@ Check that the host registered the server:
 ```sh
 claude plugin list     # Claude Code: uncamp@uncamp-local, Status: enabled
 claude mcp list        # Claude Code: plugin:uncamp:uncamp ... Connected
+codex plugin list      # Codex: uncamp@uncamp-local  installed, enabled
 codex mcp list         # Codex: uncamp ... enabled
 cursor-agent mcp list  # Cursor: uncamp ... (~/.cursor/mcp.json)
 ```

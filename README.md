@@ -30,7 +30,16 @@ npx uncamp install --dry-run
 
 Run `npx uncamp --help`, or `npx uncamp <command> --help`, for every option. Unknown commands and flags are rejected before anything runs.
 
-Install copies the runtime to `~/.uncamp/runtime`, registers the MCP server, plugin and skills for each host, and backs up every host config file it edits (`*.uncamp-backup-<time>`).
+Install copies the runtime to `~/.uncamp/runtime`, installs the uncamp plugin (skills and MCP server) in Claude Code and Codex, registers the MCP server and skills for Cursor, adds a one-line rule to each host's instructions file, and backs up every host config file it edits (`*.uncamp-backup-<time>`).
+
+### From the plugin marketplace
+
+The repo is also a plugin marketplace for Claude Code and Codex. This gives you the skills and the MCP server (run with `npx`), but not the always-on rule, so `npx uncamp install` is the recommended path:
+
+```sh
+claude plugin marketplace add gksoriginals/uncamp && claude plugin install uncamp@uncamp
+codex plugin marketplace add gksoriginals/uncamp && codex plugin add uncamp@uncamp
+```
 
 ## Quick start
 
@@ -93,7 +102,8 @@ This removes the plugin, MCP entries, skills and runtime, and leaves each projec
 npm install && npm run build
 npm test                  # unit tests
 npm run test:acceptance   # install/uninstall and MCP, in a throwaway HOME
-npm run check:sync        # canonical rule outputs and plugin bundles
+npm run sync              # regenerate plugin/ and the marketplace files from skills/, rules/ and package.json
+npm run check:sync        # fail if any generated file is out of date
 ```
 
 Further reading: [engineering guide](docs/engineering.md), [abstraction audit](docs/abstraction-audit.md), [release gates](docs/release-gates.md) and [eval results](docs/e2e-eval.md).

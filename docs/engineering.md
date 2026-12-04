@@ -3,15 +3,43 @@
 uncamp is a plugin for coding-agent harnesses. It has four parts:
 
 1. **Skills** (`skills/`): when to use uncamp and how to reason. They describe principles, never resource-type lists.
-2. **Agent rule** (`agent-rules/project-rule.md`): one line in each host's project instructions that points the agent at the skills. `node dist/scripts/sync.js` writes it into `AGENTS.md`, `CLAUDE.md` and `.cursor/rules/uncamp.mdc`.
+2. **Agent rule** (`rules/project-rule.md`): one always-on line that points the agent at the skills. Install writes it into each host's instructions file; `npm run sync` writes it into `plugin/rules/uncamp.mdc` and this repo's own `AGENTS.md`, `CLAUDE.md` and `.cursor/rules/uncamp.mdc`.
 3. **MCP server** (`src/mcp/server.ts`, run as `uncamp mcp`): project memory, workload notes, preferences, and two mechanics. See [MCP interface](mcp-interface.md).
-4. **Harness-native UI**: the agent shows everything in its own chat. There is no app, no CLI and no hooks.
+4. **Harness-native UI**: the agent shows everything in its own chat. There is no app and there are no hooks; the `uncamp` CLI only installs, uninstalls and runs the MCP server.
 
 Principle: the coding agent decides; uncamp's code only does mechanics. [The abstraction audit](abstraction-audit.md) lists every module and why it stays.
 
+## Layout
+
+```
+rules/project-rule.md        the one-line agent rule (canonical)
+skills/                      the four skills (canonical)
+src/                         CLI, MCP server, install mechanics; src/scripts/sync.ts generates the files below
+plugin/                      generated plugin package for all three hosts: .claude-plugin/, .codex-plugin/,
+                             .cursor-plugin/ manifests, .mcp.json and mcp.json, rules/uncamp.mdc, skills/
+.claude-plugin/marketplace.json   Claude Code marketplace for this repo (plugin source ./plugin)
+.agents/plugins/marketplace.json  Codex marketplace for this repo (plugin source ./plugin)
+```
+
+`npm run sync` regenerates `plugin/`, both marketplace files and the managed rule blocks from `rules/`, `skills/` and `package.json`; CI runs `node dist/scripts/sync.js --check` and fails on any drift or stale file. The committed MCP entry runs `npx -y uncamp@<version> mcp`, so installing straight from the repo marketplace works once that version is on npm.
+
 ## Install
 
-`uncamp install|uninstall [--host codex,claude,cursor] [--dry-run]` (`src/cli.ts`, `src/setup.ts`) copies the package to `~/.uncamp/runtime` and registers the MCP server (`node ~/.uncamp/runtime/dist/cli.js mcp`), plugin, skills and rule per host: Claude as the `uncamp@uncamp-local` plugin from `~/.uncamp-plugins/marketplace`; Codex through `~/.codex/config.toml` (`[mcp_servers.uncamp]`, the `uncamp-local` marketplace and plugin); Cursor through `~/.cursor/mcp.json` and the local plugin under `~/.cursor/plugins/local/uncamp`. Every host config file it edits is backed up first (`*.uncamp-backup-<time>`). Uninstall removes only what install recorded in `~/.uncamp/install-manifest.json` and keeps project records. Host opt-outs are stored in `~/.uncamp/host-opt-outs.json` (`{"hosts":["cursor"]}`) and combined with `UNCAMP_DISABLED_HOSTS` (comma-separated, case-insensitive). Uninstall still runs for opted-out hosts. Host data is in `plugins/uncamp/uncamp-install.json`; `node dist/scripts/sync.js` generates the host bundles and `--check` verifies the committed rule outputs. v1 hosts are Claude Code, Codex and Cursor; Gemini CLI and Antigravity bundles are later work.
+`uncamp install|uninstall [--host codex,claude,cursor] [--dry-run]` (`src/cli.ts`, `src/setup.ts`) copies the package to `~/.uncamp/runtime`, writes a local marketplace to `~/.uncamp-plugins/marketplace` (the plugin package with its MCP entry pinned to `node ~/.uncamp/runtime/dist/cli.js mcp`), and sets up each host.
+
+### Install surfaces
+
+Each host gets exactly what its plugin system does not already cover. Checked on Claude Code 2.1, Codex CLI 0.166 and the Cursor CLI (December 2026):
+
+| Host | From the plugin | In the home folder | Why |
+| --- | --- | --- | --- |
+| Claude Code | skills, MCP server (`claude plugin install uncamp@uncamp-local`) | rule in `~/.claude/CLAUDE.md` | a plugin cannot add always-loaded instructions |
+| Codex | skills, MCP server (`codex plugin add uncamp@uncamp-local`) | rule in `~/.codex/AGENTS.md` | same; Codex loads a plugin's skills and `.mcp.json` once the plugin is added |
+| Cursor | rule only, for the Cursor app (`~/.cursor/plugins/local/uncamp`) | MCP in `~/.cursor/mcp.json`, skills in `~/.cursor/skills`, rule in `~/.cursor/rules/uncamp.mdc` | the Cursor CLI does not load local plugins, so it needs the home-folder copies |
+
+Earlier versions also copied the skills into `~/.claude/skills` and `~/.agents/skills` and wrote `[mcp_servers.uncamp]` into `~/.codex/config.toml`; install moves those copies to the Trash and removes that table when it upgrades.
+
+Every host config file uncamp edits itself is backed up first (`*.uncamp-backup-<time>`); the `claude` and `codex` plugin commands edit their own settings. Uninstall removes only what install recorded in `~/.uncamp/install-manifest.json` and keeps project records. Host opt-outs are stored in `~/.uncamp/host-opt-outs.json` (`{"hosts":["cursor"]}`) and combined with `UNCAMP_DISABLED_HOSTS` (comma-separated, case-insensitive). Uninstall still runs for opted-out hosts. Host facts live in `src/setup.ts` and `src/install/hosts.ts`. v1 hosts are Claude Code, Codex and Cursor; Gemini CLI and Antigravity are later work.
 
 ## Per-project state
 
@@ -32,10 +60,10 @@ The project index at `~/.uncamp/index.md` maps project roots to their memory.
 
 ## Safety code
 
-- `trash.py`: never-delete prefixes and home folders, uncamp-state protection, project scope, tracked or dirty git paths, linked worktrees, suppressions, fingerprint recheck. Moves go to macOS Trash; nothing is unlinked.
-- `workloads.py`: process facts and identity matching; stops only after a fresh identity check, SIGTERM to the process group when the whole group is the workload, then SIGKILL after the grace period.
-- `approvals.py`: exact path + fingerprint approvals stored in memory.
-- `core.py`: atomic writes, locks, redaction of credential shapes, record validation.
+- `src/trash.ts`: never-delete prefixes and home folders, uncamp-state protection, project scope, tracked or dirty git paths, linked worktrees, suppressions, fingerprint recheck. Moves go to macOS Trash; nothing is unlinked.
+- `src/workloads.ts`: process facts and identity matching; stops only after a fresh identity check, SIGTERM to the process group when the whole group is the workload, then SIGKILL after the grace period.
+- `src/approvals.ts`: exact path + fingerprint approvals stored in memory.
+- `src/core.ts`: atomic writes, locks, redaction of credential shapes, record validation.
 
 ## Tests and evals
 

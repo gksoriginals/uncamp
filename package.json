@@ -1,6 +1,6 @@
 {
   "name": "uncamp",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Remembers what your coding agents start, and makes sure they clean up after themselves.",
   "license": "MIT",
   "author": "Gopikrishnan Sasikumar",
@@ -32,17 +32,19 @@
     "dist/",
     "!dist/test/",
     "skills/",
-    "!**/__pycache__/",
-    "agent-rules/",
-    "plugins/",
+    "rules/",
+    "plugin/",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
-    "test": "npm run build && node --test 'dist/test/**/*.test.js'",
+    "test": "npm run build && UNCAMP_CLAUDE_CLI=false UNCAMP_CODEX_CLI=false node --test 'dist/test/**/*.test.js'",
     "test:acceptance": "npm run build && python3 -m unittest discover -s tests/acceptance",
-    "check:sync": "npm run build && node dist/scripts/sync.js --check"
+    "sync": "npm run build && node dist/scripts/sync.js",
+    "check:sync": "npm run build && node dist/scripts/sync.js --check",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run build && node dist/scripts/sync.js --check"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

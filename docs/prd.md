@@ -44,7 +44,7 @@ No interviews, market size or user outcomes are claimed here.
 4. **The user corrects by talking.** A correction revises the memory entry with the user's words as its source.
 5. **Safe on disk.** Removal needs the user's explicit yes for the exact path; files go to macOS Trash after protected-path and fingerprint checks; never permanent deletion.
 6. **Principles, not lists.** No hardcoded resource types, process names, ports or cache paths, in code or skills.
-7. **Plugin only.** Skills, one agent rule, one MCP server, the harness's own UI. No hooks, no daemon, no app, no CLI.
+7. **Plugin only.** Skills, one agent rule, one MCP server, the harness's own UI. No hooks, no daemon, no app; the CLI only installs, uninstalls and runs the MCP server.
 8. **Local-first.** Records stay on the Mac, in the project's `.uncamp/`.
 
 ## 5. Scope and non-goals

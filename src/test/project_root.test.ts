@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { realpathSync } from "node:fs";
-import { traceProjectRoot, isProjectUncampDir, primaryWorktreePath } from "../projectRoot.js";
+import { uncampProjectRoot, isProjectUncampDir, primaryWorktreePath } from "../projectRoot.js";
 
 test("project root ignores global state and bare ancestor, then finds project state", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-project-root-"));
@@ -12,10 +12,10 @@ test("project root ignores global state and bare ancestor, then finds project st
   await mkdir(leaf, { recursive: true });
   assert.equal(isProjectUncampDir(root), false);
   await mkdir(path.join(root, ".uncamp"));
-  assert.equal(traceProjectRoot(leaf), leaf);
+  assert.equal(uncampProjectRoot(leaf), leaf);
   await writeFile(path.join(root, ".uncamp", "preferences.json"), "{}");
   assert.equal(isProjectUncampDir(root), true);
-  assert.equal(traceProjectRoot(leaf), root);
+  assert.equal(uncampProjectRoot(leaf), root);
 });
 
 test("linked worktree resolves to its primary repository", async () => {

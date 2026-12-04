@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, access } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { loadIndex, upsertProject, traceProjectRoot, isProjectUncampDir } from "../projectRoot.js";
+import { loadIndex, upsertProject, uncampProjectRoot, isProjectUncampDir } from "../projectRoot.js";
 import { writeEventsMarkdown, readEvents, currentItems } from "../memory.js";
 import { suppress, unsuppress, isSuppressed, loadPreferences } from "../preferences.js";
 import { loadProjectApprovals } from "../approvals.js";
@@ -62,10 +62,10 @@ test("project root resolution ignores a bare ancestor and recognizes project sta
   await mkdir(leaf, { recursive: true });
   await mkdir(path.join(root, ".uncamp"));
   assert.equal(isProjectUncampDir(root), false);
-  assert.equal(traceProjectRoot(leaf), leaf);
+  assert.equal(uncampProjectRoot(leaf), leaf);
   await writeFile(path.join(root, ".uncamp/preferences.json"), "{}");
   assert.equal(isProjectUncampDir(root), true);
-  assert.equal(traceProjectRoot(leaf), root);
+  assert.equal(uncampProjectRoot(leaf), root);
 });
 
 test("suppression preferences migrate without mode state", async () => {

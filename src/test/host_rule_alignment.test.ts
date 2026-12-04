@@ -2,23 +2,46 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { normalizeManagedBlocks, syncRules } from "../scripts/sync.js";
+import { SKILLS, normalizeManagedBlocks, sync } from "../scripts/sync.js";
 
 const root = path.resolve(process.cwd());
+const read = (rel: string) => readFile(path.join(root, rel), "utf8");
 const managed = (text: string) =>
   [...text.matchAll(/<!-- uncamp-rule:start(?: v=[^>]*)? -->([\s\S]*?)<!-- uncamp-rule:end -->/g)].map((m) =>
     m[1]!.trim(),
   );
 
-test("committed generated rule inputs match the canonical project policy", async () => {
-  assert.deepEqual(await syncRules(true), []);
-  const canonical = (await readFile(path.join(root, "agent-rules/project-rule.md"), "utf8")).trim();
-  for (const relative of [
-    "plugins/uncamp/hosts/rules-src/agents-plugin.md",
-    "plugins/uncamp/hosts/rules-src/project-cursor.mdc",
-  ]) {
-    assert.deepEqual(managed(await readFile(path.join(root, relative), "utf8")), [canonical]);
+test("committed plugin package, marketplaces and rule blocks match their sources", async () => {
+  assert.deepEqual(await sync(true), []);
+  const canonical = (await read("rules/project-rule.md")).trim();
+  for (const rel of ["plugin/rules/uncamp.mdc", ".cursor/rules/uncamp.mdc", "AGENTS.md", "CLAUDE.md"])
+    assert.deepEqual(managed(await read(rel)), [canonical], rel);
+  for (const skill of SKILLS)
+    assert.equal(await read(`plugin/skills/${skill}/SKILL.md`), await read(`skills/${skill}/SKILL.md`), skill);
+});
+
+test("plugin manifests carry the package version and point at the shared folders", async () => {
+  const { version } = JSON.parse(await read("package.json"));
+  const claude = JSON.parse(await read("plugin/.claude-plugin/plugin.json"));
+  const codex = JSON.parse(await read("plugin/.codex-plugin/plugin.json"));
+  const cursor = JSON.parse(await read("plugin/.cursor-plugin/plugin.json"));
+  for (const manifest of [claude, codex, cursor]) {
+    assert.equal(manifest.name, "uncamp");
+    assert.equal(manifest.version, version);
   }
+  assert.equal(codex.skills, "./skills/");
+  assert.equal(codex.mcpServers, "./.mcp.json");
+  assert.equal(cursor.rules, "./rules");
+  assert.equal(cursor.mcpServers, "./mcp.json");
+  for (const rel of ["plugin/.mcp.json", "plugin/mcp.json"])
+    assert.deepEqual(JSON.parse(await read(rel)).mcpServers.uncamp, {
+      command: "npx",
+      args: ["-y", `uncamp@${version}`, "mcp"],
+    });
+  const claudeMarket = JSON.parse(await read(".claude-plugin/marketplace.json"));
+  assert.equal(claudeMarket.plugins[0].source, "./plugin");
+  const codexMarket = JSON.parse(await read(".agents/plugins/marketplace.json"));
+  assert.deepEqual(codexMarket.plugins[0].source, { source: "local", path: "./plugin" });
 });
 
 test("managed rule normalization collapses duplicates and preserves surrounding text", () => {
@@ -30,13 +53,11 @@ test("managed rule normalization collapses duplicates and preserves surrounding 
 });
 
 test("generated project surfaces and session-end skill retain safety boundaries", async () => {
-  const canonical = (await readFile(path.join(root, "agent-rules/project-rule.md"), "utf8")).trim();
+  const canonical = (await read("rules/project-rule.md")).trim();
   assert.equal(canonical.split("\n").length, 1);
   assert.match(canonical, /before your final answer/);
   assert.match(canonical, /uncamp-session-end/);
-  const cursor = await readFile(path.join(root, ".cursor/rules/uncamp.mdc"), "utf8");
-  assert.deepEqual(managed(cursor), [canonical]);
-  const skill = await readFile(path.join(root, "skills/uncamp-session-end/SKILL.md"), "utf8");
+  const skill = await read("skills/uncamp-session-end/SKILL.md");
   for (const phrase of [
     "Leave pre-existing, shared, and uncertain resources alone",
     "explicit approval for the exact path",

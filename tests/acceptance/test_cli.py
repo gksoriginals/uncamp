@@ -92,48 +92,62 @@ class CLITests(unittest.TestCase):
         installed = subprocess.run(["node", str(runtime_cli), "--version"], env=self.env, text=True, capture_output=True)
         self.assertEqual(installed.returncode, 0, installed.stderr)
 
+        market = self.home / ".uncamp-plugins/marketplace"
         codex = tomllib.loads((self.home / ".codex/config.toml").read_text())
         self.assertEqual(codex["model"], "x")
         self.assertIn("other", codex["mcp_servers"])
-        entry = codex["mcp_servers"]["uncamp"]
-        self.assertEqual(entry["args"][-2:], [str(runtime_cli), "mcp"])
-        self.assertTrue(Path(entry["command"]).is_absolute())
-        self.assertTrue(codex["plugins"]["uncamp@uncamp-local"]["enabled"])
+        self.assertNotIn("uncamp", codex["mcp_servers"])  # the plugin brings the MCP server
+        calls = self.calls.read_text().splitlines()
+        self.assertIn(f"plugin marketplace add {market}", calls)
+        self.assertIn("plugin add uncamp@uncamp-local", calls)
+        self.assertTrue((market / ".agents/plugins/marketplace.json").is_file())
 
         cursor = json.loads((self.home / ".cursor/mcp.json").read_text())["mcpServers"]
         self.assertIn("other", cursor)
         self.assertEqual(cursor["uncamp"]["args"][-2:], [str(runtime_cli), "mcp"])
-        cursor_plugin = json.loads((self.home / ".cursor/plugins/local/uncamp/.cursor-plugin/plugin.json").read_text())
+        cursor_plugin_root = self.home / ".cursor/plugins/local/uncamp"
+        cursor_plugin = json.loads((cursor_plugin_root / ".cursor-plugin/plugin.json").read_text())
         self.assertEqual(cursor_plugin["rules"], "./rules")
-        self.assertTrue((self.home / ".cursor/plugins/local/uncamp/rules/uncamp.mdc").is_file())
+        self.assertNotIn("mcpServers", cursor_plugin)
+        self.assertTrue((cursor_plugin_root / "rules/uncamp.mdc").is_file())
+        self.assertFalse((cursor_plugin_root / "skills").exists())
 
         claude = json.loads((self.home / ".claude/settings.json").read_text())
         self.assertEqual(claude["theme"], "dark")
         self.assertTrue(claude["enabledPlugins"]["uncamp@uncamp-local"])
         self.assertIn("uncamp-local", claude["extraKnownMarketplaces"])
-        market = self.home / ".uncamp-plugins/marketplace"
         self.assertTrue((market / ".claude-plugin/marketplace.json").is_file())
-        self.assertTrue((market / ".codex-plugin/plugin.json").is_file())
+        for manifest in (".claude-plugin", ".codex-plugin", ".cursor-plugin"):
+            self.assertTrue((market / "plugin" / manifest / "plugin.json").is_file(), manifest)
+        local_mcp = json.loads((market / "plugin/.mcp.json").read_text())["mcpServers"]["uncamp"]
+        self.assertEqual(local_mcp["args"], [str(runtime_cli), "mcp"])
 
-        for host, root in SKILL_ROOTS.items():
-            for skill in SKILLS:
-                text = (self.home / root / skill / "SKILL.md").read_text()
-                for old in OLD_TOOL_NAMES:
-                    self.assertNotIn(old, text, f"{host} {skill}")
-        self.assertIn("uncamp_finish_session", (self.home / ".claude/skills/uncamp-session-end/SKILL.md").read_text())
+        # Skills: the plugin carries them for Claude Code and Codex; Cursor gets home-folder copies.
+        for skill in SKILLS:
+            text = (market / "plugin/skills" / skill / "SKILL.md").read_text()
+            for old in OLD_TOOL_NAMES:
+                self.assertNotIn(old, text, skill)
+            self.assertTrue((self.home / SKILL_ROOTS["cursor"] / skill / "SKILL.md").is_file(), skill)
+            for host in ("claude", "codex"):
+                self.assertFalse((self.home / SKILL_ROOTS[host] / skill).exists(), f"{host} {skill}")
+        self.assertIn("uncamp_finish_session", (market / "plugin/skills/uncamp-session-end/SKILL.md").read_text())
 
-        rule = (REPO / "agent-rules" / "project-rule.md").read_text().strip()
-        self.assertIn(rule.splitlines()[0], (self.home / ".codex/AGENTS.md").read_text())
+        rule = (REPO / "rules" / "project-rule.md").read_text().strip()
+        for relative in (".codex/AGENTS.md", ".claude/CLAUDE.md", ".cursor/rules/uncamp.mdc"):
+            self.assertIn(rule.splitlines()[0], (self.home / relative).read_text(), relative)
         self.assertFalse((self.home / "AGENTS.md").exists())
 
         # Installing twice is a no-op, not a duplicate, and refreshes the runtime from the current build.
         (self.home / ".uncamp/runtime/dist/cli.js").write_text("stale")
         self.run_cli("install", "--host", ",".join(HOSTS))
-        self.assertEqual((self.home / ".codex/config.toml").read_text().count("[mcp_servers.uncamp]"), 1)
+        self.assertEqual((self.home / ".codex/config.toml").read_text().count("[mcp_servers.uncamp]"), 0)
         self.assertNotEqual((self.home / ".uncamp/runtime/dist/cli.js").read_text(), "stale")
         self.assertEqual((self.home / ".codex/AGENTS.md").read_text().count("uncamp-rule:start"), 1)
 
         self.run_cli("uninstall", "--host", ",".join(HOSTS))
+        calls = self.calls.read_text().splitlines()
+        self.assertIn("plugin remove uncamp@uncamp-local", calls)
+        self.assertIn("plugin marketplace remove uncamp-local", calls)
         codex = tomllib.loads((self.home / ".codex/config.toml").read_text())
         self.assertNotIn("uncamp", codex.get("mcp_servers", {}))
         self.assertNotIn("uncamp@uncamp-local", codex.get("plugins", {}))
@@ -142,7 +156,7 @@ class CLITests(unittest.TestCase):
         claude = json.loads((self.home / ".claude/settings.json").read_text())
         self.assertNotIn("uncamp@uncamp-local", claude.get("enabledPlugins", {}))
         self.assertEqual(claude["theme"], "dark")
-        for relative in (".uncamp/runtime", ".uncamp/install-manifest.json", ".uncamp-plugins/marketplace",
+        for relative in (".uncamp", ".uncamp-plugins",
                          ".cursor/plugins/local/uncamp", *(f"{root}/{skill}" for root in SKILL_ROOTS.values() for skill in SKILLS)):
             self.assertFalse((self.home / relative).exists(), relative)
         for relative in (".codex/AGENTS.md", ".claude/CLAUDE.md"):
@@ -164,7 +178,7 @@ class CLITests(unittest.TestCase):
         hoisted = Path(self.temp.name) / "npx" / "node_modules"
         package = hoisted / "uncamp"
         package.mkdir(parents=True)
-        for name in ("dist", "skills", "agent-rules", "plugins"):
+        for name in ("dist", "skills", "rules", "plugin"):
             shutil.copytree(REPO / name, package / name, ignore=shutil.ignore_patterns("test", "__pycache__"))
         shutil.copy(REPO / "package.json", package / "package.json")
         for entry in (REPO / "node_modules").iterdir():

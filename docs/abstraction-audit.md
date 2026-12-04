@@ -45,9 +45,9 @@ Rule used for every verdict:
 | Inventory nudges | review/status told the agent about queued cues, coverage gaps, reconcile hints | Delete with the queues above |
 | Classification heuristics (`insights._classify_stop`, `_impact_label`, `trash.is_uncamp_state` breadth) | code labels what a stop or file was | Delete with insights; keep the narrow `is_uncamp_state` refusal |
 | `host_profiles.py`, `install_manifest.py`, `runtime_env.py`, `mcp_config.py`, `legacy_hooks.py`, `setup.py` | install/uninstall, MCP registration, legacy hook and tracectl/app leftover cleanup | Keep (mechanics) |
-| Generated mirrors: `build/plugins` | per-host plugin packages | Keep (generated, gitignored) |
+| Generated mirrors: `build/plugins` | per-host plugin packages | Replaced by the committed, generated `plugin/` package (0.2.0) |
 | Generated mirrors: tracked `.agents/skills`, `.agents/plugins/uncamp` (76 files, two full copies of the runtime) | repo-local copy of the plugin | Delete from git; hosts use the installed plugin |
-| Generated rule blocks (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/uncamp.mdc`) | project rules from `agent-rules/` | Keep, synced by `node dist/scripts/sync.js` |
+| Generated rule blocks (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/uncamp.mdc`) | project rules from `rules/project-rule.md` | Keep, synced by `node dist/scripts/sync.js` |
 
 ## MCP surface after the audit
 

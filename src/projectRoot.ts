@@ -136,7 +136,7 @@ export function primaryWorktreePath(repo: string): string | undefined {
     return undefined;
   }
 }
-export function traceProjectRoot(start = process.cwd()): string {
+export function uncampProjectRoot(start = process.cwd()): string {
   let cur = path.resolve(start);
   while (cur !== path.dirname(cur)) {
     if (isProjectUncampDir(cur)) return cur;
@@ -157,19 +157,19 @@ export function traceProjectRoot(start = process.cwd()): string {
   }
 }
 export function isOptedOut(projectRoot: string) {
-  return existsSync(path.join(traceProjectRoot(projectRoot), ".uncamp", "opt-out"));
+  return existsSync(path.join(uncampProjectRoot(projectRoot), ".uncamp", "opt-out"));
 }
 export async function projectInIndex(projectRoot: string, indexFile = defaultIndexPath()) {
-  const root = traceProjectRoot(projectRoot);
+  const root = uncampProjectRoot(projectRoot);
   const doc = await loadIndex(indexFile);
   return (doc.projects ?? []).some(
     (row: any) =>
       !row.opt_out &&
-      (row.roots ?? []).some((entry: string) => path.resolve(entry) === root || traceProjectRoot(entry) === root),
+      (row.roots ?? []).some((entry: string) => path.resolve(entry) === root || uncampProjectRoot(entry) === root),
   );
 }
 export async function isLocallyConfigured(projectRoot: string) {
-  const file = path.join(traceProjectRoot(projectRoot), ".uncamp", "preferences.json");
+  const file = path.join(uncampProjectRoot(projectRoot), ".uncamp", "preferences.json");
   try {
     return JSON.parse(await readFile(file, "utf8")).configured !== false;
   } catch {
@@ -177,7 +177,7 @@ export async function isLocallyConfigured(projectRoot: string) {
   }
 }
 export async function skillsMayAct(projectRoot: string, indexFile = defaultIndexPath()) {
-  const root = traceProjectRoot(projectRoot);
+  const root = uncampProjectRoot(projectRoot);
   if (isOptedOut(root)) return false;
   return (await isLocallyConfigured(root)) || (await projectInIndex(root, indexFile));
 }

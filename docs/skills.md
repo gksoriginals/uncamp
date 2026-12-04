@@ -17,7 +17,7 @@ npx uncamp uninstall                    # keeps project records
 npx uncamp install --dry-run
 ```
 
-Install writes skills, the one-line agent rule and the MCP registration for each selected host, builds the shared runtime at `~/.uncamp/runtime`, strips any legacy uncamp hook registrations (with a backup), and moves old uncamp leftovers to the Trash. An old uncamp app bundle is reported, never touched. Project setup happens inside the agent through the `uncamp` skill.
+Install sets up the uncamp plugin (skills and MCP server) for Claude Code and Codex, the skills, MCP registration and rule for Cursor, and the one-line agent rule for every host (see [Install surfaces](engineering.md#install-surfaces)), builds the shared runtime at `~/.uncamp/runtime`, strips any legacy uncamp hook registrations (with a backup), and moves old uncamp leftovers to the Trash. An old uncamp app bundle is reported, never touched. Project setup happens inside the agent through the `uncamp` skill.
 
 ## Rules for skill text
 

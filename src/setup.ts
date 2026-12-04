@@ -1,21 +1,48 @@
-import { cp, mkdir, readFile, writeFile, copyFile, access } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, writeFile, copyFile, access } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { writePreferences } from "./preferences.js";
-import { syncPlugins } from "./scripts/sync.js";
+import {
+  CURSOR_FRONTMATTER,
+  PLUGIN_DIR,
+  RULE_RE,
+  SKILLS,
+  canonicalRule,
+  claudeMarketplace,
+  codexMarketplace,
+  mcpServers,
+  packageRoot,
+  ruleBlock,
+} from "./scripts/sync.js";
 import { defaultIndexPath, removeProject } from "./projectRoot.js";
 import { moveOwnedPathToTrash } from "./trash.js";
 import { backupBeforeEdit } from "./install/config.js";
 import { readManifest, writeManifest } from "./install/manifest.js";
 import { validateHosts } from "./install/hosts.js";
 
+// How each host gets uncamp (verified host by host; see docs/engineering.md, "Install surfaces"):
+// - Claude Code: the uncamp plugin (skills + MCP) from a local marketplace, plus the always-on rule in
+//   ~/.claude/CLAUDE.md, because a plugin cannot add always-loaded instructions.
+// - Codex: the uncamp plugin (skills + MCP) from the same local marketplace, plus the rule in ~/.codex/AGENTS.md.
+// - Cursor: the Cursor CLI does not load local plugins, so MCP (~/.cursor/mcp.json), skills (~/.cursor/skills) and
+//   the rule (~/.cursor/rules/uncamp.mdc) go in the home folder; a rule-only local plugin covers the Cursor app.
 const hosts = ["codex", "claude", "cursor"];
-const skills = ["uncamp", "uncamp-session-end", "uncamp-memory-writer", "uncamp-hygienic-setup"];
+const MARKET = ".uncamp-plugins/marketplace";
+const MARKET_NAME = "uncamp-local";
+const PLUGIN_ID = `uncamp@${MARKET_NAME}`;
+const CURSOR_PLUGIN = ".cursor/plugins/local/uncamp";
+const CURSOR_SKILLS = ".cursor/skills";
+// Earlier versions copied skills into these folders for Claude Code and Codex; the plugin now provides them.
+const LEGACY_SKILL_ROOTS: Record<string, string> = { claude: ".claude/skills", codex: ".agents/skills" };
+const RULE_FILES: Record<string, string> = {
+  codex: ".codex/AGENTS.md",
+  claude: ".claude/CLAUDE.md",
+  cursor: ".cursor/rules/uncamp.mdc",
+};
 const home = () => process.env.HOME || os.homedir();
-const root = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const root = packageRoot;
 const exists = async (file: string) => {
   try {
     await access(file);
@@ -39,15 +66,13 @@ async function trash(file: string) {
   if (!(await exists(file))) return undefined;
   return moveOwnedPathToTrash(file);
 }
-function ruleBlock(canonical: string) {
-  return `<!-- uncamp-rule:start v=2.0 -->\n${canonical.trim()}\n<!-- uncamp-rule:end -->`;
-}
-const RULE_RE = /<!-- uncamp-rule:start(?: v=[^>]*)? -->[\s\S]*?<!-- uncamp-rule:end -->/;
-/** Cursor applies a `.mdc` rule on every request only with `alwaysApply: true` frontmatter (from the template). */
-async function cursorFrontmatter(): Promise<string> {
-  const template = await readFile(path.join(root(), "plugins/uncamp/hosts/rules-src/project-cursor.mdc"), "utf8");
-  const match = template.match(/^---\n[\s\S]*?\n---\n/);
-  return match ? match[0] : "---\nalwaysApply: true\n---\n";
+async function trashIfEmpty(dir: string) {
+  try {
+    if ((await readdir(dir)).length) return undefined;
+  } catch {
+    return undefined;
+  }
+  return trash(dir);
 }
 
 /** True when a rule file holds nothing but optional frontmatter. */
@@ -60,14 +85,13 @@ async function editRule(file: string, remove = false) {
   try {
     old = await readFile(file, "utf8");
   } catch {}
-  const canonical = await readFile(path.join(root(), "agent-rules/project-rule.md"), "utf8");
-  const block = ruleBlock(canonical);
+  const block = ruleBlock(await canonicalRule(root()));
   let next = remove
     ? old.replace(new RegExp(RULE_RE.source + "\\n?", "g"), "").trimEnd() + "\n"
     : RULE_RE.test(old)
       ? old.replace(RULE_RE, block)
       : `${old.trimEnd()}${old.trim() ? "\n\n" : ""}${block}\n`;
-  if (!remove && file.endsWith(".mdc") && !old.trim()) next = `${await cursorFrontmatter()}\n${block}\n`;
+  if (!remove && file.endsWith(".mdc") && !old.trim()) next = `${CURSOR_FRONTMATTER}\n${block}\n`;
   if (!old && remove) next = old;
   if (next !== old) {
     const backup = await backupBeforeEdit(file);
@@ -76,6 +100,10 @@ async function editRule(file: string, remove = false) {
     return { changed: true, backup };
   }
   return { changed: false, backup: undefined };
+}
+async function applyRule(file: string, actions: string[], remove = false) {
+  const result = await editRule(file, remove);
+  if (result.changed) actions.push(`edited ${file}${result.backup ? `; backup: ${result.backup}` : ""}`);
 }
 /**
  * The node binary for MCP entries. A Homebrew Cellar path names one node version and breaks on upgrade,
@@ -120,9 +148,6 @@ function isLegacyMcp(entry: any) {
     entry.args.some((arg: string) => typeof arg === "string" && arg.includes("trace_runtime.mcp_server"))
   );
 }
-function skillRoot(base: string, host: string) {
-  return path.join(base, host === "codex" ? ".agents/skills" : host === "claude" ? ".claude/skills" : ".cursor/skills");
-}
 async function copySkills(
   source: string,
   destinationRoot: string,
@@ -132,7 +157,7 @@ async function copySkills(
   host: string,
 ) {
   await mkdir(destinationRoot, { recursive: true });
-  for (const skill of skills) {
+  for (const skill of SKILLS) {
     const destination = path.join(destinationRoot, skill);
     const existed = await exists(destination);
     const relative = path.relative(home(), destination);
@@ -141,7 +166,7 @@ async function copySkills(
       continue;
     }
     await cp(path.join(source, "skills", skill), destination, { recursive: true, force: true });
-    if (!existed) created.add(relative);
+    created.add(relative);
     actions.push(`copied ${host} skill ${skill} -> ${destination}`);
   }
 }
@@ -182,21 +207,97 @@ async function installRuntime(source: string, runtime: string, actions: string[]
     actions.push(`moved previous runtime to Trash: ${runtime} -> ${moved}`);
   }
   await mkdir(path.dirname(runtime), { recursive: true });
-  for (const folder of ["dist", "skills", "agent-rules", "plugins"]) {
+  for (const folder of ["dist", "skills", "rules", PLUGIN_DIR]) {
     await cp(path.join(source, folder), path.join(runtime, folder), { recursive: true });
   }
   await copyFile(path.join(source, "package.json"), path.join(runtime, "package.json"));
   await copyDependencies(source, path.join(runtime, "node_modules"));
-  await syncPlugins(path.join(runtime, "plugins-build"));
   actions.push(`refreshed runtime -> ${runtime}`);
 }
-async function runClaude(args: string[]) {
-  const command = process.env.UNCAMP_CLAUDE_CLI || "claude";
+/**
+ * The local marketplace Claude Code and Codex install from: the committed plugin package, with its MCP entry pinned
+ * to the installed runtime instead of `npx`, so sessions start without the network.
+ */
+async function writeLocalMarketplace(runtime: string, market: string, cli: string, actions: string[]) {
+  if (await exists(market)) await trash(market);
+  const pkg = JSON.parse(await readFile(path.join(runtime, "package.json"), "utf8"));
+  await mkdir(market, { recursive: true });
+  await cp(path.join(runtime, PLUGIN_DIR), path.join(market, PLUGIN_DIR), { recursive: true });
+  for (const file of [".mcp.json", "mcp.json"])
+    await writeJson(path.join(market, PLUGIN_DIR, file), mcpServers(mcpConfig(cli)));
+  await writeJson(
+    path.join(market, ".claude-plugin/marketplace.json"),
+    claudeMarketplace(MARKET_NAME, pkg.version, pkg.description),
+  );
+  await writeJson(path.join(market, ".agents/plugins/marketplace.json"), codexMarketplace(MARKET_NAME));
+  actions.push(`wrote local marketplace -> ${market}`);
+}
+/** Cursor app: a rule-only local plugin. MCP and skills come from the home folder, which the Cursor CLI reads. */
+async function writeCursorPlugin(runtime: string, plugin: string) {
+  if (await exists(plugin)) await trash(plugin);
+  const source = path.join(runtime, PLUGIN_DIR);
+  await mkdir(plugin, { recursive: true });
+  await cp(path.join(source, "rules"), path.join(plugin, "rules"), { recursive: true });
+  const manifest = JSON.parse(await readFile(path.join(source, ".cursor-plugin/plugin.json"), "utf8"));
+  delete manifest.skills;
+  delete manifest.mcpServers;
+  await writeJson(path.join(plugin, ".cursor-plugin/plugin.json"), manifest);
+}
+function runHostCli(env: string, fallback: string, args: string[]) {
+  const command = process.env[env] || fallback;
   const result = spawnSync(command, args, { encoding: "utf8" });
   if (result.error || result.status !== 0) {
-    return `Claude CLI unavailable or failed; run manually: ${[command, ...args].join(" ")}`;
+    return `${fallback} CLI unavailable or failed; run manually: ${[fallback, ...args].join(" ")}`;
   }
   return undefined;
+}
+const runClaude = (args: string[]) => runHostCli("UNCAMP_CLAUDE_CLI", "claude", args);
+const runCodex = (args: string[]) => runHostCli("UNCAMP_CODEX_CLI", "codex", args);
+const HOST_STEPS = {
+  claude: {
+    add: (market: string) => [
+      ["plugin", "marketplace", "add", market, "--scope", "user"],
+      ["plugin", "install", PLUGIN_ID, "--scope", "user"],
+    ],
+    remove: [
+      ["plugin", "uninstall", PLUGIN_ID, "--scope", "user"],
+      ["plugin", "marketplace", "remove", MARKET_NAME, "--scope", "user"],
+    ],
+    run: runClaude,
+  },
+  codex: {
+    add: (market: string) => [
+      ["plugin", "marketplace", "add", market],
+      ["plugin", "add", PLUGIN_ID],
+    ],
+    remove: [
+      ["plugin", "remove", PLUGIN_ID],
+      ["plugin", "marketplace", "remove", MARKET_NAME],
+    ],
+    run: runCodex,
+  },
+};
+function pluginSteps(host: "claude" | "codex", market: string | undefined, actions: string[], quiet = false) {
+  const steps = HOST_STEPS[host];
+  for (const args of market ? steps.add(market) : steps.remove) {
+    const failure = steps.run(args);
+    if (failure && !quiet) actions.push(failure);
+  }
+}
+/** Codex: drop the `[mcp_servers.uncamp]` table and plugin entries older uncamp versions wrote by hand. */
+async function cleanCodexConfig(base: string, cli: string, ownsMcp: boolean, actions: string[]) {
+  const file = path.join(base, ".codex/config.toml");
+  if (!(await exists(file))) return;
+  let text = await readFile(file, "utf8");
+  const old = tomlSection(text, "mcp_servers.uncamp");
+  if (old) {
+    const ours = ownsMcp || old.includes("trace_runtime.mcp_server") || old.includes(JSON.stringify(cli));
+    if (!ours) throw new Error("uncamp MCP server is already in use by another configuration");
+    text = removeTomlSection(text, "mcp_servers.uncamp");
+  }
+  text = removeTomlSection(text, `marketplaces.${MARKET_NAME}`);
+  text = removeTomlSection(text, `plugins."${PLUGIN_ID}"`);
+  if (text.trim() !== (await readFile(file, "utf8")).trim()) await configEdit(file, text, actions);
 }
 
 export async function runInstall(requested?: string[], dry = false) {
@@ -216,7 +317,7 @@ export async function runInstall(requested?: string[], dry = false) {
   const source = root();
   const runtime = path.join(base, ".uncamp/runtime");
   const cli = path.join(runtime, "dist/cli.js");
-  const manifestFile = path.join(base, ".uncamp/install-manifest.json");
+  const market = path.join(base, MARKET);
   const actions: string[] = selectedHosts
     .filter((host) => optOuts.has(host))
     .map((host) => `skipped ${host}: ~/.uncamp/host-opt-outs.json disables this host`);
@@ -224,72 +325,72 @@ export async function runInstall(requested?: string[], dry = false) {
   if (!selected.length) return actions;
   if (dry) {
     actions.push(`would refresh runtime -> ${runtime}`);
+    if (selected.some((host) => host !== "cursor")) actions.push(`would write local marketplace -> ${market}`);
     for (const host of selected) {
       actions.push(`would install ${host}`);
-      for (const skill of skills) {
-        actions.push(`would copy ${host} skill ${skill} -> ${path.join(skillRoot(base, host), skill)}`);
+      if (host === "claude") actions.push(`would run claude plugin marketplace add ${market} and install ${PLUGIN_ID}`);
+      if (host === "codex") actions.push(`would run codex plugin marketplace add ${market} and add ${PLUGIN_ID}`);
+      if (host === "cursor") {
+        actions.push(`would add uncamp to ${path.join(base, ".cursor/mcp.json")}`);
+        actions.push(`would copy the rule-only Cursor plugin -> ${path.join(base, CURSOR_PLUGIN)}`);
+        for (const skill of SKILLS)
+          actions.push(`would copy cursor skill ${skill} -> ${path.join(base, CURSOR_SKILLS, skill)}`);
       }
-      const rules =
-        host === "codex"
-          ? [".codex/AGENTS.md"]
-          : host === "cursor"
-            ? [".cursor/rules/uncamp.mdc"]
-            : [".claude/CLAUDE.md"];
-      for (const rel of rules) actions.push(`would configure rule -> ${path.join(base, rel)}`);
-      if (host === "claude") {
-        const marketplace = path.join(base, ".uncamp-plugins/marketplace");
-        actions.push(`would run claude plugin marketplace add and plugin install for ${marketplace}`);
-      }
+      actions.push(`would configure rule -> ${path.join(base, RULE_FILES[host])}`);
     }
     return actions;
   }
   const previous = await readManifest(base);
+  const previousHosts = new Set<string>(Array.isArray(previous.hosts) ? previous.hosts : []);
   const previouslyCreated = new Set<string>(Array.isArray(previous.created) ? previous.created : []);
   const mcpHosts = new Set<string>(Array.isArray(previous.mcp_hosts) ? previous.mcp_hosts : []);
+  // Codex: refuse before changing anything when someone else's `uncamp` MCP server is configured.
+  if (selected.includes("codex")) {
+    const text = await readFile(path.join(base, ".codex/config.toml"), "utf8").catch(() => "");
+    const old = tomlSection(text, "mcp_servers.uncamp");
+    if (
+      old &&
+      !mcpHosts.has("codex") &&
+      !old.includes("trace_runtime.mcp_server") &&
+      !old.includes(JSON.stringify(cli))
+    )
+      throw new Error("uncamp MCP server is already in use by another configuration");
+  }
   await installRuntime(source, runtime, actions);
+  if (selected.some((host) => host !== "cursor")) {
+    await writeLocalMarketplace(runtime, market, cli, actions);
+    created.add(MARKET);
+  }
   for (const host of selected) {
+    const legacyRoot = LEGACY_SKILL_ROOTS[host];
+    if (legacyRoot)
+      for (const skill of SKILLS) {
+        const rel = path.join(legacyRoot, skill);
+        if (!previouslyCreated.has(rel)) continue;
+        const moved = await trash(path.join(base, rel));
+        previouslyCreated.delete(rel);
+        if (moved) actions.push(`moved skill copy the plugin now provides to Trash: ${path.join(base, rel)}`);
+      }
     if (host === "codex") {
-      const file = path.join(base, ".codex/config.toml");
-      let text = "";
-      try {
-        text = await readFile(file, "utf8");
-      } catch {}
-      const expected = mcpConfig(cli);
-      const old = tomlSection(text, "mcp_servers.uncamp");
-      if (
-        old &&
-        !old.includes("trace_runtime.mcp_server") &&
-        !old.includes(JSON.stringify(cli)) &&
-        !mcpHosts.has(host) &&
-        !(
-          old.includes(`command = ${JSON.stringify(expected.command)}`) &&
-          old.includes(`args = [${JSON.stringify(cli)}, "mcp"]`)
-        )
-      ) {
-        throw new Error("uncamp MCP server is already in use by another configuration");
+      await cleanCodexConfig(base, cli, mcpHosts.has(host), actions);
+      mcpHosts.delete(host);
+      if (previousHosts.has(host)) pluginSteps("codex", undefined, actions, true);
+      pluginSteps("codex", market, actions);
+      actions.push(`installed Codex plugin ${PLUGIN_ID} from ${market}`);
+    } else if (host === "claude") {
+      const legacyFile = path.join(base, ".claude.json");
+      const legacy = await readJson(legacyFile);
+      if (isLegacyMcp(legacy.mcpServers?.uncamp)) {
+        delete legacy.mcpServers.uncamp;
+        if (!Object.keys(legacy.mcpServers).length) delete legacy.mcpServers;
+        const backup = await backupBeforeEdit(legacyFile);
+        await writeJson(legacyFile, legacy);
+        actions.push(`edited ${legacyFile}${backup ? `; backup: ${backup}` : ""}`);
       }
-      const mcpMatches =
-        old.includes(`command = ${JSON.stringify(expected.command)}`) &&
-        old.includes(`args = [${JSON.stringify(cli)}, "mcp"]`);
-      text = removeTomlSection(text, "mcp_servers.uncamp");
-      text += `\n[mcp_servers.uncamp]\ncommand = ${JSON.stringify(expected.command)}\n`;
-      text += `args = [${JSON.stringify(cli)}, "mcp"]\n`;
-      text = removeTomlSection(text, "marketplaces.uncamp-local");
-      text = removeTomlSection(text, 'plugins."uncamp@uncamp-local"');
-      const marketplace = path.join(runtime, "plugins-build/marketplaces/uncamp");
-      text += `\n[marketplaces.uncamp-local]\nsource_type = "local"\n`;
-      text += `source = ${JSON.stringify(marketplace)}\n\n`;
-      text += '[plugins."uncamp@uncamp-local"]\nenabled = true\n';
-      await configEdit(file, text, actions);
-      if (!mcpMatches || mcpHosts.has(host) || old.includes("trace_runtime.mcp_server")) mcpHosts.add(host);
-      for (const rel of [".codex/AGENTS.md"]) {
-        const result = await editRule(path.join(base, rel));
-        if (result.changed) {
-          actions.push(`edited ${path.join(base, rel)}${result.backup ? `; backup: ${result.backup}` : ""}`);
-        }
-      }
-      await copySkills(source, skillRoot(base, host), created, previouslyCreated, actions, host);
-    } else if (host === "cursor") {
+      if (previousHosts.has(host)) pluginSteps("claude", undefined, actions, true);
+      pluginSteps("claude", market, actions);
+      actions.push(`installed Claude Code plugin ${PLUGIN_ID} from ${market}`);
+    } else {
       const file = path.join(base, ".cursor/mcp.json");
       const data = await readJson(file);
       const before = JSON.stringify(data);
@@ -307,53 +408,20 @@ export async function runInstall(requested?: string[], dry = false) {
         actions.push(`edited ${file}${backup ? `; backup: ${backup}` : ""}`);
       }
       if (!matches || mcpHosts.has(host) || isLegacyMcp(old)) mcpHosts.add(host);
-      const plugin = path.join(base, ".cursor/plugins/local/uncamp");
-      await mkdir(path.dirname(plugin), { recursive: true });
-      await cp(path.join(runtime, "plugins-build/cursor"), plugin, { recursive: true, force: true });
-      created.add(path.relative(base, plugin));
+      const plugin = path.join(base, CURSOR_PLUGIN);
+      await writeCursorPlugin(runtime, plugin);
+      created.add(CURSOR_PLUGIN);
       actions.push(`copied Cursor plugin -> ${plugin}`);
-      const result = await editRule(path.join(base, ".cursor/rules/uncamp.mdc"));
-      if (result.changed) {
-        const file = path.join(base, ".cursor/rules/uncamp.mdc");
-        actions.push(`edited ${file}${result.backup ? `; backup: ${result.backup}` : ""}`);
-      }
-      await copySkills(source, skillRoot(base, host), created, previouslyCreated, actions, host);
-    } else {
-      const legacyFile = path.join(base, ".claude.json");
-      const legacy = await readJson(legacyFile);
-      if (isLegacyMcp(legacy.mcpServers?.uncamp)) {
-        delete legacy.mcpServers.uncamp;
-        if (!Object.keys(legacy.mcpServers).length) delete legacy.mcpServers;
-        const backup = await backupBeforeEdit(legacyFile);
-        await writeJson(legacyFile, legacy);
-        actions.push(`edited ${legacyFile}${backup ? `; backup: ${backup}` : ""}`);
-      }
-      const market = path.join(base, ".uncamp-plugins/marketplace");
-      await mkdir(path.dirname(market), { recursive: true });
-      await cp(path.join(runtime, "plugins-build/marketplaces/uncamp"), market, { recursive: true, force: true });
-      await writeJson(path.join(market, ".mcp.json"), { mcpServers: { uncamp: mcpConfig(cli) } });
-      created.add(path.relative(base, market));
-      actions.push(`copied Claude marketplace -> ${market}`);
-      const marketplaceFailure = await runClaude(["plugin", "marketplace", "add", market, "--scope", "user"]);
-      if (marketplaceFailure) actions.push(marketplaceFailure);
-      const pluginFailure = await runClaude(["plugin", "install", "uncamp@uncamp-local", "--scope", "user"]);
-      if (pluginFailure) actions.push(pluginFailure);
-      const result = await editRule(path.join(base, ".claude/CLAUDE.md"));
-      if (result.changed) {
-        const file = path.join(base, ".claude/CLAUDE.md");
-        actions.push(`edited ${file}${result.backup ? `; backup: ${result.backup}` : ""}`);
-      }
-      await copySkills(source, skillRoot(base, host), created, previouslyCreated, actions, host);
+      await copySkills(source, path.join(base, CURSOR_SKILLS), created, previouslyCreated, actions, host);
     }
+    await applyRule(path.join(base, RULE_FILES[host]), actions);
     actions.push(`installed ${host}`);
   }
   created.add(".uncamp/runtime");
-  const exactCreated = [...created];
-  const previousCreated = Array.isArray(previous.created) ? previous.created : [];
   const manifest = {
-    hosts: [...new Set([...(Array.isArray(previous.hosts) ? previous.hosts : []), ...selected])].sort(),
+    hosts: [...new Set([...previousHosts, ...selected])].sort(),
     mcp_hosts: [...mcpHosts],
-    created: [...new Set([...previousCreated, ...exactCreated])],
+    created: [...new Set([...previouslyCreated, ...created])],
     installed_at: new Date().toISOString(),
   };
   const manifestPath = await writeManifest(base, manifest);
@@ -366,36 +434,33 @@ export async function runUninstall(requested?: string[], dry = false) {
   const manifest: any = await readManifest(base);
   const selected = validateHosts(requested ?? manifest.hosts ?? []);
   const mcpHosts = new Set<string>(Array.isArray(manifest.mcp_hosts) ? manifest.mcp_hosts : []);
+  const remainingHosts: string[] = (manifest.hosts ?? []).filter(
+    (host: string) => !selected.includes(host as (typeof selected)[number]),
+  );
   const actions: string[] = [];
   if (dry) {
     for (const host of selected) {
       actions.push(`would uninstall ${host}`);
+      if (host !== "cursor") actions.push(`would remove the ${host} plugin ${PLUGIN_ID}`);
       actions.push(`would remove ${host} rule block`);
-      for (const skill of skills) actions.push(`would move ${path.join(skillRoot(base, host), skill)} to Trash`);
     }
     for (const rel of manifest.created ?? []) actions.push(`would move ${path.join(base, rel)} to Trash`);
     return actions;
   }
   for (const host of selected) {
     if (host === "codex") {
+      pluginSteps("codex", undefined, actions);
       const file = path.join(base, ".codex/config.toml");
-      let text = "";
-      try {
-        text = await readFile(file, "utf8");
-      } catch {}
-      const before = text;
       if (await exists(file)) {
+        let text = await readFile(file, "utf8");
         if (mcpHosts.has(host)) text = removeTomlSection(text, "mcp_servers.uncamp");
-        text = removeTomlSection(text, "marketplaces.uncamp-local");
-        text = removeTomlSection(text, 'plugins."uncamp@uncamp-local"');
-        await configEdit(file, text, actions);
+        text = removeTomlSection(text, `marketplaces.${MARKET_NAME}`);
+        text = removeTomlSection(text, `plugins."${PLUGIN_ID}"`);
+        if (text.trim() !== (await readFile(file, "utf8")).trim()) await configEdit(file, text, actions);
       }
-      for (const rel of [".codex/AGENTS.md"]) {
-        const result = await editRule(path.join(base, rel), true);
-        if (result.changed) {
-          actions.push(`edited ${path.join(base, rel)}${result.backup ? `; backup: ${result.backup}` : ""}`);
-        }
-      }
+      const cache = path.join(base, ".codex/plugins/cache", MARKET_NAME);
+      const moved = await trash(cache);
+      if (moved) actions.push(`moved Codex plugin cache to Trash: ${cache} -> ${moved}`);
     } else if (host === "cursor") {
       const file = path.join(base, ".cursor/mcp.json");
       if (await exists(file)) {
@@ -408,38 +473,31 @@ export async function runUninstall(requested?: string[], dry = false) {
           actions.push(`edited ${file}${backup ? `; backup: ${backup}` : ""}`);
         }
       }
-      const ruleFile = path.join(base, ".cursor/rules/uncamp.mdc");
-      const result = await editRule(ruleFile, true);
-      if (result.changed) actions.push(`edited ${ruleFile}${result.backup ? `; backup: ${result.backup}` : ""}`);
-      if ((await exists(ruleFile)) && onlyFrontmatter(await readFile(ruleFile, "utf8"))) {
-        const moved = await trash(ruleFile);
-        if (moved) actions.push(`moved empty Cursor rule to Trash: ${ruleFile} -> ${moved}`);
-      }
     } else {
-      const failed = await runClaude(["plugin", "uninstall", "uncamp@uncamp-local", "--scope", "user"]);
-      if (failed) actions.push(failed);
-      const marketFailed = await runClaude(["plugin", "marketplace", "remove", "uncamp-local", "--scope", "user"]);
-      if (marketFailed) actions.push(marketFailed);
-      const result = await editRule(path.join(base, ".claude/CLAUDE.md"), true);
-      if (result.changed) {
-        const ruleFile = path.join(base, ".claude/CLAUDE.md");
-        actions.push(`edited ${ruleFile}${result.backup ? `; backup: ${result.backup}` : ""}`);
-      }
+      pluginSteps("claude", undefined, actions);
+      const cache = path.join(base, ".claude/plugins/cache", MARKET_NAME);
+      const moved = await trash(cache);
+      if (moved) actions.push(`moved Claude Code plugin cache to Trash: ${cache} -> ${moved}`);
+    }
+    const ruleFile = path.join(base, RULE_FILES[host]);
+    await applyRule(ruleFile, actions, true);
+    if (ruleFile.endsWith(".mdc") && (await exists(ruleFile)) && onlyFrontmatter(await readFile(ruleFile, "utf8"))) {
+      const moved = await trash(ruleFile);
+      if (moved) actions.push(`moved empty Cursor rule to Trash: ${ruleFile} -> ${moved}`);
     }
     actions.push(`uninstalled ${host}`);
   }
+  const skillRoots = selected.map((host) => (host === "cursor" ? CURSOR_SKILLS : LEGACY_SKILL_ROOTS[host]));
   const skillPaths = new Set<string>(
-    selected.flatMap((host) => skills.map((skill) => path.join(skillRoot(base, host), skill))),
+    skillRoots.flatMap((rootDir) => SKILLS.map((skill) => path.join(base, rootDir, skill))),
   );
   const owned = new Set<string>((manifest.created ?? []).map((rel: string) => path.resolve(base, rel)));
-  const remainingHosts = (manifest.hosts ?? []).filter(
-    (host: string) => !selected.includes(host as (typeof selected)[number]),
-  );
+  const marketInUse = remainingHosts.some((host) => host !== "cursor");
   const targets = [...owned].filter(
     (target) =>
       (target === path.join(base, ".uncamp/runtime") && !remainingHosts.length) ||
-      (target === path.join(base, ".uncamp-plugins/marketplace") && selected.includes("claude")) ||
-      (target === path.join(base, ".cursor/plugins/local/uncamp") && selected.includes("cursor")) ||
+      (target === path.join(base, MARKET) && !marketInUse) ||
+      (target === path.join(base, CURSOR_PLUGIN) && selected.includes("cursor")) ||
       skillPaths.has(target),
   );
   for (const target of targets) {
@@ -451,6 +509,10 @@ export async function runUninstall(requested?: string[], dry = false) {
     const manifestFile = path.join(base, ".uncamp/install-manifest.json");
     const moved = await trash(manifestFile);
     if (moved) actions.push(`moved install manifest to Trash: ${manifestFile} -> ${moved}`);
+    for (const dir of [path.join(base, ".uncamp-plugins"), path.join(base, ".uncamp")]) {
+      const gone = await trashIfEmpty(dir);
+      if (gone) actions.push(`moved empty folder to Trash: ${dir}`);
+    }
   } else {
     const file = await writeManifest(base, { ...manifest, hosts: remainingHosts, created: remaining });
     actions.push(`updated install manifest -> ${file}`);

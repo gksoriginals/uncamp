@@ -1,0 +1,14 @@
+{
+  "name": "uncamp",
+  "version": "0.2.0",
+  "description": "Remembers what your coding agents start, and makes sure they clean up after themselves.",
+  "author": {
+    "name": "Gopikrishnan Sasikumar"
+  },
+  "homepage": "https://github.com/gksoriginals/uncamp#readme",
+  "license": "MIT",
+  "displayName": "uncamp",
+  "rules": "./rules",
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json"
+}

@@ -63,7 +63,7 @@ test("project configure and unconfigure retain user text and maintain opt-out", 
   await writeFile(file, "My instructions\n");
   await configureProject(root, ["codex", "cursor"]);
   await configureProject(root, ["codex", "cursor"]);
-  const canonical = (await readFile(path.resolve(process.cwd(), "agent-rules/project-rule.md"), "utf8")).trim();
+  const canonical = (await readFile(path.resolve(process.cwd(), "rules/project-rule.md"), "utf8")).trim();
   const managedCursor = await readFile(path.join(root, ".cursor/rules/uncamp.mdc"), "utf8");
   assert.match(managedCursor, new RegExp(canonical.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   await unconfigureProject(root);
@@ -94,7 +94,7 @@ test("install owns only its skill folders, refreshes rule blocks, and backs up c
   await writeFile(config, 'model = "x"\n');
 
   await runInstall(["codex"]);
-  const canonical = (await readFile(path.resolve(process.cwd(), "agent-rules/project-rule.md"), "utf8")).trim();
+  const canonical = (await readFile(path.resolve(process.cwd(), "rules/project-rule.md"), "utf8")).trim();
   let ruleText = await readFile(ruleFile, "utf8");
   assert.match(ruleText, /User note/);
   const globalRuleExists = await import("node:fs/promises").then(({ access }) =>
@@ -106,13 +106,14 @@ test("install owns only its skill folders, refreshes rule blocks, and backs up c
   assert.match(ruleText, new RegExp(canonical.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal((ruleText.match(/uncamp-rule:start/g) ?? []).length, 1);
   assert.equal(await readFile(otherSkill, "utf8"), "user owned\n");
+  // Codex gets the skills from the uncamp plugin, so nothing is copied into ~/.agents/skills.
   for (const name of ["uncamp", "uncamp-session-end", "uncamp-memory-writer", "uncamp-hygienic-setup"])
-    assert.equal(
-      await import("node:fs/promises").then(({ stat }) =>
-        stat(path.join(home, ".agents/skills", name)).then((s) => s.isDirectory()),
-      ),
-      true,
-    );
+    await assert.rejects(access(path.join(home, ".agents/skills", name)));
+  assert.ok(
+    JSON.parse(
+      await readFile(path.join(home, ".uncamp-plugins/marketplace/.agents/plugins/marketplace.json"), "utf8"),
+    ).plugins.some((plugin: any) => plugin.name === "uncamp"),
+  );
   const configBackups = (await import("node:fs/promises").then(({ readdir }) => readdir(home))).filter((name) =>
     name.includes("uncamp-backup"),
   );
@@ -242,4 +243,36 @@ test("global Cursor uninstall trashes frontmatter-only rule files", async (t) =>
   await runUninstall(["cursor"]);
   await assert.rejects(access(rule));
   await access(path.join(home, "trash", "uncamp.mdc"));
+});
+
+test("upgrading moves the skill copies older versions made for Claude Code and Codex to the Trash", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-upgrade-"));
+  const oldHome = process.env.HOME;
+  const oldTrash = process.env.UNCAMP_TRASH_ROOT;
+  process.env.HOME = home;
+  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
+  t.after(async () => {
+    oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
+    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
+    await rm(home, { recursive: true, force: true });
+  });
+  const old = [".agents/skills/uncamp", ".claude/skills/uncamp-session-end"];
+  for (const rel of old) {
+    await mkdir(path.join(home, rel), { recursive: true });
+    await writeFile(path.join(home, rel, "SKILL.md"), "old copy\n");
+  }
+  await mkdir(path.join(home, ".claude/skills/my-skill"), { recursive: true });
+  await mkdir(path.join(home, ".uncamp"), { recursive: true });
+  await writeFile(
+    path.join(home, ".uncamp/install-manifest.json"),
+    JSON.stringify({ hosts: ["codex", "claude"], created: [...old, ".uncamp/runtime"] }),
+  );
+  await runInstall(["codex", "claude"]);
+  for (const rel of old) await assert.rejects(access(path.join(home, rel)));
+  await access(path.join(home, ".claude/skills/my-skill"));
+  const manifest = JSON.parse(await readFile(path.join(home, ".uncamp/install-manifest.json"), "utf8"));
+  for (const rel of old) assert.equal(manifest.created.includes(rel), false);
+  await runUninstall();
+  await assert.rejects(access(path.join(home, ".uncamp-plugins")));
+  await assert.rejects(access(path.join(home, ".uncamp/runtime")));
 });

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "uncamp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "uncamp@0.2.0",
+        "mcp"
+      ]
+    }
+  }
+}

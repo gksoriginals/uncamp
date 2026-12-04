@@ -45,16 +45,16 @@ test("Codex, Claude, and Cursor use the shared Node runtime and preserve other M
     args: [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"],
   });
   const toml = await readFile(codexConfig, "utf8");
-  assert.match(toml, /\[mcp_servers\.uncamp\]/);
-  assert.ok(toml.includes(`command = ${JSON.stringify(stableNodePath())}`));
+  // Codex runs the MCP server from the uncamp plugin, so there is no hand-written [mcp_servers.uncamp] table.
+  assert.doesNotMatch(toml, /\[mcp_servers\.uncamp\]/);
   assert.match(toml, /\[mcp_servers\.other\][\s\S]*url = "https:\/\/example\.invalid\/mcp"/);
-  const claude = JSON.parse(await readFile(path.join(home, ".uncamp-plugins/marketplace/.mcp.json"), "utf8"));
+  const claude = JSON.parse(await readFile(path.join(home, ".uncamp-plugins/marketplace/plugin/.mcp.json"), "utf8"));
   assert.deepEqual(claude.mcpServers.uncamp, {
     command: stableNodePath(),
     args: [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"],
   });
   assert.ok((await readFile(path.join(home, ".uncamp/runtime/dist/cli.js"), "utf8")).includes("uncamp"));
-  const canonical = (await readFile(path.resolve(process.cwd(), "agent-rules/project-rule.md"), "utf8")).trim();
+  const canonical = (await readFile(path.resolve(process.cwd(), "rules/project-rule.md"), "utf8")).trim();
   for (const rule of [".codex/AGENTS.md", ".claude/CLAUDE.md", ".cursor/rules/uncamp.mdc"])
     assert.ok((await readFile(path.join(home, rule), "utf8")).includes(canonical), rule);
 
@@ -98,13 +98,30 @@ test("Codex replaces an old uncamp MCP table with nested env settings", async (t
   );
   await runInstall(["codex"]);
   const installed = await readFile(file, "utf8");
-  assert.equal((installed.match(/\[mcp_servers\.uncamp\]/g) ?? []).length, 1);
-  assert.doesNotMatch(installed, /\[mcp_servers\.uncamp\.env\]/);
+  assert.doesNotMatch(installed, /\[mcp_servers\.uncamp(?:\.env)?\]/);
   assert.match(installed, /\[mcp_servers\.other\][\s\S]*command = "other"/);
   await runUninstall(["codex"]);
   const removed = await readFile(file, "utf8");
   assert.doesNotMatch(removed, /\[mcp_servers\.uncamp(?:\.env)?\]/);
   assert.match(removed, /\[mcp_servers\.other\][\s\S]*command = "other"/);
+});
+
+test("Codex refuses to replace someone else's uncamp MCP server", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-codex-conflict-"));
+  const oldHome = process.env.HOME;
+  process.env.HOME = home;
+  useTestTrash(t, home);
+  t.after(async () => {
+    oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
+    await rm(home, { recursive: true, force: true });
+  });
+  const file = path.join(home, ".codex", "config.toml");
+  await mkdir(path.dirname(file), { recursive: true });
+  const original = '[mcp_servers.uncamp]\nurl = "https://custom.invalid/mcp"\n';
+  await writeFile(file, original);
+  await assert.rejects(runInstall(["codex"]), /already in use/);
+  assert.equal(await readFile(file, "utf8"), original);
+  await assert.rejects(readFile(path.join(home, ".uncamp/install-manifest.json"), "utf8"));
 });
 
 test("Cursor upgrades the old Python uncamp MCP entry", async (t) => {
@@ -168,7 +185,9 @@ test("Claude removes a legacy Python MCP entry and preserves other settings", as
   assert.deepEqual(migrated.theme, original.theme);
   assert.deepEqual(migrated.projects, original.projects);
   assert.equal(migrated.mcpServers, undefined);
-  assert.ok((await readFile(path.join(home, ".uncamp-plugins/marketplace/.mcp.json"), "utf8")).includes("uncamp"));
+  assert.ok(
+    (await readFile(path.join(home, ".uncamp-plugins/marketplace/plugin/.mcp.json"), "utf8")).includes("uncamp"),
+  );
   await runUninstall(["claude"]);
 });
 
