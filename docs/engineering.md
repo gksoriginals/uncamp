@@ -2,7 +2,7 @@
 
 uncamp is a plugin for coding-agent harnesses. It has four parts:
 
-1. **Skills** (`skills/`): when to use uncamp and how to reason. They describe principles, never resource-type lists.
+1. **Skills** (`plugin/skills/`): when to use uncamp and how to reason. They describe principles, never resource-type lists. Edit them in place.
 2. **Agent rule** (`rules/project-rule.md`): one always-on line that points the agent at the skills. Install writes it into each host's instructions file; `npm run sync` writes it into `plugin/rules/uncamp.mdc` and this repo's own `AGENTS.md`, `CLAUDE.md` and `.cursor/rules/uncamp.mdc`.
 3. **MCP server** (`src/mcp/server.ts`, run as `uncamp mcp`): project memory, workload notes, preferences, and two mechanics. See [MCP interface](mcp-interface.md).
 4. **Harness-native UI**: the agent shows everything in its own chat. There is no app and there are no hooks; the `uncamp` CLI only installs, uninstalls and runs the MCP server.
@@ -13,15 +13,16 @@ Principle: the coding agent decides; uncamp's code only does mechanics. [The abs
 
 ```
 rules/project-rule.md        the one-line agent rule (canonical)
-skills/                      the four skills (canonical)
+plugin/skills/               the four skills (canonical; edit in place)
 src/                         CLI, MCP server, install mechanics; src/scripts/sync.ts generates the files below
-plugin/                      generated plugin package for all three hosts: .claude-plugin/, .codex-plugin/,
-                             .cursor-plugin/ manifests, .mcp.json and mcp.json, rules/uncamp.mdc, skills/
+plugin/                      plugin package for all three hosts: skills/ (canonical) plus generated
+                             .claude-plugin/, .codex-plugin/, .cursor-plugin/ manifests, .mcp.json,
+                             mcp.json, rules/uncamp.mdc and README.md
 .claude-plugin/marketplace.json   Claude Code marketplace for this repo (plugin source ./plugin)
 .agents/plugins/marketplace.json  Codex marketplace for this repo (plugin source ./plugin)
 ```
 
-`npm run sync` regenerates `plugin/`, both marketplace files and the managed rule blocks from `rules/`, `skills/` and `package.json`; CI runs `node dist/scripts/sync.js --check` and fails on any drift or stale file. The committed MCP entry runs `npx -y uncamp@<version> mcp`, so installing straight from the repo marketplace works once that version is on npm.
+`npm run sync` regenerates the plugin manifests, MCP config, Cursor rule, plugin README, both marketplace files and the managed rule blocks from `rules/` and `package.json`. CI runs `node dist/scripts/sync.js --check` and fails on drift, a stale generated file, or a skill that is missing or lacks its YAML frontmatter (`name` and `description`). The committed MCP entry runs `npx -y uncamp@<version> mcp`, so installing straight from the repo marketplace works once that version is on npm.
 
 ## Install
 

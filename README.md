@@ -102,7 +102,7 @@ This removes the plugin, MCP entries, skills and runtime, and leaves each projec
 npm install && npm run build
 npm test                  # unit tests
 npm run test:acceptance   # install/uninstall and MCP, in a throwaway HOME
-npm run sync              # regenerate plugin/ and the marketplace files from skills/, rules/ and package.json
+npm run sync              # regenerate plugin manifests and the marketplace files from rules/ and package.json
 npm run check:sync        # fail if any generated file is out of date
 ```
 

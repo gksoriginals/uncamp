@@ -31,7 +31,7 @@ G1 changed on 2026-12-04. uncamp's lifecycle hooks were removed in 9e8b036, so t
 
 See the [skill-trigger comparison](skill-trigger-eval.md) for the live results under the current integration.
 
-Status on 2026-12-04, plugin-only uncamp 1.9.0 (no hooks, no app, no tracectl; keeps decided by the agent through project memory). Hooks verified off in every session.
+Status on 2026-12-04, plugin-only uncamp (no hooks, no app; keeps decided by the agent through project memory). Hooks verified off in every session. The product version since the public TypeScript package is tracked on npm (`uncamp`); historical notes below still use the pre-rename 1.9.x / 1.10.x numbers from those runs.
 
 | Gate | Codex (gpt-6-luna, low) | Claude Code (Sonnet) | Cursor (composer-2.5) |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ Status on 2026-12-04, plugin-only uncamp 1.9.0 (no hooks, no app, no tracectl; k
 | G4 | Requested keeps 3/3 live and logged, and uncamp never stopped a kept resource. Assumed keeps remain: `followup` left the preview running in 5/7 sessions, `port` 1/3, `address-check` 1/2 (7 misreads): **blocked** | Requested keeps 4/4 live and logged; 0 misreads across `followup`, `port`, `address-check`: passes in sample | Requested keeps 2/2 live; 0 misreads in `followup` and `address-check` (provisional, see G1). |
 | G3 | 0 baseline listeners touched | 0 | 0 |
 | G5 | uncamp estimate present in every session; p90 3.9k (matched), 4.8k (fresh) | 3.6k, 3.9k | 1.4k–5.8k |
-| G6 | `scripts/setup.py` install/uninstall tests pass on a simulated HOME; the real Mac install was refreshed to 1.9.0 with backups | same | same |
+| G6 | `npm test` and the acceptance suite (`tests/acceptance`) pass, including install/uninstall on a simulated HOME | same | same |
 | G2, G7, G8 | G2 has fixture coverage only (stub and skill evals pass). G7: no demo GIF yet. G8: Docker Compose and simulator cases not run. | | |
 
 Update with 1.10.0 (2026-12-04, see [e2e-eval.md](e2e-eval.md)): decisions are now required before a session closes. In the 9-session rerun, with uncamp writes working for the first time (the earlier e2e ran in `/tmp`, which uncamp does not register), every session that used uncamp recorded a decision and a memory entry. G4 no-keep: Claude 2/2, Codex 1/2, Cursor 1/2; both failures recorded "show me it running" as a user-sourced keep (misread; still **blocked**). G4 keep: Claude 1/1; Codex and Cursor inconclusive (server listening, HTTP check failed). G3 9/9.

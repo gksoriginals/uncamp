@@ -5,7 +5,7 @@ import { configuredProject } from "./projectRoot.js";
 import { currentItems, readEvents, writeEventsMarkdown } from "./memory.js";
 import { SchemaError } from "./core.js";
 import { commandHash } from "./workloads.js";
-import { readSession, getSession, decideWorkload } from "./session.js";
+import { getSession, decideWorkload } from "./session.js";
 import { moveMemoryNoteToTrash } from "./trash.js";
 
 export async function getProjectGuidance(projectPath: string, itemIds?: string[], prefix?: string) {

@@ -1,7 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
-import { processFact, listProcesses, identityMatches, stopProcess, listeningPid, childrenOf } from "./workloads.js";
+import { processFact, identityMatches, stopProcess } from "./workloads.js";
 import { SchemaError } from "./core.js";
 const safe = (id: string) => {
   if (!id?.trim()) throw new SchemaError("session_id is required");

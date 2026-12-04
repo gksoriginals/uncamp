@@ -1,6 +1,6 @@
 # Task-scoped resource observations
 
-Use `resource_observation` events for actual numeric measurements captured by a coding-agent harness during a relevant project task. These records feed the in-app Project impact surface; they do not create Item / Actions rows or authorize cleanup.
+Use `resource_observation` events for actual numeric measurements captured by a coding-agent harness during a relevant project task. These records store task-scoped measurements in project memory; they do not create Item / Actions rows or authorize cleanup.
 
 ```json
 {

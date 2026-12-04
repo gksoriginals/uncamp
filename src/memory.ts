@@ -13,7 +13,6 @@ import {
 import { isUncampState } from "./trash.js";
 
 export const defaultMemoryDir = (root: string) => path.join(path.resolve(root), ".uncamp", "memory");
-export const defaultMemoryLog = (root: string) => path.join(path.resolve(root), ".uncamp", "memory.jsonl");
 function sanitize(raw: any, redact = true) {
   const e = structuredClone(raw);
   if (redact && typeof e.why === "string") e.why = redactText(e.why);

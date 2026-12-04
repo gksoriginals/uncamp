@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { SKILLS, normalizeManagedBlocks, sync } from "../scripts/sync.js";
+import { SKILLS, normalizeManagedBlocks, sync, validateSkills } from "../scripts/sync.js";
 
 const root = path.resolve(process.cwd());
 const read = (rel: string) => readFile(path.join(root, rel), "utf8");
@@ -13,11 +13,21 @@ const managed = (text: string) =>
 
 test("committed plugin package, marketplaces and rule blocks match their sources", async () => {
   assert.deepEqual(await sync(true), []);
+  assert.deepEqual(await validateSkills(), []);
   const canonical = (await read("rules/project-rule.md")).trim();
   for (const rel of ["plugin/rules/uncamp.mdc", ".cursor/rules/uncamp.mdc", "AGENTS.md", "CLAUDE.md"])
     assert.deepEqual(managed(await read(rel)), [canonical], rel);
-  for (const skill of SKILLS)
-    assert.equal(await read(`plugin/skills/${skill}/SKILL.md`), await read(`skills/${skill}/SKILL.md`), skill);
+});
+
+test("plugin skills have the required folders, names and frontmatter", async () => {
+  assert.deepEqual(await validateSkills(), []);
+  for (const skill of SKILLS) {
+    const text = await read(`plugin/skills/${skill}/SKILL.md`);
+    const fence = text.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+    assert.ok(fence, skill);
+    assert.match(fence[1]!, new RegExp(`^name: ${skill}$`, "m"));
+    assert.match(fence[1]!, /^description: \S/m);
+  }
 });
 
 test("plugin manifests carry the package version and point at the shared folders", async () => {
@@ -57,7 +67,7 @@ test("generated project surfaces and session-end skill retain safety boundaries"
   assert.equal(canonical.split("\n").length, 1);
   assert.match(canonical, /before your final answer/);
   assert.match(canonical, /uncamp-session-end/);
-  const skill = await read("skills/uncamp-session-end/SKILL.md");
+  const skill = await read("plugin/skills/uncamp-session-end/SKILL.md");
   for (const phrase of [
     "Leave pre-existing, shared, and uncertain resources alone",
     "explicit approval for the exact path",

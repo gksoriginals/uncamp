@@ -1,4 +1,4 @@
-import { mkdir, open, readFile, rename, writeFile, unlink } from "node:fs/promises";
+import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 
 export class SchemaError extends Error {

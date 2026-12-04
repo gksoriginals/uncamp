@@ -46,7 +46,7 @@ test("durable uncamp state is protected while an uncamp tmp child can be trashed
   assert.deepEqual(await currentItems([], root), []);
 });
 
-test("uncamp tmp root and a symlink to durable state remain protected", async (t) => {
+test("uncamp tmp root and a symlink to durable state remain protected", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-trash-link-"));
   const tmp = path.join(root, ".uncamp", "tmp");
   await mkdir(tmp, { recursive: true });

@@ -38,7 +38,7 @@ const event = (): any => ({
 test("resource readings survive frontmatter round trip with explicit attribution", () => {
   const e = event();
   validateMemoryEvent(e);
-  const [meta, body] = loadFrontmatter(dumpFrontmatter({ resource_observation: e.resource_observation }, ""));
+  const [meta] = loadFrontmatter(dumpFrontmatter({ resource_observation: e.resource_observation }, ""));
   assert.deepEqual(meta.resource_observation, e.resource_observation);
   e.resource_observation.attribution = "project_process";
   assert.doesNotThrow(() => validateMemoryEvent(e));

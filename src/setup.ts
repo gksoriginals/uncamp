@@ -165,7 +165,7 @@ async function copySkills(
       actions.push(`left pre-existing skill unchanged: ${destination}`);
       continue;
     }
-    await cp(path.join(source, "skills", skill), destination, { recursive: true, force: true });
+    await cp(path.join(source, PLUGIN_DIR, "skills", skill), destination, { recursive: true, force: true });
     created.add(relative);
     actions.push(`copied ${host} skill ${skill} -> ${destination}`);
   }
@@ -207,7 +207,7 @@ async function installRuntime(source: string, runtime: string, actions: string[]
     actions.push(`moved previous runtime to Trash: ${runtime} -> ${moved}`);
   }
   await mkdir(path.dirname(runtime), { recursive: true });
-  for (const folder of ["dist", "skills", "rules", PLUGIN_DIR]) {
+  for (const folder of ["dist", "rules", PLUGIN_DIR]) {
     await cp(path.join(source, folder), path.join(runtime, folder), { recursive: true });
   }
   await copyFile(path.join(source, "package.json"), path.join(runtime, "package.json"));

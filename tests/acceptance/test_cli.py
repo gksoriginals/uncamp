@@ -178,7 +178,7 @@ class CLITests(unittest.TestCase):
         hoisted = Path(self.temp.name) / "npx" / "node_modules"
         package = hoisted / "uncamp"
         package.mkdir(parents=True)
-        for name in ("dist", "skills", "rules", "plugin"):
+        for name in ("dist", "rules", "plugin"):
             shutil.copytree(REPO / name, package / name, ignore=shutil.ignore_patterns("test", "__pycache__"))
         shutil.copy(REPO / "package.json", package / "package.json")
         for entry in (REPO / "node_modules").iterdir():

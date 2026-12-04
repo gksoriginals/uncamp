@@ -21,7 +21,7 @@ jobs:
         run: npm ci
       - name: Build and unit tests
         run: HOME="$(mktemp -d)" npm test
-      - name: Check canonical rule outputs and plugin bundles
+      - name: Check generated plugin files, marketplaces, rule blocks and skill frontmatter
         run: node dist/scripts/sync.js --check
       - name: Stub evals
         run: HOME="$(mktemp -d)" python3 evals/run.py --agent stub

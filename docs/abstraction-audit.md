@@ -1,9 +1,9 @@
 # Abstraction audit
 
-uncamp is a plugin for coding-agent harnesses: skills, agent rules, a small MCP server, and the harness's own UI.
+uncamp is a plugin for coding-agent harnesses: skills, one agent rule, a small MCP server, and the harness's own UI.
 The coding agent makes the decisions; uncamp's code only does mechanics the agent cannot do safely or consistently
-by itself. This audit lists every runtime module and code-made decision as of 1.8.1 (after the app and tracectl were
-removed), what it does, and the verdict.
+by itself. This audit lists the current TypeScript runtime modules and the verdict for each. Completed deletions
+from the pre-TypeScript (app, hooks, tracectl) era are summarised at the end, not listed module by module.
 
 Rule used for every verdict:
 
@@ -16,38 +16,22 @@ Rule used for every verdict:
 
 | Module / decision | What it does today | Verdict |
 | --- | --- | --- |
-| `mcp_server.py` | stdio MCP adapter, 16 tools | Keep, trimmed to the tools below |
-| `memory.py`, `guidance.py` | memory events, Item/Actions, situation-aware guidance read/write, verified outcomes | Keep (memory mechanics). Guidance items now also hold per-resource end-of-task decisions |
-| `core.py` | atomic writes, locks, frontmatter, redaction, record validation | Keep (mechanics) |
-| `project_root.py` | project root resolution, registration, configured/opt-out checks | Keep (mechanics) |
-| `approvals.py` | exact path + fingerprint approvals from memory | Keep (safety mechanic used by Trash moves) |
-| `trash.py` – `move_to_trash`, `fingerprint`, `is_never_delete`, tracked/dirty git and linked-worktree refusals | safe move to macOS Trash | Keep (mechanics); exposed as MCP tool `uncamp_move_to_trash` |
-| `trash.py` – rescue copies, only-copy risk ledger | copies before Trash so restore works; flags items whose only copy is in Trash | Delete (restore is not a requirement) |
-| `trash.py` – `assess_linked_worktree`, `trash_linked_worktree` | code judges whether a linked worktree is safe to remove | Delete; the agent inspects with git and uses `git worktree remove` natively |
-| `workloads.py` – `list_processes`, `identity_matches`, `executable_path`, `stop_planned` | process facts, identity check, TERM→wait→KILL of a process group | Keep (mechanics); exposed as MCP tool `uncamp_stop_workload` |
-| `workloads.py` – `plan_stops`, `candidate_record`, host-infrastructure and baseline filters | code decides which processes are "session-owned" and should stop | Replace: the agent decides per resource from memory |
-| **`uncamp_note_workload(keep=…)`** | agent sets a keep flag; session close skips kept PIDs | **Replace** with per-project resource memory (keep redesign below) |
-| `preferences.keep_workload_kinds` / `keep_workload_kind` | "always keep every workload of kind X" | **Delete** – kind-based keeps are a hardcoded decision; replaced by memory entries |
-| `preferences.py` – host enable, suppressions | user preferences | Keep (user-set config) |
-| `preferences.py` – reconcile hints | hook-era "reconcile on next pass" nudge | Delete |
-| `session.py` / `session_lifecycle.py` – session record + workload notes | which PIDs the agent noted in this task | Keep, simplified (record only) |
-| `session_lifecycle.py` – baselines (`.uncamp/state/*.baseline.z`), `capture_point`, abandoned-session sweep | snapshot processes/caches/tmp at start to diff at end | Delete (code-made "what changed" judgment; the agent knows what it started) |
-| `session.py` – `score_session` health ("Back to baseline", "N off") and thresholds | code grades the session | Delete |
-| `session.py` / `usage_tracking.py` – host token readers, per-session usage, CLI usage, compact status summaries | token/output accounting and the compact status feed | Delete from runtime; G5 cost is measured by the eval runner |
-| `insights.py` + `uncamp_get_project_insights` | app Insights payload: KPIs, baseline ring, stop classification | Delete (app-era) |
-| `coverage_ledger.py` | hook cue/pass receipts and hook diagnostics | Delete (hook-era) |
-| `record_queue.py` + `uncamp_record_setup_change` | setup-change cue queue and Decide-later queue drained by review | Replace: the agent records setup decisions directly as memory items |
-| `storage.py` – `LOCKFILE_NAMES` (11 names), `SIZE_SKIP_DIR_NAMES`, find signals (lockfile hashes, worktree list, top folder sizes) | hardcoded inventory used by the deleted tracectl find pass | Delete |
-| `storage.py` – `measurement_cache_roots`, `default_tmp_dirs`, scratch/tmp snapshots, footprint marks, `changed_footprint` | host-wide cache/tmp probes for baselines | Delete |
-| `storage.py` – `prune_uncamp_tmp` | permanently unlinks old `hook-worker.log` / `*.full-pass.json` in `.uncamp/tmp` | Delete (hook-era; see storage change below) |
-| `storage.py` – `is_ephemeral_root`, `allocated_bytes`, `free_space_bytes` | facts used by setup and Trash receipts | Keep only what remaining code imports; move into the user module |
-| Host-wide probes (docker, simctl, ports inventory) | lived in the removed tracectl scripts | Already deleted with tracectl; skills describe principles instead of tool lists |
-| Inventory nudges | review/status told the agent about queued cues, coverage gaps, reconcile hints | Delete with the queues above |
-| Classification heuristics (`insights._classify_stop`, `_impact_label`, `trash.is_uncamp_state` breadth) | code labels what a stop or file was | Delete with insights; keep the narrow `is_uncamp_state` refusal |
-| `host_profiles.py`, `install_manifest.py`, `runtime_env.py`, `mcp_config.py`, `legacy_hooks.py`, `setup.py` | install/uninstall, MCP registration, legacy hook and tracectl/app leftover cleanup | Keep (mechanics) |
-| Generated mirrors: `build/plugins` | per-host plugin packages | Replaced by the committed, generated `plugin/` package (0.2.0) |
-| Generated mirrors: tracked `.agents/skills`, `.agents/plugins/uncamp` (76 files, two full copies of the runtime) | repo-local copy of the plugin | Delete from git; hosts use the installed plugin |
-| Generated rule blocks (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/uncamp.mdc`) | project rules from `rules/project-rule.md` | Keep, synced by `node dist/scripts/sync.js` |
+| `src/mcp/server.ts` | stdio MCP adapter, 20 `uncamp_*` tools | Keep |
+| `src/memory.ts`, `src/guidance.ts` | memory events, Item/Actions, guidance read/write, verified outcomes, the four memory tools | Keep (memory mechanics) |
+| `src/core.ts` | atomic writes, locks, frontmatter, redaction, record validation (including `resource_observation` events still accepted in memory) | Keep (mechanics) |
+| `src/projectRoot.ts` | project root resolution, registration, configured/opt-out checks | Keep (mechanics) |
+| `src/approvals.ts` | exact path + fingerprint approvals from memory | Keep (safety mechanic used by Trash moves) |
+| `src/trash.ts` | safe move to macOS Trash after never-delete, git, fingerprint and uncamp-state checks | Keep; exposed as `uncamp_move_to_trash` |
+| `src/workloads.ts` | process facts, identity check, TERM→wait→KILL of a noted process group | Keep; exposed as `uncamp_stop_workload`. Code does not decide which processes to stop. |
+| `src/preferences.ts` | host enable and item suppressions | Keep (user-set config). Kind-based keeps were removed. |
+| `src/session.ts` | session record and noted workloads; finish refuses until every noted resource has a recorded decision | Keep. Code enforces that a decision exists and that a keep has a `user:` source; it does not choose the decision. |
+| `src/cli.ts`, `src/cliArgs.ts` | `uncamp` CLI: install, uninstall, project register/setup/remove, and `mcp` | Keep (plumbing) |
+| `src/setup.ts`, `src/install/` | install/uninstall, local marketplace, host plugin registration, rule blocks, Cursor skill copies | Keep (plumbing) |
+| `src/scripts/sync.ts` | generates plugin manifests, MCP config, the Cursor rule, marketplaces and repo rule blocks; validates `plugin/skills/` | Keep (plumbing) |
+| Generated rule blocks (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/uncamp.mdc`) and plugin manifests | synced from `rules/project-rule.md` and `package.json` | Keep, synced by `node dist/scripts/sync.js` |
+| Skills (`plugin/skills/`) | when to use uncamp and how to reason | Keep; edited in place, validated (not generated) by sync `--check` |
+
+Already deleted (app, hooks, tracectl, Python runtime): Insights, coverage ledger, setup-change queues, host-wide probes, session baselines and health scores, token accounting in the runtime, kind-based keeps, hook-era tmp pruning, rescue copies, and the `trace_runtime` / uv venv install path. `evals/reference/reference_runtime` is a frozen copy of some of that Python for historical eval fixtures only.
 
 ## MCP surface after the audit
 

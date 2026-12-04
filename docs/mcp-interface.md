@@ -32,7 +32,7 @@ All project tools require the exact registered project root. A project that is u
 
 ## Host configuration
 
-Every host runs one shared runtime at `~/.uncamp/runtime`: the `trace_runtime` package and its own uv-built venv. The server command is `~/.uncamp/runtime/venv/bin/python -m trace_runtime.mcp_server` with `PYTHONPATH=~/.uncamp/runtime`, so nothing is resolved on each start. Codex and Cursor get that entry in their native MCP config. Claude Code gets it inside the uncamp plugin (`uncamp@uncamp-local`), together with the skills; there is no `~/.claude.json` entry, and the plugin's tools appear as `mcp__plugin_uncamp_uncamp__*`. `uv` is required to build the runtime; if it cannot be built, installation fails before host skills or rules are written. Uninstall removes only the uncamp-owned entry and preserves other host servers and settings.
+Every host runs one shared Node runtime at `~/.uncamp/runtime`. The server command is `node ~/.uncamp/runtime/dist/cli.js mcp`. Claude Code and Codex load that entry from the uncamp plugin (`uncamp@uncamp-local`) in the local marketplace at `~/.uncamp-plugins/marketplace`, together with the skills. Cursor gets the same command in `~/.cursor/mcp.json` (its CLI does not load local plugins). There is no `~/.claude.json` MCP entry; Claude Code shows the plugin's tools as `mcp__plugin_uncamp_uncamp__*`. Uninstall removes only the uncamp-owned entry and preserves other host servers and settings.
 
 The registration is shared by the host's desktop and terminal client when they read the same native config. Codex, Cursor and Claude Code are the currently supported/tested hosts. Other hosts must not be described as supported for uncamp MCP until their native registration and live evaluation pass.
 

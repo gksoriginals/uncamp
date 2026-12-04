@@ -1,12 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { readFile, mkdir, writeFile, access, readdir } from "node:fs/promises";
+import { readFile, access } from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { configuredProject, defaultIndexPath, loadIndex, upsertProject } from "../projectRoot.js";
+import { configuredProject, defaultIndexPath, upsertProject } from "../projectRoot.js";
 import { loadPreferences, suppress } from "../preferences.js";
-import { currentItems, readEvents, writeEventsMarkdown } from "../memory.js";
+import { currentItems, readEvents } from "../memory.js";
 import {
   getProjectGuidance,
   recordProjectGuidance,
@@ -14,7 +14,7 @@ import {
   recordResourceDecision,
   savedMemoryForPid,
 } from "../guidance.js";
-import { listMemory, viewMemory, editMemory, deleteMemory } from "../memoryTools.js";
+import { listMemory, viewMemory, editMemory, deleteMemory } from "../guidance.js";
 import { getSession, noteWorkload, finishSession, stopNoted } from "../session.js";
 import { fingerprint, moveToTrash } from "../trash.js";
 import { listeningPid } from "../workloads.js";
