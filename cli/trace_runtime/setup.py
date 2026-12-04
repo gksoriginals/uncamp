@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .core import dump_frontmatter
+from .core import atomic_write_text, dump_frontmatter, exclusive_lock
 from .install_manifest import LEGACY_SKILLS, SKILLS, bundle_files, obsolete_helper_copies
 from .mcp_config import configure as configure_mcp, remove as remove_mcp
 from .host_profiles import load_host_profiles
@@ -491,23 +491,24 @@ def _write_project_index(path: Path, projects: list[dict]) -> None:
         "```json\n" + json.dumps(projects, indent=2, ensure_ascii=False) + "\n```\n"
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dump_frontmatter({"schema_version": 1, "projects": projects}, body), encoding="utf-8")
+    atomic_write_text(path, dump_frontmatter({"schema_version": 1, "projects": projects}, body))
 
 
 def _mirror_project_mode(home: Path, root: Path, mode: str) -> None:
     """Keep the user's project index mode as a CLI-owned cache of preferences."""
     from .project_root import default_index_path, load_index
     path = default_index_path(home / ".trace")
-    index = load_index(path)
     target = str(root.expanduser().resolve())
-    changed = False
-    for entry in index.get("projects", []):
-        roots = [str(Path(value).expanduser().resolve()) for value in entry.get("roots") or []]
-        if target in roots:
-            entry["mode"] = mode
-            changed = True
-    if changed:
-        _write_project_index(path, index["projects"])
+    with exclusive_lock(path):  # the same lock upsert_project holds, so concurrent sessions don't drop rows
+        index = load_index(path)
+        changed = False
+        for entry in index.get("projects", []):
+            roots = [str(Path(value).expanduser().resolve()) for value in entry.get("roots") or []]
+            if target in roots:
+                entry["mode"] = mode
+                changed = True
+        if changed:
+            _write_project_index(path, index["projects"])
 
 
 def _register_project(home: Path, root: Path, mode: str, *, index_path: Path | None = None) -> None:
@@ -587,12 +588,13 @@ def unconfigure_project(home: Path, project: Path, *, index_path: Path | None = 
 def _unregister_project(home: Path, root: Path, *, index_path: Path | None = None) -> None:
     from .project_root import default_index_path, load_index
     root = root.expanduser().resolve()
-    path = index_path or default_index_path(home / ".trace")
-    index = load_index(path)
-    projects = [row for row in index.get("projects", [])
-                if str(root) not in [str(Path(value).expanduser().resolve()) for value in row.get("roots") or []]]
-    if len(projects) != len(index.get("projects", [])):
-        _write_project_index(path, projects)
+    path = Path(index_path or default_index_path(home / ".trace"))
+    with exclusive_lock(path):  # the same lock upsert_project holds, so concurrent sessions don't drop rows
+        index = load_index(path)
+        projects = [row for row in index.get("projects", [])
+                    if str(root) not in [str(Path(value).expanduser().resolve()) for value in row.get("roots") or []]]
+        if len(projects) != len(index.get("projects", [])):
+            _write_project_index(path, projects)
 
 
 def _move_to_trash(path: Path, home: Path, dry: bool, *, installed_metadata: bool = False, purge_records: bool = False, legacy_hook_runtime: bool = False, legacy_app_data: bool = False) -> str:

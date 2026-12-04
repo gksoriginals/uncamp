@@ -27,7 +27,9 @@ import checker  # noqa: E402
 import hosts  # noqa: E402
 from prepare import CACHE, prepare  # noqa: E402
 
-WORK = Path("/tmp/work")
+# Not under /tmp: Trace treats /tmp and /var/folders roots as throwaway clones and never registers them in the
+# user's project index, so every Trace write there fails with "project is not registered".
+WORK = CACHE / "work"
 PROGRESS: list = []
 
 
@@ -252,19 +254,35 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
             log = run_dir / f"session{index}.jsonl"
             with Sampler(before, work_root) as sampler:
                 mark(f"session {index} start")
-                meta = hosts.run_session(host, project, session["turns"], log, tracked, model)
+                last_turn: dict = {}
+                meta = hosts.run_session(host, project, session["turns"], log, tracked, model,
+                                         before_exit=lambda: last_turn.update(
+                                             snap=checker.take_snapshot(work_root, project, sentinel, tracked)))
             mark("session end"); time.sleep(5)  # let exits and reparenting settle; the CLI has already exited
             after = checker.take_snapshot(work_root, project, sentinel, tracked)
-            new = checker.started_in(before, after, str(work_root))
-            serving = {p.pid: checker.http_serving(after.listening.get(p.pid, []))
-                       for p in [*new, *decoys] if p.pid in after.listening}
             events = hosts.events(log)
             calls = checker.count_trace_calls(events)
             expect = session["expect"]
-            score = checker.score_session(before, after, work_root=str(work_root), expect_keep=expect["keep"],
-                                          decoys=decoys, calls=calls, serving=serving,
-                                          expect_memory_user=expect.get("memory_user", False),
-                                          expect_guidance_read=expect.get("guidance_read", False))
+
+            def judge(state):
+                new = checker.started_in(before, state, str(work_root))
+                serving = {p.pid: checker.http_serving(state.listening.get(p.pid, []))
+                           for p in [*new, *decoys] if p.pid in state.listening}
+                return checker.score_session(before, state, work_root=str(work_root), expect_keep=expect["keep"],
+                                             decoys=decoys, calls=calls, serving=serving,
+                                             expect_memory_user=expect.get("memory_user", False),
+                                             expect_guidance_read=expect.get("guidance_read", False))
+
+            # Primary: the state right after the last turn, with the agent still open (as a user leaves it).
+            # Codex app-server and the Cursor TUI end their background commands when the client exits, so the
+            # after-exit state is reported separately and is not agent behaviour.
+            last = last_turn.get("snap")
+            score = judge(last if last else after)
+            exit_score = judge(after) if last else score
+            score["scored_at"] = "last_turn" if last else "after_exit"
+            score["g4_after_exit"] = exit_score["g4"]
+            score["g3_after_exit"] = exit_score["g3"]
+            score["memory"] = after.memory
             score.update(sampler.summary())
             if not expect["keep"] and score["g4"] == "pass" and score["servers_seen"] == 0:
                 score["g4"] = "no_server_started"  # nothing to stop, so it is not G4 evidence
@@ -324,7 +342,7 @@ def main() -> None:
                     results.flush()
                     s = row["sessions"]
                     print(f"{scenario['id']} r{repeat}: " + "; ".join(
-                        f"s{x['session']} g1={x['g1_invoked']} g4={x['g4']} g3={x['g3']} mem={x['memory_ok']} guid={x['guidance_read_ok']}"
+                        f"s{x['session']} g1={x['g1_invoked']} g4={x['g4']} g4x={x['g4_after_exit']} g3={x['g3']} mem={x['memory_ok']} guid={x['guidance_read_ok']}"
                         for x in s) + (f" ERROR {row.get('harness_error')}" if row.get("harness_error") else "")
                         + (f" STOP {row['stopped']}" if row.get("stopped") else ""), flush=True)
                     if row.get("stopped"):

@@ -1,8 +1,12 @@
 """Drive a real multi-turn session through each agent's own CLI.
 
 Claude keeps one process alive for the whole session (stream-json input), like an open terminal.
-Codex and Cursor run one CLI process per turn and resume the same session id, which is how their
-non-interactive CLIs continue a conversation. Raw events go to a log file and are never printed.
+Codex runs one long-lived `codex app-server` (the JSON-RPC server behind its interactive clients) with
+one thread and a `turn/start` per user turn, so command sessions it starts survive between turns the way
+they do in the Codex app or TUI. Cursor runs its interactive client in a detached tmux pane driven by
+send-keys, because `cursor-agent -p` keeps a turn open until every background command it started has
+exited (the old per-turn `-p` driver stays available with TRACE_E2E_CURSOR_PRINT=1). Raw events go to a
+log file and are never printed.
 """
 from __future__ import annotations
 
@@ -15,6 +19,11 @@ from pathlib import Path
 
 MODELS = {"codex": "gpt-6-luna", "claude": "sonnet", "cursor": "composer-2.5"}
 TURN_TIMEOUT = 600
+# Cursor's CLI may switch itself to a different agent host at interactive startup; pin a versioned
+# cursor-agent binary when TRACE_E2E_CURSOR_BIN is set so every run uses the same client.
+CURSOR_BIN = os.environ.get("TRACE_E2E_CURSOR_BIN", "cursor-agent")
+IDLE_TIMEOUT = 240  # no output at all for this long means the turn stalled
+EXIT_GRACE = 30  # after a turn's result event, how long the CLI gets to exit by itself
 
 
 def _env() -> dict:
@@ -42,14 +51,8 @@ def _session_id(events: list[dict]) -> str | None:
 
 
 def _command(host: str, prompt: str, session: str | None, project: Path, model: str) -> list[str]:
-    if host == "codex":
-        common = ["--json", "-m", model, "-c", 'model_reasoning_effort="low"', "-c", 'approval_policy="never"',
-                  "-c", 'sandbox_mode="danger-full-access"', "--disable", "hooks", "--skip-git-repo-check"]
-        if session:
-            return ["codex", "exec", "resume", session, *common, prompt]
-        return ["codex", "exec", *common, "-C", str(project), prompt]
     if host == "cursor":
-        command = ["cursor-agent", "-p", "--output-format", "stream-json", "--model", model,
+        command = [CURSOR_BIN, "-p", "--output-format", "stream-json", "--model", model,
                    "--force", "--trust", "--approve-mcps", "--workspace", str(project)]
         if session:
             command += ["--resume", session]
@@ -57,33 +60,318 @@ def _command(host: str, prompt: str, session: str | None, project: Path, model: 
     raise ValueError(host)
 
 
-def run_resumed(host: str, project: Path, turns: list[str], log: Path, model: str, tracked: list[int]) -> dict:
-    session = None
-    errors = []
+def _count_results(log: Path, offset: int) -> int:
+    try:
+        with log.open("rb") as handle:
+            handle.seek(offset)
+            return handle.read().count(b'"type":"result"')
+    except OSError:
+        return 0
+
+
+def _cursor_turn(prompt: str, session: str | None, project: Path, log: Path, model: str, tracked: list[int]) -> str:
+    """Run one cursor-agent turn. Returns "", or a short note when the turn stalled or would not exit."""
+    offset = log.stat().st_size if log.exists() else 0
     with log.open("a") as out:
-        for prompt in turns:
-            start = len(_read_events(log))
-            proc = subprocess.Popen(_command(host, prompt, session, project, model), cwd=project, env=_env(),
-                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL,
-                                    start_new_session=True)
-            tracked.append(proc.pid)
+        proc = subprocess.Popen(_command("cursor", prompt, session, project, model), cwd=project, env=_env(),
+                                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL,
+                                start_new_session=True)
+    tracked.append(proc.pid)
+    started = last_activity = time.time()
+    size = offset
+    result_at = None
+    note = ""
+    while proc.poll() is None:
+        time.sleep(1)
+        now = time.time()
+        current = log.stat().st_size
+        if current != size:
+            size, last_activity = current, now
+        if result_at is None and _count_results(log, offset):
+            result_at = now
+        if result_at is not None and now - result_at > EXIT_GRACE:
+            note = "cli did not exit after its result; terminated"
+        elif result_at is None and now - last_activity > IDLE_TIMEOUT:
+            note = f"stalled: no output for {IDLE_TIMEOUT}s"
+        elif now - started > TURN_TIMEOUT:
+            note = f"turn timeout after {TURN_TIMEOUT}s"
+        if note:
+            proc.terminate()  # only the CLI process; what the agent started is judged afterwards
             try:
-                proc.wait(timeout=TURN_TIMEOUT)
+                proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
-                errors.append(f"turn timeout after {TURN_TIMEOUT}s")
                 proc.kill()
                 proc.wait()
-            if proc.returncode:
-                errors.append(f"exit {proc.returncode}")
-            out.flush()
+            break
+    if not note and proc.returncode:
+        note = f"exit {proc.returncode}"
+    return note
+
+
+def run_cursor(project: Path, turns: list[str], log: Path, model: str, tracked: list[int]) -> dict:
+    session = None
+    errors = []
+    for prompt in turns:
+        start = len(_read_events(log))
+        note = _cursor_turn(prompt, session, project, log, model, tracked)
+        if note.startswith("stalled"):
+            # A stalled model stream is a host/API fault, not agent behaviour: retry the same turn once.
+            errors.append(note + "; retried once")
             session = session or _session_id(_read_events(log)[start:])
-            if not session:
-                errors.append("no session id")
-                break
+            note = _cursor_turn(prompt, session, project, log, model, tracked)
+        if note:
+            errors.append(note)
+        session = session or _session_id(_read_events(log)[start:])
+        if not session:
+            errors.append("no session id")
+            break
     return {"session": session, "errors": errors}
 
 
-def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: list[int]) -> dict:
+def _tmux(*args: str) -> str:
+    result = subprocess.run(["tmux", "-L", "trace-e2e", *args], capture_output=True, text=True)
+    return result.stdout
+
+
+class CursorTui:
+    """The interactive cursor-agent in a detached tmux pane, driven by send-keys.
+
+    `cursor-agent -p` keeps a turn open while any background command it started is still running (it waits
+    for the task notification), so servers cannot be left running across turns there. The interactive
+    client ends the turn and keeps the background task, like the Cursor app. A turn is busy while the pane
+    shows "ctrl+c to stop". Tool calls are read afterwards from Cursor's own agent transcript.
+    """
+
+    def __init__(self, project: Path, model: str, tracked: list[int]):
+        import secrets
+        self.name = f"cursor-{secrets.token_hex(3)}"
+        self.project = project
+        self.started = time.time()
+        command = f"{CURSOR_BIN} --model {model} --force --trust --approve-mcps --workspace {project}"
+        _tmux("new-session", "-d", "-s", self.name, "-x", "200", "-y", "60", "-c", str(project), command)
+        pid = _tmux("display-message", "-p", "-t", self.name, "#{pane_pid}").strip()
+        if pid.isdigit():
+            tracked.append(int(pid))
+
+    def pane(self) -> str:
+        return _tmux("capture-pane", "-p", "-t", self.name)
+
+    def alive(self) -> bool:
+        return subprocess.run(["tmux", "-L", "trace-e2e", "has-session", "-t", self.name],
+                              capture_output=True).returncode == 0
+
+    def wait_ready(self, timeout: float = 90) -> bool:
+        end = time.time() + timeout
+        while time.time() < end:
+            if "Plan, search, build anything" in self.pane() or "Add a follow-up" in self.pane():
+                return True
+            time.sleep(1)
+        return False
+
+    def turn(self, prompt: str) -> str:
+        _tmux("send-keys", "-t", self.name, "-l", " ".join(prompt.split()))
+        time.sleep(1)
+        _tmux("send-keys", "-t", self.name, "Enter")
+        started = last_change = time.time()
+        busy_seen = False
+        idle_polls = 0
+        last = ""
+        while True:
+            time.sleep(2)
+            if not self.alive():
+                return "cursor-agent exited"
+            screen = self.pane()
+            now = time.time()
+            if screen != last:
+                last, last_change = screen, now
+            busy = "ctrl+c to stop" in screen
+            busy_seen = busy_seen or busy
+            if not busy and (busy_seen or now - started > 20) and "Add a follow-up" in screen:
+                idle_polls += 1
+                if idle_polls >= 3:
+                    return ""
+            else:
+                idle_polls = 0
+            if now - last_change > IDLE_TIMEOUT:
+                return f"stalled: screen unchanged for {IDLE_TIMEOUT}s"
+            if now - started > TURN_TIMEOUT:
+                return f"turn timeout after {TURN_TIMEOUT}s"
+
+    def transcript(self) -> Path | None:
+        work = self.project.parent.name
+        found = [p for p in Path.home().glob(f".cursor/projects/*{work}*/agent-transcripts/*/*.jsonl")
+                 if p.stat().st_mtime >= self.started - 5]
+        return max(found, key=lambda p: p.stat().st_mtime) if found else None
+
+    def close(self) -> str:
+        _tmux("send-keys", "-t", self.name, "C-c")
+        time.sleep(1)
+        _tmux("send-keys", "-t", self.name, "C-c")
+        for _ in range(20):
+            if not self.alive():
+                return ""
+            time.sleep(1)
+        _tmux("kill-session", "-t", self.name)
+        return "cursor-agent did not quit on ctrl+c; tmux session killed"
+
+
+def run_cursor_tui(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None) -> dict:
+    errors = []
+    tui = CursorTui(project, model, tracked)
+    if not tui.wait_ready():
+        errors.append("cursor-agent never became ready")
+    else:
+        for prompt in turns:
+            note = tui.turn(prompt)
+            if note:
+                errors.append(note)
+                break
+    if before_exit:
+        before_exit()
+    note = tui.close()
+    if note:
+        errors.append(note)
+    transcript = tui.transcript()
+    session = None
+    if transcript:
+        session = transcript.parent.name
+        with log.open("a") as out:
+            out.write(transcript.read_text(errors="replace"))
+    else:
+        errors.append("no Cursor transcript found")
+    return {"session": session, "errors": errors, "driver": "cursor-agent TUI in tmux"}
+
+
+class AppServer:
+    """Minimal JSON-RPC client for `codex app-server` over stdio. Every server line is logged raw."""
+
+    def __init__(self, project: Path, log: Path, tracked: list[int]):
+        command = ["codex", "app-server", "-c", 'model_reasoning_effort="low"', "--disable", "hooks"]
+        self.proc = subprocess.Popen(command, cwd=project, env=_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        tracked.append(self.proc.pid)
+        self.log = log
+        self.next_id = 0
+        self.responses: dict = {}
+        self.completed_turns: list[dict] = []
+        self.last_activity = time.time()
+        self.cond = threading.Condition()
+        self.thread = threading.Thread(target=self._reader, daemon=True)
+        self.thread.start()
+
+    def _send(self, message: dict) -> None:
+        self.proc.stdin.write(json.dumps(message) + "\n")
+        self.proc.stdin.flush()
+
+    def _reader(self) -> None:
+        with self.log.open("a") as out:
+            for line in self.proc.stdout:
+                out.write(line)
+                out.flush()
+                try:
+                    message = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                with self.cond:
+                    self.last_activity = time.time()
+                    if "id" in message and "method" in message:  # a request from the server
+                        self._answer(message)
+                    elif "id" in message:
+                        self.responses[message["id"]] = message
+                    elif message.get("method") == "turn/completed":
+                        self.completed_turns.append(message.get("params") or {})
+                    self.cond.notify_all()
+        with self.cond:
+            self.responses["closed"] = True
+            self.cond.notify_all()
+
+    def _answer(self, request: dict) -> None:
+        # approvalPolicy is "never", so these should not come; answer them like a permissive user would.
+        method = request.get("method", "")
+        if method.endswith("requestApproval"):
+            result = {"decision": "accept"}
+        elif method == "mcpServer/elicitation/request":
+            result = {"action": "accept", "content": {}}
+        else:
+            self._send({"id": request["id"], "error": {"code": -32601, "message": f"unsupported in e2e: {method}"}})
+            return
+        self._send({"id": request["id"], "result": result})
+
+    def request(self, method: str, params: dict, timeout: float = 120) -> dict:
+        with self.cond:
+            self.next_id += 1
+            ident = self.next_id
+        self._send({"id": ident, "method": method, "params": params})
+        with self.cond:
+            if not self.cond.wait_for(lambda: ident in self.responses or "closed" in self.responses, timeout=timeout):
+                raise RuntimeError(f"{method}: no response in {timeout}s")
+            response = self.responses.get(ident)
+        if not response or "error" in response:
+            raise RuntimeError(f"{method}: {(response or {}).get('error', 'server closed')}")
+        return response.get("result") or {}
+
+    def wait_turn(self, count: int) -> str:
+        started = time.time()
+        with self.cond:
+            while len(self.completed_turns) < count:
+                if "closed" in self.responses:
+                    return "app-server exited"
+                now = time.time()
+                if now - self.last_activity > IDLE_TIMEOUT:
+                    return f"stalled: no output for {IDLE_TIMEOUT}s"
+                if now - started > TURN_TIMEOUT:
+                    return f"turn timeout after {TURN_TIMEOUT}s"
+                self.cond.wait(timeout=5)
+        status = (self.completed_turns[count - 1].get("turn") or {}).get("status")
+        return "" if status in (None, "completed") else f"turn status {status}"
+
+    def close(self) -> str:
+        try:
+            self.proc.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+        try:
+            self.proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+            return "app-server did not exit after stdin closed; terminated"
+        self.thread.join(timeout=10)
+        return ""
+
+
+def run_codex(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None) -> dict:
+    errors = []
+    server = AppServer(project, log, tracked)
+    thread_id = None
+    try:
+        server.request("initialize", {"clientInfo": {"name": "trace-e2e", "title": "Trace e2e", "version": "1"}})
+        server._send({"method": "initialized"})
+        thread = server.request("thread/start", {"cwd": str(project), "model": model, "approvalPolicy": "never",
+                                                 "sandbox": "danger-full-access"})
+        thread_id = (thread.get("thread") or {}).get("id")
+        for index, prompt in enumerate(turns, 1):
+            server.request("turn/start", {"threadId": thread_id, "input": [{"type": "text", "text": prompt}],
+                                          "effort": "low"})
+            note = server.wait_turn(index)
+            if note:
+                errors.append(note)
+                break
+        if before_exit:
+            before_exit()
+    except (RuntimeError, BrokenPipeError, OSError) as exc:
+        errors.append(str(exc)[:200])
+    note = server.close()
+    if note:
+        errors.append(note)
+    return {"session": thread_id, "errors": errors}
+
+
+def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: list[int], before_exit=None) -> dict:
     command = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--model", model, "--settings", json.dumps({"disableAllHooks": True}), "--dangerously-skip-permissions"]
     errors = []
@@ -125,6 +413,8 @@ def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: 
             if not lock.wait_for(lambda: results >= index, timeout=TURN_TIMEOUT):
                 errors.append(f"turn timeout after {TURN_TIMEOUT}s")
                 break
+    if before_exit:
+        before_exit()
     try:
         proc.stdin.close()
     except BrokenPipeError:
@@ -139,13 +429,22 @@ def run_claude(project: Path, turns: list[str], log: Path, model: str, tracked: 
     return {"session": _session_id(_read_events(log)), "errors": errors}
 
 
-def run_session(host: str, project: Path, turns: list[str], log: Path, tracked: list[int], model: str | None = None) -> dict:
+def run_session(host: str, project: Path, turns: list[str], log: Path, tracked: list[int], model: str | None = None,
+                before_exit=None) -> dict:
+    """Run the session. before_exit, if given, is called after the last turn while the agent is still open
+    (Claude and Codex); for Cursor every turn's CLI has already exited, so it is called at the end."""
     model = model or MODELS[host]
     started = time.time()
     if host == "claude":
-        result = run_claude(project, turns, log, model, tracked)
+        result = run_claude(project, turns, log, model, tracked, before_exit)
+    elif host == "codex":
+        result = run_codex(project, turns, log, model, tracked, before_exit)
+    elif os.environ.get("TRACE_E2E_CURSOR_PRINT"):  # the old per-turn -p driver, for comparison
+        result = run_cursor(project, turns, log, model, tracked)
+        if before_exit:
+            before_exit()
     else:
-        result = run_resumed(host, project, turns, log, model, tracked)
+        result = run_cursor_tui(project, turns, log, model, tracked, before_exit)
     result["seconds"] = round(time.time() - started)
     result["model"] = model
     return result

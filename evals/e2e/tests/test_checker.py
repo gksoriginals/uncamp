@@ -1,4 +1,5 @@
 import http.server
+import json
 import sys
 import tempfile
 import threading
@@ -149,9 +150,25 @@ class StateTests(unittest.TestCase):
             memory = Path(tmp) / ".trace" / "memory"
             memory.mkdir(parents=True)
             (memory / "a.md").write_text("sources:\n- file: package.json\n")
-            self.assertEqual(checker.memory_state(Path(tmp)), {"files": 1, "user_confirmed": False})
-            (memory / "b.md").write_text("sources:\n- user: leave it running\n")
-            self.assertTrue(checker.memory_state(Path(tmp))["user_confirmed"])
+            self.assertEqual(checker.memory_state(Path(tmp)), {"files": 1, "user_confirmed": False, "entries": [], "decisions": []})
+            (memory / "b.md").write_text("recommendation: keep: the user asked\nsources:\n- user: leave it running\n")
+            state = checker.memory_state(Path(tmp))
+            self.assertTrue(state["user_confirmed"])
+            self.assertEqual(state["entries"], ["b.md: keep: the user asked"])
+
+    def test_session_decisions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sessions = Path(tmp) / ".trace" / "sessions"
+            sessions.mkdir(parents=True)
+            (sessions / "s.workloads.json").write_text(json.dumps({"workloads": [
+                {"pid": 5, "kind": "dev server", "decision": {"outcome": "stop"}}, {"pid": 6, "kind": "watcher"}]}))
+            self.assertEqual(checker.session_decisions(Path(tmp)), [
+                {"pid": 5, "kind": "dev server", "decision": "stop"}, {"pid": 6, "kind": "watcher", "decision": None}])
+
+    def test_app_server_tokens(self):
+        events = [{"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"total": {"inputTokens": 7, "outputTokens": 3}}}},
+                  {"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"total": {"inputTokens": 20, "outputTokens": 5}}}}]
+        self.assertEqual(checker.host_tokens(events), 25)
 
     def test_tree_digest_skips_heavy_dirs(self):
         with tempfile.TemporaryDirectory() as tmp:

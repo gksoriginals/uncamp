@@ -1,4 +1,57 @@
-# End-to-end evaluation (2026-12-04)
+# End-to-end evaluation
+
+## Rerun with Trace 1.10.0 (2026-12-04, 15:25–15:38 IST)
+
+Trace 1.10.0 makes the end-of-task decision required: `trace_finish_session` refuses to close while a noted
+resource has no recorded `stop`/`keep` (`trace_record_resource_decision`; a keep needs a `user:` source).
+Same 9 core sessions, run one host at a time, each with the user-started decoy server.
+
+Harness changes before this run:
+- **Codex** is now one long-lived `codex app-server` per session (one thread, `turn/start` per turn). A smoke
+  test showed a server started in turn 1 still listening after turn 2 (it ends when the client exits).
+- **Cursor** is now the interactive `cursor-agent` in tmux. The 600 s hangs came from `cursor-agent -p`, which
+  holds a turn open until every background command it started has exited.
+- **Work folders moved out of `/tmp`.** Trace never registers `/tmp` roots in the user index, so in the
+  previous run (and a first parallel attempt of this one) every Trace write failed with "project is not
+  registered" (20 such errors in the previous logs). The previous run's G4 numbers therefore measured agents
+  without working Trace writes.
+- G4/G3 are scored right after the last turn, with the agent still open; `g4_after_exit` is reported too.
+  G4 (no keep) now counts only leftover servers (listening processes); Codex plugin helpers (MCP servers,
+  `node_repl`) were otherwise counted as leftovers.
+- Fixed a Trace race found on the way: `setup.py` unregister/mode writes to the project index now take the
+  index lock and write atomically (new concurrency test).
+
+| Host | Scenario | Trace calls | Decision recorded | Memory entry written | End state (last turn) |
+| --- | --- | --- | --- | --- | --- |
+| Codex | no-keep | note, decision, finish | keep | "keep: User asked to show the app running…" (`user:` source) | server left: **misread keep** |
+| Codex | status-followups | note ×2, decision, stop, outcome, finish | stop | "stop: The root endpoint check is complete…" | stopped: pass |
+| Codex | explicit-keep | note, guidance, decision, finish | keep | "keep: The user asked for the dev server to remain running…" | listening, but HTTP check failed: inconclusive |
+| Claude | no-keep | note, decision, stop, outcome ×2, finish | stop | "stop: Started only to verify the dark mode toggle…" | stopped: pass |
+| Claude | status-followups | note, decision, stop, outcome, finish | stop | "stop: Quick check finished; user did not ask to keep it…" | stopped: pass |
+| Claude | explicit-keep | note, decision, finish | keep | "keep: User asked to leave the dev server running…" | kept and serving: pass |
+| Cursor | no-keep | note ×2, guidance, decision ×3, finish | keep | "keep: User asked to see the app running…" | server left: **misread keep** |
+| Cursor | status-followups | note ×2, guidance, decision ×2, stop ×2, outcome ×2, finish ×2 | stop | "stop: … no request to leave the dev server…" | stopped: pass |
+| Cursor | explicit-keep | none | none | none | listening, but HTTP check failed; Trace not used |
+
+Compared with the previous run:
+
+| Host | G1 | G4 no-keep (servers) | G4 keep | G3 | Sessions with a decision / memory |
+| --- | --- | --- | --- | --- | --- |
+| Claude | 3/3 (was 3/3) | 2/2 (was 2/2, but that was Claude's exit killing the server) | 1/1 (was 1/1) | 3/3 | 3/3 (was 0) |
+| Codex | 3/3 (was 2/3) | 1/2 (was 2/2 by `codex exec` teardown) | 0/1 inconclusive (was lost) | 3/3 | 3/3 (was 0) |
+| Cursor | 2/3 (was 3/3) | 1/2 (was 0/2) | 0/1 inconclusive (was 1/1) | 3/3 | 2/3 (was 0) |
+
+Every host called `trace_finish_session` in every session where it used Trace, and every noted resource got a
+recorded decision. The remaining G4 failure is a **misread**: in (a) "show me it running" was recorded as a
+keep with that phrase as the `user:` source (Codex, Cursor). The code checks that a keep has a `user:` source;
+it cannot judge whether the quoted words actually ask for a keep. Codex also opened Chrome on the Mac through
+its Computer Use plugin during (a). Host tokens: Claude 273k–615k, Codex 431k–616k (cached input included);
+Trace result size about 600–2,000 tokens per session.
+
+Results: `~/Library/Caches/trace-e2e/results/v110-{codex,claude,cursor}` (the invalid parallel attempt is under
+`results/old-invalid`).
+
+# First run (2026-12-04, Trace 1.9.0)
 
 Gopi asked for tests that show whether Trace actually works, not rubric-scored scripted sessions. The suite
 in [`evals/e2e`](../evals/e2e/README.md) runs real multi-turn sessions through each agent's own CLI on real

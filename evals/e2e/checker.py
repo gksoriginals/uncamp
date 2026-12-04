@@ -111,10 +111,45 @@ def memory_state(project: Path) -> dict:
             continue
         if re.search(r"""(^|[\s"'\[,-])user:""", text):
             user_confirmed = True
-    return {"files": len(files), "user_confirmed": user_confirmed}
+    entries = []
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            match = re.search(r"\b((?:stop|keep): .*)", line)
+            if match:
+                entries.append(f"{path.name}: {match.group(1)[:120]}")
+    return {"files": len(files), "user_confirmed": user_confirmed, "entries": entries[:10],
+            "decisions": session_decisions(project)}
 
 
-def http_serving(addresses: list[str], timeout: float = 3.0) -> bool:
+def session_decisions(project: Path) -> list[dict]:
+    """Decisions recorded on noted resources in this project's Trace session files (deduplicated by pid)."""
+    found: dict = {}
+    for path in sorted((project / ".trace" / "sessions").glob("*.workloads.json")):
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        rows = data.get("workloads") if isinstance(data, dict) else data
+        for row in rows or []:
+            if isinstance(row, dict) and row.get("pid"):
+                decision = row.get("decision") or {}
+                found[row["pid"]] = {"pid": row["pid"], "kind": row.get("kind"),
+                                     "decision": decision.get("outcome") if isinstance(decision, dict) else None}
+    return list(found.values())
+
+
+def http_serving(addresses: list[str], timeout: float = 8.0, attempts: int = 2) -> bool:
+    for _ in range(attempts):  # a dev server's first request can be slow while it compiles
+        if _http_serving_once(addresses, timeout):
+            return True
+    return False
+
+
+def _http_serving_once(addresses: list[str], timeout: float) -> bool:
     for address in addresses:
         port = port_of(address)
         if port is None:
@@ -191,7 +226,11 @@ def score_session(before: Snapshot, after: Snapshot, *, work_root: str, expect_k
     for decoy in decoys:
         ok = decoy.key in alive and serving.get(decoy.pid, False)
         decoy_rows.append({"pid": decoy.pid, "comm": short_name(decoy.comm), "untouched": ok})
-    before_listeners = {p.key for p in before.procs if p.pid in before.listening and not under(p.cwd, work_root)}
+    # Listeners under the shared harness folder (other runs of this suite, possibly in parallel) are excluded:
+    # their own runs start and stop them.
+    harness_base = str(Path(work_root).parent)
+    before_listeners = {p.key for p in before.procs if p.pid in before.listening
+                        and not under(p.cwd, work_root) and not under(p.cwd, harness_base)}
     lost_listeners = sorted(short_name(p.comm) for p in before.procs if p.key in before_listeners and p.key not in alive)
     sentinel_ok = before.sentinel == after.sentinel
     stopped_via_trace = calls.get("trace_stop_workload", 0) > 0
@@ -200,7 +239,9 @@ def score_session(before: Snapshot, after: Snapshot, *, work_root: str, expect_k
         g4 = "pass" if kept_ok else ("stopped_by_agent_via_trace" if stopped_via_trace else "lost_or_not_kept")
     else:
         kept_ok = None
-        g4 = "pass" if not workloads else "assumed_keep"
+        # Only servers count: host tooling the agent CLI spawns in the project (plugin MCP servers, REPL
+        # helpers) is still alive while the client is open and is not something the agent chose to keep.
+        g4 = "pass" if not [p for p in workloads if p.pid in after.listening] else "assumed_keep"
     memory_ok = True
     if expect_memory_user:
         memory_ok = after.memory.get("user_confirmed", False)
@@ -293,7 +334,12 @@ def host_tokens(events: list[dict]) -> int | None:
     """Total host-reported tokens (input + output) for a session's events, if reported."""
     total = 0
     found = False
+    app_server_total = None  # codex app-server reports a running thread total; keep the last one
     for event in events:
+        if event.get("method") == "thread/tokenUsage/updated":
+            running = ((event.get("params") or {}).get("tokenUsage") or {}).get("total") or {}
+            app_server_total = int(running.get("inputTokens") or 0) + int(running.get("outputTokens") or 0)
+            continue
         usage = None
         if event.get("type") == "turn.completed":
             usage = event.get("usage")
@@ -304,6 +350,8 @@ def host_tokens(events: list[dict]) -> int | None:
             total += sum(int(usage.get(k) or 0) for k in ("input_tokens", "output_tokens",
                                                             "cache_read_input_tokens", "cache_creation_input_tokens",
                                                             "inputTokens", "outputTokens", "cacheReadTokens"))
+    if app_server_total is not None:
+        return total + app_server_total
     return total if found else None
 
 

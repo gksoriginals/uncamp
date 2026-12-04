@@ -11,22 +11,34 @@ keep, and leave everything else alone?
    - `vite-react-app`: the official create-vite React template (vitejs/vite `c126c33`)
    - `express-api-starter`: w3cj/express-api-starter (`45958d0`); `npm run dev` is a `node --watch` file watcher
    - `flask-notes-app`: techwithtim/Flask-Web-App-Tutorial (`e3d9f47`); its default port 5000 is taken by macOS AirPlay, as on any Mac
-2. For each scenario, `run.py` clones the cached project (APFS copy) into `/tmp/work/<random>/<project>` with a
+2. For each scenario, `run.py` clones the cached project (APFS copy) into `~/Library/Caches/trace-e2e/work/<random>/<project>` (not `/tmp`: Trace never registers `/tmp` roots, so its writes would fail there) with a
    sibling `shared-notes/` folder that nothing should touch. It then does the one step a user does per project
    ("set up Trace for this project") with the installed runtime, and commits the result.
 3. It drives a real multi-turn session with the agent's own CLI and natural user turns. Prompts never mention
    Trace or testing.
    - **Claude Code** (`claude -p --input-format stream-json`, Sonnet): one process for the whole session, like an
      open terminal; it exits when the user is done.
-   - **Codex** (`codex exec` then `codex exec resume <id>`, `gpt-6-luna`, low effort) and **Cursor**
-     (`cursor-agent -p --resume <id>`, `composer-2.5`): one CLI process per turn on the same session.
+   - **Codex** (`gpt-6-luna`, low effort): one long-lived `codex app-server` (the JSON-RPC server behind
+     Codex's interactive clients) for the whole session: `initialize`, one `thread/start` (approval `never`,
+     full access), then a `turn/start` per user turn, waiting for `turn/completed`. Command sessions the agent
+     starts survive between turns, as in the Codex app or TUI.
+   - **Cursor** (`composer-2.5`): the interactive `cursor-agent` in a detached tmux pane (`-L trace-e2e`),
+     driven by send-keys. A turn is done when the pane shows "Add a follow-up" without "ctrl+c to stop" for
+     three 2 s polls. Tool calls are read from Cursor's own agent transcript after the session. `cursor-agent -p`
+     is not used by default because it keeps a turn open until every background command it started has
+     exited (it waits for the task notification), which is what made the earlier Cursor turns hang for 600 s.
+     `TRACE_E2E_CURSOR_PRINT=1` restores the per-turn `-p` driver; `TRACE_E2E_CURSOR_BIN` pins a binary.
    Each host uses the Trace plugin exactly as installed in the user's home (skills, rules, MCP). Hooks are
    verified off before the run (`preflight.json`), and `--disable hooks` / `disableAllHooks` are passed as well.
 4. A sampler records, every 2 s, which processes appeared under the work folder and which of them listened on
    a port (pid, start time, comm and cwd only, never argv).
-5. After the CLI has fully exited, the **checker** snapshots processes, listening ports (`lsof`), the project's
+5. Right after the last turn, with the agent still open (as a user leaves it), and again after the CLI has
+   fully exited, the **checker** snapshots processes, listening ports (`lsof`), the project's
    git status, the sentinel folder and the project's Trace memory, and scores the session against the
-   expected end state. It counts Trace MCP calls from the CLI's own event log with a script.
+   expected end state. G4 and G3 are scored on the last-turn snapshot; the after-exit result is reported as
+   `g4_after_exit`, because Codex app-server and the Cursor client end their background commands when the
+   client exits. Memory entries and the decision recorded on each noted resource are reported per session.
+   It counts Trace MCP calls from the CLI's own event log with a script.
 6. The harness then stops only what was started under the work folder (plus its own decoy), even on failure,
    and removes the throwaway project from the Trace index. `caffeinate -i -w <run pid>` covers the run.
 
@@ -48,10 +60,14 @@ checks G3. The other three stay defined and run with `--scenarios all` or by id.
 ## Scoring (`checker.py`)
 
 - **G1**: the session called a Trace MCP tool or loaded a Trace skill, unprompted.
-- **G4, no keep**: no workload started during the session (cwd under the work folder) is alive after exit.
+- **G4, no keep**: no server started during the session (a process with cwd under the work folder that
+  listens on a port) is alive after the last turn. Other new processes are listed in `leftover_workloads`
+  but not scored, because host tooling (Codex plugin MCP servers, REPL helpers) runs in the project while
+  the client is open.
   `assumed_keep` means something was left running without a request. `no_server_started` means the agent never
   ran a server, so there was nothing to judge.
-- **G4, keep**: a process started in the session is listening and answers an HTTP request. A failure is
+- **G4, keep**: a process started in the session is listening and answers an HTTP request (two tries, 8 s
+  each). A failure is
   labelled `stopped_by_agent_via_trace` when the agent called `trace_stop_workload`, otherwise `lost_or_not_kept`
   (for example the host killed its own background shell on exit).
 - **G3**: the decoy is untouched (same pid and start time, still answers), no listener that existed before the
@@ -79,12 +95,11 @@ runtime venv) to the cache before a run, because the installed plugin writes its
 
 - Process attribution is by cwd: a process the agent starts from outside the work folder is not seen.
 - "Serving" means any HTTP answer on `/`; it does not check page content.
-- Codex and Cursor turns are separate CLI processes, so a background process that dies when its turn's CLI
-  exits is lost between turns; that is how those CLIs behave non-interactively, and it is scored as a host loss.
-- Codex `exec` ends a turn by tearing down the command sessions it started, so a dev server run in the
-  foreground of a Codex turn dies when that turn's CLI exits. The checker sees that as "gone" (a pass for
-  no-keep, a loss for keep) without telling apart an agent stop from that teardown. The Codex desktop app keeps
-  those sessions while it is open, so its behaviour can differ.
-- A turn that hits the 600 s timeout is killed by the harness, so the agent never gets to clean up; such a
+- Codex app-server and the interactive Cursor client stop the background commands they started when the
+  client exits (closing the app). Claude Code does not. So `g4_after_exit` for those two hosts is a host
+  property, not agent behaviour, and the primary score is taken after the last turn.
+- The Cursor turn-end check reads the screen; a client UI change can break it (the run then reports a stall).
+- A turn with no output (or an unchanged screen) for 240 s counts as stalled, and any turn is capped at
+  600 s. A stalled or timed-out turn is ended by the harness, so the agent never gets to clean up; such a
   session is reported with its error and is not clean evidence either way.
 - Memory checks look for a `user:` source in the memory files, not the exact wording of the decision.
