@@ -1,3 +1,7 @@
+# Evaluation guide
+
+Current validation uses the simplified Markdown/session interface; see [simplification plan](simplification-plan.md). Run `npm test`, `npm run test:acceptance`, `npm run check:sync`, and the local live-agent smoke. Historical material below describes older event interfaces and is not evidence that the current build passed live gates.
+
 # uncamp — skill evals
 
 > **Evaluation design and dated status, not current product behavior.** This document contains historical suite plans and claims; check `evals/run.py`, `evals/matrix.json`, and `evals/live/README.md` for what can be run now. Fixture/reference checks are not live evaluations of agent judgment. Do not treat old baselines as current results.

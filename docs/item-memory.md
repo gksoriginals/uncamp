@@ -1,47 +1,23 @@
 # Project resource guidance
 
-uncamp stores project-specific resource guidance as the shared source of truth for configured coding agents. Agents bring project and resource knowledge; uncamp records reusable, evidence-backed recommendations for situations where that project has a useful procedure.
+Guidance is ordinary Markdown in `.uncamp/memory/<resource-name>.md`:
 
-## Data model
+```markdown
+# Postgres — compose service `db`
 
-Each current `item_instruction` identifies one exact resource in `what` and contains one or more `recommendations`:
+## When finishing a task that started the database
 
-```json
-{
-  "schema_version": 2,
-  "event_id": "guidance-...",
-  "event_type": "item_instruction",
-  "what": {
-    "id": "stable-project-resource-id",
-    "name": "Readable resource name",
-    "kind": "Project-specific descriptive kind",
-    "location": "/exact/project/resource/location"
-  },
-  "recommendations": [{
-    "situation": "When this applies",
-    "recommendation": "What the agent should consider doing",
-    "scope": "Exact project/resource scope",
-    "conditions": ["Required conditions"],
-    "rechecks": ["Facts to check now"],
-    "evidence": "Why this recommendation is supported",
-    "sources": ["path/to/source", "user instruction or evidence id"]
-  }],
-  "claim": "observed | inferred | verified",
-  "agent": {"harness": "codex", "session_id": "..."},
-  "project": {"id": "...", "consumers": []},
-  "created": {"at": "...", "source": "observed | inferred | discovered"},
-  "correction_of": null
-}
+Leave it running between sessions.
+
+The user explicitly said: “Keep postgres running, I use it across sessions.”
+This applies to service `db` in this project's `compose.yaml`.
+Recheck that it still serves that role.
 ```
 
-A resource can have multiple situations and different recommendations. Every recommendation states its scope, conditions, current rechecks, evidence, and source references. There is no global action string or free-form `why` body on guidance records. Verified cleanup or setup outcomes remain separate event types with their own event schemas.
+Use multiple situation headings when needed. Write important scope, conditions, sources and procedures naturally; do not manufacture metadata. A routine task decision is session state, not automatically a reusable note.
 
-## Write and use
+`uncamp_list_memory` returns filenames, titles and situation headings. The agent selects and reads relevant notes using `uncamp_read_memory`, then verifies current identity and conditions. `uncamp_note_resource` returns the same catalogue to make saved guidance discoverable without heuristic matching.
 
-Research from project files, live evidence, user direction, and relevant primary documentation. Save only reusable project-specific learning. Use `uncamp_record_project_guidance`; retrieve the current record first and pass its `event_id` as `base_event_id` when revising. A stale revision is rejected and must be reconciled against the latest record.
+`uncamp_write_memory` takes the filename, Markdown and `expected_hash` (omitted for creation, current read hash for revision). Collision and stale writes fail. Atomic updates snapshot the previous text under `.history/<name>/<hash>.md`. `uncamp_read_memory` lists available revision hashes and can read an exact `revision_hash`. There is no event log or correction graph. Natural-language user confirmations remain in the text; timestamps do not establish authority.
 
-Use `uncamp_get_project_guidance` to retrieve candidates. The agent decides which situation applies after checking resource identity, scope, conditions, and fresh evidence. A search miss means inspect project sources and reason independently. Recommendations never grant permission. Current user direction and project safety rules take priority.
-
-Record a completed change separately with `uncamp_record_verified_outcome`; it is a receipt, not a new recurring instruction. Revise guidance when evidence, scope, conditions, or user direction changes. A new session alone is not a reason to revise it.
-
-Coding agents read and write these records only through uncamp MCP. A per-resource end-of-task decision (stop, keep, or leave alone) is an ordinary guidance item; a keep counts only when its sources include the user's own words (`user: ...`).
+User corrections update the relevant situation. Recommendations never authorize disk retirement. Forgetting and clearing use exact-path inspected fingerprints and explicit approval through the shared Trash tool. Revisions require their own exact scope or clearing the entire approved memory directory. Existing legacy files are not interpreted or migrated.

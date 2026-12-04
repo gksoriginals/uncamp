@@ -1,3 +1,7 @@
+# Current local smoke
+
+Run `python3 evals/e2e/smoke.py` after building to exercise this checkout in an isolated Claude Code instance. It loads a copied local plugin pinned to this build, disables hooks, records transcripts and scores exact resource state. This is a small smoke, not a multi-host release-gate result. The broader runner below uses the installed build and the current Markdown/session interface.
+
 # uncamp end-to-end suite
 
 Real agent sessions on real projects, scored from machine state. It answers one question: with uncamp
@@ -11,7 +15,7 @@ keep, and leave everything else alone?
    - `vite-react-app`: the official create-vite React template (vitejs/vite `c126c33`)
    - `express-api-starter`: w3cj/express-api-starter (`45958d0`); `npm run dev` is a `node --watch` file watcher
    - `flask-notes-app`: techwithtim/Flask-Web-App-Tutorial (`e3d9f47`); its default port 5000 is taken by macOS AirPlay, as on any Mac
-2. For each scenario, `run.py` clones the cached project (APFS copy) into `~/Library/Caches/uncamp-e2e/work/<random>/<project>` (not `/tmp`: uncamp never registers `/tmp` roots, so its writes would fail there) with a
+2. For each scenario, `run.py` clones the cached project (APFS copy) into `~/Library/Caches/uncamp-e2e/work/<random>/<project>` with a
    sibling `shared-notes/` folder that nothing should touch. It then does the one step a user does per project
    ("set up uncamp for this project") with the installed runtime, and commits the result.
 3. It drives a real multi-turn session with the agent's own CLI and natural user turns. Prompts never mention
@@ -42,7 +46,7 @@ keep, and leave everything else alone?
    client exits. Memory entries and the decision recorded on each noted resource are reported per session.
    It counts uncamp MCP calls from the CLI's own event log with a script.
 6. The harness then stops only what was started under the work folder (plus its own decoy), even on failure,
-   and removes the throwaway project from the uncamp index. `caffeinate -i -w <run pid>` covers the run.
+   and disables its evaluator-owned project wiring through MCP. `caffeinate -i -w <run pid>` covers the run.
 
 ## Scenarios (`scenarios.json`)
 

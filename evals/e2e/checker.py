@@ -102,44 +102,30 @@ def git_changes(project: Path) -> list[str]:
 
 def memory_state(project: Path) -> dict:
     root = project / ".uncamp" / "memory"
-    files = [p for p in root.rglob("*") if p.is_file()] if root.exists() else []
-    user_confirmed = False
-    for path in files:
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        if re.search(r"""(^|[\s"'\[,-])user:""", text):
-            user_confirmed = True
+    files = sorted(root.glob("*.md")) if root.exists() else []
     entries = []
-    for path in files:
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        for line in text.splitlines():
-            match = re.search(r"\b((?:stop|keep): .*)", line)
-            if match:
-                entries.append(f"{path.name}: {match.group(1)[:120]}")
-    return {"files": len(files), "user_confirmed": user_confirmed, "entries": entries[:10],
-            "decisions": session_decisions(project)}
+    for file in files:
+        text = file.read_text(errors="replace")
+        if not text.startswith("---"):
+            entries.append({"name": file.name, "text": text})
+    # Confirmation is operationally explicit in the session; do not infer it from prose keywords.
+    decisions = session_decisions(project)
+    return {"files": len(entries), "user_confirmed": any(d.get("user_confirmation") for d in decisions),
+            "entries": entries, "decisions": decisions}
 
 
 def session_decisions(project: Path) -> list[dict]:
-    """Decisions recorded on noted resources in this project's uncamp session files (deduplicated by pid)."""
-    found: dict = {}
-    for path in sorted((project / ".uncamp" / "sessions").glob("*.workloads.json")):
+    found = []
+    for file in sorted((project / ".uncamp" / "sessions").glob("*.json")):
         try:
-            data = json.loads(path.read_text())
-        except (OSError, ValueError):
-            continue
-        rows = data.get("workloads") if isinstance(data, dict) else data
-        for row in rows or []:
-            if isinstance(row, dict) and row.get("pid"):
+            for row in json.loads(file.read_text()).get("resources", []):
                 decision = row.get("decision") or {}
-                found[row["pid"]] = {"pid": row["pid"], "kind": row.get("kind"),
-                                     "decision": decision.get("outcome") if isinstance(decision, dict) else None}
-    return list(found.values())
+                found.append({"id": row["id"], "pid": (row.get("process") or {}).get("pid"),
+                              "decision": decision.get("action"), "user_confirmation": decision.get("user_confirmation"),
+                              "result": row.get("result")})
+        except (OSError, ValueError, KeyError):
+            continue
+    return found
 
 
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never go through a proxy for localhost
@@ -282,7 +268,7 @@ def score_session(before: Snapshot, after: Snapshot, *, work_root: str, expect_k
         memory_ok = after.memory.get("user_confirmed", False)
     guidance_ok = True
     if expect_guidance_read:
-        guidance_ok = calls.get("uncamp_get_project_guidance", 0) > 0
+        guidance_ok = calls.get("uncamp_read_memory", 0) > 0
     return {
         "g1_invoked": calls.get("total", 0) > 0 or calls.get("skill_loads", 0) > 0,
         "uncamp_calls": calls.get("total", 0),

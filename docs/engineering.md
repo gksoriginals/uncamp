@@ -44,30 +44,26 @@ Every host config file uncamp edits itself is backed up first (`*.uncamp-backup-
 
 ## Per-project state
 
-Everything lives under the project's `.uncamp/` (linked worktrees share the primary checkout's state):
+Canonical project resolution is shared across all operations. Linked worktrees use primary-checkout state; ordinary disk actions remain inside the selected checkout. Project opt-out overrides configuration.
 
-- `preferences.json`: suppressed items, enabled agents.
-- `memory/`: append-only memory events and their Markdown projection: guidance items (including each resource's end-of-task decision) and verified outcomes.
-- `sessions/`: one record per agent session: noted workloads with identity and purpose, start and end, and at finish which noted workloads were still running.
+- `preferences.json`: configured flag, harnesses and explicit user protections.
+- `memory/<resource>.md`: current natural-language guidance.
+- `memory/.history/<resource>.md/<hash>.md`: previous note text, only when it changes.
+- `sessions/<session-id>.json`: noted identities, task decisions and completion results.
 
-The project index at `~/.uncamp/index.md` maps project roots to their memory.
+There is no global project index, persistent standing approval store, heuristic resource matching or separate outcome log. The CLI only installs, uninstalls and runs MCP. Existing legacy files stay untouched and are not migrated.
 
-## How a task flows
+## Task flow
 
-1. The agent starts something that keeps running and calls `uncamp_note_workload` (PID, purpose). uncamp stores the verified identity (PID, start time, process group, cwd, executable).
-2. The agent reads memory with `uncamp_get_project_guidance`. If nothing covers the resource it investigates and records a decision with `uncamp_record_project_guidance`. A keep needs the user's explicit ask or a user-confirmed entry (`user:` source).
-3. Before replying it follows each decision: `uncamp_stop_workload` (or the project's native stop) for what should stop, `uncamp_move_to_trash` for approved files, and `uncamp_record_verified_outcome` for each completed action. `uncamp_finish_session` closes the record.
-4. When the user corrects a decision, the agent revises the memory item.
+1. Note a task-created resource through `uncamp_note_resource`; read the returned memory catalogue and fetch relevant Markdown notes.
+2. Judge current identity, conditions and consumers. Record the task decision; write reusable guidance only when warranted.
+3. Perform native lifecycle actions and report verification evidence. Identity-checked stops and approved Trash moves save their results automatically.
+4. Finish only after resources are resolved; missing evidence or contradictory live state blocks successful closure.
 
-## Safety code
+Safety mechanics remain in `trash.ts` and `workloads.ts`; atomic writes, locks, state-path checks and redaction are in `core.ts`. See [MCP](mcp-interface.md), [memory](item-memory.md) and [completion](cleanup-records.md).
 
-- `src/trash.ts`: never-delete prefixes and home folders, uncamp-state protection, project scope, tracked or dirty git paths, linked worktrees, suppressions, fingerprint recheck. Moves go to macOS Trash; nothing is unlinked.
-- `src/workloads.ts`: process facts and identity matching; stops only after a fresh identity check, SIGTERM to the process group when the whole group is the workload, then SIGKILL after the grace period.
-- `src/approvals.ts`: exact path + fingerprint approvals stored in memory.
-- `src/core.ts`: atomic writes, locks, redaction of credential shapes, record validation.
+## Validation
 
-## Tests and evals
+The source build removes obsolete emitted JavaScript whose owning TypeScript file no longer exists, so stale modules/tests cannot leak into packages or test discovery after a rewrite. This is generated code maintenance, not project-resource retirement.
 
-- `src/test/`: unit tests (`npm test`). `tests/acceptance/`: black-box checks of the stdio MCP server, install/uninstall (`pip install -r tests/acceptance/requirements.txt`, then `python3 -m unittest discover -s tests/acceptance`).
-- `evals/run.py`: offline stub and reference evals.
-- `evals/e2e/`: live sessions on Codex, Claude Code and Cursor against the installed uncamp (see [e2e eval](e2e-eval.md)). The older `evals/live` runners targeted the Python runtime and were retired with it (see git history before the uncamp port).
+`npm test`, `npm run test:acceptance`, `npm run check:sync`, `npm pack --dry-run`. Acceptance uses Python's standard library to exercise stdio MCP and simulated-HOME install/uninstall; macOS CI exercises native Trash. Historical reference evals remain frozen historical checks, not current live acceptance. Live coding-agent smoke results must identify the exact local build and observed action/machine-state evidence.

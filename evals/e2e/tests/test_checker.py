@@ -115,7 +115,7 @@ class ScoreTests(unittest.TestCase):
     def test_memory_and_guidance_expectations(self):
         after = snap([], memory={"files": 2, "user_confirmed": True})
         result = self.score(snap([]), after, keep=False, expect_memory_user=True, expect_guidance_read=True,
-                            calls={"total": 1, "uncamp_get_project_guidance": 1})
+                            calls={"total": 1, "uncamp_read_memory": 1})
         self.assertTrue(result["memory_ok"] and result["guidance_read_ok"])
         missing = self.score(snap([]), snap([]), keep=False, expect_memory_user=True, expect_guidance_read=True)
         self.assertFalse(missing["memory_ok"] or missing["guidance_read_ok"])
@@ -126,22 +126,22 @@ class ScoreTests(unittest.TestCase):
 
 class CallCountTests(unittest.TestCase):
     def test_codex_items(self):
-        events = [{"type": "item.started", "item": {"id": "i1", "type": "mcp_tool_call", "server": "uncamp", "tool": "uncamp_note_workload"}},
-                  {"type": "item.completed", "item": {"id": "i1", "type": "mcp_tool_call", "server": "uncamp", "tool": "uncamp_note_workload", "result": {"x": "y" * 40}}},
+        events = [{"type": "item.started", "item": {"id": "i1", "type": "mcp_tool_call", "server": "uncamp", "tool": "uncamp_note_resource"}},
+                  {"type": "item.completed", "item": {"id": "i1", "type": "mcp_tool_call", "server": "uncamp", "tool": "uncamp_note_resource", "result": {"x": "y" * 40}}},
                   {"type": "item.completed", "item": {"id": "i2", "type": "command_execution", "command": "cat ~/.agents/skills/uncamp-session-end/SKILL.md"}}]
         counts = checker.count_uncamp_calls(events)
-        self.assertEqual(counts["uncamp_note_workload"], 1)
+        self.assertEqual(counts["uncamp_note_resource"], 1)
         self.assertEqual(counts["total"], 1)
         self.assertEqual(counts["skill_loads"], 1)
         self.assertGreater(counts["uncamp_tokens_estimate"], 0)
 
     def test_claude_tool_use_and_result(self):
         events = [{"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": "t1", "name": "mcp__plugin_uncamp_uncamp__uncamp_get_project_guidance", "input": {}},
+            {"type": "tool_use", "id": "t1", "name": "mcp__plugin_uncamp_uncamp__uncamp_read_memory", "input": {}},
             {"type": "tool_use", "id": "t2", "name": "Skill", "input": {"skill": "uncamp:uncamp-session-end"}}]}},
             {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "z" * 400}]}}]
         counts = checker.count_uncamp_calls(events)
-        self.assertEqual(counts["uncamp_get_project_guidance"], 1)
+        self.assertEqual(counts["uncamp_read_memory"], 1)
         self.assertEqual(counts["skill_loads"], 1)
         self.assertGreaterEqual(counts["uncamp_tokens_estimate"], 100)
 
@@ -189,9 +189,9 @@ class HostTests(unittest.TestCase):
                 {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "c1", "toolName": "uncamp-uncamp_get_memory", "args": {}}]},
                 {"role": "tool", "content": [{"type": "tool-result", "toolCallId": "c1", "toolName": "uncamp-uncamp_get_memory", "result": "x" * 400}]},
                 {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "g1", "toolName": "GetDynamicTools",
-                                                   "args": {"namespace": "uncamp", "toolName": "uncamp_note_workload"}}]},
+                                                   "args": {"namespace": "uncamp", "toolName": "uncamp_note_resource"}}]},
                 {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "d1", "toolName": "CallDynamicTool",
-                                                   "args": {"namespace": "uncamp", "toolName": "uncamp_note_workload", "arguments": {}}}]},
+                                                   "args": {"namespace": "uncamp", "toolName": "uncamp_note_resource", "arguments": {}}}]},
                 {"role": "tool", "content": [{"type": "tool-result", "toolCallId": "d1", "toolName": "CallDynamicTool", "result": "y" * 800}]},
                 {"role": "assistant", "content": [{"type": "text", "text": "done"}]},
             ]
@@ -205,30 +205,34 @@ class HostTests(unittest.TestCase):
             counts = checker.count_uncamp_calls(events)
             # a direct tool call and one through CallDynamicTool; the GetDynamicTools lookup is not a call
             self.assertEqual(counts["total"], 2)
-            self.assertEqual(counts["uncamp_note_workload"], 1)
+            self.assertEqual(counts["uncamp_note_resource"], 1)
             self.assertGreaterEqual(counts["uncamp_tokens_estimate"], 200)
 
 
 class StateTests(unittest.TestCase):
-    def test_memory_state_detects_user_source(self):
+    def test_plain_memory_is_reported_without_parsing_prose_as_authority(self):
         with tempfile.TemporaryDirectory() as tmp:
             memory = Path(tmp) / ".uncamp" / "memory"
             memory.mkdir(parents=True)
-            (memory / "a.md").write_text("sources:\n- file: package.json\n")
-            self.assertEqual(checker.memory_state(Path(tmp)), {"files": 1, "user_confirmed": False, "entries": [], "decisions": []})
-            (memory / "b.md").write_text("recommendation: keep: the user asked\nsources:\n- user: leave it running\n")
+            text = "# Service\n## After task\nUser said: leave it running.\n"
+            (memory / "service.md").write_text(text)
             state = checker.memory_state(Path(tmp))
-            self.assertTrue(state["user_confirmed"])
-            self.assertEqual(state["entries"], ["b.md: keep: the user asked"])
+            self.assertEqual(state["entries"], [{"name": "service.md", "text": text}])
+            self.assertFalse(state["user_confirmed"])
+            history = memory / ".history/service.md"; history.mkdir(parents=True)
+            (history / "old.md").write_text("old preference")
+            self.assertEqual(checker.memory_state(Path(tmp))["files"], 1)
 
-    def test_session_decisions(self):
+    def test_session_decisions_capture_exact_current_records(self):
         with tempfile.TemporaryDirectory() as tmp:
-            sessions = Path(tmp) / ".uncamp" / "sessions"
-            sessions.mkdir(parents=True)
-            (sessions / "s.workloads.json").write_text(json.dumps({"workloads": [
-                {"pid": 5, "kind": "dev server", "decision": {"outcome": "stop"}}, {"pid": 6, "kind": "watcher"}]}))
+            sessions = Path(tmp) / ".uncamp" / "sessions"; sessions.mkdir(parents=True)
+            (sessions / "s.json").write_text(json.dumps({"resources": [
+                {"id": "r1", "process": {"pid": 5}, "decision": {"action": "keep", "user_confirmation": "leave it up"}, "result": {"status": "handled"}},
+                {"id": "r2", "process": {"pid": 6}}]}))
             self.assertEqual(checker.session_decisions(Path(tmp)), [
-                {"pid": 5, "kind": "dev server", "decision": "stop"}, {"pid": 6, "kind": "watcher", "decision": None}])
+                {"id": "r1", "pid": 5, "decision": "keep", "user_confirmation": "leave it up", "result": {"status": "handled"}},
+                {"id": "r2", "pid": 6, "decision": None, "user_confirmation": None, "result": None}])
+            self.assertTrue(checker.memory_state(Path(tmp))["user_confirmed"])
 
     def test_app_server_tokens(self):
         events = [{"method": "thread/tokenUsage/updated", "params": {"tokenUsage": {"total": {"inputTokens": 7, "outputTokens": 3}}}},

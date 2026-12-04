@@ -1,5 +1,4 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import path from "node:path";
 
 export type ProcessFact = {
@@ -30,7 +29,7 @@ export function listProcesses(): ProcessFact[] {
       ];
     });
   } catch {
-    return [];
+    throw new Error("Cannot read the process table; process state is unresolved");
   }
 }
 
@@ -68,7 +67,18 @@ function nativeProcessFact(pid: number): ProcessFact | undefined {
 
 /** Return the current process fact for a pid, if it exists. */
 export function processFact(pid: number): ProcessFact | undefined {
-  return listProcesses().find((process) => process.pid === pid) ?? nativeProcessFact(pid);
+  try {
+    return listProcesses().find((process) => process.pid === pid);
+  } catch {
+    const fact = nativeProcessFact(pid);
+    if (fact) return fact;
+    try {
+      process.kill(pid, 0);
+    } catch (e: any) {
+      if (e.code === "ESRCH") return undefined;
+    }
+    throw new Error(`Cannot verify process ${pid}; leave it untouched`);
+  }
 }
 
 /** Check that a live process still has the noted identity and is not a zombie. */
@@ -79,35 +89,6 @@ export function identityMatches(live: ProcessFact, expected: any): boolean {
     live.started_at === expected.started_at &&
     live.command === expected.command
   );
-}
-
-/** Hash a command while ignoring process ids, port numbers and file paths. */
-export function commandHash(command: string | null | undefined): string | null {
-  const parts = String(command || "")
-    .trim()
-    .split(/\s+/);
-  if (!parts[0]) return null;
-  const kept = [
-    parts[0]!.split("/").at(-1)!,
-    ...parts.slice(1).filter((part) => !/^[-\w=.:]*\d+[-\w=.:]*$/.test(part) && !part.startsWith("/")),
-  ];
-  return createHash("sha256").update(kept.join(" ")).digest("hex").slice(0, 16);
-}
-
-/** List listening TCP ports owned by a process. */
-export function listeningPorts(pid: number): number[] {
-  try {
-    const output = execFileSync("lsof", ["-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN", "-Fn"], {
-      encoding: "utf8",
-    });
-    return [
-      ...new Set(
-        [...output.matchAll(/(?:^|\n)n.*:(\d+)(?:\n|$)/g)].map((match) => Number(match[1])).filter(Number.isFinite),
-      ),
-    ].sort((a, b) => a - b);
-  } catch {
-    return [];
-  }
 }
 
 /** Find all descendants of a process using one process table reading. */
@@ -143,38 +124,41 @@ export function listeningPid(
   }
 }
 
-/** Stop a process tree and verify that each noted process is gone. */
-export function stopProcess(pid: number, grace = 5) {
-  const processFactNow = processFact(pid);
-  if (!processFactNow || processFactNow.state.startsWith("Z")) {
-    return { gone: true, stopped: false, also_stopped: [] };
-  }
-  const children = childrenOf(pid);
-  try {
-    process.kill(pid, "SIGTERM");
-    for (const child of children) {
-      try {
-        process.kill(child, "SIGTERM");
-      } catch {}
-    }
-  } catch {}
-  const deadline = Date.now() + Math.max(0, grace) * 1000;
-  while (Date.now() < deadline && isRunning(pid)) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 80);
-  }
-  if (isRunning(pid)) {
-    try {
-      process.kill(pid, "SIGKILL");
-    } catch {}
-  }
-  return {
-    gone: !isRunning(pid),
-    stopped: !isRunning(pid),
-    also_stopped: children.filter((child) => !isRunning(child)),
+/** Signal only the captured identities, rechecking each immediately before every signal. */
+export function stopProcess(pid: number, grace = 5, expected = processFact(pid)) {
+  if (!expected) return { gone: true, stopped: false, also_stopped: [] };
+  const rows = listProcesses(),
+    live = rows.find((r) => r.pid === pid);
+  if (!live || !identityMatches(live, expected)) return { gone: true, stopped: false, also_stopped: [] };
+  const targets = [live, ...childrenOf(pid, rows).flatMap((child) => rows.filter((r) => r.pid === child))];
+  const running = (target: ProcessFact) => {
+    const now = processFact(target.pid);
+    return !!now && identityMatches(now, target);
   };
-}
-
-function isRunning(pid: number): boolean {
-  const processFactNow = processFact(pid);
-  return Boolean(processFactNow && !processFactNow.state.startsWith("Z"));
+  const signal = (target: ProcessFact, type: NodeJS.Signals) => {
+    if (!running(target)) return;
+    try {
+      process.kill(target.pid, type);
+    } catch (e: any) {
+      if (e.code !== "ESRCH") throw e;
+    }
+  };
+  // Descendants first, so a cooperative parent can reap them before exiting.
+  for (const target of [...targets].reverse()) signal(target, "SIGTERM");
+  const deadline = Date.now() + Math.max(0, grace) * 1000;
+  while (Date.now() < deadline && targets.some(running))
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 80);
+  for (const target of [...targets].reverse()) signal(target, "SIGKILL");
+  const killDeadline = Date.now() + 1000;
+  while (Date.now() < killDeadline && targets.some(running))
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+  const gone = targets.every((target) => !running(target));
+  return {
+    gone,
+    stopped: gone,
+    also_stopped: targets
+      .slice(1)
+      .filter((target) => !running(target))
+      .map((target) => target.pid),
+  };
 }

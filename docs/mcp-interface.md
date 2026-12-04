@@ -1,45 +1,32 @@
 # uncamp MCP interface
 
-uncamp exposes one agent-facing data interface: its local stdio MCP server. Skills explain when to call tools and how to reason over their results. MCP tools provide project memory and context, record facts, and perform two safe mechanics; the agent makes every decision. There is no CLI fallback.
-
-## Tools
+The local stdio server (`uncamp mcp`) exposes 14 tools. Skills explain when to use them. The agent judges resource identity, guidance relevance and native lifecycle actions. Memory never grants retirement approval.
 
 | Tool | Purpose |
 | --- | --- |
-| `uncamp_setup_project` / `uncamp_remove_project` | Add or remove uncamp's project wiring for the current host |
-| `uncamp_clear_project_memory` | Move this project's memory directory to macOS Trash (explicit user ask only) |
-| `uncamp_list_memory` | List the current memory entries (id, name, kind, location, file, summary, decision, user_confirmed) |
-| `uncamp_view_memory` | Show one entry: its markdown note, recommendations and revision history |
-| `uncamp_edit_memory` | Write a new revision of an entry (history kept); refused without a `user:` source and on a stale `base_event_id` |
-| `uncamp_delete_memory` | Move every note of an entry to the Trash and forget its resource identity; refused without a `user:` source |
-| `uncamp_get_project_status` | Project preferences and current memory items |
-| `uncamp_get_project_guidance` | The project memory catalogue, or chosen items in full by id |
-| `uncamp_record_project_guidance` | Create or compare-and-swap revise a scoped recommendation, including per-resource end-of-task decisions |
-| `uncamp_record_verified_outcome` | Record an already completed action after uncamp checks it against the machine |
-| `uncamp_note_workload` | Record a live PID's identity and purpose; opens the session |
-| `uncamp_get_session_status` | The current or named session and its noted workloads |
-| `uncamp_stop_workload` | Stop a noted workload after a fresh identity check (SIGTERM, wait, SIGKILL; children included) |
-| `uncamp_move_to_trash` | Move one exact project path to macOS Trash after approval, protected-path, git and fingerprint checks |
-| `uncamp_finish_session` | Close the session and report which noted workloads are still running; stops nothing |
-| `uncamp_review_project` | Suppressions, memory items with approvals, standing approvals |
-| `uncamp_get_project_preferences` / `uncamp_update_project_preferences` | Read or change item suppressions |
+| `uncamp_setup_project` | Configure the intended project for the current harness |
+| `uncamp_remove_project` | Disable project integration, preserving local records |
+| `uncamp_get_status` | Project preferences and one session's resources; no duplicate memory payload |
+| `uncamp_set_protected_paths` | Replace additional protected paths on explicit user instruction |
+| `uncamp_list_memory` | Note filenames, titles and situation headings |
+| `uncamp_read_memory` | Markdown, exact path, content hash and available revisions |
+| `uncamp_write_memory` | Create with no expected hash, or atomically revise using the current hash |
+| `uncamp_note_resource` | Note a task-created or explicitly authorized resource, returning its ID and memory catalogue |
+| `uncamp_record_decision` | Record stop/keep/handle and basis; keeps quote explicit user confirmation |
+| `uncamp_report_completion` | Report evidence for a native action, or an unresolved blocker |
+| `uncamp_stop_workload` | Stop a stop-decided noted process after fresh identity checks; save the result |
+| `uncamp_inspect_path` | Measure an exact path's fingerprint before approval; identify a note's revision directory |
+| `uncamp_move_to_trash` | Retire that exact approved path with the expected fingerprint and save the verified destination |
+| `uncamp_finish_session` | Close only after decisions and verified completion; signals nothing |
 
-All project tools require the exact registered project root. A project that is unconfigured or opted out is rejected. Most tools only read or write uncamp records. Two do mechanics the agent has already decided on: `uncamp_stop_workload` and `uncamp_move_to_trash`. No tool decides what to keep or stop, and recorded guidance never authorizes an action.
+Project tools accept `project_path`; session operations use a stable `session_id` or the harness session ID. When the harness supplies none, the MCP connection gets a generated UUID, returned when noting; reuse that ID across reconnects. There is no process-PID session fallback. Successfully closed task state may be replaced when the same session ID starts another task; unresolved state is never dropped. Worktrees share primary state; file actions remain in the selected checkout. Opted-out, unconfigured or symlinked-state projects fail closed.
 
-`uncamp_get_project_guidance` does not judge relevance; the agent does. Called without `item_ids` it returns the catalogue: every current item with its `id`, `name`, `kind`, `location` and the situations its recommendations cover. The agent decides which items bear on its task and calls again with those `item_ids` to get each item in full; unknown ids come back in `missing`. `location_prefix` narrows the catalogue to items under a directory (absolute or project-relative). An empty catalogue means the project has no guidance yet. A fetched item carries its resource identity and all of its current recommendations. Every recommendation contains `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`. `uncamp_record_project_guidance` writes or compare-and-swap revises that same schema; no global action/why guidance fields or older guidance format are accepted. Completed actions use the separate outcome tool.
+Resource notes accept a readable `name` and either PID, listening port or exact native `location`. The agent must identify what its task started or is explicitly authorized to change. The returned catalogue is a discovery aid, never an automatic resource match. `uncamp_read_memory` gives the text the agent must interpret. A keep records the actual words as `user_confirmation`; when based on a saved note, also pass `memory_name`, whose text must contain the quote. Code does not authenticate conversation provenance; the harness must not fabricate confirmation.
 
-`uncamp_record_verified_outcome` takes the item, an `outcome` (`moved`, `restored`, `kept`, `kept_always`, `skipped`, `failed`, `nothing_to_clean`, `tool_removed`, `stopped`, `restarted`), a free-length `summary` and at least one `evidence` entry. uncamp fills in what it already knows instead of asking the agent to retype it: for `stopped`/`restarted` it builds the process identity from a workload noted with `uncamp_note_workload` (pass `workload_pid`), including the absolute executable captured when the workload was noted. It then checks the claim: `moved` needs `trash_destination` to exist and the source to be gone, a stopped process must no longer be running, and `tool_removed` needs `tool`. The operation id is derived from the item, outcome and session unless given, so a retry returns `already_recorded` instead of a duplicate. Errors say what to pass.
+Native completion uses `status: handled|unresolved` and `evidence`. For noted processes, machine state must match the decision. Unknown effects remain unresolved. Stop and Trash tools record their own results, eliminating a second receipt call. A standalone Trash action closes its own fully verified session automatically; when joining an open task it returns the session ID and a reminder to finish once the other resources are resolved. Successful session closure requires every resource to be resolved; it never performs lifecycle actions.
 
-## Host configuration
+Trash always needs `path`, `expected_fingerprint` and explicit `user_approval`. A noted file may supply `resource_id`; otherwise the action notes its exact target automatically. Shared mechanics cover ordinary files and exact memory notes, revision directories or the entire memory directory. Other durable state remains protected. Forgetting a note does not implicitly retire its history.
 
-Every host runs one shared Node runtime at `~/.uncamp/runtime`. The server command is `node ~/.uncamp/runtime/dist/cli.js mcp`. Claude Code and Codex load that entry from the uncamp plugin (`uncamp@uncamp-local`) in the local marketplace at `~/.uncamp-plugins/marketplace`, together with the skills. Cursor gets the same command in `~/.cursor/mcp.json` (its CLI does not load local plugins). There is no `~/.claude.json` MCP entry; Claude Code shows the plugin's tools as `mcp__plugin_uncamp_uncamp__*`. Uninstall removes only the uncamp-owned entry and preserves other host servers and settings.
+Host installation remains one shared Node runtime at `~/.uncamp/runtime`. Claude Code/Codex load it from their plugin, Cursor from its native MCP config. Skills and rules are generated/installed as documented in [engineering](engineering.md). No CLI fallback for project records, hooks or daemon. Removed tools and event schemas have no compatibility adapters; old files stay untouched and unsupported files are listed.
 
-The registration is shared by the host's desktop and terminal client when they read the same native config. Codex, Cursor and Claude Code are the currently supported/tested hosts. Other hosts must not be described as supported for uncamp MCP until their native registration and live evaluation pass.
-
-## Lifecycle boundary
-
-Coding agents use project instructions and skills to decide when to call uncamp MCP. Workload notes capture process identity and purpose. The decision about what happens to a workload at the end of the task is a memory item the agent writes and follows. After following its decisions and recording outcomes, the agent calls `uncamp_finish_session`, which closes the record without signaling any workload.
-
-## Validation
-
-`tests/acceptance/test_mcp_server.py` exercises tool discovery, record operations, saved memory and the four memory tools over stdio against `node dist/cli.js mcp`. Live host checks run through `evals/e2e/` (the older `evals/live` MCP runners targeted the Python runtime and were retired with it).
+Black-box tests speak MCP over stdio using Python's standard library. Live agent smokes are separate evidence; see [evaluation guide](evals.md).

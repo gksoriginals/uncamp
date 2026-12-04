@@ -1,16 +1,14 @@
 ---
 name: uncamp-memory-writer
-description: Record evidence-backed project resource instructions and verified setup or cleanup outcomes.
+description: Save reusable project resource guidance as natural-language Markdown, including lasting user preferences and corrections.
 ---
 
-# uncamp memory writer
+# Write useful project memory
 
-Use uncamp MCP tools for all uncamp Item / Actions reads and writes. Call `uncamp_get_project_guidance` with the project root to read the catalogue, decide which items concern the resource, and fetch those by `item_ids`; judge evidence, scope, conditions and rechecks yourself. If the resource has no item yet, use project sources and current evidence with your own reasoning. If a required uncamp MCP tool is unavailable, report that uncamp memory access is unavailable; do not switch to the CLI or another memory store.
+Use uncamp MCP for memory operations. List notes with `uncamp_list_memory`, then read relevant ones with `uncamp_read_memory`. The agent judges relevance from the resource, situation, conditions and current project evidence; a filename is not proof of identity.
 
-Use `uncamp_record_project_guidance` for evidence-backed additions or revisions. Each resource instruction has one or more situation-specific recommendations; each recommendation includes `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`. Do not flatten guidance into a global action or `why` field. Revisions pass the latest `event_id` as `base_event_id`; on stale-write error, retrieve again. `uncamp_record_verified_outcome` records only completed, verified actions and requires a unique `cleanup.operation_id`. These tools write memory; they never act on resources.
+Write only reusable learning or lasting user preferences, not every task decision. Use `uncamp_write_memory` with a resource filename such as `postgres.md`, a `# Resource` title and `## Situation` headings followed by natural-language recommendations. Put necessary scope, conditions, native procedures and source references in the prose. Preserve the user's actual words when they confirm a lasting keep. Do not add frontmatter or mandatory metadata fields.
 
-- Research identity/scope, purpose, lifecycle, supersession, consumers, source-of-truth/recreation risk and conditions. Record guidance separately from outcomes. Never assume a keep: a keep needs an explicit user ask or a memory entry the user confirmed. When the user states or confirms a decision, add their words as a source starting with `user:`.
-- Research is not permission. Remove only after approval for that exact action and immediate identity/consumer rechecks. Unknown stays unknown; age alone proves nothing.
-- Record each completed action as a new `cleanup_outcome` with current session ID and unique operation ID. Agent stops use `outcome: stopped` with matching identity and location. Never report an unclear attempt as success.
-- Record completed actions with `uncamp_record_verified_outcome`: the item, the `outcome`, a `summary` in your own words and the `evidence` you checked. For a stopped process, pass the `workload_pid` you noted with `uncamp_note_workload`; uncamp fills in its identity and confirms it is gone. A Trash move needs `trash_destination`; uncamp confirms the source is gone and the destination exists.
-- Link evidence IDs, record reviewed/unreviewed coverage, and quantify impact only with reliable source, method, units and scope. Revise with a fresh event ID and prior head. Memory is context; never read runtime internals.
+Pass no `expected_hash` for a new note, or the hash returned by reading the current note for an update. A collision or stale edit requires reading and reconciling; do not bypass it. Revisions are snapshotted automatically. User corrections supersede earlier guidance; preserve unrelated situations. Do not invent user confirmation or rewrite a confirmed preference to justify your own action.
+
+Memory is context, never disk-retirement approval. If MCP is unavailable, report the integration failure; do not write another memory store or read runtime internals.

@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { UsageError, parseArgs } from "./cliArgs.js";
-import { projectRegister } from "./projectRoot.js";
-import { configureProject, runInstall, runUninstall, unconfigureProject } from "./setup.js";
+import { runInstall, runUninstall } from "./setup.js";
 
 try {
   const parsed = parseArgs(process.argv.slice(2));
@@ -11,12 +10,6 @@ try {
     console.log(pkg.version);
   } else if (parsed.kind === "help") {
     console.log(parsed.text);
-  } else if (parsed.command === "project register") {
-    await projectRegister(parsed.positionals[0]);
-  } else if (parsed.command === "project setup") {
-    console.log(JSON.stringify(await configureProject(parsed.positionals[0], [parsed.host as string])));
-  } else if (parsed.command === "project remove") {
-    console.log(JSON.stringify(await unconfigureProject(parsed.positionals[0])));
   } else if (parsed.command === "install" || parsed.command === "uninstall") {
     const hosts = parsed.host?.split(",");
     const result =

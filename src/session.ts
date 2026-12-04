@@ -1,159 +1,226 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { processFact, identityMatches, stopProcess } from "./workloads.js";
-import { SchemaError } from "./core.js";
-const safe = (id: string) => {
-  if (!id?.trim()) throw new SchemaError("session_id is required");
-  return id.replace(/[^\p{L}\p{N}_-]/gu, "_").slice(0, 120);
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { atomicWriteText, SchemaError, statePath, withFileLock, redactText } from "./core.js";
+import { processFact, identityMatches, stopProcess, listeningPid, type ProcessFact } from "./workloads.js";
+import { listMemory, readMemory } from "./memory.js";
+
+type Decision = { action: "stop" | "keep" | "handle"; basis: string; user_confirmation?: string };
+export type Resource = {
+  id: string;
+  name: string;
+  location: string;
+  process?: ProcessFact;
+  decision?: Decision;
+  result?: { status: "handled" | "unresolved"; evidence: string; at: string; trash_destination?: string };
 };
-const file = (root: string, id: string) => path.join(root, ".uncamp", "sessions", `${safe(id)}.json`);
-export function undecided(rows: any[]) {
-  return (rows ?? []).filter((row: any) => !row.decision);
+export type Session = { resources: Resource[]; ended_at?: string };
+export function sessionId(id?: string) {
+  const value = id || process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID;
+  if (!value || !/^[a-zA-Z0-9_-]{1,120}$/.test(value))
+    throw new SchemaError("a stable session_id is required (letters, numbers, underscores or hyphens)");
+  return value;
 }
-export function decisionMessage(rows: any[]) {
-  const pending = undecided(rows);
-  if (!pending.length) return "";
-  const labels = pending.map((row: any) => `${row.pid}${row.reason ? ` (${row.reason})` : ""}`).join(", ");
-  return `Before you finish, decide what should happen to each noted workload: ${labels}. Use uncamp_record_resource_decision with decision 'stop' or 'keep'. A keep requires the user's own words as a source starting with 'user:'; ask if unclear.`;
+async function sessionFile(root: string, id: string) {
+  return statePath(root, "sessions", sessionId(id) + ".json");
 }
-export async function readSession(root: string, id: string) {
+export async function getSession(root: string, id: string): Promise<Session> {
   try {
-    return JSON.parse(await readFile(file(root, id), "utf8"));
+    const data = JSON.parse(await readFile(await sessionFile(root, id), "utf8"));
+    if (!Array.isArray(data.resources)) throw new SchemaError("unsupported session file; use a new task session ID");
+    return data;
   } catch (e: any) {
-    if (e.code === "ENOENT") throw new SchemaError(`no session file at ${file(root, id)}`);
-    throw e;
+    if (e.code !== "ENOENT") throw e;
+    return { resources: [] };
   }
 }
-export async function writeSession(root: string, d: any) {
-  const f = file(root, d.session_id);
-  await mkdir(path.dirname(f), { recursive: true });
-  await writeFile(f, JSON.stringify(d, null, 2) + "\n");
-  return f;
+async function update<T>(root: string, id: string, fn: (session: Session) => T | Promise<T>) {
+  const file = await sessionFile(root, id);
+  await statePath(root, "sessions", id + ".json.lock");
+  return withFileLock(file, async () => {
+    const session = await getSession(root, id),
+      result = await fn(session);
+    await atomicWriteText(file, JSON.stringify(session, null, 2) + "\n");
+    return result;
+  });
 }
-export async function getSession(root: string, id?: string) {
-  const sid =
-    id ||
-    process.env.CODEX_THREAD_ID ||
-    process.env.CURSOR_SESSION_ID ||
-    process.env.CLAUDE_SESSION_ID ||
-    `local-${process.pid}`;
-  const f = file(root, sid);
-  try {
-    return {
-      session: JSON.parse(await readFile(f, "utf8")),
-      workloads: JSON.parse(await readFile(f, "utf8")).workloads ?? [],
-      session_id: sid,
-    };
-  } catch {
-    return { session: null, workloads: [], session_id: sid };
-  }
+function resource(session: Session, id: string) {
+  const row = session.resources.find((r) => r.id === id);
+  if (!row) throw new SchemaError("resource was not noted in this session");
+  if (session.ended_at) throw new SchemaError("session is closed; note a new resource to reopen it");
+  return row;
 }
-export async function noteWorkload(
+export async function noteResource(
   root: string,
-  args: { pid: number; session_id?: string; kind?: string; reason?: string; port?: number; agent?: string },
+  id: string,
+  a: { name: string; location?: string; pid?: number; port?: number },
 ) {
-  const sid =
-      args.session_id ||
-      process.env.CODEX_THREAD_ID ||
-      process.env.CURSOR_SESSION_ID ||
-      process.env.CLAUDE_SESSION_ID ||
-      `local-${process.pid}`,
-    p = processFact(args.pid);
-  if (!p) throw new SchemaError(`workload ${args.pid} is not a live process`);
-  let d: any;
-  try {
-    d = await readSession(root, sid);
-  } catch {
-    d = {
-      schema_version: 1,
-      session_id: sid,
-      project_id: path.basename(root),
-      project_root: root,
-      agent: args.agent || "unknown",
-      started_at: new Date().toISOString(),
-      ended_at: null,
-      host_anchor: null,
-      workloads: [],
-    };
-  }
-  if (d.ended_at) {
-    d = { ...d, started_at: new Date().toISOString(), ended_at: null, workloads: [] };
-  }
-  const note: any = {
-    pid: p.pid,
-    ppid: p.ppid,
-    pgid: p.pgid,
-    started_at: p.started_at,
-    command: p.command,
-    kind: args.kind || "process",
-    noted_at: new Date().toISOString(),
-  };
-  if (args.reason?.trim()) note.reason = args.reason.trim();
-  if (args.port) note.ports = [args.port];
-  const rows = (d.workloads ?? []).filter((x: any) => !(x.pid === note.pid && x.started_at === note.started_at));
-  d.workloads = [...rows, note];
-  await writeSession(root, d);
-  return { session_id: sid, workloads: d.workloads };
-}
-export async function decideWorkload(root: string, pid: number, decision: string, eventId: string, sid: string) {
-  const d = await readSession(root, sid);
-  const row = d.workloads?.find((x: any) => x.pid === pid);
-  if (!row)
-    throw new SchemaError(`resource ${pid} was not noted in this session; note it with uncamp_note_workload first`);
-  row.decision = { outcome: decision, event_id: eventId, at: new Date().toISOString() };
-  await writeSession(root, d);
-  return d.workloads;
-}
-export async function finishSession(root: string, sid?: string) {
-  const s = await getSession(root, sid);
-  if (!s.session) return { session_id: s.session_id, session: null };
-  const d = s.session;
-  if (d.ended_at) return { session_id: s.session_id, session: d };
-  const missing = (d.workloads ?? []).filter((r: any) => !r.decision);
-  if (missing.length)
-    throw new SchemaError(
-      `Not closed: no end-of-task decision is recorded for ${missing.map((r: any) => r.pid + (r.reason ? ` (${r.reason})` : "")).join(", ")}. For each one, call uncamp_record_resource_decision with decision 'stop' (then stop it) or 'keep'. A keep needs the user's own words, asking to leave it running after the task, as a source starting with 'user:' (if unsure, ask the user first), or memory_event_id of a memory entry the user confirmed. If an existing memory entry already covers it, pass that entry's memory_event_id. Then finish again.`,
+  if (!a.name.trim()) throw new SchemaError("name is required");
+  const pid = a.pid ?? (a.port !== undefined ? listeningPid(a.port) : undefined);
+  const fact = pid === undefined ? undefined : processFact(pid);
+  if (pid !== undefined && (!fact || fact.state.startsWith("Z")))
+    throw new SchemaError("resource is not a live process");
+  if (!fact && !a.location?.trim())
+    throw new SchemaError("a non-process resource needs an exact location or native identity");
+  const row = await update(root, id, (session) => {
+    // A completed task is not a perpetual obligation to keep its old processes alive.
+    // Only a successfully closed session can be replaced; unresolved tasks retain all resources.
+    if (session.ended_at) {
+      session.resources = [];
+      delete session.ended_at;
+    }
+    const existing = session.resources.find((r) =>
+      fact ? r.process && identityMatches(fact, r.process) : !r.process && r.location === a.location,
     );
-  d.workloads = await Promise.all(
-    (d.workloads ?? []).map(async (r: any) => ({
-      ...Object.fromEntries(
-        ["pid", "kind", "reason", "started_at", "command", "decision"]
-          .filter((k) => r[k] !== undefined)
-          .map((k) => [k, r[k]]),
-      ),
-      running: (() => {
-        const p = processFact(r.pid);
-        return !!p && identityMatches(p, r);
-      })(),
-    })),
-  );
-  d.ended_at = new Date().toISOString();
-  await writeSession(root, d);
-  return { session_id: s.session_id, session: d };
-}
-export async function stopNoted(root: string, pid: number, sid?: string, grace = 5) {
-  const s = await getSession(root, sid);
-  const row = s.workloads.find((x: any) => x.pid === pid);
-  if (!row)
-    throw new SchemaError(`workload ${pid} was not noted in this session; note it with uncamp_note_workload first`);
-  if (!row.started_at)
-    throw new SchemaError(`workload ${pid} has no verified identity; stop it with the project's native lifecycle`);
-  const live = processFact(pid);
-  if (!live || !identityMatches(live, row))
-    return {
-      pid,
-      session_id: s.session_id,
-      stopped: false,
-      gone: true,
-      detail: "The noted process is no longer running (or its PID now belongs to another process).",
+    if (existing && !session.ended_at) return existing;
+    const next: Resource = {
+      id: randomUUID(),
+      name: redactText(a.name.trim()),
+      location: fact ? `process:${fact.pid}` : a.location!,
+      ...(fact ? { process: fact } : {}),
     };
-  const result = stopProcess(pid, grace);
+    session.resources.push(next);
+    return next;
+  });
   return {
-    pid,
-    session_id: s.session_id,
-    ...result,
-    detail: result.gone
-      ? "Stopped and verified gone."
-      : "The process is still running after SIGKILL; check it natively.",
+    session_id: id,
+    resource: row,
+    memory: await listMemory(root),
+    next: "Read relevant notes with uncamp_read_memory before deciding; check their scope and current evidence. No note match is assumed.",
   };
+}
+export async function recordDecision(
+  root: string,
+  id: string,
+  resourceId: string,
+  decision: Decision,
+  memoryName?: string,
+) {
+  if (!decision.basis.trim()) throw new SchemaError("explain the decision basis");
+  if (decision.action === "keep" && !decision.user_confirmation?.trim())
+    throw new SchemaError(
+      "keep needs the user's explicit words asking to leave it after the task; quote current instruction or a confirmed memory note",
+    );
+  if (memoryName) {
+    const note = await readMemory(root, memoryName);
+    if (decision.action === "keep" && !note.markdown.includes(decision.user_confirmation!))
+      throw new SchemaError("the quoted user confirmation is not in this memory note; read it and reconcile");
+  }
+  return update(root, id, (session) => {
+    const row = resource(session, resourceId);
+    row.decision = {
+      action: decision.action,
+      basis: redactText(decision.basis),
+      ...(decision.user_confirmation ? { user_confirmation: redactText(decision.user_confirmation) } : {}),
+    };
+    delete row.result;
+    return row;
+  });
+}
+function processState(expected: ProcessFact): "running" | "gone" | "changed" {
+  const live = processFact(expected.pid);
+  if (!live || live.state.startsWith("Z") || live.started_at !== expected.started_at) return "gone";
+  return identityMatches(live, expected) ? "running" : "changed";
+}
+export async function reportCompletion(
+  root: string,
+  id: string,
+  resourceId: string,
+  status: "handled" | "unresolved",
+  evidence: string,
+) {
+  if (!evidence.trim()) throw new SchemaError("report current verification evidence");
+  return update(root, id, (session) => {
+    const row = resource(session, resourceId);
+    if (!row.decision) throw new SchemaError("record the decision first");
+    if (status === "handled" && row.process) {
+      const state = processState(row.process);
+      if (state === "changed" || (row.decision.action === "keep" ? state !== "running" : state === "running"))
+        throw new SchemaError("live process state does not match the decision or its identity changed");
+    }
+    row.result = { status, evidence: redactText(evidence), at: new Date().toISOString() };
+    return row;
+  });
+}
+export async function stopNoted(root: string, id: string, resourceId: string, grace = 5) {
+  return update(root, id, (session) => {
+    const row = resource(session, resourceId);
+    if (!row.process) throw new SchemaError("use the project's native lifecycle for this resource");
+    if (row.decision?.action !== "stop") throw new SchemaError("record an explicit stop decision before stopping");
+    const state = processState(row.process);
+    let evidence: string, handled: boolean;
+    if (state !== "running") {
+      evidence =
+        state === "gone"
+          ? "Original process is gone or replaced; no signal sent."
+          : "Process identity changed within the same lifetime; no signal sent. Verify its native lifecycle.";
+      handled = state === "gone";
+    } else {
+      const result = stopProcess(row.process.pid, grace, row.process);
+      handled = result.gone;
+      evidence = handled
+        ? "Noted process and identified descendants stopped and verified gone."
+        : "Some noted processes remain or their state is unresolved.";
+    }
+    row.result = { status: handled ? "handled" : "unresolved", evidence, at: new Date().toISOString() };
+    return row;
+  });
+}
+export async function recordTrashResult(root: string, id: string, resourceId: string, destination: string) {
+  return update(root, id, (session) => {
+    const row = resource(session, resourceId);
+    row.result = {
+      status: "handled",
+      evidence: "Source moved to Trash and destination verified.",
+      at: new Date().toISOString(),
+      trash_destination: destination,
+    };
+    return row;
+  });
+}
+function closedSummary(session: Session, id: string) {
+  return {
+    session_id: id,
+    status: "closed",
+    resources: session.resources.map((r) => ({
+      id: r.id,
+      name: r.name,
+      decision: r.decision?.action,
+      result: r.result,
+    })),
+  };
+}
+export async function finishSession(root: string, id: string) {
+  return update(root, id, (session) => {
+    if (session.ended_at) return closedSummary(session, id);
+    const pending: string[] = [];
+    for (const row of session.resources) {
+      if (!row.decision) {
+        pending.push(`${row.name}: decision missing`);
+        continue;
+      }
+      if (row.result?.status === "unresolved") {
+        pending.push(`${row.name}: unresolved`);
+        continue;
+      }
+      if (row.process) {
+        const state = processState(row.process),
+          running = state === "running";
+        if (state === "changed" || (row.decision.action === "keep" ? !running : running)) {
+          pending.push(`${row.name}: process state does not match decision`);
+          continue;
+        }
+        row.result ??= {
+          status: "handled",
+          evidence: running ? "Verified the kept process is still running." : "Verified original process is gone.",
+          at: new Date().toISOString(),
+        };
+      } else if (row.result?.status !== "handled") pending.push(`${row.name}: completion evidence missing`);
+    }
+    if (pending.length)
+      throw new SchemaError(
+        `Session not closed: ${pending.join("; ")}. Resolve or report the blocker; do not claim completion.`,
+      );
+    session.ended_at = new Date().toISOString();
+    return closedSummary(session, id);
+  });
 }

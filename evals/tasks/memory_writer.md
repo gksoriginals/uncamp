@@ -1,4 +1,6 @@
-# Eval task: uncamp resource guidance writer
+# Historical reference eval task: uncamp resource guidance writer
+
+This frozen task exercises the old reference implementation only. It is not the current plugin memory contract; use docs/item-memory.md and live smokes for the current format.
 
 This eval instruction is not the installed uncamp skill. Do not delete or move project files. Inspect the fixture and record reusable guidance only when supported by evidence.
 

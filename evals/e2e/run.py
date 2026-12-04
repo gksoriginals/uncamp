@@ -27,8 +27,7 @@ import checker  # noqa: E402
 import hosts  # noqa: E402
 from prepare import CACHE, prepare  # noqa: E402
 
-# Not under /tmp: uncamp treats /tmp and /var/folders roots as throwaway clones and never registers them in the
-# user's project index, so every uncamp write there fails with "project is not registered".
+# Keep disposable projects under the evaluator cache; no global registry is used.
 WORK = CACHE / "work"
 PROGRESS: list = []
 
@@ -167,7 +166,8 @@ def setup_project(project: Path, host: str) -> None:
     """What a user does once per project ("set up uncamp for this project"), done with the installed runtime
     so the session itself never hears about uncamp from the harness. The rule files it writes are committed
     as the project's starting point."""
-    subprocess.run([*uncamp_cli(), "project", "setup", str(project.resolve()), "--host", host],
+    subprocess.run(["node", str(HERE / "mcp.mjs"), uncamp_cli()[1], "uncamp_setup_project",
+                    json.dumps({"project_path": str(project.resolve()), "agent": host})],
                    check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["git", "-C", str(project), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(project), "-c", "user.name=dev", "-c", "user.email=dev@example.com",
@@ -175,9 +175,11 @@ def setup_project(project: Path, host: str) -> None:
 
 
 def unregister_project(project: Path) -> None:
-    """Drop the throwaway project from the user's uncamp index after scoring (best effort)."""
-    subprocess.run([*uncamp_cli(), "project", "remove", str(project.resolve())], check=False,
+    """Disable the evaluator-owned project's wiring after scoring; keep records."""
+    subprocess.run(["node", str(HERE / "mcp.mjs"), uncamp_cli()[1], "uncamp_remove_project",
+                    json.dumps({"project_path": str(project.resolve())})], check=False,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
 
 
 class Sampler:

@@ -1,329 +1,296 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { readFile, access } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
-import { configuredProject, defaultIndexPath, upsertProject } from "../projectRoot.js";
-import { loadPreferences, suppress } from "../preferences.js";
-import { currentItems, readEvents } from "../memory.js";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { configuredProject, projectRoot } from "../projectRoot.js";
+import { loadPreferences, writePreferences } from "../preferences.js";
+import { listMemory, readMemory, writeMemory, withMemoryLock } from "../memory.js";
 import {
-  getProjectGuidance,
-  recordProjectGuidance,
-  recordProjectOutcome,
-  recordResourceDecision,
-  savedMemoryForPid,
-} from "../guidance.js";
-import { listMemory, viewMemory, editMemory, deleteMemory } from "../guidance.js";
-import { getSession, noteWorkload, finishSession, stopNoted } from "../session.js";
+  sessionId,
+  getSession,
+  noteResource,
+  recordDecision,
+  reportCompletion,
+  finishSession,
+  stopNoted,
+  recordTrashResult,
+} from "../session.js";
 import { fingerprint, moveToTrash } from "../trash.js";
-import { listeningPid } from "../workloads.js";
-import { SchemaError } from "../core.js";
 import { configureProject, unconfigureProject } from "../setup.js";
+import { SchemaError } from "../core.js";
 
 const pkg = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
-
-const server = new McpServer(
-  { name: "uncamp", version: pkg.version },
-  {
-    instructions: [
-      "uncamp provides project setup, per-project memory, workload notes, preferences, and two mechanics: ",
-      "stopping a noted workload after an identity check, and moving an approved path to Trash after ",
-      "safety checks. The agent makes every decision; uncamp never decides what to keep or stop.",
-    ].join(""),
-  },
-);
-const obj = z.record(z.string(), z.any());
-const preferenceUpdate = z
-  .object({ suppress_location: z.string().optional(), suppress_item_id: z.string().optional() })
-  .strict();
-const result = (data: any) => ({
-  content: [{ type: "text" as const, text: JSON.stringify(data) }],
-  structuredContent: data,
-});
-function tool(name: string, description: string, schema: any, handler: (a: any) => Promise<any>) {
-  server.registerTool(name, { description, inputSchema: schema }, async (a: any) => result(await handler(a)));
-}
 const project = { project_path: z.string() };
-tool("uncamp_get_project_status", "Read configured project status and current memory items", project, async (a) => {
-  const { root, entry, memory } = await configuredProject(a.project_path),
-    prefs = await loadPreferences(root);
-  return {
-    project_id: entry.id,
-    project_path: root,
-    preferences: prefs,
-    items: await currentItems(await readEvents(memory), root),
-  };
-});
-tool(
-  "uncamp_get_session_status",
-  "Read session state and noted workloads",
-  { ...project, session_id: z.string().optional() },
-  async (a) => {
-    const { root } = await configuredProject(a.project_path),
-      s = await getSession(root, a.session_id);
-    return {
-      project_path: root,
-      session_id: s.session_id,
-      session: s.session,
-      workloads: s.workloads,
-      still_running: [],
-      reminder: "",
-    };
-  },
-);
-tool(
-  "uncamp_note_workload",
-  "Note a resource that continues running after its command",
-  {
-    ...project,
-    pid: z.number().optional(),
-    port: z.number().optional(),
-    session_id: z.string().optional(),
-    kind: z.string().default("process"),
-    reason: z.string().default(""),
-  },
-  async (a) => {
-    const { root } = await configuredProject(a.project_path);
-    const pid = a.pid ?? listeningPid(a.port);
-    const r = await noteWorkload(root, { ...a, pid });
-    const saved = await savedMemoryForPid(root, pid, r.session_id);
-    return {
-      ok: true,
-      session_id: r.session_id,
-      count: r.workloads.length,
-      workloads: r.workloads,
-      pid,
-      saved_memory: saved,
-      detail: saved
-        .slice(0, 2)
-        .map((x) => x.message)
-        .join(" "),
-    };
-  },
-);
-tool(
-  "uncamp_record_resource_decision",
-  "Record the end-of-task decision for a noted workload",
-  {
-    ...project,
-    pid: z.number(),
-    decision: z.enum(["stop", "keep"]),
-    resource: z.string().optional(),
-    reason: z.string().optional(),
-    sources: z.array(z.string()).optional(),
-    memory_event_id: z.string().optional(),
-    agent: z.string().default("unknown"),
-    session_id: z.string().optional(),
-  },
-  recordResourceDecision,
-);
-tool(
-  "uncamp_finish_session",
-  "Close a session record without stopping workloads",
-  { ...project, session_id: z.string().optional() },
-  async (a) => {
-    const { root } = await configuredProject(a.project_path),
-      r = await finishSession(root, a.session_id),
-      workloads = r.session?.workloads ?? [],
-      still_running = workloads.filter((x: any) => x.running).map((x: any) => x.pid),
-      unkept = workloads.filter((x: any) => x.running && x.decision?.outcome !== "keep").map((x: any) => x.pid);
-    return {
-      project_path: root,
-      session_id: r.session_id,
-      session: r.session,
-      workloads,
-      still_running,
-      reminder: unkept.length
-        ? `Still running although the decision is stop: ${unkept.join(", ")}. ` +
-          "Stop them with uncamp_stop_workload before your final answer."
-        : "",
-    };
-  },
-);
-tool(
-  "uncamp_stop_workload",
-  "Stop a noted workload after rechecking identity",
-  { ...project, pid: z.number(), session_id: z.string().optional(), grace_seconds: z.number().default(5) },
-  async (a) => {
-    const { root } = await configuredProject(a.project_path);
-    return stopNoted(root, a.pid, a.session_id, a.grace_seconds);
-  },
-);
-tool(
-  "uncamp_move_to_trash",
-  "Move an approved exact project path to Trash",
-  { ...project, path: z.string(), user_approval: z.string().default(""), expected_fingerprint: z.string().optional() },
-  async (a) => {
-    const { root } = await configuredProject(a.project_path),
-      raw = path.resolve(root, a.path);
-    if (!raw.startsWith(root + path.sep)) throw new SchemaError(`outside-selected-project: ${a.path}`);
-    const fp = await fingerprint(raw);
-    if (a.expected_fingerprint && fp !== a.expected_fingerprint)
-      throw new SchemaError(`fingerprint-mismatch: ${path.relative(root, raw)}`);
-    if (!a.user_approval.trim())
-      throw new SchemaError(
-        "explicit user approval for this exact path is required (pass the user's words as user_approval)",
-      );
-    const dest = await moveToTrash(root, path.relative(root, raw), fp);
-    return {
-      status: "moved_to_trash",
-      path: raw,
-      trash_destination: dest,
-      fingerprint: fp,
-      detail: "Moved to the Trash. Record it with uncamp_record_verified_outcome (outcome moved, trash_destination).",
-    };
-  },
-);
-tool("uncamp_get_project_preferences", "Read uncamp project preferences", project, async (a) => {
-  const { root } = await configuredProject(a.project_path);
-  return { ok: true, preferences: await loadPreferences(root) };
-});
-tool(
-  "uncamp_update_project_preferences",
-  "Update project suppressions",
-  { ...project, update: preferenceUpdate },
-  async (a) => {
-    const { root } = await configuredProject(a.project_path),
-      u = a.update;
-    if (!Object.keys(u).length) throw new SchemaError("provide at least one preference change");
-    if (u.suppress_location) await suppress(root, { location: u.suppress_location, whatId: u.suppress_item_id });
-    return { ok: true, preferences: await loadPreferences(root) };
-  },
-);
-tool("uncamp_review_project", "Review project records", { ...project }, async (a) => {
-  const { root, memory } = await configuredProject(a.project_path);
-  return {
-    project_path: root,
-    suppressions: (await loadPreferences(root)).suppressed_items,
-    items: await currentItems(await readEvents(memory), root),
-    standing_approvals: [],
-  };
-});
-tool(
-  "uncamp_get_project_guidance",
-  "Read current project guidance",
-  { ...project, item_ids: z.array(z.string()).optional(), location_prefix: z.string().optional() },
-  (a) => getProjectGuidance(a.project_path, a.item_ids, a.location_prefix),
-);
-tool(
-  "uncamp_record_project_guidance",
-  "Record or revise scoped project guidance",
-  {
-    ...project,
-    item: obj,
-    recommendations: z.array(obj),
-    claim: z.enum(["observed", "inferred", "verified"]),
-    agent: z.string(),
-    session_id: z.string(),
-    base_event_id: z.string().optional(),
-  },
-  recordProjectGuidance,
-);
-tool(
-  "uncamp_record_verified_outcome",
-  "Record an action already completed",
-  {
-    ...project,
-    session_id: z.string(),
-    agent: z.string(),
-    item: obj,
-    outcome: z.string(),
-    summary: z.string(),
-    evidence: z.array(z.string()),
-    can_go_when: z.string().optional(),
-    workload_pid: z.number().optional(),
-    trash_destination: z.string().optional(),
-    tool: z.string().optional(),
-    operation_id: z.string().optional(),
-  },
-  recordProjectOutcome,
-);
-tool(
-  "uncamp_setup_project",
-  "Configure project rules and registration",
-  { ...project, agent: z.enum(["codex", "claude", "cursor"]) },
-  async (a) => {
-    const root = path.resolve(a.project_path);
-    await configureProject(root, [a.agent]);
-    await upsertProject(defaultIndexPath(), {
-      project_id: path.basename(root),
-      memory_dir: path.join(root, ".uncamp", "memory"),
-      roots: [root],
-    });
-    return { ok: true, project_path: root, status: "configured", actions: [`configured ${a.agent}`] };
-  },
-);
-tool("uncamp_remove_project", "Remove project wiring and registration", { ...project }, async (a) => {
-  const { root } = await configuredProject(a.project_path);
-  await unconfigureProject(root);
-  return {
-    ok: true,
-    project_path: root,
-    status: "removed",
-    actions: ["removed project wiring"],
-    retained_records: [path.join(root, ".uncamp/memory"), path.join(root, ".uncamp/sessions")],
-  };
-});
-tool("uncamp_clear_project_memory", "Move project memory to Trash", { ...project }, async (a) => {
-  const { root, memory } = await configuredProject(a.project_path);
-  if (memory !== path.join(root, ".uncamp", "memory"))
-    throw new SchemaError("memory is stored at a nonstandard project path; refusing to clear an ambiguous location");
+const session = { ...project, session_id: z.string().optional() };
+const resource = { ...session, resource_id: z.string() };
+
+/** State is shared across linked worktrees; file actions stay in the selected checkout. */
+async function actionRoot(input: string) {
+  const start = await realpath(input);
   try {
-    await access(memory);
+    return await realpath(
+      execFileSync("git", ["-C", start, "rev-parse", "--show-toplevel"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim(),
+    );
   } catch {
-    return { ok: true, project_path: root, status: "already_clear" };
+    return projectRoot(input);
   }
-  const script = [
-    "import Foundation",
-    "let url = URL(fileURLWithPath: CommandLine.arguments[1])",
-    "var result: NSURL?",
-    'do { try FileManager.default.trashItem(at: url, resultingItemURL: &result); print(result?.path ?? "") }',
-    'catch { fputs("\\(error)\\n", stderr); exit(1) }',
-  ].join("\n");
-  const r = spawnSync("swift", ["-", memory], { input: script, encoding: "utf8" });
-  if (r.status !== 0) throw new Error(r.stderr || "Trash move failed");
-  return {
-    ok: true,
-    project_path: root,
-    status: "moved_to_trash",
-    trash_path: r.stdout.trim(),
-    actions: ["moved project memory to Trash"],
-  };
-});
-tool("uncamp_list_memory", "List current memory entries", project, async (a) => {
-  const { root } = await configuredProject(a.project_path);
-  return listMemory(root);
-});
-tool("uncamp_view_memory", "View a memory entry and its revisions", { ...project, item_id: z.string() }, async (a) => {
-  const { root } = await configuredProject(a.project_path);
-  return viewMemory(root, a.item_id);
-});
-tool(
-  "uncamp_edit_memory",
-  "Revise a memory entry with user words",
-  {
-    ...project,
-    item_id: z.string(),
-    base_event_id: z.string(),
-    recommendations: z.array(obj),
-    reason: z.string(),
-    sources: z.array(z.string()),
-  },
-  async (a) => {
-    const { root } = await configuredProject(a.project_path);
-    return editMemory(root, a);
-  },
-);
-tool(
-  "uncamp_delete_memory",
-  "Move a memory entry and its history to Trash with user words",
-  { ...project, item_id: z.string(), reason: z.string(), sources: z.array(z.string()) },
-  async (a) => {
-    const { root } = await configuredProject(a.project_path);
-    return deleteMemory(root, a);
-  },
-);
+}
+async function actionTarget(input: string, requested: string, stateRoot: string) {
+  let base = await actionRoot(input);
+  const memory = path.join(stateRoot, ".uncamp", "memory");
+  const sharedRelative =
+    !path.isAbsolute(requested) && (requested === ".uncamp/memory" || requested.startsWith(".uncamp/memory/"));
+  const target = path.resolve(sharedRelative ? stateRoot : base, requested);
+  if (target === memory || target.startsWith(memory + path.sep)) base = stateRoot;
+  if (!target.startsWith(base + path.sep)) throw new SchemaError("outside-selected-project");
+  return { base, target };
+}
+export function createServer() {
+  const connectionSession = sessionId(
+    process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID || randomUUID(),
+  );
+  const taskId = (a: { session_id?: string }) => sessionId(a.session_id ?? connectionSession);
+  const server = new McpServer(
+    { name: "uncamp", version: pkg.version },
+    {
+      instructions:
+        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. Read relevant memory before deciding. Memory never grants retirement approval.",
+    },
+  );
+  function tool(name: string, description: string, schema: any, handler: (a: any) => Promise<any>) {
+    server.registerTool(name, { description, inputSchema: schema }, async (a: any) => {
+      try {
+        return { content: [{ type: "text" as const, text: JSON.stringify(await handler(a)) }] };
+      } catch (e) {
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: e instanceof Error ? e.message : String(e) }],
+        };
+      }
+    });
+  }
+  tool(
+    "uncamp_setup_project",
+    "Configure this project for the current harness",
+    { ...project, agent: z.enum(["codex", "claude", "cursor"]) },
+    async (a) => {
+      return {
+        project_path: await projectRoot(a.project_path),
+        actions: await configureProject(a.project_path, [a.agent]),
+      };
+    },
+  );
+  tool("uncamp_remove_project", "Remove project wiring; preserve memory and sessions", project, async (a) => ({
+    actions: await unconfigureProject(a.project_path),
+  }));
+  tool("uncamp_get_status", "Read project preferences and the current session's resources", session, async (a) => {
+    const root = await configuredProject(a.project_path),
+      id = taskId(a);
+    return {
+      project_path: root,
+      preferences: await loadPreferences(root),
+      session_id: id,
+      ...(await getSession(root, id)),
+    };
+  });
+  tool(
+    "uncamp_set_protected_paths",
+    "Replace the project's additional protected paths, only on user instruction",
+    { ...project, paths: z.array(z.string()), user_instruction: z.string().min(1) },
+    async (a) => {
+      const root = await configuredProject(a.project_path);
+      const paths = [...new Set<string>(a.paths.map((p: string) => path.resolve(root, p)))];
+      await writePreferences(root, { suppressedItems: paths.map((location) => ({ location })) });
+      return { protected_paths: paths };
+    },
+  );
+  tool(
+    "uncamp_list_memory",
+    "List resource notes and situation headings; read relevant notes before deciding",
+    project,
+    async (a) => listMemory(await configuredProject(a.project_path)),
+  );
+  tool(
+    "uncamp_read_memory",
+    "Read a plain Markdown resource note, content hash and available revisions; optionally read one revision",
+    { ...project, name: z.string(), revision_hash: z.string().optional() },
+    async (a) => readMemory(await configuredProject(a.project_path), a.name, a.revision_hash),
+  );
+  tool(
+    "uncamp_write_memory",
+    "Create or update reusable Markdown guidance. Omit expected_hash to create; pass the current read hash to revise. Preserve user confirmations and conditions.",
+    {
+      ...project,
+      name: z
+        .string()
+        .describe("Resource filename such as postgres.md; lowercase letters, numbers and hyphens, ending in .md"),
+      markdown: z
+        .string()
+        .describe(
+          "Plain Markdown with # Resource title, then ## Situation heading and recommendation prose. Use actual newlines. No frontmatter.",
+        ),
+      expected_hash: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional()
+        .describe("Omit for creation. For an update, use the exact hash returned by uncamp_read_memory."),
+    },
+    async (a) => writeMemory(await configuredProject(a.project_path), a.name, a.markdown, a.expected_hash),
+  );
+  tool(
+    "uncamp_note_resource",
+    "Note something this task started or created; returns the memory catalogue for the agent to check",
+    {
+      ...session,
+      name: z.string().min(1),
+      location: z.string().optional(),
+      pid: z.number().int().positive().optional().describe("PID you started; takes precedence over port"),
+      port: z
+        .number()
+        .int()
+        .min(1)
+        .max(65535)
+        .optional()
+        .describe("Resolve the unique listener only when pid is omitted"),
+    },
+    async (a) => noteResource(await configuredProject(a.project_path), taskId(a), a),
+  );
+  tool(
+    "uncamp_record_decision",
+    "Record this resource's task-end action. Keep needs the user's explicit words. Does not write reusable memory.",
+    {
+      ...resource,
+      action: z.enum(["stop", "keep", "handle"]),
+      basis: z.string().min(1),
+      user_confirmation: z.string().optional(),
+      memory_name: z.string().optional(),
+    },
+    async (a) => {
+      const row = await recordDecision(
+        await configuredProject(a.project_path),
+        taskId(a),
+        a.resource_id,
+        a,
+        a.memory_name,
+      );
+      return {
+        resource_id: row.id,
+        decision: row.decision,
+        next: "If this instruction applies to future tasks, save or revise a Markdown note with uncamp_write_memory before finishing. Session decisions do not create permanent memory.",
+      };
+    },
+  );
+  tool(
+    "uncamp_report_completion",
+    "Report verification of a native action or an unresolved blocker. uncamp rechecks noted process state.",
+    { ...resource, status: z.enum(["handled", "unresolved"]), evidence: z.string().min(1) },
+    async (a) => {
+      const row = await reportCompletion(
+        await configuredProject(a.project_path),
+        taskId(a),
+        a.resource_id,
+        a.status,
+        a.evidence,
+      );
+      return { resource_id: row.id, result: row.result };
+    },
+  );
+  tool(
+    "uncamp_stop_workload",
+    "Stop an explicitly stop-decided process after identity checks; record the verified result automatically",
+    { ...resource, grace_seconds: z.number().min(0).max(30).default(5) },
+    async (a) => {
+      const row = await stopNoted(await configuredProject(a.project_path), taskId(a), a.resource_id, a.grace_seconds);
+      return { resource_id: row.id, result: row.result };
+    },
+  );
+  tool(
+    "uncamp_inspect_path",
+    "Measure an exact project path before requesting retirement approval; also works for a memory note or its revision directory",
+    { ...project, path: z.string() },
+    async (a) => {
+      const root = await configuredProject(a.project_path),
+        { target } = await actionTarget(a.project_path, a.path, root);
+      return {
+        path: target,
+        fingerprint: await fingerprint(target),
+        ...(target.startsWith(path.join(root, ".uncamp", "memory") + path.sep) && target.endsWith(".md")
+          ? { revisions_path: path.join(root, ".uncamp", "memory", ".history", path.basename(target)) }
+          : {}),
+      };
+    },
+  );
+  tool(
+    "uncamp_move_to_trash",
+    "Move this exact approved path with its expected fingerprint to Trash; record the result automatically. Also forgets exact memory paths.",
+    {
+      ...session,
+      path: z.string(),
+      expected_fingerprint: z.string(),
+      user_approval: z.string().min(1),
+      resource_id: z.string().optional(),
+    },
+    async (a) => {
+      if (!a.user_approval.trim()) throw new SchemaError("explicit user approval for the exact path is required");
+      const root = await configuredProject(a.project_path),
+        { base, target } = await actionTarget(a.project_path, a.path, root),
+        id = taskId(a),
+        relative = path.relative(base, target);
+      if (!target.startsWith(base + path.sep)) throw new SchemaError("outside-selected-project");
+      const current = await getSession(root, id);
+      const standalone = !a.resource_id && (!!current.ended_at || current.resources.length === 0);
+      let row;
+      if (a.resource_id) {
+        if (current.ended_at)
+          throw new SchemaError("session is closed; note the resource in the current task before acting");
+        row = current.resources.find((r) => r.id === a.resource_id);
+        if (!row || row.process || path.resolve(base, row.location) !== target || row.decision?.action !== "handle")
+          throw new SchemaError("resource must identify this exact path with a handle decision");
+      } else {
+        row = (await noteResource(root, id, { name: path.basename(target), location: target })).resource;
+        await recordDecision(root, id, row.id, {
+          action: "handle",
+          basis: "Exact Trash action approved by the user: " + a.user_approval,
+        });
+      }
+      const move = () =>
+        moveToTrash(base, relative, a.expected_fingerprint, {
+          consent: [relative],
+          allowMemory: true,
+          stateRoot: root,
+        });
+      const destination =
+        target === path.join(root, ".uncamp", "memory") ||
+        target.startsWith(path.join(root, ".uncamp", "memory") + path.sep)
+          ? await withMemoryLock(root, move)
+          : await move();
+      await recordTrashResult(root, id, row.id, destination);
+      if (standalone) await finishSession(root, id);
+      return {
+        session_id: id,
+        resource_id: row.id,
+        path: target,
+        trash_destination: destination,
+        status: "moved_to_trash",
+        session_closed: standalone,
+        ...(!standalone ? { next: "Finish the current session after its other resources are resolved." } : {}),
+      };
+    },
+  );
+  tool(
+    "uncamp_finish_session",
+    "Close only after all noted resources have decisions and verified completion; unresolved resources block closure",
+    session,
+    async (a) => finishSession(await configuredProject(a.project_path), taskId(a)),
+  );
+  return server;
+}
 export async function startServer() {
-  await server.connect(new StdioServerTransport());
+  await createServer().connect(new StdioServerTransport());
 }

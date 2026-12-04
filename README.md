@@ -59,15 +59,29 @@ codex plugin marketplace add gksoriginals/uncamp && codex plugin add uncamp@unca
 
 uncamp is only a plugin: skills, a one-line agent rule, and a small MCP server, shown through the coding agent's own interface. There are no hooks, no background process and no separate app.
 
-- **The agent decides.** When it first meets a resource, the agent checks the project's memory. If nothing covers the resource, it looks at what started it, whether you asked for it, and what depends on it, then decides what should happen at the end of the task and writes that decision to memory.
-- **Memory carries the decision forward.** At the end of the task the agent follows the memory. Next time the same kind of situation comes up in that project, the memory is already there.
+- **The agent decides.** When it first meets a resource, the agent checks the project's memory. If nothing covers the resource, it looks at what started it, whether you asked for it, and what depends on it, then records what should happen at the end of the task in session state.
+- **Memory carries the decision forward.** The agent saves lasting preferences and reusable procedures as plain Markdown; routine task decisions stay in the session. Next time it reads relevant notes and checks whether they still apply.
 - **You correct by talking.** If you say "keep that running" or "don't leave it up next time", the agent revises the memory entry and records your words as its source.
 - **Never assume a keep.** A resource stays after the task only when you explicitly asked for it, or a memory entry you confirmed says so. Asking for a URL or a port is not a keep request.
 - **uncamp does the mechanics.** Stopping a noted process with an identity check, moving a file to the Trash after safety checks, and reading and writing memory. uncamp never deletes permanently and never empties the Trash.
 
 ## Memory
 
-Each project's memory is markdown notes in `.uncamp/memory/`. Ask the agent to show, change or forget what uncamp remembers: it lists and views entries freely, and edits or forgets one only with your own words as the source. Forgetting moves the entry's notes to the Trash.
+Each resource has a readable note such as `.uncamp/memory/postgres.md`:
+
+```markdown
+# Postgres — compose service db
+
+## When finishing a task that started the database
+
+Leave it running between sessions.
+The user said: “Keep postgres running, I use it across sessions.”
+Recheck that compose.yaml still defines this project's db service.
+```
+
+Ask the agent to show, correct or forget a note. Notes have no frontmatter or event IDs. Necessary conditions and sources are ordinary prose. Updates preserve previous text and reject stale writes. Forgetting uses exact-path approval and Trash; revision history is a separate explicit scope.
+
+This is a breaking memory/API redesign. Old event files are left untouched and reported as unsupported; they are not automatically migrated or followed.
 
 ## Safety
 

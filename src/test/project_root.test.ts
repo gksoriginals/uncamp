@@ -4,7 +4,13 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { realpathSync } from "node:fs";
-import { uncampProjectRoot, isProjectUncampDir, primaryWorktreePath } from "../projectRoot.js";
+import {
+  uncampProjectRoot,
+  isProjectUncampDir,
+  primaryWorktreePath,
+  configuredProject,
+  projectRoot,
+} from "../projectRoot.js";
 
 test("project root ignores global state and bare ancestor, then finds project state", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-project-root-"));
@@ -12,10 +18,10 @@ test("project root ignores global state and bare ancestor, then finds project st
   await mkdir(leaf, { recursive: true });
   assert.equal(isProjectUncampDir(root), false);
   await mkdir(path.join(root, ".uncamp"));
-  assert.equal(uncampProjectRoot(leaf), leaf);
+  assert.equal(uncampProjectRoot(leaf), realpathSync(leaf));
   await writeFile(path.join(root, ".uncamp", "preferences.json"), "{}");
   assert.equal(isProjectUncampDir(root), true);
-  assert.equal(uncampProjectRoot(leaf), root);
+  assert.equal(uncampProjectRoot(leaf), realpathSync(root));
 });
 
 test("linked worktree resolves to its primary repository", async () => {
@@ -43,4 +49,11 @@ test("linked worktree resolves to its primary repository", async () => {
   );
   execFileSync("git", ["-C", main, "worktree", "add", "--detach", linked], { stdio: "ignore" });
   assert.equal(primaryWorktreePath(linked), realpathSync(main));
+  await mkdir(path.join(main, ".uncamp"));
+  await writeFile(path.join(main, ".uncamp/preferences.json"), '{"configured":true}');
+  await mkdir(path.join(linked, "nested"));
+  assert.equal(await configuredProject(path.join(linked, "nested")), realpathSync(main));
+  await writeFile(path.join(main, ".uncamp/opt-out"), "");
+  await assert.rejects(configuredProject(linked), /opted out/);
+  await assert.rejects(projectRoot(linked), /opted out/);
 });

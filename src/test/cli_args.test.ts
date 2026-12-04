@@ -19,7 +19,6 @@ test("every command has its own help, reachable three ways, and help never runs 
   }
   assert.equal(run().kind, "help");
   assert.equal(run("--help").kind, "help");
-  assert.equal(run("project", "--help").kind, "help");
   assert.equal(run("install", "--bogus", "--help").kind, "help");
 });
 
@@ -74,15 +73,8 @@ test("unknown flags, missing values and stray arguments are rejected", () => {
   for (const argv of bad) assert.throws(() => run(...argv), UsageError, argv.join(" "));
 });
 
-test("project subcommands and mcp parse", () => {
-  assert.deepEqual(run("project", "setup", "/p", "--host", "cursor"), {
-    kind: "run",
-    command: "project setup",
-    positionals: ["/p"],
-    host: "cursor",
-    dry: false,
-  });
-  assert.equal(run("project", "register", "/p").kind, "run");
-  assert.equal(run("project", "remove", "/p").kind, "run");
+test("only install, uninstall and mcp are commands", () => {
+  assert.deepEqual(Object.keys(COMMANDS), ["install", "uninstall", "mcp"]);
+  for (const sub of ["setup", "register", "remove"]) assert.throws(() => run("project", sub, "/p"), UsageError);
   assert.deepEqual(run("mcp"), { kind: "run", command: "mcp", positionals: [], host: undefined, dry: false });
 });

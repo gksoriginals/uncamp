@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import {
+  noteResource,
+  recordDecision,
+  reportCompletion,
+  getSession,
+  finishSession,
+  stopNoted,
+  sessionId,
+} from "../session.js";
+import { writeMemory, listMemory } from "../memory.js";
+
+const temp = () => mkdtemp(path.join(os.tmpdir(), "uncamp-session-"));
+function processFixture(t: import("node:test").TestContext) {
+  const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
+  t.after(() => {
+    child.kill();
+  });
+  return child;
+}
+test("noting a workload returns searchable guidance but never guesses or writes a permanent preference", async (t) => {
+  const root = await temp(),
+    child = processFixture(t);
+  await writeMemory(
+    root,
+    "service.md",
+    "# Service\n## After task\nKeep running. User said: leave it running between sessions.\n",
+  );
+  const first = await noteResource(root, "s", { name: "Service", pid: child.pid });
+  assert.equal(first.memory.notes[0]?.name, "service.md");
+  assert.equal(first.resource.decision, undefined);
+  assert.equal((await noteResource(root, "s", { name: "Service", pid: child.pid })).resource.id, first.resource.id);
+  await assert.rejects(finishSession(root, "s"), /decision missing/);
+  await assert.rejects(
+    recordDecision(root, "s", first.resource.id, { action: "keep", basis: "useful" }),
+    /explicit words/,
+  );
+  await assert.rejects(
+    recordDecision(
+      root,
+      "s",
+      first.resource.id,
+      { action: "keep", basis: "memory", user_confirmation: "not in note" },
+      "service.md",
+    ),
+    /not in this memory/,
+  );
+  await recordDecision(
+    root,
+    "s",
+    first.resource.id,
+    {
+      action: "keep",
+      basis: "Read project memory and verified identity",
+      user_confirmation: "leave it running between sessions",
+    },
+    "service.md",
+  );
+  await assert.rejects(stopNoted(root, "s", first.resource.id), /stop decision/);
+  assert.equal((await finishSession(root, "s")).status, "closed");
+  assert.equal((await listMemory(root)).notes.length, 1);
+});
+test("a stop decision alone cannot close; stopping records a verified result automatically", async (t) => {
+  const root = await temp(),
+    child = processFixture(t),
+    row = (await noteResource(root, "s", { name: "Task process", pid: child.pid })).resource;
+  await recordDecision(root, "s", row.id, { action: "stop", basis: "Started solely for this task" });
+  await assert.rejects(finishSession(root, "s"), /process state/);
+  await assert.rejects(reportCompletion(root, "s", row.id, "handled", "pretend stopped"), /live process/);
+  assert.equal((await getSession(root, "s")).ended_at, undefined);
+  const stopped = await stopNoted(root, "s", row.id, 0.1);
+  assert.equal(stopped.result?.status, "handled");
+  assert.equal((await finishSession(root, "s")).status, "closed");
+  assert.deepEqual((await listMemory(root)).notes, []);
+});
+test("a changed process identity is never signalled and an unnoted resource is refused", async (t) => {
+  const root = await temp(),
+    child = processFixture(t),
+    row = (await noteResource(root, "s", { name: "Task process", pid: child.pid })).resource;
+  const file = path.join(root, ".uncamp/sessions/s.json"),
+    session = JSON.parse(await readFile(file, "utf8"));
+  session.resources[0].process.started_at = "different process";
+  await writeFile(file, JSON.stringify(session));
+  await recordDecision(root, "s", row.id, { action: "stop", basis: "Task complete" });
+  assert.match((await stopNoted(root, "s", row.id)).result!.evidence, /no signal/);
+  process.kill(child.pid!, 0);
+  await assert.rejects(stopNoted(root, "s", "unrelated"), /not noted/);
+});
+test("generic resources support native evidence and unresolved resources block closure", async () => {
+  const root = await temp(),
+    row = (await noteResource(root, "s", { name: "Project resource", location: "native://project/exact-id" })).resource;
+  await recordDecision(root, "s", row.id, { action: "handle", basis: "Use documented project lifecycle" });
+  await assert.rejects(finishSession(root, "s"), /completion evidence/);
+  await reportCompletion(root, "s", row.id, "unresolved", "Another session is using this; left untouched");
+  await assert.rejects(finishSession(root, "s"), /unresolved/);
+  await reportCompletion(
+    root,
+    "s",
+    row.id,
+    "handled",
+    "Native command verified exact resource idle after consumer exited",
+  );
+  assert.equal((await finishSession(root, "s")).status, "closed");
+});
+test("concurrent notes and decisions preserve resources", async () => {
+  const root = await temp();
+  const rows = await Promise.all(
+    Array.from({ length: 8 }, (_, i) => noteResource(root, "s", { name: `Resource ${i}`, location: `native://${i}` })),
+  );
+  await Promise.all(
+    rows.map(({ resource: r }) => recordDecision(root, "s", r.id, { action: "handle", basis: "native lifecycle" })),
+  );
+  assert.equal((await getSession(root, "s")).resources.filter((r) => r.decision).length, 8);
+});
+test("session identifiers cannot traverse or collide by sanitization", () => {
+  for (const id of ["../s", "a/b", "a b", "x".repeat(121)]) assert.throws(() => sessionId(id), /session_id/);
+  assert.equal(sessionId("task_1-A"), "task_1-A");
+});
+
+test("reopening completed task state does not inherit old keeps; unfinished tasks retain every resource", async () => {
+  const root = await temp();
+  const old = (await noteResource(root, "reused", { name: "Old task", location: "native://old" })).resource;
+  await recordDecision(root, "reused", old.id, { action: "handle", basis: "done" });
+  await reportCompletion(root, "reused", old.id, "handled", "verified idle");
+  await finishSession(root, "reused");
+  const next = await noteResource(root, "reused", { name: "Next task", location: "native://next" });
+  assert.equal(next.session_id, "reused");
+  assert.deepEqual(
+    (await getSession(root, "reused")).resources.map((r) => r.id),
+    [next.resource.id],
+  );
+  await noteResource(root, "reused", { name: "Another resource", location: "native://another" });
+  assert.equal((await getSession(root, "reused")).resources.length, 2);
+});
+
+test("an exec-style command change is unresolved, never falsely reported as stopped", async (t) => {
+  const root = await temp(),
+    child = processFixture(t);
+  const row = (await noteResource(root, "s", { name: "Changing process", pid: child.pid })).resource;
+  const file = path.join(root, ".uncamp/sessions/s.json"),
+    stored = JSON.parse(await readFile(file, "utf8"));
+  stored.resources[0].process.command = "original command before exec";
+  await writeFile(file, JSON.stringify(stored));
+  await recordDecision(root, "s", row.id, { action: "stop", basis: "Task ended" });
+  const result = await stopNoted(root, "s", row.id);
+  assert.equal(result.result?.status, "unresolved");
+  assert.match(result.result!.evidence, /no signal/);
+  process.kill(child.pid!, 0);
+  await assert.rejects(reportCompletion(root, "s", row.id, "handled", "assume stopped"), /identity changed/);
+  await assert.rejects(finishSession(root, "s"), /unresolved/);
+});

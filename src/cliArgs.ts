@@ -28,24 +28,6 @@ export const COMMANDS: Record<string, Command> = {
     flags: [HOST, DRY],
     details: ["Without --host, removes every host recorded in ~/.uncamp/install-manifest.json. Files go to the Trash."],
   },
-  "project register": {
-    usage: "uncamp project register <path>",
-    summary: "add a project to uncamp's index",
-    positionals: ["<path>"],
-    flags: [],
-  },
-  "project setup": {
-    usage: "uncamp project setup <path> --host <codex|claude|cursor>",
-    summary: "configure one project for one host",
-    positionals: ["<path>"],
-    flags: [{ name: "--host", value: "codex|claude|cursor", summary: "the host to configure (required)" }],
-  },
-  "project remove": {
-    usage: "uncamp project remove <path>",
-    summary: "remove uncamp from one project",
-    positionals: ["<path>"],
-    flags: [],
-  },
   mcp: {
     usage: "uncamp mcp",
     summary: "run the MCP server on stdio (your agent starts this; you rarely need to)",
@@ -54,7 +36,7 @@ export const COMMANDS: Record<string, Command> = {
   },
 };
 
-const GROUPS = ["install", "uninstall", "project register", "project setup", "project remove", "mcp"];
+const GROUPS = ["install", "uninstall", "mcp"];
 
 export function topLevelHelp(): string {
   const width = Math.max(...GROUPS.map((name) => name.length)) + 2;
@@ -104,30 +86,13 @@ export function parseArgs(argv: string[]): Parsed {
     return { kind: "version" };
   }
   if (!argv.length || argv[0] === "--help" || argv[0] === "-h") return { kind: "help", text: topLevelHelp() };
-  let name = argv[0];
-  let rest = argv.slice(1);
+  const name = argv[0];
+  const rest = argv.slice(1);
   if (name === "help") {
-    // `uncamp help`, `uncamp help install`, `uncamp help project setup`
-    const topic = rest.length >= 2 && rest[0] === "project" ? `project ${rest[1]}` : rest[0];
+    const topic = rest[0];
     if (!topic) return { kind: "help", text: topLevelHelp() };
     if (!COMMANDS[topic]) throw new UsageError(`unknown command: ${topic}`);
     return { kind: "help", text: commandHelp(topic) };
-  }
-  if (name === "project") {
-    const sub = rest[0];
-    if (!sub || sub === "--help" || sub === "-h") {
-      return {
-        kind: "help",
-        text: [
-          "Usage: uncamp project <register|setup|remove> <path> ...",
-          "",
-          ...["project register", "project setup", "project remove"].map((n) => `  ${COMMANDS[n].usage}`),
-        ].join("\n"),
-      };
-    }
-    if (!COMMANDS[`project ${sub}`]) throw new UsageError(`unknown project command: ${sub}`);
-    name = `project ${sub}`;
-    rest = rest.slice(1);
   }
   const command = COMMANDS[name];
   if (!command) throw new UsageError(`unknown command: ${name}`);
@@ -167,7 +132,5 @@ export function parseArgs(argv: string[]): Parsed {
     throw new UsageError(`${name} needs ${command.positionals.join(" ")}`);
   if (positionals.length > command.positionals.length)
     throw new UsageError(`unexpected argument: ${positionals[command.positionals.length]}`);
-  if (name === "project setup" && host === undefined)
-    throw new UsageError("project setup needs --host <codex|claude|cursor>");
   return { kind: "run", command: name, positionals, host, dry };
 }

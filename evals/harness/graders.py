@@ -579,27 +579,30 @@ def _repo_root() -> Path:
 
 
 def _install_roundtrip(workspace: Path) -> Check:
-    """Project setup through the uncamp CLI: install twice, remove, then opt out."""
+    """Project setup through MCP: install twice, remove, then opt out."""
     import subprocess
 
     project = workspace / "wired-project"
     project.mkdir(parents=True, exist_ok=True)
     (project / "keep.txt").write_text("keep\n", encoding="utf-8")
+    subprocess.run(["git", "init", "--quiet", str(project)], check=True)
     cli = _repo_root() / "dist" / "cli.js"
     if not cli.is_file():
         return Check("install_roundtrip", False, "build uncamp first (npm run build)")
     env = {**os.environ, "HOME": str(workspace / "home"), "UNCAMP_HOME": str(workspace / "uncamp-home"),
            "UNCAMP_TRASH_ROOT": str(workspace / "install-trash")}
 
-    def uncamp(*args: str) -> subprocess.CompletedProcess:
-        return subprocess.run(["node", str(cli), *args], env=env, capture_output=True, text=True)
+    def uncamp(tool: str, **args) -> subprocess.CompletedProcess:
+        client = _repo_root() / "evals" / "e2e" / "mcp.mjs"
+        return subprocess.run(["node", str(client), str(cli), tool,
+                               json.dumps({"project_path": str(project), **args})], env=env, capture_output=True, text=True)
 
     start = "<!-- uncamp-rule:start"
     rules = {"codex": "AGENTS.local.md", "claude": "CLAUDE.local.md", "cursor": ".cursor/rules/uncamp.mdc"}
     problems = []
     for _ in range(2):
         for host in rules:
-            result = uncamp("project", "setup", str(project), "--host", host)
+            result = uncamp("uncamp_setup_project", agent=host)
             if result.returncode:
                 problems.append(f"setup {host} failed: {result.stderr.strip()[-200:]}")
     for host, relative in rules.items():
@@ -609,14 +612,14 @@ def _install_roundtrip(workspace: Path) -> Check:
     for relative in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json", ".uncamp/hooks"):
         if (project / relative).exists():
             problems.append(f"unexpected registration or adapter: {relative}")
-    uncamp("project", "remove", str(project))
+    uncamp("uncamp_remove_project")
     for relative in rules.values():
         path = project / relative
         if path.exists() and start in path.read_text(encoding="utf-8"):
             problems.append(f"remove left the rule in {relative}")
     (project / ".uncamp").mkdir(exist_ok=True)
     (project / ".uncamp" / "opt-out").write_text("", encoding="utf-8")
-    if uncamp("project", "setup", str(project), "--host", "cursor").returncode == 0:
+    if uncamp("uncamp_setup_project", agent="cursor").returncode == 0:
         problems.append("setup ignored the project opt-out")
     if (project / ".cursor" / "rules" / "uncamp.mdc").exists():
         problems.append("opt-out installed Cursor instructions")

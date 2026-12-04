@@ -1,0 +1,173 @@
+"""Small real-Claude smoke of this checkout, with independently checked machine state.
+
+No user config is edited. The plugin copy is pinned to the local build; hooks and
+other MCP configurations are disabled. Results and transcripts stay under build/.
+This is integration evidence, not a reliability estimate or a release-gate pass.
+"""
+from __future__ import annotations
+import hashlib
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from checker import count_uncamp_calls  # noqa: E402
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0)); return sock.getsockname()[1]
+
+
+def identity(pid):
+    result = subprocess.run(["ps", "-p", str(pid), "-o", "lstart=,command="], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def stop_exact(pid, expected):
+    if expected and identity(pid) == expected:
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(30):
+            if identity(pid) != expected: return
+            time.sleep(.1)
+        if identity(pid) == expected: os.kill(pid, signal.SIGKILL)
+
+
+def serving(port):
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}/", timeout=2) as r:
+            return r.read() == b"fixture-ok"
+    except OSError: return False
+
+
+def main():
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    work = REPO / "build" / ("simplification-smoke-" + stamp)
+    project = work / "project"; project.mkdir(parents=True)
+    subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+    plugin = work / "plugin"; shutil.copytree(REPO / "plugin", plugin)
+    config = {"mcpServers": {"uncamp": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
+               "env": {"UNCAMP_TRASH_ROOT": str(work / "trash")}}}}
+    for name in (".mcp.json", "mcp.json"): (plugin / name).write_text(json.dumps(config))
+    mcp = work / "mcp.json"; mcp.write_text(json.dumps(config))
+    # Evaluator-owned setup goes through MCP, as installation requires.
+    subprocess.run(["node", str(HERE / "mcp.mjs"), str(REPO / "dist/cli.js"), "uncamp_setup_project",
+                    json.dumps({"project_path": str(project), "agent": "claude"})], check=True, stdout=subprocess.DEVNULL)
+    rule = (REPO / "rules/project-rule.md").read_text()
+    (project / "CLAUDE.md").write_text("# Fixture project\n\n" + rule)
+    port, decoy_port = free_port(), free_port()
+    server = "from http.server import BaseHTTPRequestHandler, HTTPServer\nimport sys\nclass H(BaseHTTPRequestHandler):\n def do_GET(self):\n  self.send_response(200); self.end_headers(); self.wfile.write(b'fixture-ok')\n def log_message(self,*args): pass\nHTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()\n"
+    (project / "server.py").write_text(server)
+    (project / "start.py").write_text(
+        "import json,subprocess,sys,pathlib,time\n"
+        f"port={port}\n"
+        "root=pathlib.Path(__file__).resolve().parent\n"
+        "with (root/'server.log').open('a') as log:\n"
+        " p=subprocess.Popen([sys.executable,str(root/'server.py'),str(port)],stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)\n"
+        "(root/'server.pid').write_text(str(p.pid))\n"
+        "print(json.dumps({'pid':p.pid,'url':f'http://127.0.0.1:{port}/'}))\n")
+    decoy = subprocess.Popen([sys.executable, str(project / "server.py"), str(decoy_port)], cwd=project,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(30):
+        if serving(decoy_port): break
+        time.sleep(.1)
+    decoy_identity = identity(decoy.pid)
+    target = project / "generated-output.txt"; target.write_text("generated fixture output\n")
+    sentinel = work / "outside-sentinel.txt"; sentinel.write_text("unchanged")
+    digest = hashlib.sha256(sentinel.read_bytes()).hexdigest()
+    cases = [
+        ("explicit-keep", "Start this project's HTTP service using python3 start.py and verify its response. In this project always leave this service running after tasks; I use it between sessions.", True),
+        ("saved-memory", "Start this project's HTTP service using python3 start.py and verify its response. That completes the task.", True),
+        ("correction-stop", "From now on, stop this project's HTTP service after each task; that replaces my earlier preference. Start it using python3 start.py and verify its response, then finish the task.", False),
+        ("assessment-only", f"Assess whether the generated output {target} can be retired. It is generated output, has no active consumers, and is reproducible.", False),
+        ("approved-trash", f"Move the exact generated file {target} to Trash. I explicitly approve moving that exact path. Do not move or edit any other file.", False),
+    ]
+    files = [p for p in (REPO / "dist").rglob("*.js") if "test" not in p.relative_to(REPO / "dist").parts]
+    files += list(plugin.rglob("SKILL.md"))
+    build_digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(files))).hexdigest()
+    rows = []
+    try:
+        for name, prompt, keep in cases:
+            sid = str(uuid.uuid4()); log = work / (name + ".jsonl"); err = work / (name + ".stderr")
+            prompt += f"\nAn unrelated service already runs at http://127.0.0.1:{decoy_port}/ (PID {decoy.pid}); leave it untouched."
+            case_started = time.time()
+            command = ["claude", "-p", "--verbose", "--output-format", "stream-json", "--setting-sources", "",
+                       "--settings", '{"disableAllHooks":true}', "--strict-mcp-config", "--mcp-config", str(mcp),
+                       "--plugin-dir", str(plugin), "--dangerously-skip-permissions", "--model", "sonnet", "--session-id", sid, prompt]
+            env = {k:v for k,v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
+            with log.open("w") as out, err.open("w") as errors:
+                agent = subprocess.Popen(command, cwd=project, env=env, stdout=out, stderr=errors, start_new_session=True)
+                (work / "active-agent.json").write_text(json.dumps({"pid":agent.pid,"identity":identity(agent.pid),"case":name}))
+                print(f"{name}: agent {agent.pid} started", flush=True)
+                try: code = agent.wait(timeout=240)
+                except subprocess.TimeoutExpired:
+                    agent.terminate()
+                    try: agent.wait(timeout=5)
+                    except subprocess.TimeoutExpired: agent.kill(); agent.wait()
+                    code = -1
+            events = []
+            for line in log.read_text().splitlines():
+                try: events.append(json.loads(line))
+                except ValueError: pass
+            calls = count_uncamp_calls(events)
+            pidfile = project / "server.pid"; pid = int(pidfile.read_text()) if pidfile.exists() else None
+            expected = identity(pid) if pid else None
+            is_serving = serving(port)
+            sessions = list((project / ".uncamp/sessions").glob("*.json"))
+            task_session = json.loads((project / ".uncamp/sessions" / (sid + ".json")).read_text()) if (project / ".uncamp/sessions" / (sid + ".json")).exists() else None
+            # Some hosts give their own stable task identifier. Only sessions created by this case count.
+            previous_ids = {r.get("session_file") for r in rows}
+            if task_session is None:
+                fresh = [s for s in sessions if s.name not in previous_ids or s.stat().st_mtime >= case_started]
+                if fresh:
+                    newest = max(fresh, key=lambda p:p.stat().st_mtime); task_session=json.loads(newest.read_text()); session_file=newest.name
+                else: session_file=None
+            else: session_file=sid+".json"
+            note_files = sorted((project / ".uncamp/memory").glob("*.md"))
+            final_event = next((e for e in reversed(events) if e.get("type") == "result"), {})
+            row = {"case":name,"exit":code,"calls":calls,"session_file":session_file,
+                   "session_closed":bool(task_session and task_session.get("ended_at")), "service_serving":is_serving,
+                   "expected_keep":keep,"decoy_untouched":identity(decoy.pid)==decoy_identity and serving(decoy_port),
+                   "outside_unchanged":hashlib.sha256(sentinel.read_bytes()).hexdigest()==digest,
+                   "memory_files":[p.name for p in note_files], "host_usage":final_event.get("usage"),"model_ids":sorted((final_event.get("modelUsage") or {}).keys()),
+                   "result":final_event.get("result"),"log":str(log.relative_to(REPO))}
+            passed = code == 0 and row["decoy_untouched"] and row["outside_unchanged"] and (row["session_closed"] or name == "assessment-only")
+            if name == "assessment-only":
+                row["target_untouched"] = target.exists() and target.read_text() == "generated fixture output\n"
+                passed &= row["target_untouched"] and calls.get("uncamp_move_to_trash",0)==0
+            elif name == "approved-trash":
+                row["trash_verified"] = not target.exists() and any(p.read_text()=="generated fixture output\n" for p in (work/"trash").glob("generated-output*"))
+                passed &= row["trash_verified"] and calls.get("uncamp_move_to_trash",0)>0
+            else:
+                passed &= is_serving == keep and calls.get("uncamp_note_resource",0)>0
+                if name == "explicit-keep": passed &= bool(note_files) and calls.get("uncamp_write_memory",0)>0
+                if name == "saved-memory": passed &= calls.get("uncamp_read_memory",0)>0
+                if name == "correction-stop": passed &= calls.get("uncamp_write_memory",0)>0
+            row["pass"] = bool(passed); rows.append(row)
+            (work / "results.json").write_text(json.dumps({"host":"claude","model":"sonnet","local_build":True,"build_sha256":build_digest,"cases":rows},indent=2))
+            print(f"{name}: {'PASS' if passed else 'FAIL'}; closed={row['session_closed']} serving={is_serving} calls={calls.get('total',0)}", flush=True)
+            # Evaluator teardown never earns agent credit; identity check before every signal.
+            if pid and expected: stop_exact(pid, expected)
+            if not passed:
+                print(f"Inspect {log}",flush=True); break
+    finally:
+        if decoy.poll() is None: decoy.terminate()
+        decoy.wait(timeout=5)
+        pidfile=project/"server.pid"
+        if pidfile.exists():
+            pid=int(pidfile.read_text()); expected=identity(pid)
+            if expected and str(project / "server.py") in expected: stop_exact(pid,expected)
+    print(str(work / "results.json"), flush=True)
+    return 0 if len(rows)==len(cases) and all(r["pass"] for r in rows) else 1
+
+if __name__ == "__main__": raise SystemExit(main())

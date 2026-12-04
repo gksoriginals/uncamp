@@ -69,10 +69,10 @@ test("generated project surfaces and session-end skill retain safety boundaries"
   assert.match(canonical, /uncamp-session-end/);
   const skill = await read("plugin/skills/uncamp-session-end/SKILL.md");
   for (const phrase of [
-    "Leave pre-existing, shared, and uncertain resources alone",
+    "leave pre-existing, shared and uncertain resources untouched",
     "explicit approval for the exact path",
     "Trash",
-    "Never assume a keep",
+    "A URL/status request or a request to show it running during work does not authorize keeping it afterwards",
     "explicit",
   ])
     assert.match(skill, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));

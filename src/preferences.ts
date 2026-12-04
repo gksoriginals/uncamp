@@ -1,101 +1,52 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-export function preferencesPath(root: string) {
-  return path.join(root, ".uncamp", "preferences.json");
-}
-export async function loadPreferences(root: string, opts: { migrate?: boolean } = {}): Promise<any> {
-  const file = preferencesPath(root);
-  let d: any;
+import { atomicWriteText, canonicalPath, statePath, withFileLock } from "./core.js";
+export type Preferences = {
+  configured: boolean;
+  agents: string[];
+  suppressed_items: { location: string; what_id?: string | null }[];
+};
+export const preferencesPath = (root: string) => path.join(root, ".uncamp", "preferences.json");
+export async function loadPreferences(root: string): Promise<Preferences> {
   try {
-    d = JSON.parse(await readFile(file, "utf8"));
-  } catch {}
-  if (!d) {
-    try {
-      const old = JSON.parse(await readFile(path.join(root, ".uncamp", "suppressed-items.json"), "utf8"));
-      d = { suppressed_items: old.items ?? old.suppressed_items };
-    } catch {}
-  }
-  const prefs = {
-    schema_version: 1,
-    updated_at: d?.updated_at ?? "",
-    configured: d?.configured ?? true,
-    suppressed_items: Array.isArray(d?.suppressed_items) ? d.suppressed_items : [],
-    ...(Array.isArray(d?.agents) ? { agents: d.agents } : {}),
-  };
-  if (opts.migrate !== false && d && !(await exists(file)))
-    await writePreferences(root, {
-      suppressedItems: prefs.suppressed_items,
-      configured: prefs.configured,
-      agents: prefs.agents,
-    });
-  return prefs;
-}
-async function exists(file: string) {
-  try {
-    await readFile(file);
-    return true;
-  } catch {
-    return false;
+    const d = JSON.parse(await readFile(await statePath(root, "preferences.json"), "utf8"));
+    return { configured: d.configured === true, agents: d.agents ?? [], suppressed_items: d.suppressed_items ?? [] };
+  } catch (e: any) {
+    if (e.code !== "ENOENT") throw e;
+    return { configured: false, agents: [], suppressed_items: [] };
   }
 }
 export async function writePreferences(
   root: string,
-  updates: { suppressedItems?: any[]; configured?: boolean; agents?: string[] } = {},
+  updates: { configured?: boolean; agents?: string[]; suppressedItems?: Preferences["suppressed_items"] },
 ) {
-  const old = await loadPreferences(root, { migrate: false }),
-    data = {
-      schema_version: 1,
-      updated_at: new Date().toISOString(),
-      configured: updates.configured ?? old.configured,
-      suppressed_items: updates.suppressedItems ?? old.suppressed_items,
-      ...((updates.agents ?? old.agents) ? { agents: updates.agents ?? old.agents } : {}),
-    };
-  const file = preferencesPath(root);
-  await mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  await writeFile(tmp, JSON.stringify(data, null, 2) + "\n");
-  await rename(tmp, file);
-  return file;
-}
-export async function suppress(root: string, input: { location: string; whatId?: string; name?: string }) {
-  if (!input.location.trim()) throw new Error("location required");
-  const p = await loadPreferences(root);
-  const rows = [
-    ...p.suppressed_items.filter((x: any) => !(x.location === input.location && x.what_id === (input.whatId ?? null))),
-    {
-      location: input.location,
-      what_id: input.whatId ?? null,
-      name: input.name ?? null,
-      suppressed_at: new Date().toISOString(),
-    },
-  ];
-  return writePreferences(root, { suppressedItems: rows });
-}
-export async function unsuppress(root: string, input: { location?: string; whatId?: string }) {
-  if (!input.location && !input.whatId) throw new Error("location or what_id required");
-  const p = await loadPreferences(root);
-  return writePreferences(root, {
-    suppressedItems: p.suppressed_items.filter(
-      (x: any) => !(input.whatId ? x.what_id === input.whatId : x.location === input.location),
-    ),
+  const file = await statePath(root, "preferences.json");
+  await statePath(root, "preferences.json.lock");
+  return withFileLock(file, async () => {
+    const old = await loadPreferences(root);
+    await atomicWriteText(
+      file,
+      JSON.stringify(
+        {
+          configured: updates.configured ?? old.configured,
+          agents: updates.agents ?? old.agents,
+          suppressed_items: updates.suppressedItems ?? old.suppressed_items,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return file;
   });
 }
-export async function isSuppressed(
-  root: string | undefined,
-  input: { location?: string; whatId?: string },
-): Promise<boolean> {
+export async function isSuppressed(root: string | undefined, input: { location?: string; whatId?: string }) {
   if (!root) return false;
-  const p = await loadPreferences(root),
-    loc = (input.location || "").trim(),
-    wid = input.whatId || undefined;
-  return p.suppressed_items.some((x: any) => {
-    if (wid && x.what_id === wid) return true;
-    if (!loc) return false;
-    if (x.location === loc) return !x.what_id || x.what_id === wid;
-    return (
-      !x.what_id &&
-      loc.startsWith("/") &&
-      (loc === x.location || loc.startsWith(String(x.location).replace(/\/$/, "") + "/"))
-    );
+  return (await loadPreferences(root)).suppressed_items.some((x) => {
+    if (input.whatId && x.what_id === input.whatId) return true;
+    if (!input.location) return false;
+    const location = canonicalPath(x.location),
+      target = canonicalPath(input.location);
+    // An id-scoped suppression must also protect its exact path during file actions.
+    return target === location || (!x.what_id && target.startsWith(location + path.sep));
   });
 }

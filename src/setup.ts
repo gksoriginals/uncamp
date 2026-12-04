@@ -16,7 +16,7 @@ import {
   packageRoot,
   ruleBlock,
 } from "./scripts/sync.js";
-import { defaultIndexPath, removeProject } from "./projectRoot.js";
+import { projectRoot, uncampProjectRoot } from "./projectRoot.js";
 import { moveOwnedPathToTrash } from "./trash.js";
 import { backupBeforeEdit } from "./install/config.js";
 import { readManifest, writeManifest } from "./install/manifest.js";
@@ -520,7 +520,7 @@ export async function runUninstall(requested?: string[], dry = false) {
   return actions;
 }
 export async function configureProject(project: string, agents: string[]) {
-  const root = path.resolve(project);
+  const root = await projectRoot(project);
   if (!hosts.includes(agents[0] ?? "")) throw new Error("unknown host");
   if (existsSync(path.join(root, ".uncamp", "opt-out")))
     throw new Error(`uncamp is opted out for this project: ${root}`);
@@ -538,13 +538,12 @@ export async function configureProject(project: string, agents: string[]) {
   return [`configured ${agents.join(", ")}`];
 }
 export async function unconfigureProject(project: string) {
-  const root = path.resolve(project);
+  const root = uncampProjectRoot(project);
   await writePreferences(root, { configured: false, agents: [] });
   for (const rel of ["AGENTS.local.md", "CLAUDE.local.md", ".cursor/rules/uncamp.mdc"]) {
     const file = path.join(root, rel);
     const result = await editRule(file, true);
     if (result.changed && onlyFrontmatter(await readFile(file, "utf8"))) await trash(file);
   }
-  await removeProject(defaultIndexPath(), root);
   return ["removed uncamp project wiring"];
 }

@@ -1,5 +1,5 @@
 """Black-box checks of the uncamp CLI: install/uninstall for Claude Code, Codex and Cursor in a throwaway HOME,
-and `project register`. Runs the built CLI (node dist/cli.js) or $UNCAMP_CLI."""
+and strict rejection of removed project subcommands. Runs the built CLI (node dist/cli.js) or $UNCAMP_CLI."""
 
 from __future__ import annotations
 
@@ -195,7 +195,7 @@ class CLITests(unittest.TestCase):
 
     def test_help_for_every_command_changes_nothing(self):
         before = snapshot(self.home)
-        for words in (["install"], ["uninstall"], ["project", "register"], ["project", "setup"], ["project", "remove"], ["mcp"]):
+        for words in (["install"], ["uninstall"], ["mcp"]):
             for flag in ("--help", "-h"):
                 result = self.run_cli(*words, flag)
                 self.assertTrue(result.stdout.startswith("uncamp " + " ".join(words)), (words, result.stdout))
@@ -216,14 +216,12 @@ class CLITests(unittest.TestCase):
         self.assertEqual(snapshot(self.home), before)
         self.assertFalse((self.home / ".uncamp").exists())
 
-    def test_project_register_writes_the_index(self):
-        project = Path(self.temp.name) / "proj"
-        project.mkdir()
-        subprocess.run(["git", "init", "--quiet", str(project)], check=True)
-        self.run_cli("project", "register", str(project))
-        index = (self.home / ".uncamp/index.md").read_text()
-        self.assertIn(str(project.resolve()), index)
-        self.assertIn(str(project.resolve() / ".uncamp" / "memory"), index)
+    def test_removed_project_commands_are_rejected(self):
+        before = snapshot(self.home)
+        for sub in ("register", "setup", "remove"):
+            result = self.run_cli("project", sub, str(self.home), check=False)
+            self.assertEqual(result.returncode, 2)
+        self.assertEqual(snapshot(self.home), before)
 
 
 if __name__ == "__main__":
