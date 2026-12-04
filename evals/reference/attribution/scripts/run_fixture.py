@@ -8,12 +8,12 @@ import json
 import sys
 from pathlib import Path
 
-RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "cli"
+RUNTIME_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from reference_core.attribution import attribute_artifacts  # noqa: E402
-from trace_runtime.memory import append_events  # noqa: E402
+from reference_runtime.memory import append_events  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:
@@ -25,7 +25,7 @@ def run(workspace: Path, fixture: dict) -> None:
             event["what"]["location"] = location
             for recommendation in event.get("recommendations", []):
                 recommendation["scope"] = location
-    out = workspace / "trace-out"
+    out = workspace / "uncamp-out"
     out.mkdir(parents=True, exist_ok=True)
     append_events(out / "memory.jsonl", events)
     (out / "proposals.json").write_text(json.dumps({"trash": []}, indent=2) + "\n", encoding="utf-8")

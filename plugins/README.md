@@ -1,11 +1,14 @@
-# Trace package sources and generated host bundles
+# uncamp package sources and generated host bundles
 
-`plugins/trace/trace-install.json` is the canonical install package definition: Trace components, host capability profiles, and the package manifests used by the installer and bundle generator. Rule templates are in `plugins/trace/hosts/`. Skills live under `skills/` and the shared runtime under `cli/trace_runtime/`.
+`plugins/uncamp/uncamp-install.json` describes uncamp's components and the v1 hosts (Claude Code, Codex, Cursor);
+`later_hosts` lists hosts that are planned but not shipped (Gemini CLI, Antigravity and others). Rule templates are in
+`plugins/uncamp/hosts/`. Skills live under `skills/` and the runtime under `src/`.
 
-Generated host packages are written to `build/plugins/` (gitignored) and must not be edited by hand. Regenerate them with:
+Host bundles are generated, never edited by hand. `uncamp install` writes them to `~/.uncamp/runtime/plugins-build/`;
+`node dist/scripts/sync.js` regenerates them and `--check` (run in CI) verifies the committed rule outputs.
 
-```sh
-python3 scripts/sync_plugins.py
-```
-
-CI checks generated parity with `--check`. `python3 scripts/setup.py install` builds one shared runtime at `~/.trace/runtime` (package plus a uv-built venv) that every host's MCP server runs. Claude Code installs the marketplace bundle, copied to `~/.trace-plugins/marketplace`, as the plugin `trace@trace-local` (skills plus MCP server). Codex and Cursor get the MCP entry in their native config; Codex's `trace@trace-local` plugin is refreshed when it is registered, and Cursor gets the local plugin (skills and rules) under `~/.cursor/plugins/local/trace`. There are no hooks. The repository no longer tracks generated `.agents/` mirrors; hosts use the installed plugin.
+Every host's MCP entry runs the installed runtime: `node ~/.uncamp/runtime/dist/cli.js mcp`. Claude Code installs the
+marketplace bundle, copied to `~/.uncamp-plugins/marketplace`, as the plugin `uncamp@uncamp-local` (skills plus MCP
+server). Codex gets `[mcp_servers.uncamp]`, the `uncamp-local` marketplace and the `uncamp@uncamp-local` plugin in
+`~/.codex/config.toml`; Cursor gets `mcpServers.uncamp` in `~/.cursor/mcp.json` and the local plugin under
+`~/.cursor/plugins/local/uncamp`.

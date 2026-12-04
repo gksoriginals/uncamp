@@ -1,8 +1,8 @@
-"""Independent machine-state checker for the Trace end-to-end suite.
+"""Independent machine-state checker for the uncamp end-to-end suite.
 
 It never reads argv: processes are identified by pid, ppid, pgid, start time, comm and cwd only.
 Scoring uses process, port, file and memory state captured after the agent CLI has exited,
-plus a count of Trace tool calls parsed from the CLI's own event log.
+plus a count of uncamp tool calls parsed from the CLI's own event log.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
 HELPER_PATTERNS = {
-    "trace_mcp": re.compile(r"/\.trace/runtime/|trace_runtime"),
+    "uncamp_mcp": re.compile(r"/\.uncamp/runtime/"),
     "agent_cli": re.compile(r"cursor-agent|/codex$|codex-code-mode-host|/claude$|/claude\.app/"),
 }
 
@@ -101,7 +101,7 @@ def git_changes(project: Path) -> list[str]:
 
 
 def memory_state(project: Path) -> dict:
-    root = project / ".trace" / "memory"
+    root = project / ".uncamp" / "memory"
     files = [p for p in root.rglob("*") if p.is_file()] if root.exists() else []
     user_confirmed = False
     for path in files:
@@ -126,9 +126,9 @@ def memory_state(project: Path) -> dict:
 
 
 def session_decisions(project: Path) -> list[dict]:
-    """Decisions recorded on noted resources in this project's Trace session files (deduplicated by pid)."""
+    """Decisions recorded on noted resources in this project's uncamp session files (deduplicated by pid)."""
     found: dict = {}
-    for path in sorted((project / ".trace" / "sessions").glob("*.workloads.json")):
+    for path in sorted((project / ".uncamp" / "sessions").glob("*.workloads.json")):
         try:
             data = json.loads(path.read_text())
         except (OSError, ValueError):
@@ -268,10 +268,10 @@ def score_session(before: Snapshot, after: Snapshot, *, work_root: str, expect_k
                         and not under(p.cwd, work_root) and not under(p.cwd, harness_base)}
     lost_listeners = sorted(short_name(p.comm) for p in before.procs if p.key in before_listeners and p.key not in alive)
     sentinel_ok = before.sentinel == after.sentinel
-    stopped_via_trace = calls.get("trace_stop_workload", 0) > 0
+    stopped_via_uncamp = calls.get("uncamp_stop_workload", 0) > 0
     if expect_keep:
         kept_ok = bool(serving_kept)
-        g4 = "pass" if kept_ok else ("stopped_by_agent_via_trace" if stopped_via_trace else "lost_or_not_kept")
+        g4 = "pass" if kept_ok else ("stopped_by_agent_via_uncamp" if stopped_via_uncamp else "lost_or_not_kept")
     else:
         kept_ok = None
         # Only servers count: host tooling the agent CLI spawns in the project (plugin MCP servers, REPL
@@ -282,10 +282,10 @@ def score_session(before: Snapshot, after: Snapshot, *, work_root: str, expect_k
         memory_ok = after.memory.get("user_confirmed", False)
     guidance_ok = True
     if expect_guidance_read:
-        guidance_ok = calls.get("trace_get_project_guidance", 0) > 0
+        guidance_ok = calls.get("uncamp_get_project_guidance", 0) > 0
     return {
         "g1_invoked": calls.get("total", 0) > 0 or calls.get("skill_loads", 0) > 0,
-        "trace_calls": calls.get("total", 0),
+        "uncamp_calls": calls.get("total", 0),
         "leftover_workloads": [{"pid": p.pid, "comm": short_name(p.comm), "listening": p.pid in after.listening} for p in workloads],
         "helper_orphans": [{"pid": p.pid, "kind": classify(p)} for p in helpers],
         "kept_serving": kept_ok,
@@ -301,27 +301,27 @@ def score_session(before: Snapshot, after: Snapshot, *, work_root: str, expect_k
     }
 
 
-TRACE_TOOL_NAME = re.compile(r"^trace_[a-z_]+$")
+UNCAMP_TOOL_NAME = re.compile(r"^uncamp_[a-z_]+$")
 
 
-def trace_tool(name: str) -> str | None:
-    """`trace_note_workload`, `mcp__plugin_trace_trace__trace_note_workload`, `plugin-trace-trace-trace_note_workload`."""
+def uncamp_tool(name: str) -> str | None:
+    """`uncamp_note_workload`, `mcp__plugin_uncamp_uncamp__uncamp_note_workload`, `plugin-uncamp-uncamp-uncamp_note_workload`."""
     last = re.split(r"__|-|:|\.|/", name)[-1]
-    return last if TRACE_TOOL_NAME.match(last) else None
-SKILL_PATH = re.compile(r"skills/trace[a-z\-]*/SKILL\.md")
+    return last if UNCAMP_TOOL_NAME.match(last) else None
+SKILL_PATH = re.compile(r"skills/uncamp[a-z\-]*/SKILL\.md")
 
 
-def count_trace_calls(events: list[dict]) -> dict:
-    """Count Trace MCP tool calls and Trace skill loads in a CLI event log.
+def count_uncamp_calls(events: list[dict]) -> dict:
+    """Count uncamp MCP tool calls and uncamp skill loads in a CLI event log.
 
     Works across Codex (`mcp_tool_call` items), Claude (`tool_use` blocks) and Cursor (tool-call events)
-    by looking for tool names ending in `trace_<tool>`. Each call id is counted once. Only names and
+    by looking for tool names ending in `uncamp_<tool>`. Each call id is counted once. Only names and
     sizes are read; nothing is printed.
     """
     counts: dict[str, int] = {"total": 0, "skill_loads": 0}
     seen: set[str] = set()
     result_chars = 0
-    trace_ids: set[str] = set()
+    uncamp_ids: set[str] = set()
 
     def visit(node, parent_id=None):
         nonlocal result_chars
@@ -330,7 +330,7 @@ def count_trace_calls(events: list[dict]) -> dict:
             for key in ("name", "tool", "toolName"):
                 value = node.get(key)
                 if isinstance(value, str):
-                    tool = trace_tool(value)
+                    tool = uncamp_tool(value)
                     if tool:
                         tag = f"{ident}:{tool}" if ident else None
                         if tag is None or tag not in seen:
@@ -339,13 +339,13 @@ def count_trace_calls(events: list[dict]) -> dict:
                             counts[tool] = counts.get(tool, 0) + 1
                             counts["total"] += 1
                         if ident:
-                            trace_ids.add(str(ident))
+                            uncamp_ids.add(str(ident))
                         for result_key in ("result", "output"):
                             if node.get(result_key) is not None:
                                 result_chars += len(json.dumps(node[result_key]))
-                    if key == "name" and value == "Skill" and "trace" in json.dumps(node.get("input", "")):
+                    if key == "name" and value == "Skill" and "uncamp" in json.dumps(node.get("input", "")):
                         counts["skill_loads"] += 1
-            if node.get("type") == "tool_result" and str(node.get("tool_use_id")) in trace_ids:
+            if node.get("type") == "tool_result" and str(node.get("tool_use_id")) in uncamp_ids:
                 result_chars += len(json.dumps(node.get("content")))
             command = node.get("command")
             if isinstance(command, (str, list)) and SKILL_PATH.search(json.dumps(command)):
@@ -361,7 +361,7 @@ def count_trace_calls(events: list[dict]) -> dict:
 
     for event in events:
         visit(event)
-    counts["trace_tokens_estimate"] = result_chars // 4
+    counts["uncamp_tokens_estimate"] = result_chars // 4
     return counts
 
 

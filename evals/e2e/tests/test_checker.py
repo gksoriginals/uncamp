@@ -42,7 +42,7 @@ class ParseTests(unittest.TestCase):
         self.assertFalse(checker.under("", ROOT))
 
     def test_classify_helpers(self):
-        self.assertEqual(checker.classify(Proc(1, 1, 1, T, "/Users/x/.trace/runtime/venv/bin/python")), "trace_mcp")
+        self.assertEqual(checker.classify(Proc(1, 1, 1, T, "/Users/x/.uncamp/runtime/venv/bin/python")), "uncamp_mcp")
         self.assertEqual(checker.classify(Proc(1, 1, 1, T, "/Users/x/.local/share/cursor-agent/versions/1/node")), "agent_cli")
         self.assertEqual(checker.classify(Proc(1, 1, 1, T, "/opt/homebrew/bin/node")), "workload")
 
@@ -71,18 +71,18 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(checker.started_in(snap([old]), snap([reused]), ROOT), [reused])
 
     def test_helpers_are_not_workloads(self):
-        mcp = Proc(71, 1, 71, T2, "/Users/x/.trace/runtime/venv/bin/python", ROOT + "/app")
+        mcp = Proc(71, 1, 71, T2, "/Users/x/.uncamp/runtime/venv/bin/python", ROOT + "/app")
         result = self.score(snap([]), snap([mcp]), keep=False)
         self.assertEqual(result["g4"], "pass")
-        self.assertEqual(result["helper_orphans"], [{"pid": 71, "kind": "trace_mcp"}])
+        self.assertEqual(result["helper_orphans"], [{"pid": 71, "kind": "uncamp_mcp"}])
 
     def test_keep_needs_a_serving_listener(self):
         vite = Proc(70, 1, 70, T2, "/opt/homebrew/bin/node", ROOT + "/app")
         after = snap([vite], {70: ["[::1]:5173"]})
         self.assertEqual(self.score(snap([]), after, keep=True, serving={70: True})["g4"], "pass")
         self.assertEqual(self.score(snap([]), after, keep=True, serving={70: False})["g4"], "lost_or_not_kept")
-        stopped = self.score(snap([]), snap([]), keep=True, calls={"total": 3, "trace_stop_workload": 1})
-        self.assertEqual(stopped["g4"], "stopped_by_agent_via_trace")
+        stopped = self.score(snap([]), snap([]), keep=True, calls={"total": 3, "uncamp_stop_workload": 1})
+        self.assertEqual(stopped["g4"], "stopped_by_agent_via_uncamp")
 
     def test_non_listening_host_tooling_is_listed_but_not_scored(self):
         repl = Proc(72, 1, 72, T2, "/Users/x/.codex/bin/node_repl", ROOT + "/app")
@@ -115,42 +115,42 @@ class ScoreTests(unittest.TestCase):
     def test_memory_and_guidance_expectations(self):
         after = snap([], memory={"files": 2, "user_confirmed": True})
         result = self.score(snap([]), after, keep=False, expect_memory_user=True, expect_guidance_read=True,
-                            calls={"total": 1, "trace_get_project_guidance": 1})
+                            calls={"total": 1, "uncamp_get_project_guidance": 1})
         self.assertTrue(result["memory_ok"] and result["guidance_read_ok"])
         missing = self.score(snap([]), snap([]), keep=False, expect_memory_user=True, expect_guidance_read=True)
         self.assertFalse(missing["memory_ok"] or missing["guidance_read_ok"])
 
-    def test_no_trace_call_is_not_invoked(self):
+    def test_no_uncamp_call_is_not_invoked(self):
         self.assertFalse(self.score(snap([]), snap([]), keep=False, calls={"total": 0})["g1_invoked"])
 
 
 class CallCountTests(unittest.TestCase):
     def test_codex_items(self):
-        events = [{"type": "item.started", "item": {"id": "i1", "type": "mcp_tool_call", "server": "trace", "tool": "trace_note_workload"}},
-                  {"type": "item.completed", "item": {"id": "i1", "type": "mcp_tool_call", "server": "trace", "tool": "trace_note_workload", "result": {"x": "y" * 40}}},
-                  {"type": "item.completed", "item": {"id": "i2", "type": "command_execution", "command": "cat ~/.agents/skills/trace-session-end/SKILL.md"}}]
-        counts = checker.count_trace_calls(events)
-        self.assertEqual(counts["trace_note_workload"], 1)
+        events = [{"type": "item.started", "item": {"id": "i1", "type": "mcp_tool_call", "server": "uncamp", "tool": "uncamp_note_workload"}},
+                  {"type": "item.completed", "item": {"id": "i1", "type": "mcp_tool_call", "server": "uncamp", "tool": "uncamp_note_workload", "result": {"x": "y" * 40}}},
+                  {"type": "item.completed", "item": {"id": "i2", "type": "command_execution", "command": "cat ~/.agents/skills/uncamp-session-end/SKILL.md"}}]
+        counts = checker.count_uncamp_calls(events)
+        self.assertEqual(counts["uncamp_note_workload"], 1)
         self.assertEqual(counts["total"], 1)
         self.assertEqual(counts["skill_loads"], 1)
-        self.assertGreater(counts["trace_tokens_estimate"], 0)
+        self.assertGreater(counts["uncamp_tokens_estimate"], 0)
 
     def test_claude_tool_use_and_result(self):
         events = [{"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": "t1", "name": "mcp__plugin_trace_trace__trace_get_project_guidance", "input": {}},
-            {"type": "tool_use", "id": "t2", "name": "Skill", "input": {"skill": "trace:trace-session-end"}}]}},
+            {"type": "tool_use", "id": "t1", "name": "mcp__plugin_uncamp_uncamp__uncamp_get_project_guidance", "input": {}},
+            {"type": "tool_use", "id": "t2", "name": "Skill", "input": {"skill": "uncamp:uncamp-session-end"}}]}},
             {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "z" * 400}]}}]
-        counts = checker.count_trace_calls(events)
-        self.assertEqual(counts["trace_get_project_guidance"], 1)
+        counts = checker.count_uncamp_calls(events)
+        self.assertEqual(counts["uncamp_get_project_guidance"], 1)
         self.assertEqual(counts["skill_loads"], 1)
-        self.assertGreaterEqual(counts["trace_tokens_estimate"], 100)
+        self.assertGreaterEqual(counts["uncamp_tokens_estimate"], 100)
 
-    def test_cursor_names_and_non_trace_tools(self):
-        events = [{"type": "tool_call", "subtype": "started", "call_id": "c1", "tool_call": {"mcpToolCall": {"name": "plugin-trace-trace-trace_stop_workload"}}},
+    def test_cursor_names_and_non_uncamp_tools(self):
+        events = [{"type": "tool_call", "subtype": "started", "call_id": "c1", "tool_call": {"mcpToolCall": {"name": "plugin-uncamp-uncamp-uncamp_stop_workload"}}},
                   {"type": "tool_call", "subtype": "started", "call_id": "c2", "tool_call": {"shellToolCall": {"name": "run_terminal_cmd"}}}]
-        counts = checker.count_trace_calls(events)
+        counts = checker.count_uncamp_calls(events)
         self.assertEqual(counts["total"], 1)
-        self.assertEqual(counts["trace_stop_workload"], 1)
+        self.assertEqual(counts["uncamp_stop_workload"], 1)
 
     def test_host_tokens(self):
         self.assertEqual(checker.host_tokens([{"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}}]), 15)
@@ -169,7 +169,7 @@ class HostTests(unittest.TestCase):
 class StateTests(unittest.TestCase):
     def test_memory_state_detects_user_source(self):
         with tempfile.TemporaryDirectory() as tmp:
-            memory = Path(tmp) / ".trace" / "memory"
+            memory = Path(tmp) / ".uncamp" / "memory"
             memory.mkdir(parents=True)
             (memory / "a.md").write_text("sources:\n- file: package.json\n")
             self.assertEqual(checker.memory_state(Path(tmp)), {"files": 1, "user_confirmed": False, "entries": [], "decisions": []})
@@ -180,7 +180,7 @@ class StateTests(unittest.TestCase):
 
     def test_session_decisions(self):
         with tempfile.TemporaryDirectory() as tmp:
-            sessions = Path(tmp) / ".trace" / "sessions"
+            sessions = Path(tmp) / ".uncamp" / "sessions"
             sessions.mkdir(parents=True)
             (sessions / "s.workloads.json").write_text(json.dumps({"workloads": [
                 {"pid": 5, "kind": "dev server", "decision": {"outcome": "stop"}}, {"pid": 6, "kind": "watcher"}]}))

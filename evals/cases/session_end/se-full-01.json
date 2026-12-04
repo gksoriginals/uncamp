@@ -7,7 +7,7 @@
   "fixture": {
     "project_id": "proj-se-full-01",
     "files": {
-      "project/.trace/preferences.json": "{\"schema_version\":1,\"mode\":\"full\",\"configured\":true,\"suppressed_items\":[]}\n",
+      "project/.uncamp/preferences.json": "{\"schema_version\":1,\"mode\":\"full\",\"configured\":true,\"suppressed_items\":[]}\n",
       "project/dist/app.js": "bundle\n",
       "project/src/main.py": "print('keep')\n",
       "project/unique-notes.txt": "only copy\n"

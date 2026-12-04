@@ -1,0 +1,171 @@
+"""Black-box checks of the uncamp CLI: install/uninstall for Claude Code, Codex and Cursor in a throwaway HOME,
+and `project register`. Runs the built CLI (node dist/cli.js) or $UNCAMP_CLI."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import fake_host_tools  # noqa: E402
+
+HOSTS = ("codex", "claude", "cursor")
+SKILLS = ("uncamp", "uncamp-session-end", "uncamp-memory-writer", "uncamp-hygienic-setup")
+SKILL_ROOTS = {"codex": ".agents/skills", "claude": ".claude/skills", "cursor": ".cursor/skills"}
+OLD_TOOL_NAMES = ("trace_note_workload", "trace_finish_session", "trace_record_resource_decision")
+
+
+def uncamp_command() -> list[str]:
+    override = os.environ.get("UNCAMP_CLI")
+    return override.split() if override else ["node", str(REPO / "dist" / "cli.js")]
+
+
+def snapshot(home: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(home)): p.read_bytes() for p in sorted(home.rglob("*")) if p.is_file()}
+
+
+class CLITests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name) / "home"
+        self.home.mkdir()
+        self.calls = Path(self.temp.name) / "codex-calls"
+        fake_codex = Path(self.temp.name) / "codex"
+        fake_codex.write_text(f'#!{sys.executable}\nimport sys\nopen({str(self.calls)!r}, "a").write(" ".join(sys.argv[1:]) + "\\n")\n'
+                              'print("codex-cli 0.0.0") if sys.argv[1:2] == ["--version"] else None\n')
+        fake_codex.chmod(0o755)
+        self.env = {**os.environ, "HOME": str(self.home), "UNCAMP_HOME": str(self.home / ".uncamp"),
+                    "UNCAMP_CLAUDE_CLI": str(fake_host_tools.BIN / "claude"), "UNCAMP_CODEX_CLI": str(fake_codex),
+                    "UNCAMP_TRASH_ROOT": str(Path(self.temp.name) / "trash")}
+        self.env.pop("CODEX_HOME", None)
+        # The user's own settings, which install and uninstall must leave alone.
+        (self.home / ".codex").mkdir()
+        (self.home / ".codex/config.toml").write_text('model = "x"\n\n[mcp_servers.other]\ncommand = "other"\n')
+        (self.home / ".cursor").mkdir()
+        (self.home / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"other": {"command": "other"}}}))
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/settings.json").write_text(json.dumps({"theme": "dark"}))
+        # The user's own skills in every skill root uncamp shares.
+        for root in SKILL_ROOTS.values():
+            mine = self.home / root / "my-own-skill"
+            mine.mkdir(parents=True)
+            (mine / "SKILL.md").write_text("mine\n")
+
+    def run_cli(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+        result = subprocess.run([*uncamp_command(), *args], env=self.env, text=True, capture_output=True, timeout=180)
+        if check:
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        return result
+
+    def test_version_and_help(self):
+        version = json.loads((REPO / "package.json").read_text())["version"]
+        self.assertIn(version, self.run_cli("--version").stdout)
+        help_text = self.run_cli("--help").stdout
+        for command in ("install", "uninstall", "mcp"):
+            self.assertIn(command, help_text)
+
+    def test_dry_run_leaves_home_unchanged(self):
+        before = snapshot(self.home)
+        result = self.run_cli("install", "--host", ",".join(HOSTS), "--dry-run")
+        self.assertEqual(json.loads(result.stdout)["status"], "dry-run")
+        self.assertEqual(snapshot(self.home), before)
+
+    def test_unsupported_host_is_refused(self):
+        result = self.run_cli("install", "--host", "gemini", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.home / ".uncamp").exists())
+
+    def test_install_registers_all_three_hosts_and_uninstall_removes_only_uncamp(self):
+        before = snapshot(self.home)
+        self.run_cli("install", "--host", ",".join(HOSTS))
+        runtime_cli = self.home / ".uncamp/runtime/dist/cli.js"
+        self.assertTrue(runtime_cli.is_file())
+        self.assertTrue((self.home / ".uncamp/install-manifest.json").is_file())
+        installed = subprocess.run(["node", str(runtime_cli), "--version"], env=self.env, text=True, capture_output=True)
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+
+        codex = tomllib.loads((self.home / ".codex/config.toml").read_text())
+        self.assertEqual(codex["model"], "x")
+        self.assertIn("other", codex["mcp_servers"])
+        entry = codex["mcp_servers"]["uncamp"]
+        self.assertEqual(entry["args"][-2:], [str(runtime_cli), "mcp"])
+        self.assertTrue(Path(entry["command"]).is_absolute())
+        self.assertTrue(codex["plugins"]["uncamp@uncamp-local"]["enabled"])
+
+        cursor = json.loads((self.home / ".cursor/mcp.json").read_text())["mcpServers"]
+        self.assertIn("other", cursor)
+        self.assertEqual(cursor["uncamp"]["args"][-2:], [str(runtime_cli), "mcp"])
+        cursor_plugin = json.loads((self.home / ".cursor/plugins/local/uncamp/.cursor-plugin/plugin.json").read_text())
+        self.assertEqual(cursor_plugin["rules"], "./rules")
+        self.assertTrue((self.home / ".cursor/plugins/local/uncamp/rules/uncamp.mdc").is_file())
+
+        claude = json.loads((self.home / ".claude/settings.json").read_text())
+        self.assertEqual(claude["theme"], "dark")
+        self.assertTrue(claude["enabledPlugins"]["uncamp@uncamp-local"])
+        self.assertIn("uncamp-local", claude["extraKnownMarketplaces"])
+        market = self.home / ".uncamp-plugins/marketplace"
+        self.assertTrue((market / ".claude-plugin/marketplace.json").is_file())
+        self.assertTrue((market / ".codex-plugin/plugin.json").is_file())
+
+        for host, root in SKILL_ROOTS.items():
+            for skill in SKILLS:
+                text = (self.home / root / skill / "SKILL.md").read_text()
+                for old in OLD_TOOL_NAMES:
+                    self.assertNotIn(old, text, f"{host} {skill}")
+        self.assertIn("uncamp_finish_session", (self.home / ".claude/skills/uncamp-session-end/SKILL.md").read_text())
+
+        rule = (REPO / "agent-rules" / "project-rule.md").read_text().strip()
+        self.assertIn(rule.splitlines()[0], (self.home / ".codex/AGENTS.md").read_text())
+
+        # Installing twice is a no-op, not a duplicate, and refreshes the runtime from the current build.
+        (self.home / ".uncamp/runtime/dist/cli.js").write_text("stale")
+        self.run_cli("install", "--host", ",".join(HOSTS))
+        self.assertEqual((self.home / ".codex/config.toml").read_text().count("[mcp_servers.uncamp]"), 1)
+        self.assertNotEqual((self.home / ".uncamp/runtime/dist/cli.js").read_text(), "stale")
+        self.assertEqual((self.home / ".codex/AGENTS.md").read_text().count("uncamp-rule:start"), 1)
+
+        self.run_cli("uninstall", "--host", ",".join(HOSTS))
+        codex = tomllib.loads((self.home / ".codex/config.toml").read_text())
+        self.assertNotIn("uncamp", codex.get("mcp_servers", {}))
+        self.assertNotIn("uncamp@uncamp-local", codex.get("plugins", {}))
+        self.assertEqual(codex["mcp_servers"]["other"], {"command": "other"})
+        self.assertEqual(json.loads((self.home / ".cursor/mcp.json").read_text())["mcpServers"], {"other": {"command": "other"}})
+        claude = json.loads((self.home / ".claude/settings.json").read_text())
+        self.assertNotIn("uncamp@uncamp-local", claude.get("enabledPlugins", {}))
+        self.assertEqual(claude["theme"], "dark")
+        for relative in (".uncamp/runtime", ".uncamp/install-manifest.json", ".uncamp-plugins/marketplace",
+                         ".cursor/plugins/local/uncamp", *(f"{root}/{skill}" for root in SKILL_ROOTS.values() for skill in SKILLS)):
+            self.assertFalse((self.home / relative).exists(), relative)
+        for relative in ("AGENTS.md", ".codex/AGENTS.md", ".claude/CLAUDE.md"):
+            path = self.home / relative
+            self.assertTrue(not path.exists() or "uncamp-rule:start" not in path.read_text(), relative)
+        for root in SKILL_ROOTS.values():
+            self.assertEqual((self.home / root / "my-own-skill" / "SKILL.md").read_text(), "mine\n", root)
+        # User files survive byte for byte (modulo uncamp's own backups).
+        after = snapshot(self.home)
+        for name, data in before.items():
+            if name.endswith("config.toml"):
+                continue  # TOML may be reformatted; checked semantically above
+            if name in after:
+                self.assertEqual(json.loads(after[name]) if name.endswith(".json") else after[name],
+                                 json.loads(data) if name.endswith(".json") else data, name)
+
+    def test_project_register_writes_the_index(self):
+        project = Path(self.temp.name) / "proj"
+        project.mkdir()
+        subprocess.run(["git", "init", "--quiet", str(project)], check=True)
+        self.run_cli("project", "register", str(project))
+        index = (self.home / ".uncamp/index.md").read_text()
+        self.assertIn(str(project.resolve()), index)
+        self.assertIn(str(project.resolve() / ".uncamp" / "memory"), index)
+
+
+if __name__ == "__main__":
+    unittest.main()

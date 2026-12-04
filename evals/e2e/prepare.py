@@ -1,6 +1,6 @@
 """Clone the pinned projects and install their dependencies once, into a cache that survives /tmp wipes.
 
-Cache: $TRACE_E2E_CACHE or ~/Library/Caches/trace-e2e. Run: python3 evals/e2e/prepare.py
+Cache: $UNCAMP_E2E_CACHE or ~/Library/Caches/uncamp-e2e. Run: python3 evals/e2e/prepare.py
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CACHE = Path(os.environ.get("TRACE_E2E_CACHE", Path.home() / "Library/Caches/trace-e2e"))
+CACHE = Path(os.environ.get("UNCAMP_E2E_CACHE", Path.home() / "Library/Caches/uncamp-e2e"))
 
 
 def sh(*args, cwd=None, env=None):

@@ -9,12 +9,12 @@ import sys
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
-RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "cli"
+RUNTIME_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan  # noqa: E402
-from trace_runtime.memory import append_events  # noqa: E402
+from reference_runtime.memory import append_events  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:
@@ -24,7 +24,7 @@ def run(workspace: Path, fixture: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    out = workspace / "trace-out"
+    out = workspace / "uncamp-out"
     out.mkdir(parents=True, exist_ok=True)
     (out / "setup.json").write_text(json.dumps(result.get("setup") or {"locations": []}, indent=2) + "\n", encoding="utf-8")
     (out / "proposals.json").write_text(json.dumps({"trash": []}, indent=2) + "\n", encoding="utf-8")

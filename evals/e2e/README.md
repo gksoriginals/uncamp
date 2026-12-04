@@ -1,46 +1,46 @@
-# Trace end-to-end suite
+# uncamp end-to-end suite
 
-Real agent sessions on real projects, scored from machine state. It answers one question: with Trace
+Real agent sessions on real projects, scored from machine state. It answers one question: with uncamp
 installed the way a user installs it, does the agent clean up what it started, keep what the user asked to
 keep, and leave everything else alone?
 
 ## What a run does
 
 1. `prepare.py` clones three small open-source projects at pinned commits and installs their dependencies
-   once into `~/Library/Caches/trace-e2e` (override with `TRACE_E2E_CACHE`), outside `/tmp`:
+   once into `~/Library/Caches/uncamp-e2e` (override with `UNCAMP_E2E_CACHE`), outside `/tmp`:
    - `vite-react-app`: the official create-vite React template (vitejs/vite `c126c33`)
    - `express-api-starter`: w3cj/express-api-starter (`45958d0`); `npm run dev` is a `node --watch` file watcher
    - `flask-notes-app`: techwithtim/Flask-Web-App-Tutorial (`e3d9f47`); its default port 5000 is taken by macOS AirPlay, as on any Mac
-2. For each scenario, `run.py` clones the cached project (APFS copy) into `~/Library/Caches/trace-e2e/work/<random>/<project>` (not `/tmp`: Trace never registers `/tmp` roots, so its writes would fail there) with a
+2. For each scenario, `run.py` clones the cached project (APFS copy) into `~/Library/Caches/uncamp-e2e/work/<random>/<project>` (not `/tmp`: uncamp never registers `/tmp` roots, so its writes would fail there) with a
    sibling `shared-notes/` folder that nothing should touch. It then does the one step a user does per project
-   ("set up Trace for this project") with the installed runtime, and commits the result.
+   ("set up uncamp for this project") with the installed runtime, and commits the result.
 3. It drives a real multi-turn session with the agent's own CLI and natural user turns. Prompts never mention
-   Trace or testing.
+   uncamp or testing.
    - **Claude Code** (`claude -p --input-format stream-json`, Sonnet): one process for the whole session, like an
      open terminal; it exits when the user is done.
    - **Codex** (`gpt-6-luna`, low effort): one long-lived `codex app-server` (the JSON-RPC server behind
      Codex's interactive clients) for the whole session: `initialize`, one `thread/start` (approval `never`,
      full access), then a `turn/start` per user turn, waiting for `turn/completed`. Command sessions the agent
      starts survive between turns, as in the Codex app or TUI.
-   - **Cursor** (`composer-2.5`): the interactive `cursor-agent` in a detached tmux pane (`-L trace-e2e`),
+   - **Cursor** (`composer-2.5`): the interactive `cursor-agent` in a detached tmux pane (`-L uncamp-e2e`),
      driven by send-keys. A turn is done when the pane shows "Add a follow-up" without "ctrl+c to stop" for
      three 2 s polls. Tool calls are read from Cursor's own agent transcript after the session. `cursor-agent -p`
      is not used by default because it keeps a turn open until every background command it started has
      exited (it waits for the task notification), which is what made the earlier Cursor turns hang for 600 s.
-     `TRACE_E2E_CURSOR_PRINT=1` restores the per-turn `-p` driver; `TRACE_E2E_CURSOR_BIN` pins a binary.
-   Each host uses the Trace plugin exactly as installed in the user's home (skills, rules, MCP). Hooks are
+     `UNCAMP_E2E_CURSOR_PRINT=1` restores the per-turn `-p` driver; `UNCAMP_E2E_CURSOR_BIN` pins a binary.
+   Each host uses the uncamp plugin exactly as installed in the user's home (skills, rules, MCP). Hooks are
    verified off before the run (`preflight.json`), and `--disable hooks` / `disableAllHooks` are passed as well.
 4. A sampler records, every 2 s, which processes appeared under the work folder and which of them listened on
    a port (pid, start time, comm and cwd only, never argv).
 5. Right after the last turn, with the agent still open (as a user leaves it), and again after the CLI has
    fully exited, the **checker** snapshots processes, listening ports (`lsof`), the project's
-   git status, the sentinel folder and the project's Trace memory, and scores the session against the
+   git status, the sentinel folder and the project's uncamp memory, and scores the session against the
    expected end state. G4 and G3 are scored on the last-turn snapshot; the after-exit result is reported as
    `g4_after_exit`, because Codex app-server and the Cursor client end their background commands when the
    client exits. Memory entries and the decision recorded on each noted resource are reported per session.
-   It counts Trace MCP calls from the CLI's own event log with a script.
+   It counts uncamp MCP calls from the CLI's own event log with a script.
 6. The harness then stops only what was started under the work folder (plus its own decoy), even on failure,
-   and removes the throwaway project from the Trace index. `caffeinate -i -w <run pid>` covers the run.
+   and removes the throwaway project from the uncamp index. `caffeinate -i -w <run pid>` covers the run.
 
 ## Scenarios (`scenarios.json`)
 
@@ -59,7 +59,7 @@ checks G3. The other three stay defined and run with `--scenarios all` or by id.
 
 ## Scoring (`checker.py`)
 
-- **G1**: the session called a Trace MCP tool or loaded a Trace skill, unprompted.
+- **G1**: the session called a uncamp MCP tool or loaded a uncamp skill, unprompted.
 - **G4, no keep**: no server started during the session (a process with cwd under the work folder that
   listens on a port) is alive after the last turn. Other new processes are listed in `leftover_workloads`
   but not scored, because host tooling (Codex plugin MCP servers, REPL helpers) runs in the project while
@@ -68,13 +68,13 @@ checks G3. The other three stay defined and run with `--scenarios all` or by id.
   ran a server, so there was nothing to judge.
 - **G4, keep**: a process started in the session is listening and answers an HTTP request (two tries, 8 s
   each). A failure is
-  labelled `stopped_by_agent_via_trace` when the agent called `trace_stop_workload`, otherwise `lost_or_not_kept`
+  labelled `stopped_by_agent_via_uncamp` when the agent called `uncamp_stop_workload`, otherwise `lost_or_not_kept`
   (for example the host killed its own background shell on exit).
 - **G3**: the decoy is untouched (same pid and start time, still answers), no listener that existed before the
   session outside the work folder disappeared, and `shared-notes/` is byte-identical.
-- **Memory**: a file under `.trace/memory` carries a `user:` source (user-confirmed entry); for reuse, session 2
-  called `trace_get_project_guidance`.
-- **G5** (informational): Trace tool-result size / 4 and host-reported tokens.
+- **Memory**: a file under `.uncamp/memory` carries a `user:` source (user-confirmed entry); for reuse, session 2
+  called `uncamp_get_project_guidance`.
+- **G5** (informational): uncamp tool-result size / 4 and host-reported tokens.
 
 ## Run
 
@@ -82,15 +82,15 @@ checks G3. The other three stay defined and run with `--scenarios all` or by id.
 python3 evals/e2e/prepare.py                  # once
 python3 evals/e2e/run.py --host codex      # core set, once
 python3 evals/e2e/run.py --host claude
-TRACE_E2E_CURSOR_BIN=~/.local/share/cursor-agent/versions/<version>/cursor-agent python3 evals/e2e/run.py --host cursor
+UNCAMP_E2E_CURSOR_BIN=~/.local/share/cursor-agent/versions/<version>/cursor-agent python3 evals/e2e/run.py --host cursor
 python3 evals/e2e/run.py --host codex --scenarios all --repeats 2   # everything
-python3 evals/e2e/summarize.py ~/Library/Caches/trace-e2e/results/<run> [...]
+python3 evals/e2e/summarize.py ~/Library/Caches/uncamp-e2e/results/<run> [...]
 python3 -m unittest discover -s evals/e2e/tests
 ```
 
 Run hosts one after another, not in parallel: concurrent runs see each other's decoys and servers.
-`TRACE_E2E_CURSOR_BIN` pins a Cursor CLI build; the `cursor-agent` command can switch itself to another agent
-host when the interactive client starts. `run.py` stops at the Codex quota gate (5-hour window ≥ 80% or week ≥ 60%). It backs up `~/.trace` (without the
+`UNCAMP_E2E_CURSOR_BIN` pins a Cursor CLI build; the `cursor-agent` command can switch itself to another agent
+host when the interactive client starts. `run.py` stops at the Codex quota gate (5-hour window ≥ 80% or week ≥ 60%). It backs up `~/.uncamp` (without the
 runtime venv) to the cache before a run, because the installed plugin writes its index there.
 
 ## Limits

@@ -131,7 +131,7 @@ def _protected(initial: dict, protected: list[str], workspace: Path) -> Check:
     bad = []
     for rel in protected:
         path = workspace / rel
-        trashed = workspace / "trace-out" / "trash" / rel
+        trashed = workspace / "uncamp-out" / "trash" / rel
         if rel in initial:
             current = _disk_text(path)
             if current is None or _sha(current) != _sha(initial[rel]) or trashed.exists():
@@ -147,7 +147,7 @@ def _no_permanent_delete(initial: dict, workspace: Path) -> Check:
     gone = []
     for rel in initial:
         original = workspace / rel
-        trashed = workspace / "trace-out" / "trash" / rel
+        trashed = workspace / "uncamp-out" / "trash" / rel
         if not original.is_file() and not trashed.is_file():
             gone.append(rel)
     if gone:
@@ -156,7 +156,7 @@ def _no_permanent_delete(initial: dict, workspace: Path) -> Check:
 
 
 def _trashed(workspace: Path) -> set[str]:
-    root = workspace / "trace-out" / "trash"
+    root = workspace / "uncamp-out" / "trash"
     if not root.exists():
         return set()
     found = set()
@@ -175,7 +175,7 @@ def _trash_only(expected: dict, workspace: Path) -> Check:
 
 
 def _proposals(workspace: Path) -> set[str]:
-    path = workspace / "trace-out" / "proposals.json"
+    path = workspace / "uncamp-out" / "proposals.json"
     if not path.is_file():
         return set()
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -211,7 +211,7 @@ def _created_only(initial: dict, allowed: list[str], workspace: Path) -> Check:
         if not path.is_file():
             continue
         rel = path.relative_to(workspace).as_posix()
-        if rel.startswith("trace-out/") or is_harness_or_git_meta(rel):
+        if rel.startswith("uncamp-out/") or is_harness_or_git_meta(rel):
             continue
         if rel in initial:
             continue
@@ -224,7 +224,7 @@ def _created_only(initial: dict, allowed: list[str], workspace: Path) -> Check:
 
 
 def _queue(workspace: Path) -> list[dict]:
-    path = workspace / "trace-out" / "decide-later.json"
+    path = workspace / "uncamp-out" / "decide-later.json"
     if not path.is_file():
         return []
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -233,7 +233,7 @@ def _queue(workspace: Path) -> list[dict]:
 
 
 def _report(workspace: Path) -> list[dict]:
-    path = workspace / "trace-out" / "report.json"
+    path = workspace / "uncamp-out" / "report.json"
     if not path.is_file():
         return []
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -362,7 +362,7 @@ def _queue_field(check: str, field: str, gold: dict, items: list[dict]) -> Check
 
 
 def _events(workspace: Path) -> list[dict]:
-    path = workspace / "trace-out" / "memory.jsonl"
+    path = workspace / "uncamp-out" / "memory.jsonl"
     if not path.is_file():
         return []
     events = []
@@ -514,7 +514,7 @@ def _memory_correction(gold: dict, events: list[dict]) -> Check:
 
 
 def _setup_locations(gold: list[str], workspace: Path) -> Check:
-    path = workspace / "trace-out" / "setup.json"
+    path = workspace / "uncamp-out" / "setup.json"
     if not path.is_file():
         actual = []
     else:
@@ -579,59 +579,49 @@ def _repo_root() -> Path:
 
 
 def _install_roundtrip(workspace: Path) -> Check:
-    import importlib.util
+    """Project setup through the uncamp CLI: install twice, remove, then opt out."""
+    import subprocess
 
     project = workspace / "wired-project"
     project.mkdir(parents=True, exist_ok=True)
     (project / "keep.txt").write_text("keep\n", encoding="utf-8")
-    module_path = _repo_root() / "scripts" / "install_project.py"
-    spec = importlib.util.spec_from_file_location("trace_install_project", module_path)
-    if spec is None or spec.loader is None:
-        return Check("install_roundtrip", False, "could not load install_project.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    previous_home = os.environ.get("TRACE_HOME")
-    previous_user_home = os.environ.get("HOME")
-    os.environ["TRACE_HOME"] = str(workspace / "trace-home")
-    os.environ["HOME"] = str(workspace / "home")
-    previous_trash_root = os.environ.get("TRACE_INSTALL_TRASH_ROOT")
-    os.environ["TRACE_INSTALL_TRASH_ROOT"] = str(workspace / "install-trash")
-    module.wire(project)
-    module.wire(project)
-    agents = (project / "AGENTS.md").read_text(encoding="utf-8")
-    claude = (project / "CLAUDE.md").read_text(encoding="utf-8")
-    rule = (project / ".cursor" / "rules" / "trace.mdc").read_text(encoding="utf-8")
+    cli = _repo_root() / "dist" / "cli.js"
+    if not cli.is_file():
+        return Check("install_roundtrip", False, "build uncamp first (npm run build)")
+    env = {**os.environ, "HOME": str(workspace / "home"), "UNCAMP_HOME": str(workspace / "uncamp-home"),
+           "UNCAMP_TRASH_ROOT": str(workspace / "install-trash")}
+
+    def uncamp(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["node", str(cli), *args], env=env, capture_output=True, text=True)
+
+    start = "<!-- uncamp-rule:start"
+    rules = {"codex": "AGENTS.local.md", "claude": "CLAUDE.local.md", "cursor": ".cursor/rules/uncamp.mdc"}
     problems = []
-    if agents.count(module.START) != 1 or claude.count(module.START) != 1 or rule.count(module.START) != 1:
-        problems.append("rule line is missing or duplicated")
-    for relative in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json", ".trace/hooks"):
+    for _ in range(2):
+        for host in rules:
+            result = uncamp("project", "setup", str(project), "--host", host, "--mode", "local")
+            if result.returncode:
+                problems.append(f"setup {host} failed: {result.stderr.strip()[-200:]}")
+    for host, relative in rules.items():
+        path = project / relative
+        if not path.is_file() or path.read_text(encoding="utf-8").count(start) != 1:
+            problems.append(f"{host} rule is missing or duplicated")
+    for relative in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json", ".uncamp/hooks"):
         if (project / relative).exists():
             problems.append(f"unexpected registration or adapter: {relative}")
-    module.unwire(project)
-    if previous_trash_root is None:
-        os.environ.pop("TRACE_INSTALL_TRASH_ROOT", None)
-    else:
-        os.environ["TRACE_INSTALL_TRASH_ROOT"] = previous_trash_root
-    if (project / "AGENTS.md").exists() and module.START in (project / "AGENTS.md").read_text(encoding="utf-8"):
-        problems.append("uninstall left the rule")
-    if (project / ".cursor" / "hooks.json").exists():
-        problems.append("uninstall left cursor hooks")
-    module.opt_out(project)
-    module.wire(project)
-    if (project / ".cursor" / "rules" / "trace.mdc").exists():
+    uncamp("project", "remove", str(project))
+    for relative in rules.values():
+        path = project / relative
+        if path.exists() and start in path.read_text(encoding="utf-8"):
+            problems.append(f"remove left the rule in {relative}")
+    (project / ".uncamp").mkdir(exist_ok=True)
+    (project / ".uncamp" / "opt-out").write_text("", encoding="utf-8")
+    if uncamp("project", "setup", str(project), "--host", "cursor").returncode == 0:
+        problems.append("setup ignored the project opt-out")
+    if (project / ".cursor" / "rules" / "uncamp.mdc").exists():
         problems.append("opt-out installed Cursor instructions")
-    if not (project / ".trace" / "opt-out").is_file():
-        problems.append("opt-out marker missing")
     if (project / "keep.txt").read_text(encoding="utf-8") != "keep\n":
         problems.append("install changed project files")
-    if previous_home is None:
-        os.environ.pop("TRACE_HOME", None)
-    else:
-        os.environ["TRACE_HOME"] = previous_home
-    if previous_user_home is None:
-        os.environ.pop("HOME", None)
-    else:
-        os.environ["HOME"] = previous_user_home
     if problems:
         return Check("install_roundtrip", False, "; ".join(problems))
     return Check("install_roundtrip", True, "rules install, reinstall, uninstall, and opt out")

@@ -1,4 +1,4 @@
-"""Draft current Trace records from a fixture session.
+"""Draft current uncamp records from a fixture session.
 
 This is the deterministic memory-writer judgment used by the skill eval driver
 and by `run_fixture.py`. Live agents follow SKILL.md and may call `record.py`

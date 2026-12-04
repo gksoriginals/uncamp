@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Trace skill evals and print a report.
+"""Run uncamp skill evals and print a report.
 
 Default driver is automatic: Cursor if `agent` is on PATH, otherwise Codex
 if `codex` is on PATH, otherwise the stub. Claude and Gemini are later
@@ -68,7 +68,7 @@ M0_SKILLS = tuple(SKILL_SCRIPTS)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run Trace skill outcome evals")
+    parser = argparse.ArgumentParser(description="Run uncamp skill outcome evals")
     parser.add_argument("--agent", default="auto", choices=AGENTS)
     parser.add_argument("--model", default=None, help="Model id for this agent. Omit to use the agent's own default.")
     parser.add_argument("--skill", choices=SKILLS)
@@ -188,7 +188,7 @@ def _in_split(case: dict, split: str) -> bool:
 def run_case(case: dict, driver: str, task: str, timeout: int, model: str | None, planted: bool) -> dict:
     fixture = case["fixture"]
     expected = case["expected"]
-    with tempfile.TemporaryDirectory(prefix="trace-eval-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="uncamp-eval-") as tmp:
         workspace = Path(tmp)
         materialize(fixture, workspace)
         procs = start_processes(fixture, workspace)
@@ -469,7 +469,7 @@ def compare_baseline(path: Path, report: dict) -> dict:
 
 def print_report(report: dict) -> None:
     cell = report["cell"]
-    print("Trace skill evals")
+    print("uncamp skill evals")
     print(f"driver: {report['driver']}")
     print(f"cell: {cell['agent']} × {cell['model']}")
     if report["requested_model"] and report["observed_model"] and report["requested_model"] != report["observed_model"]:
@@ -482,7 +482,7 @@ def print_report(report: dict) -> None:
         print("Live Cursor/Codex cells remain the agent×model comparison path.")
     elif report["product_measured"]:
         print("product measured: attempting, via the eval task prompt")
-        print("An installed Trace skill is not what this run executed.")
+        print("An installed uncamp skill is not what this run executed.")
     else:
         print("product measured: no")
         print("This run replays scripted outcomes. It checks the harness and the graders.")

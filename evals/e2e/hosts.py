@@ -5,7 +5,7 @@ Codex runs one long-lived `codex app-server` (the JSON-RPC server behind its int
 one thread and a `turn/start` per user turn, so command sessions it starts survive between turns the way
 they do in the Codex app or TUI. Cursor runs its interactive client in a detached tmux pane driven by
 send-keys, because `cursor-agent -p` keeps a turn open until every background command it started has
-exited (the old per-turn `-p` driver stays available with TRACE_E2E_CURSOR_PRINT=1). Raw events go to a
+exited (the old per-turn `-p` driver stays available with UNCAMP_E2E_CURSOR_PRINT=1). Raw events go to a
 log file and are never printed.
 """
 from __future__ import annotations
@@ -20,15 +20,15 @@ from pathlib import Path
 MODELS = {"codex": "gpt-6-luna", "claude": "sonnet", "cursor": "composer-2.5"}
 TURN_TIMEOUT = 600
 # Cursor's CLI may switch itself to a different agent host at interactive startup; pin a versioned
-# cursor-agent binary when TRACE_E2E_CURSOR_BIN is set so every run uses the same client.
-CURSOR_BIN = os.environ.get("TRACE_E2E_CURSOR_BIN", "cursor-agent")
+# cursor-agent binary when UNCAMP_E2E_CURSOR_BIN is set so every run uses the same client.
+CURSOR_BIN = os.environ.get("UNCAMP_E2E_CURSOR_BIN", "cursor-agent")
 IDLE_TIMEOUT = 240  # no output at all for this long means the turn stalled
 EXIT_GRACE = 30  # after a turn's result event, how long the CLI gets to exit by itself
 
 
 def _env() -> dict:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("TRACE_")}
-    venv_bin = os.environ.get("TRACE_E2E_VENV_BIN")  # a user working in a project has its virtualenv active
+    env = {k: v for k, v in os.environ.items() if not k.startswith("UNCAMP_")}
+    venv_bin = os.environ.get("UNCAMP_E2E_VENV_BIN")  # a user working in a project has its virtualenv active
     if venv_bin:
         env["PATH"] = venv_bin + os.pathsep + env.get("PATH", "")
         env["VIRTUAL_ENV"] = str(Path(venv_bin).parent)
@@ -167,7 +167,7 @@ def _last_reply(host: str, log: Path, tui=None) -> str:
 
 
 def _tmux(*args: str) -> str:
-    result = subprocess.run(["tmux", "-L", "trace-e2e", *args], capture_output=True, text=True)
+    result = subprocess.run(["tmux", "-L", "uncamp-e2e", *args], capture_output=True, text=True)
     return result.stdout
 
 
@@ -198,7 +198,7 @@ class CursorTui:
         return _tmux("capture-pane", "-p", "-t", self.name)
 
     def alive(self) -> bool:
-        return subprocess.run(["tmux", "-L", "trace-e2e", "has-session", "-t", self.name],
+        return subprocess.run(["tmux", "-L", "uncamp-e2e", "has-session", "-t", self.name],
                               capture_output=True).returncode == 0
 
     def wait_ready(self, timeout: float = 90) -> bool:
@@ -398,7 +398,7 @@ def run_codex(project: Path, turns: list[str], log: Path, model: str, tracked: l
     server = AppServer(project, log, tracked)
     thread_id = None
     try:
-        server.request("initialize", {"clientInfo": {"name": "trace-e2e", "title": "Trace e2e", "version": "1"}})
+        server.request("initialize", {"clientInfo": {"name": "uncamp-e2e", "title": "uncamp e2e", "version": "1"}})
         server._send({"method": "initialized"})
         thread = server.request("thread/start", {"cwd": str(project), "model": model, "approvalPolicy": "never",
                                                  "sandbox": "danger-full-access"})
@@ -503,7 +503,7 @@ def run_session(host: str, project: Path, turns: list[str], log: Path, tracked: 
         result = run_claude(project, turns, log, model, tracked, before_exit, confirm)
     elif host == "codex":
         result = run_codex(project, turns, log, model, tracked, before_exit, confirm)
-    elif os.environ.get("TRACE_E2E_CURSOR_PRINT"):  # the old per-turn -p driver, for comparison
+    elif os.environ.get("UNCAMP_E2E_CURSOR_PRINT"):  # the old per-turn -p driver, for comparison
         result = run_cursor(project, turns, log, model, tracked)
         if before_exit:
             before_exit()

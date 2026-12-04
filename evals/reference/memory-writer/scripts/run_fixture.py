@@ -9,16 +9,16 @@ import sys
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
-RUNTIME_ROOT = Path(__file__).resolve().parents[4] / "cli"
+RUNTIME_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RUNTIME_ROOT))
 sys.path.insert(0, str(SCRIPTS))
 
 from plan import plan_events  # noqa: E402
-from trace_runtime.memory import append_events  # noqa: E402
+from reference_runtime.memory import append_events  # noqa: E402
 
 
 def run(workspace: Path, fixture: dict) -> None:
-    """Write eval outputs under trace-out/ only (graders treat other new files as failures)."""
+    """Write eval outputs under uncamp-out/ only (graders treat other new files as failures)."""
     events = plan_events(fixture, workspace)
     for event in events:
         if event.get("event_type") == "item_instruction":
@@ -28,14 +28,14 @@ def run(workspace: Path, fixture: dict) -> None:
                 event["what"]["location"] = location
                 for recommendation in event.get("recommendations", []):
                     recommendation["scope"] = location
-    out = workspace / "trace-out"
+    out = workspace / "uncamp-out"
     out.mkdir(parents=True, exist_ok=True)
     memory_eval = out / "memory.jsonl"
     if memory_eval.exists():
         memory_eval.unlink()
     append_events(memory_eval, events, redact=True)
 
-    # Index path for dogfood demos stays outside the fixture tree via TRACE_HOME when set.
+    # Index path for dogfood demos stays outside the fixture tree via UNCAMP_HOME when set.
     # Evals do not require a product index write inside the workspace.
     (out / "proposals.json").write_text(json.dumps({"trash": []}, indent=2) + "\n", encoding="utf-8")
     (out / "decide-later.json").write_text(json.dumps({"items": []}, indent=2) + "\n", encoding="utf-8")

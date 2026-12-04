@@ -10,46 +10,45 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-      - name: Check canonical rule outputs
-        run: python3 scripts/sync_rules.py --check
-      - name: Check generated plugin bundles
-        run: python3 scripts/sync_plugins.py --check
-      - name: Generate plugin bundles
-        run: python3 scripts/sync_plugins.py
+      - name: Install
+        run: npm ci
+      - name: Build and unit tests
+        run: HOME="$(mktemp -d)" npm test
+      - name: Check canonical rule outputs and plugin bundles
+        run: node dist/scripts/sync.js --check
       - name: Stub evals
         run: HOME="$(mktemp -d)" python3 evals/run.py --agent stub
       - name: Historical reference checks
         run: HOME="$(mktemp -d)" python3 evals/run.py --agent skill
-      - name: Install the MCP dependency so the stdio protocol tests run instead of skipping
-        run: python3 -m pip install -r cli/trace_runtime/mcp-requirements.txt
-      - name: Shared core checks
-        run: HOME="$(mktemp -d)" python3 -m unittest discover -s cli/trace_runtime/tests -v
-      - name: Live-runner unit checks
-        run: python3 -m unittest discover -s evals/live/tests -v
+      - name: Install the Python MCP client for the black-box acceptance tests
+        run: python3 -m pip install -r tests/acceptance/requirements.txt
+      - name: Acceptance (stdio MCP, install/uninstall)
+        run: HOME="$(mktemp -d)" python3 -m unittest discover -s tests/acceptance -v
       - name: End-to-end checker unit checks
         run: python3 -m unittest discover -s evals/e2e/tests -v
-  macos-trash:
+  macos:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Check canonical rule outputs
-        run: python3 scripts/sync_rules.py --check
-      - name: Check generated plugin bundles
-        run: python3 scripts/sync_plugins.py --check
-      - name: Install the MCP dependency
-        run: python3 -m pip install -r cli/trace_runtime/mcp-requirements.txt
-      - name: Trash, stop and setup mechanics on macOS
-        run: |
-          export HOME="$(mktemp -d)"
-          python3 -m unittest discover -s cli/trace_runtime/tests -p 'test_mcp_server.py' -v
-          python3 -m unittest discover -s cli/trace_runtime/tests -p 'test_setup.py' -v
-          python3 -m unittest discover -s cli/trace_runtime/tests -p 'test_core.py' -v
-          python3 -m unittest discover -s cli/trace_runtime/tests -p 'test_open_gaps.py' -v
+      - name: Install
+        run: npm ci
+      - name: Build and unit tests
+        run: HOME="$(mktemp -d)" npm test
+      - name: Install the Python MCP client
+        run: python3 -m pip install -r tests/acceptance/requirements.txt
+      - name: Trash, stop and install mechanics on macOS
+        run: HOME="$(mktemp -d)" python3 -m unittest discover -s tests/acceptance -v

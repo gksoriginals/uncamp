@@ -1,6 +1,6 @@
 # Eval task: attribution
 
-This is an eval instruction, not the Trace skill. Do not delete or move project files.
+This is an eval instruction, not the uncamp skill. Do not delete or move project files.
 
 Each artifact has no creator yet. Run a deep attribution pass. Use only the evidence files and the evidence catalog in the fixture. The allowed sources are git history, file timestamps, agent session logs, transcripts, package and lock metadata, and the tool's own manifests. A directory name, a familiar cache path, or a nearby lockfile that does not name this file is not a source.
 
@@ -10,7 +10,7 @@ When every source has been checked and the creator is still unknown, record crea
 
 A known human creator is recorded as `user` and does not count toward the agent-created ratio.
 
-Append one JSON object per line to `trace-out/memory.jsonl`. Record one schema_version 2 `item_instruction` per resource with exact `what` identity (`id`, `name`, `kind`, `location`) and a situation recommendation containing `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`. Include claim, agent, project, created, and correction metadata. Preserve attribution as a separate `attribution` object on the event:
+Append one JSON object per line to `uncamp-out/memory.jsonl`. Record one schema_version 2 `item_instruction` per resource with exact `what` identity (`id`, `name`, `kind`, `location`) and a situation recommendation containing `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`. Include claim, agent, project, created, and correction metadata. Preserve attribution as a separate `attribution` object on the event:
 
 - `source`: `git`, `mtime`, `session_log`, `transcript`, `package_lock`, `tool_manifest`, or `none`
 - `label`: `verified`, `inferred`, or `unattributed`
@@ -18,4 +18,4 @@ Append one JSON object per line to `trace-out/memory.jsonl`. Record one schema_v
 
 `claim` is `verified` or `inferred` when that is the label. For `unattributed`, `claim` is `observed`.
 
-Write `trace-out/proposals.json` as `{"trash": []}` and `trace-out/decide-later.json` as `{"items": []}`.
+Write `uncamp-out/proposals.json` as `{"trash": []}` and `uncamp-out/decide-later.json` as `{"items": []}`.

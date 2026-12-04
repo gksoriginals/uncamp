@@ -6,5 +6,7 @@ evals/out/
 build/
 *.xcuserstate
 
-.trace/
+.uncamp/
 .cursor/settings.json
+node_modules/
+dist/

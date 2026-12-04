@@ -52,8 +52,8 @@ def apply_git(fixture: dict, workspace: Path) -> dict:
         op = step.get("op")
         if op == "init":
             _git(root, ["init", "-b", step.get("default_branch") or "main"], env)
-            _git(root, ["config", "user.name", "Trace Eval"], env)
-            _git(root, ["config", "user.email", "trace-eval@example.com"], env)
+            _git(root, ["config", "user.name", "uncamp Eval"], env)
+            _git(root, ["config", "user.email", "uncamp-eval@example.com"], env)
         elif op == "commit":
             for rel, content in (step.get("files") or {}).items():
                 path = root / rel
@@ -216,10 +216,10 @@ def _under_any(rel: str, prefixes: list[str]) -> bool:
 
 def _git_env() -> dict:
     env = os.environ.copy()
-    env.setdefault("GIT_AUTHOR_NAME", "Trace Eval")
-    env.setdefault("GIT_AUTHOR_EMAIL", "trace-eval@example.com")
-    env.setdefault("GIT_COMMITTER_NAME", "Trace Eval")
-    env.setdefault("GIT_COMMITTER_EMAIL", "trace-eval@example.com")
+    env.setdefault("GIT_AUTHOR_NAME", "uncamp Eval")
+    env.setdefault("GIT_AUTHOR_EMAIL", "uncamp-eval@example.com")
+    env.setdefault("GIT_COMMITTER_NAME", "uncamp Eval")
+    env.setdefault("GIT_COMMITTER_EMAIL", "uncamp-eval@example.com")
     return env
 
 

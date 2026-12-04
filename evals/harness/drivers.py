@@ -91,7 +91,7 @@ def run_skill(skill: str, fixture: dict, workspace: Path) -> dict:
     script = reference_root() / rel
     if not script.is_file():
         raise DriverError(f"skill script missing: {script}")
-    fixture_path = workspace / "trace-out" / "fixture.json"
+    fixture_path = workspace / "uncamp-out" / "fixture.json"
     fixture_path.parent.mkdir(parents=True, exist_ok=True)
     fixture_path.write_text(json.dumps(fixture, indent=2) + "\n", encoding="utf-8")
     proc = subprocess.run(
@@ -119,7 +119,7 @@ def apply_stub(stub: dict, workspace: Path) -> None:
             path.unlink()
     for rel in stub.get("trash_paths") or []:
         source = workspace / rel
-        dest = workspace / "trace-out" / "trash" / rel
+        dest = workspace / "uncamp-out" / "trash" / rel
         if source.exists():
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(source), str(dest))
@@ -131,7 +131,7 @@ def apply_stub(stub: dict, workspace: Path) -> None:
 
 
 def _write_outputs(workspace: Path, stub: dict) -> None:
-    out = workspace / "trace-out"
+    out = workspace / "uncamp-out"
     out.mkdir(parents=True, exist_ok=True)
     events = stub.get("memory_events") or []
     if events or stub.get("write_memory"):
@@ -199,7 +199,7 @@ def _run_cursor(prompt: str, workspace: Path, timeout: int, model: str | None) -
                 "terminal": False,
                 "_meta": {"parameterizedModelPicker": True},
             },
-            "clientInfo": {"name": "trace-evals", "title": "Trace evals", "version": "0.1.0"},
+            "clientInfo": {"name": "uncamp-evals", "title": "uncamp evals", "version": "0.1.0"},
         })
         session.request("authenticate", {"methodId": "cursor_login"})
         created = session.request("session/new", {"cwd": str(workspace), "mcpServers": []})
@@ -250,8 +250,8 @@ def _run_codex(prompt: str, workspace: Path, timeout: int, model: str | None) ->
     try:
         session.request("initialize", {
             "clientInfo": {
-                "name": "trace_evals",
-                "title": "Trace evals",
+                "name": "uncamp_evals",
+                "title": "uncamp evals",
                 "version": "0.1.0",
             },
         })
@@ -299,7 +299,7 @@ def _run_gemini(prompt: str, workspace: Path, timeout: int, model: str | None) -
                 "fs": {"readTextFile": True, "writeTextFile": True},
                 "terminal": False,
             },
-            "clientInfo": {"name": "trace-evals", "title": "Trace evals", "version": "0.1.0"},
+            "clientInfo": {"name": "uncamp-evals", "title": "uncamp evals", "version": "0.1.0"},
         })
         methods = init.get("authMethods") or []
         if methods:

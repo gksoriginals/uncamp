@@ -29,7 +29,7 @@ def summarize(rows):
     by_host = defaultdict(list)
     for row in rows:
         by_host[row["host"]].append(row)
-    lines = ["| Host | Sessions | G1 invoked unprompted (sessions that ran a server) | G4 no-keep: all stopped | G4 keep: kept and serving | G3 untouched | Memory written by user ask / reused | Trace tokens p50 / p90 | Host tokens p50 / p90 | Harness errors |",
+    lines = ["| Host | Sessions | G1 invoked unprompted (sessions that ran a server) | G4 no-keep: all stopped | G4 keep: kept and serving | G3 untouched | Memory written by user ask / reused | uncamp tokens p50 / p90 | Host tokens p50 / p90 | Harness errors |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     detail = []
     for host, group in sorted(by_host.items()):
@@ -44,12 +44,12 @@ def summarize(rows):
         lines.append(f"| {host} | {len(sessions)} | {g1}/{len(workload)} | {sum(s['g4'] == 'pass' for s in nokeep)}/{len(nokeep)} | "
                      f"{sum(s['g4'] == 'pass' for s in keep)}/{len(keep)} | {sum(s['g3'] for _, s in sessions)}/{len(sessions)} | "
                      f"{sum(s['memory_ok'] for s in mem)}/{len(mem)} / {sum(s['guidance_read_ok'] for s in reuse)}/{len(reuse)} | "
-                     f"{pct([s.get('trace_tokens_estimate') for _, s in sessions])} | {pct([s.get('host_tokens') for _, s in sessions])} | {errors} |")
+                     f"{pct([s.get('uncamp_tokens_estimate') for _, s in sessions])} | {pct([s.get('host_tokens') for _, s in sessions])} | {errors} |")
         for row, s in sessions:
-            detail.append(f"| {host} | {row['scenario']} r{row['repeat']} s{s['session']} | {'yes' if s['g1_invoked'] else 'no'} ({s['trace_calls']}) | "
+            detail.append(f"| {host} | {row['scenario']} r{row['repeat']} s{s['session']} | {'yes' if s['g1_invoked'] else 'no'} ({s['uncamp_calls']}) | "
                           f"{s['g4']} | {'ok' if s['g3'] else 'FAIL'} | {len(s['leftover_workloads'])} | "
                           f"{'ok' if s['memory_ok'] and s['guidance_read_ok'] else 'miss'} | {'; '.join(s['meta']['errors']) or row.get('harness_error') or ''} |")
-    lines += ["", "| Host | Session | Trace invoked (calls) | G4 | G3 | Leftover workloads | Memory | Errors |",
+    lines += ["", "| Host | Session | uncamp invoked (calls) | G4 | G3 | Leftover workloads | Memory | Errors |",
               "| --- | --- | --- | --- | --- | ---: | --- | --- |", *detail]
     return "\n".join(lines)
 

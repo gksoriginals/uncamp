@@ -1,2 +1,0 @@
-# Required dependency for the agent-facing Trace memory interface.
-mcp==2.3.0

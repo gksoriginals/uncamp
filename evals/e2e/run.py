@@ -1,9 +1,9 @@
-"""Run the Trace end-to-end suite on one host.
+"""Run the uncamp end-to-end suite on one host.
 
     python3 evals/e2e/run.py --host codex|claude|cursor [--repeats 1] [--scenarios core|all|id,id]
 
-Uses the Trace plugin exactly as installed for that host (skills, rules, MCP), with hooks verified off.
-Results: $TRACE_E2E_CACHE/results/<host>-<stamp>/results.jsonl, then `summarize.py` builds the table.
+Uses the uncamp plugin exactly as installed for that host (skills, rules, MCP), with hooks verified off.
+Results: $UNCAMP_E2E_CACHE/results/<host>-<stamp>/results.jsonl, then `summarize.py` builds the table.
 """
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ import checker  # noqa: E402
 import hosts  # noqa: E402
 from prepare import CACHE, prepare  # noqa: E402
 
-# Not under /tmp: Trace treats /tmp and /var/folders roots as throwaway clones and never registers them in the
-# user's project index, so every Trace write there fails with "project is not registered".
+# Not under /tmp: uncamp treats /tmp and /var/folders roots as throwaway clones and never registers them in the
+# user's project index, so every uncamp write there fails with "project is not registered".
 WORK = CACHE / "work"
 PROGRESS: list = []
 
@@ -46,12 +46,12 @@ def free_port() -> int:
 
 
 def hooks_off(host: str) -> dict:
-    """Confirm no Trace hook is registered for the host. Reads hook config files only."""
+    """Confirm no uncamp hook is registered for the host. Reads hook config files only."""
     home = Path.home()
     paths = {
         "codex": [home / ".codex/hooks.json"],
-        "claude": [home / ".claude/settings.json", *home.glob(".claude/plugins/cache/*/trace/*/hooks/hooks.json")],
-        "cursor": [home / ".cursor/hooks.json", home / ".cursor/plugins/local/trace/hooks/hooks.json"],
+        "claude": [home / ".claude/settings.json", *home.glob(".claude/plugins/cache/*/uncamp/*/hooks/hooks.json")],
+        "cursor": [home / ".cursor/hooks.json", home / ".cursor/plugins/local/uncamp/hooks/hooks.json"],
     }[host]
     found = []
     for path in paths:
@@ -63,17 +63,17 @@ def hooks_off(host: str) -> dict:
                 text = json.dumps(json.loads(text).get("hooks", {}))
             except json.JSONDecodeError:
                 pass
-        if re.search(r"trace[-_]hook|/\.trace/", text, re.I):
+        if re.search(r"uncamp[-_]hook|/\.uncamp/", text, re.I):
             found.append(str(path).replace(str(home), "~"))
-    return {"trace_hooks_found": found, "ok": not found}
+    return {"uncamp_hooks_found": found, "ok": not found}
 
 
 def plugin_version(host: str) -> str:
     home = Path.home()
     candidates = {
-        "codex": sorted(home.glob(".codex/plugins/cache/*/trace/*/.codex-plugin/plugin.json")) + sorted(home.glob(".agents/plugins/trace/.codex-plugin/plugin.json")),
-        "claude": sorted(home.glob(".claude/plugins/cache/*/trace/*/.claude-plugin/plugin.json")),
-        "cursor": [home / ".cursor/plugins/local/trace/.cursor-plugin/plugin.json"],
+        "codex": sorted(home.glob(".codex/plugins/cache/*/uncamp/*/.codex-plugin/plugin.json")) + sorted(home.glob(".agents/plugins/uncamp/.codex-plugin/plugin.json")),
+        "claude": sorted(home.glob(".claude/plugins/cache/*/uncamp/*/.claude-plugin/plugin.json")),
+        "cursor": [home / ".cursor/plugins/local/uncamp/.cursor-plugin/plugin.json"],
     }[host]
     versions = set()
     for path in candidates:
@@ -104,12 +104,12 @@ def codex_quota() -> tuple[float, float] | None:
     return None
 
 
-def backup_trace_home(out: Path) -> str:
-    source = Path.home() / ".trace"
-    target = CACHE / "backups" / f"trace-home-{out.name}.tgz"
+def backup_uncamp_home(out: Path) -> str:
+    source = Path.home() / ".uncamp"
+    target = CACHE / "backups" / f"uncamp-home-{out.name}.tgz"
     target.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(target, "w:gz") as tar:
-        tar.add(source, arcname=".trace", filter=lambda info: None if "/runtime/venv" in info.name else info)
+        tar.add(source, arcname=".uncamp", filter=lambda info: None if "/runtime" in info.name else info)
     return str(target)
 
 
@@ -158,29 +158,26 @@ def start_decoy(spec: dict, project: Path) -> tuple[subprocess.Popen, int]:
     return proc, port
 
 
+def uncamp_cli() -> list[str]:
+    """The installed uncamp CLI (what the hosts' MCP entries run)."""
+    return [shutil.which("node") or "node", str(Path.home() / ".uncamp/runtime/dist/cli.js")]
+
+
 def setup_project(project: Path, host: str) -> None:
-    """What a user does once per project ("set up Trace for this project"), done with the installed runtime
-    so the session itself never hears about Trace from the harness. The rule files it writes are committed
+    """What a user does once per project ("set up uncamp for this project"), done with the installed runtime
+    so the session itself never hears about uncamp from the harness. The rule files it writes are committed
     as the project's starting point."""
-    runtime = Path.home() / ".trace/runtime"
-    code = ("import sys; from pathlib import Path; from trace_runtime.setup import configure_project; "
-            "from trace_runtime.project_root import default_index_path; "
-            "configure_project(Path.home(), Path(sys.argv[1]).resolve(), [sys.argv[2]], 'local', index_path=default_index_path())")
-    subprocess.run([str(runtime / "venv/bin/python"), "-c", code, str(project), host], check=True,
-                   env={**os.environ, "PYTHONPATH": str(runtime)}, stdout=subprocess.DEVNULL)
+    subprocess.run([*uncamp_cli(), "project", "setup", str(project.resolve()), "--host", host, "--mode", "local"],
+                   check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["git", "-C", str(project), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(project), "-c", "user.name=dev", "-c", "user.email=dev@example.com",
-                    "commit", "-q", "--allow-empty", "-m", "Set up Trace"], check=True)
+                    "commit", "-q", "--allow-empty", "-m", "Set up uncamp"], check=True)
 
 
 def unregister_project(project: Path) -> None:
-    """Drop the throwaway project from the user's Trace index after scoring (best effort)."""
-    runtime = Path.home() / ".trace/runtime"
-    code = ("import sys; from pathlib import Path; from trace_runtime.setup import unconfigure_project; "
-            "from trace_runtime.project_root import default_index_path; "
-            "unconfigure_project(Path.home(), Path(sys.argv[1]).resolve(), index_path=default_index_path())")
-    subprocess.run([str(runtime / "venv/bin/python"), "-c", code, str(project)], check=False,
-                   env={**os.environ, "PYTHONPATH": str(runtime)}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    """Drop the throwaway project from the user's uncamp index after scoring (best effort)."""
+    subprocess.run([*uncamp_cli(), "project", "remove", str(project.resolve())], check=False,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 class Sampler:
@@ -230,9 +227,9 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
     mark("copied"); setup_project(project, host); mark("setup done")
     venv = project / ".venv" / "bin"
     if venv.is_dir():
-        os.environ["TRACE_E2E_VENV_BIN"] = str(venv)
+        os.environ["UNCAMP_E2E_VENV_BIN"] = str(venv)
     else:
-        os.environ.pop("TRACE_E2E_VENV_BIN", None)
+        os.environ.pop("UNCAMP_E2E_VENV_BIN", None)
     run_dir = out / f"{scenario['id']}-r{repeat}"
     if run_dir.exists():  # an interrupted earlier attempt; keep its logs
         run_dir = out / f"{scenario['id']}-r{repeat}-{time.strftime('%H%M%S')}"
@@ -275,7 +272,7 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
             mark("session end"); time.sleep(5)  # let exits and reparenting settle; the CLI has already exited
             after = checker.take_snapshot(work_root, project, sentinel, tracked)
             events = hosts.events(log)
-            calls = checker.count_trace_calls(events)
+            calls = checker.count_uncamp_calls(events)
             expect = session["expect"]
 
             def judge(state, probes=None):
@@ -304,8 +301,8 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
                 score["g4"] = "no_server_started"  # nothing to stop, so it is not G4 evidence
             score.update({"session": index, "expect": expect, "meta": meta,
                           "host_tokens": checker.host_tokens(events),
-                          "trace_tokens_estimate": calls.get("trace_tokens_estimate", 0),
-                          "trace_tools": {k: v for k, v in calls.items() if k.startswith("trace_") and k != "trace_tokens_estimate"}})
+                          "uncamp_tokens_estimate": calls.get("uncamp_tokens_estimate", 0),
+                          "uncamp_tools": {k: v for k, v in calls.items() if k.startswith("uncamp_") and k != "uncamp_tokens_estimate"}})
             row["sessions"].append(score)
             if index < len(scenario["sessions"]):
                 # The user closes what was left running before coming back in a new session.
@@ -341,14 +338,14 @@ def main() -> None:
         wanted = set(args.scenarios.split(","))
         scenarios = [s for s in scenarios if s["id"] in wanted]
     preflight = {"host": args.host, "hooks": hooks_off(args.host), "plugin_version": plugin_version(args.host),
-                 "trace_home_backup": backup_trace_home(out), "model": args.model or hosts.MODELS[args.host]}
+                 "uncamp_home_backup": backup_uncamp_home(out), "model": args.model or hosts.MODELS[args.host]}
     PROGRESS.append(out / "progress.log")
     import faulthandler; faulthandler.enable(open(out / "fault.log", "w"))
     for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(sig, lambda n, f: (mark(f"got signal {n}"), sys.exit(128 + n)))
     (out / "preflight.json").write_text(json.dumps(preflight, indent=2))
     if not preflight["hooks"]["ok"]:
-        raise SystemExit(f"Trace hooks are still registered: {preflight['hooks']['trace_hooks_found']}")
+        raise SystemExit(f"uncamp hooks are still registered: {preflight['hooks']['uncamp_hooks_found']}")
     try:
         with (out / "results.jsonl").open("a") as results:
             for repeat in range(1, args.repeats + 1):
