@@ -55,7 +55,7 @@ Kept: `trace_setup_project`, `trace_remove_project`, `trace_clear_project_memory
 `trace_get_session_status`, `trace_note_workload` (no `keep`), `trace_finish_session`,
 `trace_get_project_preferences`, `trace_update_project_preferences` (no `keep_workload_kind`), `trace_review_project`
 (trimmed), `trace_get_project_guidance`, `trace_record_project_guidance`, `trace_record_verified_outcome`.
-Added (mechanics): `trace_stop_workload`, `trace_move_to_trash`.
+Added (mechanics): `trace_stop_workload`, `trace_move_to_trash`. For evals, setting `TRACE_TRASH_ROOT` makes `trace_move_to_trash` move into that folder instead of the macOS Trash. Rescue copies and the Trash/only-copy ledger are retired; existing `trash-ledger.jsonl` files are left as records.
 Removed: `trace_record_setup_change`, `trace_get_project_insights`.
 
 ## Keep redesign

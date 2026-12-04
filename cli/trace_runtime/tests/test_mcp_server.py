@@ -158,6 +158,14 @@ class MCPServerTests(unittest.TestCase):
                     self.assertEqual(first.structured_content["session"]["ended_at"],
                                      second.structured_content["session"]["ended_at"])
                     self.assertTrue(all(child.poll() is None for child in children[:2]))
+                    self.assertEqual(sorted(first.structured_content["still_running"]),
+                                     sorted(child.pid for child in children[:2]))
+                    self.assertIn("trace_stop_workload", first.structured_content["reminder"])
+                    # Stopping still works after the record is closed.
+                    late = await client.call_tool("trace_stop_workload", {**args, "pid": children[0].pid,
+                                                                          "grace_seconds": 2})
+                    self.assertFalse(late.is_error, late.content)
+                    self.assertTrue(late.structured_content["gone"])
             finally:
                 for child in children:
                     if child.poll() is None:

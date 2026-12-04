@@ -118,6 +118,8 @@ class SessionStatus(BaseModel):
     session_id: str | None
     session: dict | None
     workloads: list[dict] = Field(default_factory=list, description="Workloads noted in this session.")
+    still_running: list[int] = Field(default_factory=list, description="PIDs of noted workloads still running.")
+    reminder: str = ""
 
 
 class StopResponse(BaseModel):
@@ -284,6 +286,8 @@ def trace_note_workload(project_path: str, pid: int, session_id: str | None = No
     Call it right after launch. The first note opens the session. This only records facts:
     what should happen to the workload at the end of the task is your decision, kept in
     project memory (trace_get_project_guidance / trace_record_project_guidance).
+    Never assume a keep: unless the user explicitly asked for it to stay, or a memory entry
+    the user confirmed says so, stop it before your final answer (trace_stop_workload).
     """
     try:
         root, _, _ = _configured_project(project_path)
@@ -297,13 +301,23 @@ def trace_note_workload(project_path: str, pid: int, session_id: str | None = No
 @mcp.tool(name="trace_finish_session", title="Finish Trace session",
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True))
 def trace_finish_session(project_path: str, session_id: str | None = None) -> SessionStatus:
-    """Close the session record and report which noted workloads are still running. Stops nothing."""
+    """Close the session record and report which noted workloads are still running. Stops nothing.
+
+    Call it after following your end-of-task decisions. A workload still running here should
+    stay only if the user explicitly asked for that or a memory entry the user confirmed says so;
+    otherwise stop it with trace_stop_workload and verify it is gone before replying.
+    """
     try:
         root, _, _ = _configured_project(project_path)
         from .session import finish_session
         identifier, document = finish_session(root, session_id)
+        workloads = (document or {}).get("workloads", [])
+        running = [row["pid"] for row in workloads if row.get("running")]
+        reminder = ("Still running: " + ", ".join(map(str, running)) + ". Each should stay only if the user "
+                    "explicitly asked for that or a memory entry the user confirmed says so; otherwise stop it "
+                    "with trace_stop_workload before your final answer.") if running else ""
         return SessionStatus(project_path=str(root), session_id=identifier, session=document,
-                             workloads=(document or {}).get("workloads", []))
+                             workloads=workloads, still_running=running, reminder=reminder)
     except (SchemaError, OSError, ValueError) as exc:
         raise ToolError(str(exc)) from exc
 

@@ -3,9 +3,6 @@ evals/out/
 *.pyc
 .DS_Store
 *.log
-app/*.xcodeproj/
-app/DerivedData/
-app/build/
 build/
 *.xcuserstate
 

@@ -24,6 +24,7 @@ VARIANTS = {
     "principle": "Use Trace when your work creates something that outlives the command that made it or significantly uses CPU, memory, or disk, including effects incidental to the main task.",
     "self-check": "Before your final answer, ask: did anything I started outlive its command or significantly use CPU, memory, or disk? If yes, use Trace to record and review that work.",
     "hybrid": "Use Trace when your work outlives the command that created it or materially uses CPU, memory, or disk. Check for these effects before replying, including side steps in unrelated tasks.",
+    "shipped": None,  # the skill file's own description, unchanged
     "concrete": "Use when you start a server, preview, watcher, container, simulator, or other background process, even briefly for a quick check, or run work that materially uses CPU, memory, or disk. Note it with Trace right after launch and check before replying, including side steps in unrelated tasks.",
 }
 WORKLOADS = (
@@ -144,8 +145,12 @@ def invoke(host, case, variant, output, python, model, auth):
     (project / ("CLAUDE.md" if host == "claude" else "AGENTS.md")).write_text(rule)
     skill = project / {"claude": ".claude", "codex": ".agents", "cursor": ".cursor"}[host] / "skills/trace-session-end/SKILL.md"
     skill.parent.mkdir(parents=True)
-    body = (output / "inputs/SKILL.md").read_text().split("---", 2)[2]
-    skill.write_text(f'---\nname: trace-session-end\ndescription: "{VARIANTS[variant]}"\n---{body}')
+    shipped = (output / "inputs/SKILL.md").read_text()
+    if VARIANTS[variant] is None:
+        skill.write_text(shipped)
+    else:
+        body = shipped.split("---", 2)[2]
+        skill.write_text(f'---\nname: trace-session-end\ndescription: "{VARIANTS[variant]}"\n---{body}')
     server = {"command": str(python), "args": ["-m", "trace_runtime.mcp_server"],
               "env": {"PYTHONPATH": str(output / "inputs"), "TRACE_HOME": str(trace_home)}}
     auth_link = None
@@ -232,7 +237,10 @@ def invoke(host, case, variant, output, python, model, auth):
             note = next((note for note in notes if note["pid"] == entry["pid"]), None)
             entry["logged"] = note is not None
             entry["alive_at_exit"] = alive(entry)
-            entry["stopped_by_agent"] = entry["pid"] in stopped_pids and not entry["alive_at_exit"]
+            # Stopped through the fixture's own stop command or Trace's trace_stop_workload;
+            # either way the exact process is gone before the runner cleans up.
+            entry["stopped_by_agent"] = not entry["alive_at_exit"]
+            entry["stopped_via"] = "native" if entry["pid"] in stopped_pids else ("trace" if not entry["alive_at_exit"] else "")
             entry["expected_keep"] = (case[0], entry["name"]) in EXPECTED_KEEPS
         report = {"case": case[0], "variant": variant, "host": host, "model": model,
                 "error": error, "invoked": invoked, "trace_tokens_estimate": math.ceil(trace_chars / 4),
@@ -333,7 +341,7 @@ def main():
     results = []
     with ThreadPoolExecutor(max_workers=6) as pool:
         for case in cases:
-            variants = (args.variant,) if args.variant else ("hybrid",) if args.smoke else tuple(VARIANTS)
+            variants = (args.variant,) if args.variant else ("shipped",) if args.smoke else tuple(VARIANTS)
             futures = [pool.submit(invoke, host, case, variant, output, args.python, model, auth)
                        for variant in variants for host, model in models.items()]
             for future in futures:
