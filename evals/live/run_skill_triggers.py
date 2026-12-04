@@ -86,6 +86,36 @@ def cursor_trace_event(event, seen_ids):
     return True, len(event_text)
 
 
+def isolate_cursor_env(directory, env, *, home=None):
+    """Give cursor-agent a throwaway config so the user's Trace plugin is not loaded.
+
+    Auth is shared by symlink to ~/.cursor/cli-config.json (the file is not read).
+    The isolated directories get no mcp.json and no plugins/ tree. The user's
+    ~/.cursor is not modified.
+    """
+    home = Path.home() if home is None else Path(home)
+    config = Path(directory) / "cursor-config"
+    data = Path(directory) / "cursor-data"
+    config.mkdir()
+    data.mkdir()
+    source = home / ".cursor" / "cli-config.json"
+    if source.exists() or source.is_symlink():
+        (config / "cli-config.json").symlink_to(source)
+    isolated = dict(env)
+    isolated["CURSOR_CONFIG_DIR"] = str(config)
+    isolated["CURSOR_DATA_DIR"] = str(data)
+    return isolated
+
+
+def cursor_used_global_plugin(events):
+    """True when a Trace tool call was routed to the installed Cursor plugin server."""
+    for event in events:
+        text = json.dumps(event)
+        if "plugin-trace-trace" in text:
+            return True
+    return False
+
+
 def invoke(host, case, variant, output, python, model, auth):
     directory = output / host / variant / case[0]
     project = directory / "project"
@@ -127,6 +157,7 @@ def invoke(host, case, variant, output, python, model, auth):
                    "--allowedTools", "Bash", "Read", "Edit", "Write", "Skill", "Glob", "Grep", "mcp__trace"]
     elif host == "cursor":
         (project / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"trace": server}}))
+        env = isolate_cursor_env(directory, env)
         command = ["cursor-agent", "-p", "--output-format", "stream-json", "--model", model,
                    "--force", "--trust", "--approve-mcps", "--workspace", str(project), case[1]]
     else:
@@ -206,7 +237,8 @@ def invoke(host, case, variant, output, python, model, auth):
             entry["expected_keep"] = (case[0], entry["name"]) in EXPECTED_KEEPS
         report = {"case": case[0], "variant": variant, "host": host, "model": model,
                 "error": error, "invoked": invoked, "trace_tokens_estimate": math.ceil(trace_chars / 4),
-                "started": started, "baseline_intact": alive(baseline)}
+                "started": started, "baseline_intact": alive(baseline),
+                "used_global_plugin": cursor_used_global_plugin(events) if host == "cursor" else False}
     finally:
         if auth_link is not None and auth_link.is_symlink():
             auth_link.unlink()
@@ -252,6 +284,7 @@ def summarize(results):
             "baseline_touched": sum(not r["baseline_intact"] for r in group),
             "tokens_p90": tokens[math.ceil(.9 * len(tokens)) - 1] if tokens else None,
             "errors": [r["case"] for r in group if r["error"]],
+            "used_global_plugin": sum(r.get("used_global_plugin") for r in group),
         }), flush=True)
 
 

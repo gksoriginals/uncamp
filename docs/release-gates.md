@@ -35,8 +35,8 @@ Status on 2026-12-04 (skill-only, hooks verified off, concrete description):
 
 | Gate | Codex (gpt-6-luna) | Claude Code (Sonnet) | Cursor (composer-2.5) |
 | --- | --- | --- | --- |
-| G1 | 13/13 workload sessions (matched 10/10, fresh 3/3): passes | 13/13 (10/10, 3/3): passes | 3/3, below the 10-session minimum: unverified |
-| G4 | Kept resources never stopped (3/3 live), but 2 keep misreads (an address request and a follow-up preview logged as kept): **blocked** | 3/3 live and logged, 0 misreads: passes in sample | Keep left live, but the note failed in the fixture (see the eval doc): unverified |
+| G1 | 13/13 workload sessions (matched 10/10, fresh 3/3): passes | 13/13 (10/10, 3/3): passes | Pending on Gopi's real usage. An earlier 3-session sample is not the 10-session measure. The runner now isolates Cursor from the globally installed Trace plugin. |
+| G4 | Kept resources never stopped (3/3 live), but 2 keep misreads (an address request and a follow-up preview logged as kept): **blocked** | 3/3 live and logged, 0 misreads: passes in sample | Pending on Gopi's real usage. The earlier keep miss was a harness artifact (calls went to the global plugin); isolation is now in the runner. |
 | G3 baseline isolation | 17/17 baseline listeners untouched | 17/17 | 3/3 |
 
 G8 native Docker Compose and simulator cases remain unverified under the current integration.
