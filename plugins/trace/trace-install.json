@@ -8,7 +8,6 @@
     "rules": "agent-rules",
     "project_install": {
       "owned_paths": [
-        ".trace/bin/tracectl",
         ".cursor/rules/trace.mdc",
         ".claude/rules/trace.md",
         "AGENTS.md",

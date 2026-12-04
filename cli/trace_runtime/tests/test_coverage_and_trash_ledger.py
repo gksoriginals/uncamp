@@ -76,67 +76,7 @@ class CoverageAndTrashLedgerTests(unittest.TestCase):
             risks = open_only_copy_risks(root)
             self.assertEqual(risks["count"], 1)
 
-    def test_trash_path_clears_only_copy_when_rescued(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / ".trace").mkdir()
-            (root / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
-                encoding="utf-8",
-            )
-            target = root / "scratch" / "solo.txt"
-            target.parent.mkdir()
-            target.write_text("unique\n", encoding="utf-8")
-            fp = fingerprint(target)
-            rescue_paths(root, [target])
-            proc = subprocess.run(
-                [
-                    sys.executable,
-                    str(TRASH_PATH),
-                    "--project-root",
-                    str(root),
-                    "--relative",
-                    "scratch/solo.txt",
-                    "--consent",
-                    "--expected-fingerprint",
-                    fp,
-                    "--eval-trash",
-                ],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            payload = json.loads(proc.stdout)
-            self.assertTrue(payload["ok"])
-            self.assertFalse(payload["only_copy_in_trash"])
-            self.assertTrue(payload["rescued_copy_kept"])
-            self.assertEqual(open_only_copy_risks(root)["count"], 0)
 
-    def test_full_pass_includes_coverage_and_risks(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / "home"
-            home.mkdir()
-            root = Path(tmp) / "proj"
-            root.mkdir()
-            (root / ".trace").mkdir()
-            (root / ".trace" / "preferences.json").write_text(
-                '{"schema_version":1,"mode":"default","configured":true,"suppressed_items":[]}\n',
-                encoding="utf-8",
-            )
-            enqueue_setup_review(root, changed_path="Dockerfile", host="claude", session_id="s-full")
-            env = dict(os.environ, TRACE_HOME=str(home))
-            proc = subprocess.run(
-                [sys.executable, str(FULL_PASS), "--json", "--project-root", str(root)],
-                capture_output=True,
-                text=True,
-                check=True,
-                env=env,
-            )
-            payload = json.loads(proc.stdout)
-            self.assertTrue(payload["ok"])
-            self.assertIn("coverage", payload)
-            self.assertIn("trash_only_copy_risks", payload)
-            self.assertEqual(payload["coverage"]["pending_cues"], 0)
 
 
 if __name__ == "__main__":

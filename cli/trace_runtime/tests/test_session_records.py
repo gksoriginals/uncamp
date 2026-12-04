@@ -108,24 +108,6 @@ class SessionRecordTests(unittest.TestCase):
         self.assertFalse(trace_only[0]["mixed_output_excluded"])
 
 
-    def test_installed_mcp_bundle_and_manifest_detect_source_and_install_drift(self):
-        self.install()
-        shim = self.state / "bin" / "tracectl"
-        runtime = self.state / "skills" / "trace_runtime"
-        self.assertTrue((runtime / "mcp_server.py").is_file())
-        self.assertTrue((runtime / "mcp_config.py").is_file())
-        self.assertTrue((self.state / "skills" / "trace" / "SKILL.md").is_file())
-        self.assertEqual(json.loads(self.run_command(shim, "doctor", "--json").stdout)["status"], "current")
-        installed_skill = self.state / "skills" / "trace" / "SKILL.md"
-        installed_skill.write_text("older content")
-        stale = json.loads(self.run_command(shim, "doctor", "--json", check=False).stdout)
-        self.assertEqual(stale["status"], "stale")
-        self.assertIn("--mode local", stale["installs"]["project"]["reinstall"])
-        self.install()
-        cli_file = shim.resolve()
-        cli_file.write_text(cli_file.read_text() + "\n# stale version check\n")
-        stale = json.loads(self.run_command(shim, "doctor", "--json", check=False).stdout)
-        self.assertIn("installed CLI differs from the source CLI", stale["installs"]["project"]["reasons"])
 
 
 class EvidenceTests(unittest.TestCase):

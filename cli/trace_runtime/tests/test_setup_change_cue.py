@@ -43,22 +43,6 @@ class SetupChangeCueTests(unittest.TestCase):
                 with self.subTest(path=path), self.assertRaises(ValueError):
                     enqueue_setup_review(root, changed_path=path)
 
-    def test_cli_refuses_unconfigured_and_symlink_escape(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "project"
-            root.mkdir()
-            (root / ".trace").mkdir()
-            script = ROOT / "trace_runtime" / "scripts" / "setup_change_cue.py"
-            env = dict(os.environ, PYTHONPATH=str(ROOT), TRACE_HOME=str(Path(tmp) / "home"))
-            result = subprocess.run([sys.executable, str(script), "--project-root", str(root), "--path", "Dockerfile"], capture_output=True, text=True, env=env)
-            self.assertEqual(result.returncode, 2)
-            write_preferences(root, mode="default", configured=True)
-            outside = Path(tmp) / "outside"
-            outside.mkdir()
-            (root / "link").symlink_to(outside, target_is_directory=True)
-            result = subprocess.run([sys.executable, str(script), "--project-root", str(root), "--path", "link/setup.yml"], capture_output=True, text=True, env=env)
-            self.assertEqual(result.returncode, 2)
-            self.assertIn("resolves outside", result.stdout)
 
 
 if __name__ == "__main__":

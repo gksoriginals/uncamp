@@ -37,7 +37,7 @@
   whether to discard it or promote a reviewed implementation.
 
 ### Record and verify
-- Do not write decision records. For product behavior changes, update
+- For product behavior changes, update
   `docs/prd.md`; explain the why in the commit message.
 - Run focused tests, relevant regression/acceptance checks, and applicable
   build/type/lint checks. Verify observable behavior against requirements.

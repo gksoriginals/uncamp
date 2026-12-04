@@ -11,6 +11,11 @@ path = Path(sys.argv[1]).expanduser().absolute()
 installed_metadata = len(sys.argv) > 2 and sys.argv[2] == "--installed-metadata"
 purge_records = "--purge-records" in sys.argv[2:]
 legacy_hook_runtime = "--legacy-hook-runtime" in sys.argv[2:]
+legacy_app_data = "--legacy-app-data" in sys.argv[2:]
+if legacy_app_data and (path.is_symlink() or path not in (
+        Path.home() / "Library/LaunchAgents/local.trace.Trace.plist",
+        Path.home() / "Library/Application Support/Trace")):
+    raise SystemExit("refusing non-legacy application data path")
 if legacy_hook_runtime and path not in (Path.home() / ".trace/bin/trace-hook", Path.home() / ".trace/hooks"):
     raise SystemExit("refusing non-legacy hook runtime path")
 record_names = {"sessions", "memory", "hook-queue.jsonl", "index.md", "decide-later.md",
@@ -31,7 +36,7 @@ if path.exists():
         "enforce_git_guards": False,
         "allow_installed_metadata": installed_metadata,
         "allow_trace_records": purge_records,
-        "allow_installed_artifacts": [path.name] if legacy_hook_runtime else [],
+        "allow_installed_artifacts": [path.name] if legacy_hook_runtime or legacy_app_data else [],
     }
     fixture_trash = os.environ.get("TRACE_INSTALL_TRASH_ROOT")
     if fixture_trash:

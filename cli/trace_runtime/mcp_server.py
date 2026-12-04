@@ -182,11 +182,11 @@ class PreferenceUpdate(BaseModel):
 def trace_setup_project(project_path: str, agent: MCPHost, mode: Literal["local", "standard"] = "local") -> ProjectLifecycleResponse:
     """Install Trace's project rule and project registration for the current agent.
 
-    This does not install or change global coding-agent plugins. Use the app's
-    Setup instructions for that first-time host installation.
+    This does not install or change global coding-agent plugins. Run
+    scripts/setup.py install from the Trace source for host installation.
     """
     try:
-        from .cli_contract import configure_project
+        from .setup import configure_project
         from .preferences import load_preferences
         from .project_root import default_index_path
         root = Path(project_path).expanduser().resolve(strict=True)
@@ -201,9 +201,9 @@ def trace_setup_project(project_path: str, agent: MCPHost, mode: Literal["local"
 @mcp.tool(name="trace_remove_project", title="Remove Trace from a project",
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False))
 def trace_remove_project(project_path: str) -> ProjectLifecycleResponse:
-    """Remove Trace's project wiring and app registration; keep project memories and session history."""
+    """Remove Trace's project wiring and registration; keep project memories and session history."""
     try:
-        from .cli_contract import unconfigure_project
+        from .setup import unconfigure_project
         from .project_root import default_index_path
         root, _, _ = _configured_project(project_path)
         actions = unconfigure_project(Path.home(), root, index_path=default_index_path())

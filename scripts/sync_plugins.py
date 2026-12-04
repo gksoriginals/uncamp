@@ -101,7 +101,7 @@ def repository_artifacts(bundles: dict[Path, Artifact]) -> dict[Path, Artifact]:
         AGENT_PLUGIN / "plugin.json": bundles[bundle_path("antigravity", "plugin.json")],
         AGENT_PLUGIN / "rules/AGENTS.md": Artifact.read(PLUGIN_SOURCE / "hosts/rules-src/agents-plugin.md"),
     }
-    for name, path in bundle_files(ROOT, SKILLS, include_cli_shim=False):
+    for name, path in bundle_files(ROOT, SKILLS):
         artifact = Artifact.read(path)
         artifacts[AGENT_SKILLS / name] = artifact
         artifacts[AGENT_PLUGIN / "skills" / name] = artifact

@@ -82,17 +82,15 @@ A session reads **Back to baseline** or **N off**, naming what is off. Partial r
 
 ## 6. Experience
 
-**Install and manage Trace (app first).** A user installs and opens Trace.app directly to Insights and the project list. Clicking `+` chooses a folder; the app installs the Trace skill and MCP integration for detected supported hosts, configures the exact project, and selects it. With no guidance yet, the project view shows its first-run command: `$trace setup` in Codex. Codex skill invocation uses `$trace`; `/trace` is a slash-command lookup and is not the skill entry point. After setup, the app refreshes the project and session data. In other hosts, use their native skill invocation syntax. Trace.app remains the surface for viewing and managing projects and insights. Its local `tracectl` JSON interface is app-only; coding agents use MCP and do not fall back to `tracectl`.
+**Install and manage Trace.** Run `python3 scripts/setup.py install` from the Trace source to configure host skills, rules and MCP. Configure each project through the Trace skill and MCP. Use the harness-native interface for project guidance and insights.
 
 **In the agent (the main surface).** Onboarding installs skills and a one-line rule on the project instruction surface the host reads. Trace applies whenever work creates something that outlives its initiating command or materially uses CPU, memory, or disk, including incidental steps. The agent logs live workloads as it starts them. Before the final reply, the agent checks the effects of its work, verifies exact ownership and current identity, respects keeps, and uses the project's native lifecycle to stop task-owned workloads that are no longer needed. It records verified outcomes and closes any open Trace record. Pre-existing resources require an explicit user direction for that exact target. Retirement in default mode requires explicit approval for the exact action. In `record_only`, the agent reports complete, explicitly directed pre-existing changes as “Would retire”.
 
 > Four baseline readings in tolerance · stopped 3 verified resources · restored one project service · unresolved: none · freed 1.2 GB · Trace 14k tokens
 
-"Keep this resource running" is honoured, and remembered in project Item / Actions when the user wants a reusable project instruction. Each resource instruction has a stable identity and one or more situation-specific recommendations. Each recommendation contains `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`; the record has no global action or free-form rationale field. Trace does not judge which guidance is relevant: the agent reads the project's guidance catalogue (each item with its location and the situations it covers), decides which items bear on the task, fetches those in full, chooses the relevant situation using project context and current evidence, and decides how to proceed. Uncertain ownership or lifecycle is left unchanged and named in the note. When the agent records a completed action, Trace fills in what it already knows (such as a noted process's identity) rather than asking the agent to retype it, and checks the claim against the machine: a file reported moved must be in the Trash, a process reported stopped must be gone. A reusable recommendation is supported by scoped research and verified outcomes; it remains advisory. Project guidance is shared across agents with Trace MCP configured and is not copied into host-native memory. MCP is the required agent interface for all Trace project operations: status, sessions, insights, review, preferences, workload bookkeeping, setup cues and Item / Actions reads and writes. Agents do not use Trace CLI commands as a second path. If required Trace MCP tools are missing, the agent reports an integration failure. Resource actions still use the agent's native OS tools. The native Trace app keeps its direct CLI contract.
+"Keep this resource running" is honoured, and remembered in project Item / Actions when the user wants a reusable project instruction. Each resource instruction has a stable identity and one or more situation-specific recommendations. Each recommendation contains `situation`, `recommendation`, `scope`, `conditions`, `rechecks`, `evidence`, and `sources`; the record has no global action or free-form rationale field. Trace does not judge which guidance is relevant: the agent reads the project's guidance catalogue (each item with its location and the situations it covers), decides which items bear on the task, fetches those in full, chooses the relevant situation using project context and current evidence, and decides how to proceed. Uncertain ownership or lifecycle is left unchanged and named in the note. When the agent records a completed action, Trace fills in what it already knows (such as a noted process's identity) rather than asking the agent to retype it, and checks the claim against the machine: a file reported moved must be in the Trash, a process reported stopped must be gone. A reusable recommendation is supported by scoped research and verified outcomes; it remains advisory. Project guidance is shared across agents with Trace MCP configured and is not copied into host-native memory. MCP is the required agent interface for all Trace project operations: status, sessions, insights, review, preferences, workload bookkeeping, setup cues and Item / Actions reads and writes. Agents do not use Trace CLI commands as a second path. If required Trace MCP tools are missing, the agent reports an integration failure. Resource actions still use the agent's native OS tools.
 
-**Installer and app interface (`tracectl`).** `init` configures supported coding-agent hosts, MCP registration, skills and project instructions. `status`, `doctor` and `uninstall` inspect or manage that installation with versioned `--json`, including when the app is closed. The native app uses the CLI's JSON contract for its read model and app settings. Coding agents use Trace MCP for project operations; the CLI is not their fallback. Uninstall preserves project records by default and backs up old host settings before removing recognized Trace lifecycle registrations. Installation refreshes an enabled Codex Trace plugin, and legacy hook runtime files are moved to Trash only when no legacy registrations remain.
-
-**App (thin surface).** A native Mac window over the CLI's data: Insights opens first and filters by project, period, and agent. It is a gains-only view answering: **What positive system outcomes were reliably recorded?** and **What positive actions did Trace record?** It counts only completed reliable sessions that returned to baseline, and reliable condition readings within tolerance. It also reports verified session-owned workloads stopped and approved known-size bytes moved to Trash. Show each available outcome with a concise title, exact number and unit, and at most one useful detail line. Keep the three filters together in one compact row, with one selected value per menu. Use the available content width for a stable two-column card grid, collapse to one column as the window narrows, and let an odd final card span the row. Card height follows its content and a consistent minimum, not unused viewport space. Do not use charts on Insights. Remove the always-visible refresh spinner from the window toolbar; background refresh stays quiet and load failures retain a retry action and the last known-good view. The app normalizes historical numeric process IDs in status records and reports the field when status data cannot be decoded. If no prior snapshot is available after a load failure, show an unavailable state rather than an empty-data state. Misses, partial and unscored sessions, kept workloads, setup cues, footprint readings, and token estimates stay out of this view. These counts do not prove that a Trace action caused a system result; bytes are labeled as moved to Trash and never presented as free space gained. No-gain states show one concise empty message. The sidebar has one destination per tracked project. Each project uses the native window title for its name, keeps its existing actions, and presents Item / Actions directly on the canvas without a large outer card. Full path, configured agents, and mode explanation are available from a project info control. Keep safety explanations in the relevant confirmation. The app has no backend logic of its own, never executes Trash and never monitors. See [DESIGN.md](../DESIGN.md) for current UI principles.
+**Installer.** `scripts/setup.py install` and `uninstall` manage supported host integrations. Uninstall preserves project records by default. Legacy host registrations are backed up before removal, and their runtime is retired only when no registrations remain.
 
 ## 7. Supported agents
 
@@ -113,30 +111,13 @@ G1 measures whether the agent invokes Trace unprompted in at least 90% of worklo
 
 See [release-gates.md](release-gates.md) for the full requirements and [skill-trigger-eval.md](skill-trigger-eval.md) for the current evidence.
 
-## 9. Release plan (suggested, not locked)
+## 9. Release plan
 
-| Stage | When (suggested) | What ships | Entry bar |
-| --- | --- | --- | --- |
-| Dogfood | Now | Gopi's Mac, all three Tier 1 agents | Refactor reviewed, G3 and G4 green |
-| Private alpha | Mid-Dec 2026 | CLI and skills via `npx`, Tier 1 agents; app optional | G3, G4 met; G1, G2 near target; G5 measurement coverage complete |
-| Public launch | Early Jan 2027 | Open-source CLI and skills via `npx`, simplified app alongside as a notarized download | All gates met; name chosen |
-
-The release shape (CLI-only vs CLI plus app) is **not locked**. The current leaning is the open-source CLI and skills first, with the simplified app alongside.
-
-## 10. Competition and positioning
-
-| | Stat Space | npkill and similar | Trace |
-| --- | --- | --- | --- |
-| What it is | Mac menu-bar monitor with an agents tab | Disk artifact cleaner | Agent-invoked session hygiene |
-| Who acts | The human clicks, or an agent calls MCP if set up | The human | The agent, at every session end |
-| Cleanup | Agent-led, evidence-backed | Permanent delete | Stops owned workloads by default; preview in `record_only`, explicit user approval before retirement in `default` |
-| Proof | Per-metric readings | Space freed | Per-session back-to-baseline score and receipt |
-
-**Position:** other tools let you see the mess and clean it yourself. With Trace, the agent cleans up after itself and proves the Mac is back to baseline. Don't compete on monitoring breadth. Stat Space ships fast and free, and agentmop targets agent leftovers directly, so the window is weeks, not months. The credibility gap is G2: until Trace provably stops real leftovers on all three agents, a manual cleanup button is more convincing.
+Dogfood the plugin locally before wider release. Release requires the gates in [release-gates.md](release-gates.md).
 
 ## 11. Open questions
 
-1. Release shape: CLI-only or CLI plus app at public launch?
+1. Public release timing and packaging.
 2. Public name (shortlist: leavenil, tarezero, hygienekit and others in trace-names.md).
 3. Open-source licence and when the repo goes public (it's private, with no LICENSE).
 4. Exact v1 health dimensions, their tolerances, and when heat and energy join (readable without root, but private APIs may change in macOS 27).
@@ -146,18 +127,3 @@ The release shape (CLI-only vs CLI plus app) is **not locked**. The current lean
 8. How should two sessions sharing one dev server in the same project be handled?
 9. How should Trace-context estimates be calibrated against per-model host token usage and actual cost where provider usage detail is available?
 10. Which Tier 1 agents beyond the first three are in the alpha?
-
-## 12. Decision log
-
-| Date (IST) | Decision |
-| --- | --- |
-| 11 Nov 2026 | Trace starts as Shed's successor; skills work inside agents; local data; macOS 14 minimum |
-| 17 Nov 2026 | Problem reframed: battery drain, heat and crashes on resource-heavy projects |
-| 22 Nov 2026 | Scope widened to system hygiene and health (storage, workloads, setup); idle-baseline north star replaces the 70% storage goal; agents invoke Trace unprompted |
-| 22 Nov 2026 | Session end: stop owned workloads by default, note with no question, honour keeps; token cost tracked separately; storage one unchanged dimension |
-| 22 Nov 2026 | CLI is the source of truth with a versioned JSON contract; the app is a thin UI; onboard every agent on the Mac in tiers; release shape not locked |
-| 23 Nov 2026 | Orchestrating coding agents out of scope; positioning vs Stat Space; name deferred |
-| 24 Nov 2026 | Release gates G1–G7 approved; G3 and G4 are hard |
-| 24 Nov 2026 | Gopi's refactor: `tracectl` is the only installer; app onboarding goes through it |
-
-Repo statements that conflict with this draft are listed in `trace-prd-v2-sync-notes.md` for Dev's sync.

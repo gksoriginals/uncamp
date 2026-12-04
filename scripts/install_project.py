@@ -196,7 +196,7 @@ def install_project_cli(project: Path, source: Path, agents: set[str] | None, mo
         if (skills / legacy).exists():
             _trash_owned(project, f".trace/skills/{legacy}")
     for obsolete, unchanged in obsolete_helper_copies(skills / "trace_runtime", source / "cli" / "trace_runtime",
-                                                       preserve_cli_shim=True):
+                                                       preserve_cli_shim=False):
         if unchanged:
             _trash_owned(project, obsolete.relative_to(project).as_posix())
         else:
@@ -205,10 +205,6 @@ def install_project_cli(project: Path, source: Path, agents: set[str] | None, mo
         destination = skills / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source_file, destination)
-    shim = project / ".trace" / "bin" / "tracectl"
-    shim.parent.mkdir(parents=True, exist_ok=True)
-    if not shim.is_symlink():
-        shim.symlink_to("../skills/trace_runtime/scripts/tracectl")
     (project / ".trace" / "tmp").mkdir(exist_ok=True)
 
 

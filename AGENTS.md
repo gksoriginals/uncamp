@@ -6,12 +6,12 @@ Notes for coding agents working on Trace. Codex and Cursor read this file. The t
 
 ## Product
 
-Trace manages local resources used or created by project work and coding agents: stored artifacts, active workloads, and project setup that affects resource use. The goal is the Mac's idle baseline: when a coding session ends, the Mac is back to how it was before the session. Health is in scope; Trace is still not a system monitor or a whole-Mac cleaner. Trace MCP is the agent-facing interface; the native app uses the app-facing `tracectl` JSON contract. The product source of truth is `docs/prd.md`.
+Trace manages local resources used or created by project work and coding agents: stored artifacts, active workloads, and project setup that affects resource use. The goal is the Mac's idle baseline: when a coding session ends, the Mac is back to how it was before the session. Health is in scope; Trace is still not a system monitor or a whole-Mac cleaner. Trace is a harness plugin consisting of skills, agent rules, an MCP server, and harness-native UI. The product source of truth is `docs/prd.md`.
 
 ## Priorities
 
 1. The skills come first: hygienic setup, session-end cleanup, and the memory writer. They are portable Agent Skills that share one set of schemas, scripts, and safety rules. They install into each host's own skills folder, with removable project instructions. Agents stop their exact, unkept workloads before their final answer. Retiring an obsolete resource in default mode requires explicit user approval for the exact action. Filesystem items go to Trash after protected-path and fingerprint checks.
-2. The app comes second. Skills install for the whole agent by default, with a per-project opt-out. The app reads the project index and the per-project logs. It is the only writer of its database. A deeper run is on demand, with the agent the user picks, and it shows usage. Trace's context exposure and its share of host-reported usage are measured separately; this is not a token cap.
+2. Skills install for the whole agent by default, with a per-project opt-out. The harness presents guidance and insights. Trace context exposure and its share of host-reported usage are measured separately; this is not a token cap.
 
 ## Safety rules (non-negotiable)
 
@@ -29,8 +29,8 @@ Trace is early. Large changes are expected: treat everything outside these firm 
 - **Goal:** when a coding session ends, the Mac is back to its idle baseline. Token cost is shown, never capped; Trace has no token or time caps.
 - **The harness judges, Trace supports.** Trace must work with any project resource. The coding agent uses project context, current evidence, project instructions and relevant documentation to identify a resource and choose the project's native lifecycle method, before the agent finishes. The agent performs the native action and records the verified outcome through MCP. Trace code holds generic safety checks, measurements, memory schemas and recordkeeping; it does not dispatch by resource kind or execute commands read from memory. Do not add hardcoded lists of process names, ports, cache paths, kinds, or "what counts as a dev server". Where Trace already knows a fact (a noted workload's identity, a measured path), it fills it in rather than asking the agent to retype it. Record verified reusable procedures in the project's Item / Actions memory with scope, sources, conditions and evidence.
 - **Install:** whole-agent install with a per-project opt-out. The agent interface is skills, project instructions, and Trace MCP.
-- **Storage:** local only, with split writers (the app is the only writer of its database; project memory is an append-only log under the project's `.trace/`).
-- Evals first; Cursor, Codex and Claude Code first; local dogfood until M2; macOS 14; background work only while the app runs; the window app is the product shell (no menu bar companion). A Cursor model pin is a preference, not a gate.
+- **Storage:** local only; project memory is an append-only log under the project's `.trace/`.
+- Evals first; Cursor, Codex and Claude Code first; local dogfood until M2; macOS 14; harness-native presentation. A Cursor model pin is a preference, not a gate.
 
 ## Testing policy
 

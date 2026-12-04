@@ -358,38 +358,6 @@ class IndexAndRecordTests(unittest.TestCase):
                 else:
                     os.environ["TRACE_HOME"] = previous
 
-    def test_record_reads_a_file_and_does_not_run_backticks(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            events = root / "events.json"
-            marker = root / "should-not-exist"
-            events.write_text(json.dumps([{
-                "schema_version": 1,
-                "event_id": "e1",
-                "event_type": "artifact",
-                "what": {"id": "a", "kind": "build", "location": str(root / "out"), "bytes": 1, "completeness": "known"},
-                "why": "note `touch " + str(marker) + "`",
-                "claim": "observed",
-                "agent": {"harness": "cursor", "session_id": "s"},
-                "project": {"id": "p"},
-                "created": {"at": "2026-11-22T00:00:00Z", "source": "observed"},
-                "can_go_when": "later",
-                "evidence_ids": ["e"],
-                "correction_of": None,
-            }]), encoding="utf-8")
-            proc = subprocess.run(
-                [sys.executable, str(RECORD), "--project-root", str(root), "--project-id", "p",
-                 "--events", str(events), "--index", str(root / "index.md")],
-                capture_output=True, text=True,
-            )
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertFalse(marker.exists())
-            refused = subprocess.run(
-                [sys.executable, str(RECORD), "--project-root", str(root), "--project-id", "p",
-                 "--events", "`touch should-not-run`", "--index", str(root / "index.md")],
-                capture_output=True, text=True,
-            )
-            self.assertNotEqual(refused.returncode, 0)
 
     def test_new_workload_outcomes_and_open_readings(self):
         event = {
@@ -637,13 +605,6 @@ class FootprintProvenanceTests(unittest.TestCase):
 
 
 class TokenBudgetTests(unittest.TestCase):
-    def test_agent_helper_cli_is_rejected_without_creating_state(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            proc = subprocess.run([sys.executable, str(CLI), "brief"], cwd=tmp,
-                                  capture_output=True, text=True, check=False, env=dict(os.environ, HOME=tmp))
-            self.assertEqual(proc.returncode, 2)
-            self.assertIn("Agent operations use the Trace MCP server", proc.stderr)
-            self.assertFalse((Path(tmp) / ".trace").exists())
 
     def test_unknown_cache_size_without_provenance_is_context(self):
         report = diff_footprint(

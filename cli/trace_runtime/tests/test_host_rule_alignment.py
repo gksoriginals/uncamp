@@ -10,7 +10,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "cli"))
 
-from trace_runtime import cli_contract
+from trace_runtime import setup
 
 RULE_BLOCK = re.compile(
     r"<!-- trace-rule:start(?: v=[^>]*)? -->(.*?)<!-- trace-rule:end -->", re.S
@@ -79,12 +79,12 @@ class HostRuleAlignmentTests(unittest.TestCase):
 
     def test_global_claude_and_codex_rules_install_from_the_canonical_policy(self) -> None:
         canonical = read("agent-rules/project-rule.md").strip()
-        self.assertEqual(cli_contract.RULE_TEXT, canonical)
+        self.assertEqual(setup.RULE_TEXT, canonical)
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             for relative in (".claude/CLAUDE.md", ".codex/AGENTS.md"):
                 target = home / relative
-                cli_contract.upsert_rule(target)
+                setup.upsert_rule(target)
                 with self.subTest(relative=relative):
                     self.assertEqual(blocks(target.read_text(encoding="utf-8")), [canonical])
 

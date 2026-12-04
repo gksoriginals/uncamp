@@ -40,7 +40,7 @@ def install_runtime(home: Path, source_package: Path, *, dry_run: bool = False) 
     # Same file set the host skill bundles ship: the package without legacy helper
     # scripts, plus the canonical project rule and package manifest it reads at runtime.
     from .install_manifest import bundle_files
-    for relative, path in bundle_files(source_package.parents[1], [], include_cli_shim=False):
+    for relative, path in bundle_files(source_package.parents[1], []):
         destination = target / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, destination)
@@ -48,7 +48,7 @@ def install_runtime(home: Path, source_package: Path, *, dry_run: bool = False) 
     # without depending on ~/.trace/skills_source.txt.
     from .install_manifest import write_manifest
     source_root = source_package.parents[1]
-    write_manifest(source_root, target, [], [sys.executable, str(source_root / "cli/trace_runtime/scripts/tracectl"), "init"])
+    write_manifest(source_root, target, [], [sys.executable, str(source_root / "scripts/setup.py"), "install"])
     actions.append(f"installed Trace runtime package -> {target / 'trace_runtime'}")
 
     requirements = source_package / "mcp-requirements.txt"

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from trace_runtime.legacy_hooks import remove_legacy_hooks, remaining_registrations
-from trace_runtime.cli_contract import _refresh_codex_plugin, _retire_legacy_hook_runtime
+from trace_runtime.setup import _refresh_codex_plugin, _retire_legacy_hook_runtime
 
 
 class LegacyHooksTests(unittest.TestCase):
