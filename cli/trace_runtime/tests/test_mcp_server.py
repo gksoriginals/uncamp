@@ -82,6 +82,7 @@ class MCPServerTests(unittest.TestCase):
                 listed = await client.list_tools()
                 self.assertEqual({tool.name for tool in listed.tools}, {
                     "trace_get_project_status", "trace_get_session_status", "trace_note_workload", "trace_finish_session",
+                    "trace_record_resource_decision",
                     "trace_get_project_preferences",
                     "trace_update_project_preferences", "trace_review_project",
                     "trace_stop_workload", "trace_move_to_trash",
@@ -151,6 +152,40 @@ class MCPServerTests(unittest.TestCase):
                         "evidence": ["wait confirmed the preview exited"], "workload_pid": stopped.pid,
                     })
                     self.assertFalse(receipt.is_error, receipt.content)
+                    refused = await client.call_tool("trace_finish_session", args)
+                    self.assertTrue(refused.is_error)
+                    text = refused.content[0].text
+                    self.assertIn("trace_record_resource_decision", text)
+                    for child in children:
+                        self.assertIn(str(child.pid), text)
+                    decide = lambda pid, decision, **extra: client.call_tool("trace_record_resource_decision", {
+                        **args, "pid": pid, "decision": decision, "agent": "test", **extra})
+                    stop_one = await decide(children[0].pid, "stop", resource="test sleeper",
+                                            reason="started only for this check", sources=["observed: started by this test"])
+                    self.assertFalse(stop_one.is_error, stop_one.content)
+                    self.assertEqual(stop_one.structured_content["undecided"], sorted([children[1].pid, stopped.pid]))
+                    unasked = await decide(children[1].pid, "keep", resource="second sleeper",
+                                           reason="seems useful", sources=["observed: it serves"])
+                    self.assertTrue(unasked.is_error)
+                    self.assertIn("user:", unasked.content[0].text)
+                    kept = await decide(children[1].pid, "keep", resource="second sleeper",
+                                        reason="the user asked to keep it", sources=["user: leave it running"])
+                    self.assertFalse(kept.is_error, kept.content)
+                    reused = await decide(stopped.pid, "stop", memory_event_id=stop_one.structured_content["event_id"])
+                    self.assertFalse(reused.is_error, reused.content)
+                    self.assertEqual(reused.structured_content["undecided"], [])
+                    bad_reuse = await decide(stopped.pid, "keep", memory_event_id=stop_one.structured_content["event_id"])
+                    self.assertTrue(bad_reuse.is_error)  # that entry has no user source
+                    # A correction revises the same memory entry.
+                    corrected = await decide(children[0].pid, "keep", resource="test sleeper",
+                                             reason="the user changed their mind", sources=["user: keep it next time"])
+                    self.assertFalse(corrected.is_error, corrected.content)
+                    stop_again = await decide(children[0].pid, "stop", resource="test sleeper",
+                                              reason="back to stopping", sources=["user: no, stop it after all"])
+                    self.assertFalse(stop_again.is_error, stop_again.content)
+                    guidance = await client.call_tool("trace_get_project_guidance", {"project_path": str(self.root)})
+                    ids = [row["id"] for row in guidance.structured_content["catalogue"]]
+                    self.assertEqual(sorted(ids), ["resource:second-sleeper", "resource:test-sleeper"])
                     first = await client.call_tool("trace_finish_session", args)
                     self.assertFalse(first.is_error, first.content)
                     session = first.structured_content["session"]
@@ -165,6 +200,8 @@ class MCPServerTests(unittest.TestCase):
                     self.assertEqual(sorted(first.structured_content["still_running"]),
                                      sorted(child.pid for child in children[:2]))
                     self.assertIn("trace_stop_workload", first.structured_content["reminder"])
+                    self.assertIn(str(children[0].pid), first.structured_content["reminder"])
+                    self.assertNotIn(str(children[1].pid), first.structured_content["reminder"])
                     # Stopping still works after the record is closed.
                     late = await client.call_tool("trace_stop_workload", {**args, "pid": children[0].pid,
                                                                           "grace_seconds": 2})

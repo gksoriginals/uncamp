@@ -25,7 +25,7 @@ For Item / Actions, call `trace_get_project_guidance` with the current project p
 
 For recent outcomes, use `trace_review_project`. For session or workload questions, use `trace_get_session_status` and `trace_note_workload`. For preferences, use `trace_get_project_preferences` and `trace_update_project_preferences`.
 
-When a user correction or verified project learning changes guidance, use `trace_record_project_guidance`; when the user stated it, add their words as a source starting with `user:`. Pass the retrieved `event_id` as `base_event_id` when revising an existing item. For a completed, verified action, use `trace_record_verified_outcome`; it records the receipt and does not perform the action.
+For a resource you started, record its end-of-task decision (and any user correction of it) with `trace_record_resource_decision`. When other verified project learning changes guidance, use `trace_record_project_guidance`; when the user stated it, add their words as a source starting with `user:`. Pass the retrieved `event_id` as `base_event_id` when revising an existing item. For a completed, verified action, use `trace_record_verified_outcome`; it records the receipt and does not perform the action.
 
 ## Clear this project's memories
 

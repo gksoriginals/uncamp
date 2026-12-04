@@ -283,3 +283,72 @@ def record_project_outcome(
         written = write_events_markdown(memory_path, [event])
     return {"ok": True, "already_recorded": False, "project_id": entry["id"],
             "item_id": item["id"], "event_id": written[0]["event_id"], "location": what["location"]}
+
+
+def _user_confirmed(sources) -> bool:
+    return any(isinstance(source, str) and source.strip().lower().startswith("user:") for source in sources or [])
+
+
+def _slug(text: str) -> str:
+    import re
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return slug[:60] or "resource"
+
+
+def record_resource_decision(
+    *, project_path: str | Path, pid: int, decision: str, resource: str = "", reason: str = "",
+    sources: list[str] | None = None, memory_event_id: str | None = None, agent: str = "unknown",
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Record what should happen to a noted resource at task end, in project memory, and link it to the session.
+
+    Either reuse an existing memory entry (memory_event_id) or write one from resource/reason/sources.
+    Code checks only that a decision exists and that a keep is backed by the user's own words.
+    """
+    from .session import record_decision, resolve, undecided
+    if decision not in {"stop", "keep"}:
+        raise SchemaError("decision must be 'stop' or 'keep'")
+    root, _, memory_path = _configured_project(project_path)
+    if memory_event_id:
+        events = read_events(memory_path)
+        event = next((row for row in events if row.get("event_id") == memory_event_id), None)
+        if event is None:
+            raise SchemaError(f"memory_event_id {memory_event_id} is not in this project's memory")
+        entry_sources = [source for rec in event.get("recommendations") or [] for source in rec.get("sources") or []]
+        if decision == "keep" and not _user_confirmed(entry_sources):
+            raise SchemaError("a keep needs a memory entry the user confirmed (a source starting with 'user:'); "
+                              "ask the user or record the decision with their words as a 'user:' source")
+        event_id = memory_event_id
+    else:
+        if not resource.strip() or not reason.strip():
+            raise SchemaError("pass resource (what it is) and reason (why this decision), or memory_event_id")
+        sources = [source for source in sources or [] if isinstance(source, str) and source.strip()]
+        if decision == "keep" and not _user_confirmed(sources):
+            raise SchemaError("a keep needs the user's own words as a source starting with 'user:'; "
+                              "without an explicit user request the decision is 'stop'")
+        if not sources:
+            raise SchemaError("pass at least one source: the user's words ('user: ...') or what you inspected")
+        _, identifier, _, _, _ = resolve(root, session_id)
+        item_id = f"resource:{_slug(resource)}"
+        current = next((row for row in current_items(read_events(memory_path), project_root=root)
+                        if row.get("id") == item_id), None)
+        written = record_project_guidance(
+            project_path=root,
+            item={"id": item_id, "name": resource.strip(), "kind": "runtime resource", "location": str(root)},
+            recommendations=[{
+                "situation": f"When {resource.strip()} is started in this project and the task is finished",
+                "recommendation": f"{decision}: {reason.strip()}", "scope": "this project",
+                "conditions": [], "rechecks": ["the process is the one this session started"],
+                "evidence": reason.strip(), "sources": sources,
+            }],
+            claim="observed", agent=agent, session_id=identifier,
+            base_event_id=current["event_id"] if current else None,
+        )
+        event_id = written["event_id"]
+    identifier, notes = record_decision(root, pid, outcome=decision, event_id=event_id, session_id=session_id)
+    remaining = [int(row["pid"]) for row in undecided(notes)]
+    return {"ok": True, "session_id": identifier, "pid": int(pid), "decision": decision, "event_id": event_id,
+            "undecided": remaining,
+            "detail": ("Recorded. " + ("Stop it before your final answer." if decision == "stop" else "Leave it running and tell the user.")
+                       + (f" Still undecided: {', '.join(map(str, remaining))}." if remaining else ""))}
+

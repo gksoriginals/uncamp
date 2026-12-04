@@ -277,35 +277,75 @@ def trace_get_session_status(project_path: str, session_id: str | None = None) -
         raise ToolError(str(exc)) from exc
 
 
-@mcp.tool(name="trace_note_workload", title="Note a workload",
+@mcp.tool(name="trace_note_workload", title="Note a resource you started",
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
-def trace_note_workload(project_path: str, pid: int, session_id: str | None = None,
-                        kind: str = "process", reason: str = "") -> WorkloadReceipt:
-    """Record a live PID you started, with its verified identity and its purpose (reason).
+def trace_note_workload(project_path: str, pid: int | None = None, port: int | None = None,
+                        session_id: str | None = None, kind: str = "process", reason: str = "") -> WorkloadReceipt:
+    """Note something you started that keeps running after its command: pass its pid, or the port it listens on.
 
-    Call it right after launch. The first note opens the session. This only records facts:
-    what should happen to the workload at the end of the task is your decision, kept in
-    project memory (trace_get_project_guidance / trace_record_project_guidance).
-    Never assume a keep: unless the user explicitly asked for it to stay, or a memory entry
-    the user confirmed says so, stop it before your final answer (trace_stop_workload).
+    Call it right after launch; the first note opens the session. Notes record facts only. Every noted
+    resource needs an end-of-task decision (trace_record_resource_decision) before trace_finish_session
+    will close the session. Never assume a keep.
     """
     try:
         root, _, _ = _configured_project(project_path)
-        from .session import note_workload
+        from .session import listening_pid, note_workload
+        if pid is None:
+            if port is None:
+                raise SchemaError("pass the pid you started, or the port it listens on")
+            pid = listening_pid(port)
         identifier, notes = note_workload(root, pid, session_id=session_id, kind=kind, reason=reason)
         return WorkloadReceipt(ok=True, session_id=identifier, count=len(notes), workloads=notes)
     except (SchemaError, OSError, ValueError, TypeError) as exc:
         raise ToolError(str(exc)) from exc
 
 
+class DecisionReceipt(BaseModel):
+    ok: bool
+    session_id: str
+    pid: int
+    decision: str
+    event_id: str
+    undecided: list[int] = Field(default_factory=list)
+    detail: str = ""
+
+
+@mcp.tool(name="trace_record_resource_decision", title="Record what happens to a resource at task end",
+          annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+def trace_record_resource_decision(
+    project_path: str,
+    pid: int,
+    decision: Literal["stop", "keep"],
+    resource: Annotated[str, Field(description="What it is, in project terms, such as the app's dev server.")] = "",
+    reason: Annotated[str, Field(description="Why this decision, from what you checked or what the user said.")] = "",
+    sources: Annotated[list[str] | None, Field(description="The user's words as 'user: ...', and/or what you inspected. A keep needs a 'user:' source.")] = None,
+    memory_event_id: Annotated[str | None, Field(description="Reuse an existing memory entry that covers this resource instead of writing a new one.")] = None,
+    agent: str = "unknown",
+    session_id: str | None = None,
+) -> DecisionReceipt:
+    """Record the end-of-task decision for a resource you noted, in project memory.
+
+    You decide: stop it when the work is done, or keep it only when the user explicitly asked
+    (their words as a 'user:' source) or a memory entry the user confirmed says so. Recording the
+    same resource again revises its memory entry, which is how a user correction is saved.
+    """
+    try:
+        from .guidance import record_resource_decision
+        return DecisionReceipt(**record_resource_decision(
+            project_path=project_path, pid=pid, decision=decision, resource=resource, reason=reason,
+            sources=sources, memory_event_id=memory_event_id, agent=agent, session_id=session_id))
+    except (SchemaError, OSError, ValueError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
 @mcp.tool(name="trace_finish_session", title="Finish Trace session",
           annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True))
 def trace_finish_session(project_path: str, session_id: str | None = None) -> SessionStatus:
-    """Close the session record and report which noted workloads are still running. Stops nothing.
+    """Close the session record and report which noted resources are still running. Stops nothing.
 
-    Call it after following your end-of-task decisions. A workload still running here should
-    stay only if the user explicitly asked for that or a memory entry the user confirmed says so;
-    otherwise stop it with trace_stop_workload and verify it is gone before replying.
+    It refuses to close while any noted resource has no recorded decision, and says which ones;
+    record them with trace_record_resource_decision, then call it again. A resource still running
+    here should stay only if its decision is keep; otherwise stop it before replying.
     """
     try:
         root, _, _ = _configured_project(project_path)
@@ -313,9 +353,10 @@ def trace_finish_session(project_path: str, session_id: str | None = None) -> Se
         identifier, document = finish_session(root, session_id)
         workloads = (document or {}).get("workloads", [])
         running = [row["pid"] for row in workloads if row.get("running")]
-        reminder = ("Still running: " + ", ".join(map(str, running)) + ". Each should stay only if the user "
-                    "explicitly asked for that or a memory entry the user confirmed says so; otherwise stop it "
-                    "with trace_stop_workload before your final answer.") if running else ""
+        unkept = [row["pid"] for row in workloads if row.get("running")
+                  and (row.get("decision") or {}).get("outcome") != "keep"]
+        reminder = ("Still running although the decision is stop: " + ", ".join(map(str, unkept))
+                    + ". Stop them with trace_stop_workload before your final answer.") if unkept else ""
         return SessionStatus(project_path=str(root), session_id=identifier, session=document,
                              workloads=workloads, still_running=running, reminder=reminder)
     except (SchemaError, OSError, ValueError) as exc:

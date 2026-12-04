@@ -263,9 +263,63 @@ def note_workload(project_root: Path | str, pid: int, *, session_id: str | None 
             document = new_session(session_id=identifier, project_root=root, agent=agent, host_anchor=anchor)
             write_session(root, document)
         key = lambda row: (row.get("pid"), row.get("started_at"), row.get("pgid"))
-        combined = {key(row): row for row in [*load_notes(root, identifier), note]}
+        combined = {key(row): row for row in load_notes(root, identifier)}
+        if key(note) in combined and "decision" in combined[key(note)]:
+            note["decision"] = combined[key(note)]["decision"]  # re-noting keeps the recorded decision
+        combined[key(note)] = note
         atomic_write_text(path, json.dumps(list(combined.values()), indent=2) + "\n")
     return identifier, list(combined.values())
+
+
+def listening_pid(port: int) -> int:
+    """PID listening on a local TCP port, for agents that know the port but not the PID."""
+    import subprocess
+    out = subprocess.run(["lsof", "-nP", f"-iTCP:{int(port)}", "-sTCP:LISTEN", "-t"],
+                         capture_output=True, text=True, check=False).stdout
+    pids = sorted({int(line) for line in out.split() if line.isdecimal()})
+    if not pids:
+        raise SchemaError(f"nothing is listening on port {port}")
+    if len(pids) > 1:
+        raise SchemaError(f"several processes listen on port {port} ({', '.join(map(str, pids))}); pass the pid you started")
+    return pids[0]
+
+
+def undecided(notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Noted resources with no recorded end-of-task decision."""
+    return [row for row in notes if not isinstance(row.get("decision"), dict)]
+
+
+def record_decision(project_root: Path | str, pid: int, *, outcome: str, event_id: str,
+                    session_id: str | None = None) -> tuple[str, list[dict]]:
+    """Attach a recorded memory decision (stop or keep) to a resource noted in this session."""
+    if outcome not in {"stop", "keep"}:
+        raise SchemaError("decision must be 'stop' or 'keep'")
+    root, identifier, aliases, _, _ = resolve(project_root, session_id)
+    names = list(dict.fromkeys([identifier, *aliases]))
+    with exclusive_lock(session_file(root, identifier)):
+        changed = False
+        for name in names:
+            rows = load_notes(root, name)
+            hit = False
+            for row in rows:
+                if int(row["pid"]) == int(pid):
+                    row["decision"] = {"outcome": outcome, "event_id": event_id, "at": utc_now()}
+                    hit = True
+            if hit:
+                atomic_write_text(workloads_file(root, name), json.dumps(rows, indent=2) + "\n")
+                changed = True
+        if not changed:
+            raise SchemaError(f"resource {pid} was not noted in this session; note it with trace_note_workload first")
+    notes = [row for name in names for row in load_notes(root, name)]
+    return identifier, notes
+
+
+def decision_message(rows: list[dict[str, Any]]) -> str:
+    listed = ", ".join(f"{row['pid']}" + (f" ({row['reason']})" if row.get("reason") else "") for row in rows)
+    return ("Not closed: no end-of-task decision is recorded for " + listed + ". For each one, call "
+            "trace_record_resource_decision with decision 'stop' (then stop it) or 'keep'. A keep needs the user's "
+            "own words as a source starting with 'user:', or memory_event_id of a memory entry the user confirmed. "
+            "If an existing memory entry already covers it, pass that entry's memory_event_id. Then finish again.")
 
 
 def _still_running(note: dict[str, Any], live) -> bool:
@@ -277,10 +331,18 @@ def _still_running(note: dict[str, Any], live) -> bool:
                for row in live)
 
 
+class DecisionMissing(SchemaError):
+    def __init__(self, message: str, pids: list[int]):
+        super().__init__(message)
+        self.pids = pids
+
+
 def finish_session(project_root: Path | str, session_id: str | None = None) -> tuple[str, dict | None]:
     """Close the caller's session record and list which noted workloads are still running.
 
     Trace reports facts only; whether a running workload should have stayed is the agent's decision.
+    It refuses to close while a noted resource has no recorded decision (DecisionMissing); it never
+    checks what the decision is beyond that.
     """
     root, identifier, aliases, _, live = resolve(project_root, session_id)
     if not session_file(root, identifier).is_file():
@@ -290,7 +352,10 @@ def finish_session(project_root: Path | str, session_id: str | None = None) -> t
         if document.get("ended_at"):
             return identifier, document
         notes = [row for name in dict.fromkeys([identifier, *aliases]) for row in load_notes(root, name)]
-        document["workloads"] = [{**{key: row.get(key) for key in ("pid", "kind", "reason", "started_at", "command")},
+        missing = undecided(notes)
+        if missing:
+            raise DecisionMissing(decision_message(missing), [int(row["pid"]) for row in missing])
+        document["workloads"] = [{**{key: row.get(key) for key in ("pid", "kind", "reason", "started_at", "command", "decision")},
                                   "running": _still_running(row, live)} for row in notes]
         document["ended_at"] = utc_now()
         write_session(root, document)

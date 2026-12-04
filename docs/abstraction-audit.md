@@ -55,7 +55,7 @@ Kept: `trace_setup_project`, `trace_remove_project`, `trace_clear_project_memory
 `trace_get_session_status`, `trace_note_workload` (no `keep`), `trace_finish_session`,
 `trace_get_project_preferences`, `trace_update_project_preferences` (no `keep_workload_kind`), `trace_review_project`
 (trimmed), `trace_get_project_guidance`, `trace_record_project_guidance`, `trace_record_verified_outcome`.
-Added (mechanics): `trace_stop_workload`, `trace_move_to_trash`. For evals, setting `TRACE_TRASH_ROOT` makes `trace_move_to_trash` move into that folder instead of the macOS Trash. Rescue copies and the Trash/only-copy ledger are retired; existing `trash-ledger.jsonl` files are left as records.
+Added (mechanics): `trace_stop_workload`, `trace_move_to_trash`, and (1.10.0) `trace_record_resource_decision`. `trace_note_workload` also accepts the port a resource listens on instead of its pid. For evals, setting `TRACE_TRASH_ROOT` makes `trace_move_to_trash` move into that folder instead of the macOS Trash. Rescue copies and the Trash/only-copy ledger are retired; existing `trash-ledger.jsonl` files are left as records.
 Removed: `trace_record_setup_change`, `trace_get_project_insights`.
 
 ## Keep redesign
@@ -66,6 +66,14 @@ whether the user asked for it, what depends on it), decides, and records the dec
 it follows the memory. The user corrects behaviour by telling the agent, which revises the entry and records the
 user's words as the source. Never assume a keep: only an explicit user ask, or a memory entry the user confirmed,
 counts.
+
+**Decisions are required (1.10.0).** The first end-to-end run showed agents never wrote a decision, so the keep
+redesign never happened in practice. Now every resource noted in a session needs a recorded decision before
+`trace_finish_session` will close it; until then the tool refuses and lists the undecided PIDs with what to record.
+`trace_record_resource_decision` writes (or revises) a project memory entry `resource:<name>` with the decision,
+reason and sources, or links an existing entry by `memory_event_id`, and attaches it to the noted resource. Code
+enforces only that a decision exists and that a `keep` is backed by a `user:` source (in the call, or in the reused
+entry). Which decision to make stays with the agent.
 
 ## What storage cleans – change
 
