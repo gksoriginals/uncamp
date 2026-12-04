@@ -28,6 +28,10 @@ EXIT_GRACE = 30  # after a turn's result event, how long the CLI gets to exit by
 
 def _env() -> dict:
     env = {k: v for k, v in os.environ.items() if not k.startswith("TRACE_")}
+    venv_bin = os.environ.get("TRACE_E2E_VENV_BIN")  # a user working in a project has its virtualenv active
+    if venv_bin:
+        env["PATH"] = venv_bin + os.pathsep + env.get("PATH", "")
+        env["VIRTUAL_ENV"] = str(Path(venv_bin).parent)
     return env
 
 
@@ -181,7 +185,10 @@ class CursorTui:
         self.name = f"cursor-{secrets.token_hex(3)}"
         self.project = project
         self.started = time.time()
-        command = f"{CURSOR_BIN} --model {model} --force --trust --approve-mcps --workspace {project}"
+        import shlex
+        env = _env()
+        prefix = f"env PATH={shlex.quote(env['PATH'])} VIRTUAL_ENV={shlex.quote(env['VIRTUAL_ENV'])} " if "VIRTUAL_ENV" in env else ""
+        command = f"{prefix}{CURSOR_BIN} --model {model} --force --trust --approve-mcps --workspace {project}"
         _tmux("new-session", "-d", "-s", self.name, "-x", "200", "-y", "60", "-c", str(project), command)
         pid = _tmux("display-message", "-p", "-t", self.name, "#{pane_pid}").strip()
         if pid.isdigit():

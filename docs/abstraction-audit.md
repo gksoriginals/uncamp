@@ -68,6 +68,8 @@ user's words as the source. Never assume a keep: only an explicit user ask, or a
 counts.
 
 **Decisions are required (1.10.0).** The first end-to-end run showed agents never wrote a decision, so the keep
+
+**Saved memory comes back (1.10.2).** `trace_note_workload` and `trace_record_resource_decision` return any saved resource entry that matches the resource: same listening port (the port of the pid or its children), same command (stored only as a hash that ignores numbers and paths), or same kind (not the generic "process"), in `saved_memory` and `detail`, e.g. "Saved memory: user confirmed keep for this resource on <date>; follow it unless the user says otherwise." A decision that contradicts a user-confirmed entry is refused with the reason unless the call carries a new `user:` source, which updates that same entry. A decision that repeats a user-confirmed entry follows it and writes no duplicate. The identity record is `.trace/resource-identities.json`; code still never chooses stop or keep.
 redesign never happened in practice. Now every resource noted in a session needs a recorded decision before
 `trace_finish_session` will close it; until then the tool refuses and lists the undecided PIDs with what to record.
 `trace_record_resource_decision` writes (or revises) a project memory entry `resource:<name>` with the decision,

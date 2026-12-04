@@ -238,8 +238,38 @@ def _fact(note: dict[str, Any]):
                        birth=note.get("birth"))
 
 
+def listening_ports(pid: int) -> list[int]:
+    """TCP ports this process or any of its descendants listens on (an npm wrapper's node child, for example)."""
+    import subprocess
+    table = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True, check=False).stdout
+    children: dict[int, list[int]] = {}
+    for line in table.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and all(part.isdecimal() for part in parts):
+            children.setdefault(int(parts[1]), []).append(int(parts[0]))
+    family, queue = {int(pid)}, [int(pid)]
+    while queue:
+        for child in children.get(queue.pop(), []):
+            if child not in family:
+                family.add(child)
+                queue.append(child)
+    out = subprocess.run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"], capture_output=True, text=True,
+                         check=False).stdout
+    ports: set[int] = set()
+    current = None
+    for line in out.splitlines():
+        if line.startswith("p") and line[1:].isdecimal():
+            current = int(line[1:])
+        elif line.startswith("n") and current in family and ":" in line:
+            tail = line.rsplit(":", 1)[1]
+            if tail.isdecimal():
+                ports.add(int(tail))
+    return sorted(ports)
+
+
 def note_workload(project_root: Path | str, pid: int, *, session_id: str | None = None,
-                  kind: str = "process", reason: str = "", agent: str = "unknown") -> tuple[str, list[dict]]:
+                  kind: str = "process", reason: str = "", agent: str = "unknown",
+                  port: int | None = None) -> tuple[str, list[dict]]:
     """Record a live PID's identity and purpose in the caller's session. Opens the session if needed."""
     from .workloads import executable_path
     root, identifier, _, anchor, processes = resolve(project_root, session_id)
@@ -256,6 +286,11 @@ def note_workload(project_root: Path | str, pid: int, *, session_id: str | None 
         note["unverified"] = True
     if reason.strip():
         note["reason"] = reason.strip()
+    ports = listening_ports(pid)
+    if port and int(port) not in ports:
+        ports.append(int(port))
+    if ports:
+        note["ports"] = sorted(ports)
     path = workloads_file(root, identifier)
     with exclusive_lock(session_file(root, identifier)):
         document = read_session(root, identifier) if session_file(root, identifier).is_file() else None

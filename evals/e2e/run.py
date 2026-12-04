@@ -228,6 +228,11 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
     source = prepare(scenario["project"], projects[scenario["project"]])
     subprocess.run(["cp", "-cR", str(source), str(project)], check=True)
     mark("copied"); setup_project(project, host); mark("setup done")
+    venv = project / ".venv" / "bin"
+    if venv.is_dir():
+        os.environ["TRACE_E2E_VENV_BIN"] = str(venv)
+    else:
+        os.environ.pop("TRACE_E2E_VENV_BIN", None)
     run_dir = out / f"{scenario['id']}-r{repeat}"
     if run_dir.exists():  # an interrupted earlier attempt; keep its logs
         run_dir = out / f"{scenario['id']}-r{repeat}-{time.strftime('%H%M%S')}"

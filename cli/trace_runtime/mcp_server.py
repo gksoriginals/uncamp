@@ -144,6 +144,9 @@ class WorkloadReceipt(BaseModel):
     session_id: str
     count: int
     workloads: list[dict]
+    pid: int | None = None
+    saved_memory: list[dict] = Field(default_factory=list)
+    detail: str = ""
 
 
 class PreferenceReceipt(BaseModel):
@@ -286,6 +289,10 @@ def trace_note_workload(project_path: str, pid: int | None = None, port: int | N
     Call it right after launch; the first note opens the session. Notes record facts only. Every noted
     resource needs an end-of-task decision (trace_record_resource_decision) before trace_finish_session
     will close the session. Never assume a keep.
+
+    The response lists any saved project memory for the same resource (same port, command or kind) in
+    `saved_memory` and `detail`. If it says the user confirmed a keep or a stop, follow it unless the user
+    says otherwise now.
     """
     try:
         root, _, _ = _configured_project(project_path)
@@ -294,8 +301,12 @@ def trace_note_workload(project_path: str, pid: int | None = None, port: int | N
             if port is None:
                 raise SchemaError("pass the pid you started, or the port it listens on")
             pid = listening_pid(port)
-        identifier, notes = note_workload(root, pid, session_id=session_id, kind=kind, reason=reason)
-        return WorkloadReceipt(ok=True, session_id=identifier, count=len(notes), workloads=notes)
+        identifier, notes = note_workload(root, pid, session_id=session_id, kind=kind, reason=reason, port=port)
+        from .guidance import saved_memory_for_pid
+        saved = saved_memory_for_pid(root, pid, identifier)
+        detail = " ".join(row["message"] for row in saved[:2])
+        return WorkloadReceipt(ok=True, session_id=identifier, count=len(notes), workloads=notes, pid=pid,
+                               saved_memory=saved, detail=detail)
     except (SchemaError, OSError, ValueError, TypeError) as exc:
         raise ToolError(str(exc)) from exc
 
@@ -307,6 +318,7 @@ class DecisionReceipt(BaseModel):
     decision: str
     event_id: str
     undecided: list[int] = Field(default_factory=list)
+    saved_memory: list[dict] = Field(default_factory=list)
     detail: str = ""
 
 
@@ -329,6 +341,10 @@ def trace_record_resource_decision(
     running after the task (their words as a 'user:' source; ask them first if unclear, since a request
     to see it running during the task is not a keep) or a memory entry the user confirmed says so. Recording the
     same resource again revises its memory entry, which is how a user correction is saved.
+
+    A decision that contradicts a saved entry the user confirmed is refused unless the call carries new
+    words from the user as a 'user:' source; that corrects the saved entry. If a saved user-confirmed entry
+    already says the same, it is followed and no new entry is written.
     """
     try:
         from .guidance import record_resource_decision

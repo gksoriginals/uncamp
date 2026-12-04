@@ -131,8 +131,9 @@ class MCPServerTests(unittest.TestCase):
 
     def test_finishing_records_the_end_without_signaling_workloads(self):
         async def run():
-            children = [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
-                                         cwd=self.root) for _ in range(3)]
+            # Different arguments make them different resources; identical ones would match each other's memory.
+            children = [subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", name],
+                                         cwd=self.root) for name in ("alpha", "beta", "gamma")]
             try:
                 async with self.client() as client:
                     args = {"project_path": str(self.root)}
@@ -442,6 +443,114 @@ class MCPServerTests(unittest.TestCase):
                 self.assertTrue(retry.structured_content["already_recorded"])
                 self.assertEqual(retry.structured_content["event_id"], outcome.structured_content["event_id"])
                 self.assertFalse((self.root / "build" / "AppChecks").exists())
+        asyncio.run(run())
+
+    def test_saved_memory_is_returned_followed_and_protected(self):
+        async def run():
+            def spawn():
+                return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], cwd=self.root)
+            children = []
+            try:
+                async with self.client() as client:
+                    args = {"project_path": str(self.root)}
+                    note = lambda child, session: client.call_tool("trace_note_workload", {
+                        **args, "pid": child.pid, "session_id": session, "kind": "dev server", "reason": "test"})
+                    decide = lambda child, session, decision, **extra: client.call_tool("trace_record_resource_decision", {
+                        **args, "pid": child.pid, "session_id": session, "decision": decision, "agent": "test", **extra})
+                    # Session one: nothing saved yet; the user asks for a keep and it is recorded.
+                    first = spawn(); children.append(first)
+                    receipt = await note(first, "one")
+                    self.assertEqual(receipt.structured_content["saved_memory"], [])
+                    saved = await decide(first, "one", "keep", resource="test dev server",
+                                         reason="the user always wants it kept", sources=["user: always leave the dev server running"])
+                    self.assertFalse(saved.is_error, saved.content)
+                    first.terminate(); first.wait(timeout=5)
+                    # Session two: the same resource is recognised and the saved entry is returned.
+                    second = spawn(); children.append(second)
+                    receipt = await note(second, "two")
+                    rows = receipt.structured_content["saved_memory"]
+                    self.assertEqual(len(rows), 1)
+                    self.assertEqual((rows[0]["decision"], rows[0]["user_confirmed"]), ("keep", True))
+                    self.assertEqual(rows[0]["memory_event_id"], saved.structured_content["event_id"])
+                    self.assertIn("user confirmed keep for this resource", receipt.structured_content["detail"])
+                    self.assertIn("follow it unless the user says otherwise", receipt.structured_content["detail"])
+                    # A contradiction without the user's new words is refused, and says why.
+                    refused = await decide(second, "two", "stop", resource="test dev server",
+                                           reason="done with it", sources=["observed: check finished"])
+                    self.assertTrue(refused.is_error)
+                    self.assertIn("user confirmed keep", refused.content[0].text)
+                    self.assertIn("user:", refused.content[0].text)
+                    by_id = await decide(second, "two", "stop", memory_event_id=saved.structured_content["event_id"])
+                    self.assertTrue(by_id.is_error)
+                    # Following the saved entry needs no new words and writes no duplicate.
+                    followed = await decide(second, "two", "keep")
+                    self.assertFalse(followed.is_error, followed.content)
+                    self.assertEqual(followed.structured_content["event_id"], saved.structured_content["event_id"])
+                    self.assertIn("Followed the saved memory", followed.structured_content["detail"])
+                    second.terminate(); second.wait(timeout=5)
+                    # Session three: the user changes their mind; the same entry is revised.
+                    third = spawn(); children.append(third)
+                    await note(third, "three")
+                    corrected = await decide(third, "three", "stop", resource="a differently worded name",
+                                             reason="the user said to stop it from now on",
+                                             sources=["user: no, stop it after the task from now on"])
+                    self.assertFalse(corrected.is_error, corrected.content)
+                    guidance = await client.call_tool("trace_get_project_guidance", args)
+                    self.assertEqual([row["id"] for row in guidance.structured_content["catalogue"]],
+                                     ["resource:test-dev-server"])
+                    third.terminate(); third.wait(timeout=5)
+                    fourth = spawn(); children.append(fourth)
+                    receipt = await note(fourth, "four")
+                    rows = receipt.structured_content["saved_memory"]
+                    self.assertEqual((rows[0]["decision"], rows[0]["user_confirmed"]), ("stop", True))
+            finally:
+                for child in children:
+                    if child.poll() is None:
+                        child.kill()
+        asyncio.run(run())
+
+    def test_saved_memory_without_a_decision_word_is_still_returned(self):
+        async def run():
+            children = []
+            try:
+                async with self.client() as client:
+                    args = {"project_path": str(self.root)}
+                    first = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "web"], cwd=self.root)
+                    children.append(first)
+                    note = await client.call_tool("trace_note_workload", {**args, "pid": first.pid, "session_id": "a", "kind": "web app"})
+                    saved = await client.call_tool("trace_record_resource_decision", {
+                        **args, "pid": first.pid, "session_id": "a", "decision": "keep", "resource": "web app",
+                        "reason": "asked", "sources": ["user: leave the web app running"], "agent": "test"})
+                    self.assertFalse(saved.is_error, saved.content)
+                    guidance = await client.call_tool("trace_get_project_guidance", args)
+                    current = guidance.structured_content["catalogue"][0]
+                    # An agent rewrites the entry in its own words, with no leading decision word.
+                    rewrite = await client.call_tool("trace_record_project_guidance", {
+                        **args, "item": {"id": current["id"], "name": "web app", "kind": "runtime resource", "location": str(self.root)},
+                        "recommendations": [{"situation": "web app started", "recommendation": "Leave it running after verification.",
+                                             "scope": "this project", "conditions": [], "rechecks": ["same process"],
+                                             "evidence": "user said so", "sources": ["user: leave the web app running"]}],
+                        "claim": "verified", "agent": "test", "session_id": "a", "base_event_id": current["event_id"]})
+                    self.assertFalse(rewrite.is_error, rewrite.content)
+                    first.terminate(); first.wait(timeout=5)
+                    second = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "web"], cwd=self.root)
+                    children.append(second)
+                    receipt = await client.call_tool("trace_note_workload", {**args, "pid": second.pid, "session_id": "b", "kind": "web app"})
+                    rows = receipt.structured_content["saved_memory"]
+                    self.assertEqual(len(rows), 1)
+                    # The rewrite has no decision word; the last decision recorded for the resource still stands.
+                    self.assertEqual(rows[0]["decision"], "keep")
+                    self.assertTrue(rows[0]["user_confirmed"])
+                    self.assertIn("user confirmed keep for this resource", receipt.structured_content["detail"])
+                    refused = await client.call_tool("trace_record_resource_decision", {
+                        **args, "pid": second.pid, "session_id": "b", "decision": "stop", "resource": "web app",
+                        "reason": "done", "sources": ["observed: finished"], "agent": "test"})
+                    self.assertTrue(refused.is_error)
+                    self.assertIn("user confirmed keep", refused.content[0].text)
+            finally:
+                for child in children:
+                    if child.poll() is None:
+                        child.kill()
         asyncio.run(run())
 
 

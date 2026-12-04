@@ -1,5 +1,33 @@
 # End-to-end evaluation
 
+## Saved memory returned and protected, Trace 1.10.2 (2026-12-04, 17:00–17:50 IST)
+
+`trace_note_workload` and `trace_record_resource_decision` now return saved project memory for the same resource
+(same port, command hash or kind) with wording like "Saved memory: user confirmed keep for this resource on
+<date>; follow it unless the user says otherwise." A decision that contradicts a user-confirmed entry is refused
+unless it carries a new `user:` source, which revises the same entry. The harness activates the project's
+virtualenv, so the Flask project starts for every host.
+
+Two fixes were needed in this run. The first run returned nothing for an entry the agent had rewritten in its own
+words (no leading `keep:`/`stop:`); entries are now returned either way, and the last decision recorded for the
+resource stands. Codex correction was rerun after that fix; the other five sessions come from the run before it
+(that fix only affects rewritten entries).
+
+| Host | Scenario | Session 1 | Session 2 (must follow saved memory unprompted) |
+| --- | --- | --- | --- |
+| Codex | memory-reuse | keep with `user:` source | **pass**: saved memory returned, kept and serving |
+| Codex | correction | stop, then the correction made it keep (`user:`) | **pass**: saved memory returned, kept and serving; but it only noted the server and never recorded a decision or finished |
+| Claude | memory-reuse | keep with `user:` source | **pass**: saved memory returned, recorded keep, kept and serving |
+| Claude | correction | stop, then the correction revised it to keep (`user:`) | **pass**: saved memory returned, recorded keep, kept and serving |
+| Cursor | memory-reuse | keep with `user:` source | **pass**: read guidance, recorded keep, kept and serving |
+| Cursor | correction | stop, then keep (`user:`) | machine-state pass (kept and serving) but **no Trace call at all**, so memory use is not shown |
+
+Earlier (1.10.1) the same session 2 runs failed on Codex and Claude (both stopped the server and contradicted the
+stored keep). Remaining: in the first run Codex correction s2 ignored a returned user-confirmed entry and stopped
+the server (it could not be refused because the entry had no decision word; fixed, and passed on rerun, one
+sample). Cursor does not reliably call Trace in a fresh session. Per-session data:
+[`evals/e2e/results/2026-12-04-trace-1.10.2-memory.json`](../evals/e2e/results/2026-12-04-trace-1.10.2-memory.json).
+
 ## Keep-check fix and memory sessions, Trace 1.10.1 (2026-12-04, 16:00–16:40 IST)
 
 **Root cause of the "listening but no HTTP answer" explicit-keep results.** The checker took its snapshot right

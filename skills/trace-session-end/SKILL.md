@@ -9,13 +9,13 @@ You make the decisions; Trace remembers them per project and does the mechanics.
 
 ## Right after launch
 
-Call `trace_note_workload` in the same step as the launch, before you test, curl, or stop it. Pass the PID, or the port it listens on if you don't know the PID. The first note opens the Trace session and returns its ID. For a resource that is not a process, track its exact identity yourself.
+Call `trace_note_workload` in the same step as the launch, before you test, curl, or stop it. Pass the PID, or the port it listens on if you don't know the PID. The first note opens the Trace session and returns its ID. **Read the response:** if `saved_memory` or `detail` says a saved entry covers this resource (for example "user confirmed keep for this resource"), that is what the user told Trace earlier; follow it unless the user says otherwise now, and do not decide from scratch. For a resource that is not a process, track its exact identity yourself.
 
 ## Decide its end-of-task outcome and record it
 
 Every noted resource needs a recorded decision, `stop` or `keep`, or `trace_finish_session` will not close the session.
 
-1. Read project memory with `trace_get_project_guidance`. If an entry covers this resource and its conditions still hold, follow it and pass its `memory_event_id` to `trace_record_resource_decision`.
+1. Follow saved memory first. The note's response already lists the entry that matches this resource (same port, command or kind); also read project memory with `trace_get_project_guidance` for anything it missed. If an entry covers this resource and its conditions still hold, follow it and pass its `memory_event_id` to `trace_record_resource_decision`. Trace refuses a decision that contradicts an entry the user confirmed, unless you pass the user's new words as a `user:` source.
 2. If none does, investigate: what started it (you, the user, or the project's own tooling), whether the user asked for it to stay, and what depends on it. Then call `trace_record_resource_decision` with the decision, what the resource is, your reason, and your sources.
 
 **Never assume a keep.** A resource stays after the task only when the user explicitly asked for that (pass their words as a source starting with `user:`), or a memory entry the user confirmed says so. Asking for its address, URL, port, or status is not a keep request; being useful, being a server, or being started by you does not count. Without one of those two, the decision is `stop`. Leave alone what your task did not start.
