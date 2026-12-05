@@ -112,7 +112,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
         <button class="copy" type="button" id="copy" aria-label="Copy install command">Copy</button>
       </div>
       <p class="cta-note">Needs Node.js 22+ on macOS. <code>--dry-run</code> previews, <code>--host cursor</code> picks one agent.</p>
-      <p class="note">The workflow shown here requires <strong>uncamp 0.3.1 or later</strong>. Check <code>npm view uncamp version</code>; <a href="#install">build from source</a> if that release is not available yet.</p>
+      <p class="note">The workflow shown here requires <strong>uncamp 0.4.0 or later</strong>. Check <code>npm view uncamp version</code>; <a href="#install">build from source</a> if that release is not available yet.</p>
       <div class="agentbox">
         <strong>Or let your agent do it.</strong>
         <p>Paste this page's URL into Claude Code, Codex or Cursor and say <em>“install this plugin”</em>.</p>
@@ -195,7 +195,7 @@ Recheck that it still serves that role.</code></pre>
 
     <section id="agents">
       <h2>Works across your agents</h2>
-      <p class="lede">Shared project guidance and task tracking, presented through each agent's own interface. No hooks, daemon or separate app.</p>
+      <p class="lede">Important activity updates begin with 🏕️. Recorded resources appear as an inline Markdown table when you ask or invoke the resources command. Guidance opens in the agent’s internal editor. No hooks, daemon, separate editor or standalone app.</p>
       <div class="grid">
         <div class="card"><h3>Claude Code</h3><p>Plugin <code>uncamp@uncamp-local</code>, skills and a short rule.</p></div>
         <div class="card"><h3>Codex</h3><p>Plugin <code>uncamp@uncamp-local</code>, skills, MCP server and a short rule.</p></div>
@@ -205,8 +205,8 @@ Recheck that it still serves that role.</code></pre>
 
     <section id="install">
       <h2>Install</h2>
-      <p class="lede">Install a published version of 0.3.1 or later for this workflow, or build the latest source. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
-      <h3>From source — 0.3.1</h3>
+      <p class="lede">Install a published version of 0.4.0 or later for this workflow, or build the latest source. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
+      <h3>From source — 0.4.0</h3>
 <pre><code>git clone https://github.com/gksoriginals/uncamp.git
 cd uncamp
 npm ci

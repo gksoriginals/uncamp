@@ -92,3 +92,13 @@ export async function writeMemory(root: string, name: string, markdown: string, 
     return { name, path: file, hash: contentHash(text) };
   });
 }
+
+/** Preserve a baseline before opening an editable native file; no watcher or editor lock implied. */
+export async function prepareMemoryEdit(root: string, name: string) {
+  return withMemoryLock(root, async () => {
+    const note = await readMemory(root, name);
+    const baseline = await statePath(root, "memory", ".history", name, note.hash + ".md");
+    await atomicWriteText(baseline, note.markdown);
+    return { ...note, baseline_revision: note.hash };
+  });
+}

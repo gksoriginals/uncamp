@@ -26,8 +26,9 @@ class MCP:
             for line in self.proc.stdout:
                 self.lines.put(line)
         self.thread = threading.Thread(target=reader, daemon=True); self.thread.start()
+        self.notifications = []
         self.seq = 0
-        self.request("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "acceptance", "version": "1"}})
+        self.initialized = self.request("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "acceptance", "version": "1"}})
         self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n"); self.proc.stdin.flush()
     def request(self, method, params):
         self.seq += 1
@@ -35,6 +36,8 @@ class MCP:
         while True:
             try: response = json.loads(self.lines.get(timeout=30))
             except queue.Empty: raise AssertionError("MCP response timed out")
+            if "method" in response:
+                self.notifications.append(response)
             if response.get("id") == self.seq:
                 if "error" in response: raise AssertionError(response["error"])
                 return response["result"]
@@ -129,6 +132,23 @@ class MCPServerTests(unittest.TestCase):
         self.refuses("uncamp_finish_session")
         self.ok("uncamp_report_completion", resource_id=row, status="handled", evidence="Consumer ended; native tool verified exact resource idle")
         self.ok("uncamp_finish_session")
+    def test_native_memory_edit_preparation_progress_and_no_ui_surface(self):
+        self.ok("uncamp_write_memory", name="sample.md", markdown="# Sample\n## After task\nOriginal.\n")
+        result = self.client.request("tools/call", {"name":"uncamp_read_memory", "arguments":{**self.args,"name":"sample.md","for_edit":True}, "_meta":{"progressToken":"ux-progress"}})
+        progress = [n["params"] for n in self.client.notifications if n["method"]=="notifications/progress"]
+        self.assertEqual([p["progress"] for p in progress], [0, 1])
+        self.assertTrue(all(p["progressToken"]=="ux-progress" and p["message"].startswith("🏕️") for p in progress))
+        self.assertFalse(result.get("isError"), result)
+        memory = json.loads(result["content"][0]["text"])
+        self.assertIn("internal file/artifact editor", memory["next"])
+        self.assertEqual(self.ok("uncamp_read_memory", name="sample.md", revision_hash=memory["baseline_revision"])["markdown"], memory["markdown"])
+        self.refuses("uncamp_read_memory", name="sample.md", for_edit=True, revision_hash=memory["baseline_revision"])
+        self.assertNotIn("resources", self.client.initialized["capabilities"])
+        tools = self.client.request("tools/list", {})["tools"]
+        self.assertTrue(all(t["title"].startswith("🏕️") and "ui" not in t.get("_meta", {}) for t in tools))
+        self.assertIsNone(self.ok("uncamp_get_status")["diagnostics"]["trace_total_tokens"])
+        self.refuses("uncamp_read_memory", name="../outside.md", for_edit=True)
+
     def test_status_history_is_opt_in_read_only_and_does_not_adopt_old_decisions(self):
         old = self.ok("uncamp_note_resource", session_id="old-project-task", name="Project leftover", location="native://project/old")["resource"]["id"]
         self.ok("uncamp_record_decision", session_id="old-project-task", resource_id=old, action="keep", basis="User instruction", user_confirmation="leave this resource running")

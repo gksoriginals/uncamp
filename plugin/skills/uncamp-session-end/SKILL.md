@@ -28,3 +28,5 @@ Call `uncamp_finish_session` after all noted resources are resolved, including k
 Save reusable researched procedures and lasting user preferences or corrections through the memory-writer skill; ordinary task decisions stay in the session. Preserve the user's actual words for lasting keeps. If MCP is unavailable, report the integration failure and use native project tools with the same identity, approval and verification safeguards; do not invent another memory store.
 
 Without hooks, discovery and reconciliation depend on the agent. Closure checks only noted resources; it cannot prove the inventory is exhaustive or run a sweep after abrupt termination.
+
+For visible activity updates, Markdown summaries, memory opening/editing and the temporary token footer, follow [presentation guidance](../uncamp/presentation.md). Important activity updates start with 🏕️.

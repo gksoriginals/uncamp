@@ -129,3 +129,5 @@ Further reading: [engineering guide](docs/engineering.md), [abstraction audit](d
 [MIT](LICENSE)
 
 You can ask: “Analyze this project's resources and clean up what is no longer needed.” The agent follows the same project review even if it starts nothing. “Analyze only” does not execute cleanup. Missing keep instructions trigger research, not removal permission; active or uncertain consumers stay untouched. Retiring anything on disk still needs approval for the exact path and goes to Trash.
+
+uncamp's important activity updates use 🏕️. Reviews and outcomes stay readable as Markdown in apps and terminals. On request, recorded resources appear as an inline table; use `/uncamp:resources` in Claude Code or select the resources skill in other hosts. Related notes open in the coding agent's own internal editor. No separate editor or app is launched. A temporary footer labels the observed MCP text estimate and marks full trace token usage unavailable when the host does not expose it.

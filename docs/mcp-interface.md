@@ -32,3 +32,13 @@ Host installation remains one shared Node runtime at `~/.uncamp/runtime`. Claude
 Black-box tests speak MCP over stdio using Python's standard library. Live agent smokes are separate evidence; see [evaluation guide](evals.md).
 
 `uncamp_get_status` accepts optional `include_previous_sessions: true`. `previous_sessions.sessions` lists other saved sessions with their identities, decisions, results and closure time; `unsupported_files` names unreadable/unsupported record formats without migrating them. Symlinked state fails closed. Default status remains lightweight. This discovery read never checks liveness, decides what is stale, imports an old decision, changes another task, grants retirement approval or guarantees complete history. Reused closed session IDs can replace their old bookkeeping, and unrecorded resources require native project discovery.
+
+## Inline review and diagnostics
+
+`uncamp_get_status` returns recorded resource data for the coding agent to format as an inline Markdown table. It has no UI metadata or HTML resource. The resources skill invokes it on an explicit request or harness command; no table is forced during ordinary work. Historical hints can be read through status and must be labeled as historical, never fresh live status.
+
+`uncamp_read_memory` with `for_edit: true` snapshots current content and returns its path/hash/baseline revision for internal editing. Historical revisions cannot be prepared for editing. Ordinary reads remain unchanged; the edit-preparation option is not read-only. The harness opens the returned path in its internal file/artifact editor; no OS editor is launched. Agent saves use the existing write tool and hash checks.
+
+All tool titles carry 🏕️. Status, session finish include temporary diagnostics: argument/handler-data characters divided by four for the current connection/session ID, excluding response envelopes, loaded instructions, schemas, progress prose and host usage. `trace_total_tokens: null` means unknown, never zero or billed cost. Counters are in-memory only.
+
+Hosts that send a progress token receive 🏕️ progress notifications around substantive review, memory write, stop, Trash and finish requests. Completion messages concern the request, not a claim that the resource was handled; consumers must inspect its result. No token means no unsolicited progress notifications. Client notification failure cannot authorize or change an action.

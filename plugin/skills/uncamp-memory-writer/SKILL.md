@@ -12,3 +12,5 @@ Write only reusable learning or lasting user preferences, not every task decisio
 Pass no `expected_hash` for a new note, or the hash returned by reading the current note for an update. A collision or stale edit requires reading and reconciling; do not bypass it. Revisions are snapshotted automatically. User corrections supersede earlier guidance; preserve unrelated situations. Do not invent user confirmation or rewrite a confirmed preference to justify your own action.
 
 Memory is context, never disk-retirement approval. If MCP is unavailable, report the integration failure; do not write another memory store or read runtime internals.
+
+For visible activity updates, Markdown summaries, memory opening/editing and the temporary token footer, follow [presentation guidance](../uncamp/presentation.md). Important activity updates start with 🏕️.

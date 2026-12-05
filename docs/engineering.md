@@ -94,3 +94,9 @@ The workflow must already exist on GitHub. npm requires an authenticated package
 3. Check the workflow and `npm view uncamp version`. npm versions are immutable; a repeated publish of an existing version fails rather than replacing it.
 
 For CI-only verification, run `gh workflow run publish.yml --ref main`. Manual dispatch **always uses `npm publish --dry-run`** and cannot publish a version. It checks packaging/workflow execution, not the real npm OIDC authorization exchange. Do not describe a dry run as a successful publication.
+
+## Harness UI
+
+There is no custom frontend, MCP App, HTML resource or UI dependency. The `resources` skill requests an inline recorded-resource table through `uncamp_get_status`. The coding agent renders Markdown in its own response; ordinary coding does not automatically open or dump a table. `presentation.ts` handles temporary text counters, while the existing MCP server emits 🏕️ titles and opt-in progress notifications.
+
+Presentation instructions live at `plugin/skills/uncamp/presentation.md`. Memory editing uses the harness's own internal file/artifact editor. `prepareMemoryEdit` snapshots a baseline through the existing memory lock/history paths before opening. It does not watch or intercept direct editor saves; agent writes still use the existing hash and revision checks. No external editor, permanent telemetry or token cap is added.

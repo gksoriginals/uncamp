@@ -1,12 +1,13 @@
 # uncamp skills
 
-Four portable Agent Skills share plain Markdown guidance and one set of safety rules. They guide the coding agent; the agent investigates and decides, and uncamp MCP stores the decisions and does the mechanics.
+Five portable Agent Skills share plain Markdown guidance and one set of safety rules. They guide the coding agent; the agent investigates and decides, and uncamp MCP stores the decisions and does the mechanics.
 
 | Skill | What it does |
 | --- | --- |
 | `uncamp-session-end/` | When work starts something that keeps running or holding resources: note its identity and continue working. Before replying, reconcile task history and resources, use current task context and relevant memory, decide, act and verify. Save reusable learning and lasting corrections. Never assume a keep. |
 | `uncamp-hygienic-setup/` | Before setup, builds and installs: consult memory and investigate when it affects the task or safety; prefer cheaper repeatable setup. Defer routine cleanup research to task end. |
 | `uncamp-memory-writer/` | How to read, write and revise reusable plain Markdown guidance, preserving user confirmations and conditions in prose. |
+| `resources/` | Show recorded resources as an inline Markdown table on request or command; no cleanup authorization. |
 | `uncamp/` | Project setup, viewing memory, clearing project memory, removing uncamp from a project. |
 
 ## Install

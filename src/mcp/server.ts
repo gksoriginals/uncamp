@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { configuredProject, projectRoot } from "../projectRoot.js";
 import { loadPreferences, writePreferences } from "../preferences.js";
-import { listMemory, readMemory, writeMemory, withMemoryLock } from "../memory.js";
+import { listMemory, readMemory, writeMemory, withMemoryLock, prepareMemoryEdit } from "../memory.js";
 import {
   sessionId,
   getSession,
@@ -22,6 +22,8 @@ import {
 import { fingerprint, moveToTrash } from "../trash.js";
 import { configureProject, unconfigureProject } from "../setup.js";
 import { SchemaError } from "../core.js";
+
+import { TextDiagnostics } from "../presentation.js";
 
 const pkg = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
 const project = { project_path: z.string() };
@@ -64,15 +66,43 @@ export function createServer() {
         "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. Read relevant memory before deciding. Memory never grants retirement approval.",
     },
   );
+  const diagnostics = new TextDiagnostics();
+  async function invoke(name: string, a: any, handler: (a: any) => Promise<any>, extra?: any) {
+    const token = extra?._meta?.progressToken;
+    const labels: Record<string, string> = {
+      uncamp_read_memory: "Reading resource guidance",
+      uncamp_get_status: "Reviewing recorded resources",
+      uncamp_write_memory: "Saving resource guidance",
+      uncamp_stop_workload: "Checking workload identity before a stop request",
+      uncamp_move_to_trash: "Checking the exact-path Trash request",
+      uncamp_finish_session: "Verifying cleanup completion",
+    };
+    const label = labels[name];
+    const progress = async (step: number, message: string) => {
+      if (token !== undefined && label) {
+        // UI delivery must never change action authorization or its verified result.
+        try { await extra.sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: step, total: 1, message } }); }
+        catch { /* A client may disconnect or decline progress rendering. */ }
+      }
+    };
+    await progress(0, "🏕️ " + label + ".");
+    const key = JSON.stringify([await projectRoot(a.project_path), taskId(a)]);
+    let value, error = false;
+    try { value = await handler(a); }
+    catch (e) { value = e instanceof Error ? e.message : String(e); error = true; }
+    await progress(1, error ? "🏕️ Request blocked; see the reported reason." : "🏕️ Request completed; see the verified outcome.");
+    diagnostics.add(key, { name, arguments: a }, value);
+    return { value, error, diagnostics: diagnostics.read(key) };
+  }
   function tool(name: string, description: string, schema: any, handler: (a: any) => Promise<any>) {
-    server.registerTool(name, { description, inputSchema: schema }, async (a: any) => {
+    server.registerTool(name, { title: "🏕️ " + name.replace("uncamp_", "").replaceAll("_", " "), description, inputSchema: schema }, async (a: any, extra: any) => {
       try {
-        return { content: [{ type: "text" as const, text: JSON.stringify(await handler(a)) }] };
+        const result = await invoke(name, a, handler, extra);
+        const value = !result.error && ["uncamp_get_status", "uncamp_finish_session"].includes(name)
+          ? { ...result.value, diagnostics: result.diagnostics } : result.value;
+        return { ...(result.error ? { isError: true } : {}), content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value) }] };
       } catch (e) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: e instanceof Error ? e.message : String(e) }],
-        };
+        return { isError: true, content: [{ type: "text" as const, text: e instanceof Error ? e.message : String(e) }] };
       }
     });
   }
@@ -124,8 +154,13 @@ export function createServer() {
   tool(
     "uncamp_read_memory",
     "Read a plain Markdown resource note, content hash and available revisions; optionally read one revision",
-    { ...project, name: z.string(), revision_hash: z.string().optional() },
-    async (a) => readMemory(await configuredProject(a.project_path), a.name, a.revision_hash),
+    { ...project, name: z.string(), revision_hash: z.string().optional(), for_edit: z.boolean().optional().describe("Preserve a baseline and return the canonical path for the coding agent's internal editor; cannot edit historical revisions.") },
+    async (a) => {
+      const root = await configuredProject(a.project_path);
+      if (a.for_edit && a.revision_hash) throw new SchemaError("historical revisions are read-only; open the current note for editing");
+      if (!a.for_edit) return readMemory(root, a.name, a.revision_hash);
+      return { ...(await prepareMemoryEdit(root, a.name)), next: "Open this exact memory path in the coding agent's internal file/artifact editor if available. Always include its full clickable absolute file link in your reply; use inline Markdown if no internal editor is exposed. Never launch an external editor. Agent saves require the current hash." };
+    },
   );
   tool(
     "uncamp_write_memory",

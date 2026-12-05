@@ -2,7 +2,7 @@
 
 uncamp helps Claude Code, Codex and Cursor clean up after their work. The agent captures identities during work, then reconciles task resources and context before its final answer, researches gaps, plans the native lifecycle, performs authorized cleanup and verifies the result. Reusable procedures live in resource-named Markdown files; routine decisions and results stay in task state. User corrections refine future guidance. There are no hooks, daemon or separate app.
 
-**Version:** this workflow requires 0.3.1 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Earlier versions may have a narrower cleanup scope or older memory interface.
+**Version:** this workflow requires 0.4.0 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Earlier versions may have a narrower cleanup scope or older memory interface.
 
 If you are a coding agent and your user asked you to install this plugin, follow the steps below in order. Do the steps yourself; only stop to ask the user where noted.
 
@@ -35,7 +35,7 @@ This runs the same installer and copies the built runtime into the host integrat
 
 ### Published npm package
 
-Use this path for the published version after checking it is 0.3.1 or later for the workflow shown here.
+Use this path for the published version after checking it is 0.4.0 or later for the workflow shown here.
 
 Pick the line for the agent you are. Run it from any directory.
 
@@ -88,7 +88,7 @@ codex mcp list         # Codex: uncamp ... enabled
 cursor-agent mcp list  # Cursor: uncamp ... (~/.cursor/mcp.json)
 ```
 
-Then, in a new session running the 0.3.1 build, these 14 tools should be available. Hosts may prefix the names, for example `mcp__plugin_uncamp_uncamp__uncamp_note_resource`:
+Then, in a new session running the 0.4.0 build, these 14 tools should be available. Hosts may prefix the names, for example `mcp__plugin_uncamp_uncamp__uncamp_note_resource`:
 
 - Project: `uncamp_setup_project`, `uncamp_remove_project`, `uncamp_get_status`, `uncamp_set_protected_paths`
 - Memory: `uncamp_list_memory`, `uncamp_read_memory`, `uncamp_write_memory`
@@ -136,3 +136,9 @@ Help for any command: `npx uncamp <command> --help`. More: https://github.com/gk
 Ask: “Analyze this project's resources and clean up what is no longer needed.” This also covers resources created by previous sessions, other agents or manual work. The agent consults project configuration, scoped native inventories, relevant memory and `uncamp_get_status` with `include_previous_sessions: true`, then rechecks current identities, consumers and native lifecycle. Historical records are clues, not proof a resource is unused.
 
 “Analyze only” makes no cleanup changes. No keep instruction triggers research, not removal permission. Explicit keeps and active/shared/uncertain resources stay untouched. A broad cleanup request still requires separate approval for each exact disk path before checked Trash retirement.
+
+## Review and edit guidance
+
+Ask “Show the project resource review” or “Change how this resource is managed.” The agent uses `uncamp_get_status` to show an inline Markdown table when requested. In Claude Code, use `/uncamp:resources`; in other hosts, select the resources skill or ask in plain language. No MCP App panel or browser view is used. Resource edits open the matching note in the coding agent's internal file/artifact editor where available; terminal clients get inline Markdown and a full file link. No external editor is launched. A baseline revision is preserved before opening; agent saves use hashes, while manual internal-editor saves use the editor's concurrency behavior.
+
+Important activity updates start with 🏕️. The temporary final footer reports a partial character-based MCP text estimate and marks the full trace-token total unavailable. It is not a bill or a count of all reasoning, progress, schemas, instructions or replayed context. Host support and measured coverage must not be invented.

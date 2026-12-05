@@ -1,0 +1,9 @@
+# Harness-native UX implementation
+
+Final owner-approved direction: no standalone app, no MCP App panel, no custom frontend and no Taste. Short important activity updates begin with 🏕️ in the harness progress stream. Use existing native questions/approvals and the coding agent's own internal Markdown editor. Never launch a separate editor. Resource tables appear inline only on request or through the resources skill command; normal task-end cleanup remains concise.
+
+Memory edits resolve the relevant note, preserve a baseline revision and return its path/hash. Agent writes use current hash checks. Direct internal-editor file saves use that editor's concurrency semantics; no watcher, extra edit database or custom editor is introduced. Unsupported terminal surfaces show the note inline and link the full absolute path.
+
+Temporary diagnostics count observed argument/handler-result data per project/session ID/connection and estimate tokens as characters/4. Show the method/coverage and mark full trace tokens unavailable; this is not total burned tokens or billing. No telemetry collector, hooks, token cap or permanent ledger.
+
+Validation: preserve safety/keep/memory scope/revision contracts. Test inline formatting, baseline/stale saves, empty and historical distinctions, diagnostic scope and 🏕️ MCP progress. Only two fresh Claude sessions were used: one initially authorized, one additionally authorized. No further agent run is authorized. Preserve failures in the report instead of claiming narrative progress was fixed. The discarded panel experiment and its dependencies/tests/build path are removed under the owner's explicit correction; its browser results do not validate the final inline-only implementation. Run local checks, regenerate host surfaces, push once and verify release CI/npm.

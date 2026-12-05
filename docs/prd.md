@@ -1,10 +1,10 @@
-# uncamp PRD v6
+# uncamp PRD v7
 
 **Owner:** Gopi · **Date:** 5 December 2026 (IST) · **Status:** User-approved project resource cleanup. See [project cleanup plan](project-cleanup-plan.md). See [workflow plan](task-end-plan.md) and the preceding [simplification plan](simplification-plan.md).
 
 ## Problem and goal
 
-Coding-agent work leaves workloads running, artifacts on disk and setup changes without an explicit lifecycle decision. uncamp helps the agent research each resource, plan its lifecycle and clean up project resources no longer needed, including older leftovers, verifying the result before it finishes. User corrections refine that researched plan and future guidance; they are not a prerequisite for investigation or proposing cleanup. It is a harness plugin: four skills, one agent rule, a small stdio MCP server and the harness's chat. No hooks, daemon, native app, system monitor or whole-Mac cleaner.
+Coding-agent work leaves workloads running, artifacts on disk and setup changes without an explicit lifecycle decision. uncamp helps the agent research each resource, plan its lifecycle and clean up project resources no longer needed, including older leftovers, verifying the result before it finishes. User corrections refine that researched plan and future guidance; they are not a prerequisite for investigation or proposing cleanup. It is a harness plugin: five skills, one agent rule, a small stdio MCP server and the harness's chat. No hooks, daemon, native app, system monitor or whole-Mac cleaner.
 
 ## Responsibilities
 
@@ -59,3 +59,15 @@ The user explicitly waived backward compatibility on 5 December 2026. Old tools,
 Preserve safety, keep semantics, install ownership and concurrent-write contracts while replacing tests tied to obsolete serialization and APIs. Check unit/integration tests, black-box stdio and installation acceptance, generated surfaces and package contents. Live coding-agent tests must inspect calls and actual resource state; unit checks and fixture replays do not establish live reliability.
 
 Measure unprompted invocation, handled leftovers, wrong actions, missed/assumed keeps and context exposure per host. Token cost is measured, never capped. [Release gates](release-gates.md) remain authoritative for broader release qualification; a local smoke is not a release-wide pass. Docker Compose, simulator and multi-host repeated checks remain necessary wherever those gates require them. Local dogfood precedes a wider release.
+
+## Harness-native presentation
+
+Important visible activity updates begin with 🏕️ and summarize milestones, not private reasoning or every tool call. Use the harness's native questions/approvals, concise Markdown summaries and tables where useful. The user's main task result comes first; verified cleanup, explicit keeps, pending approval and unresolved evidence remain distinguishable. No app, hooks, watcher or background UI service is added.
+
+Resource-management edits open the relevant Markdown note through the coding agent's internal file/artifact editor where exposed. Never launch an external editor. `uncamp_read_memory` with `for_edit: true` returns the path/hash and preserves a baseline revision before editing; agent saves retain hash checks and revision snapshots. Manual internal-editor file saves use that editor's concurrency semantics, not MCP write validation. Unsupported surfaces show the note inline plus its full absolute file link, without claiming it opened.
+
+`uncamp_get_status` returns recorded resources for an inline Markdown table on user request. The resources skill exposes a harness command (Claude Code: `/uncamp:resources`; other hosts can select the resources skill or ask in plain language). There is no MCP App panel, custom frontend, widget, browser page or editor UI. The coding agent generates the table in its normal response. Do not automatically dump tables during routine coding; keep task-end summaries concise. Recorded resources remain distinct from live discovery and historical hints are labeled.
+
+Temporary diagnostics report observed MCP arguments and handler-result data, counting Unicode characters divided by four once per call. They are a rough text-footprint estimate, not actual burned tokens or billing. Full trace activity tokens are unavailable unless a host genuinely exposes scoped usage; never report unknown as zero or the whole task total as uncamp cost. Coverage excludes response/display envelopes, loaded instructions, schemas, progress prose, reasoning and replay. Counters are in-memory, per connection/project/session ID, reset on reconnect, and impose no token cap or permanent usage ledger. This diagnostic can be removed after optimization.
+
+Where a host requests MCP progress, milestone requests emit 🏕️ progress notifications before and after handling, without model narration. Tool titles also use 🏕️. Host rendering is optional; an agent may still omit the requested narrative progress. Notifications describe requests and never substitute for verified action outcomes.
