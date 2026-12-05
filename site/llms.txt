@@ -1,8 +1,8 @@
 # uncamp
 
-> uncamp is a plugin for Claude Code, Codex and Cursor. The coding agent decides what to stop when its work is done, using per-project memory the user can see and edit, instead of hardcoded process killers or hooks. When the agent starts a dev server, watcher or container, it notes it, checks the project's memory, decides, and stops it with an identity-checked stop. Files go to the Trash, never permanently deleted.
+> uncamp helps Claude Code, Codex and Cursor clean up resources their work leaves behind. The agent researches each resource and its consumers, checks relevant project guidance, plans the native lifecycle, performs authorized cleanup and verifies completion. User corrections refine the plan and future guidance. Reusable instructions live in resource-named Markdown with situation headings and natural-language recommendations; task decisions and results stay in session state. Disk retirement requires explicit approval for the exact path, protected-path and fingerprint checks, and a move to Trash. A keep requires an explicit user request or a confirmed preference. Uncertain resources stay untouched. No hooks, daemon or separate app.
 
-To install it: run `npx uncamp install --host <claude|codex|cursor>` for your own agent (Node.js 22+, macOS), start a new session, and check that the `uncamp_*` MCP tools are available. Exact steps and verification are in the install guide.
+This describes the 0.3.0 source; npm currently publishes 0.2.1 with the older memory interface. For Markdown memory, build the source and run `node dist/cli.js install --host <claude|codex|cursor>` for your own agent. The install guide includes both source and npm paths, version-specific tool verification and the requirement to start a fresh session (Node.js 22+, macOS).
 
 ## Install
 

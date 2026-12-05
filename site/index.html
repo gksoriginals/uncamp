@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>uncamp: your coding agent decides what to stop</title>
-<meta name="description" content="uncamp gives Claude Code, Codex and Cursor a per-project memory you can see and edit, so the agent decides what to stop. No process killers, no hooks. Your Mac returns to idle after agent sessions.">
+<title>uncamp: coding agents that clean up after themselves</title>
+<meta name="description" content="uncamp helps Claude Code, Codex and Cursor research what their work creates, plan the cleanup, and verify it is handled when the task ends. Simple Markdown guidance carries useful learning forward.">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://gksoriginals.github.io/uncamp/">
 <link rel="alternate" type="text/markdown" href="install.md">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e8590c'/%3E%3Cpath d='M8 23 16 8l8 15z' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
-<meta property="og:title" content="uncamp: your coding agent decides what to stop">
-<meta property="og:description" content="Per-project memory you can see and edit, instead of process killers or hooks. Claude Code, Codex and Cursor.">
+<meta property="og:title" content="uncamp: coding agents that clean up after themselves">
+<meta property="og:description" content="Research each resource. Plan its cleanup. Act and verify. Simple project Markdown remembers what matters. For Claude Code, Codex and Cursor.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://gksoriginals.github.io/uncamp/">
 <style>
@@ -105,13 +105,14 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
   <main id="main">
     <div class="hero" id="top">
       <p class="eyebrow">For Claude Code, Codex and Cursor</p>
-      <h1>Let the agent decide what <em>stays running.</em></h1>
-      <p class="sub">uncamp gives your coding agent a per-project memory you can read and edit, so it works out what to stop when the task ends. No process killers, no hooks. Your Mac goes back to idle after agent sessions.</p>
+      <h1>Your agent should <em>clean up after itself.</em></h1>
+      <p class="sub">uncamp helps your coding agent research the resources its work creates, plan how to clean them up, and verify the result when the task ends. Useful learning carries forward in simple project Markdown.</p>
       <div class="cmd" role="group" aria-label="Install command">
         <code id="cmd"><span class="p">$</span>npx uncamp install</code>
         <button class="copy" type="button" id="copy" aria-label="Copy install command">Copy</button>
       </div>
       <p class="cta-note">Needs Node.js 22+ on macOS. <code>--dry-run</code> previews, <code>--host cursor</code> picks one agent.</p>
+      <p class="note"><strong>0.3.0 source preview:</strong> the Markdown-memory workflow shown here is not yet on npm (currently 0.2.1). <a href="#install">Install from source</a> to use it.</p>
       <div class="agentbox">
         <strong>Or let your agent do it.</strong>
         <p>Paste this page's URL into Claude Code, Codex or Cursor and say <em>“install this plugin”</em>.</p>
@@ -120,13 +121,14 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
 
     <section id="how">
       <h2>How it works</h2>
-      <p class="lede">Agents start dev servers, watchers and containers, then forget them. uncamp doesn't guess from process names. It gives the agent the context to decide, and a safe way to act.</p>
+      <p class="lede">Cleanup is the job. The agent investigates each resource, chooses its lifecycle from project evidence and relevant memory, then follows that plan before it finishes.</p>
       <div class="grid">
-        <div class="card"><span class="step">01</span><h3>Notice</h3><p>When the agent starts something that keeps running or keeps using CPU, memory or disk, it notes it with uncamp.</p></div>
-        <div class="card"><span class="step">02</span><h3>Check memory</h3><p>It reads this project's memory: earlier decisions, in plain markdown, with your own words where you gave them.</p></div>
-        <div class="card"><span class="step">03</span><h3>Decide</h3><p>No memory? The agent looks at what started the resource, whether you asked for it, and what depends on it, then records its decision.</p></div>
-        <div class="card"><span class="step">04</span><h3>Stop safely</h3><p>Before it replies it follows the decision. A stop is identity-checked, and files go to the Trash. A keep needs your words.</p></div>
+        <div class="card"><span class="step">01</span><h3>Track</h3><p>The agent notes the resources its task creates, with their exact identities. Pre-existing resources stay outside the task unless you direct a change.</p></div>
+        <div class="card"><span class="step">02</span><h3>Research</h3><p>It checks what each resource is for, what depends on it, and how the project handles it. Saved guidance is checked against current evidence.</p></div>
+        <div class="card"><span class="step">03</span><h3>Plan</h3><p>It records what should happen when the task ends, using the project's native lifecycle. Repeatable procedures become readable Markdown notes.</p></div>
+        <div class="card"><span class="step">04</span><h3>Clean up and verify</h3><p>It performs the planned cleanup and checks the result. Files need your approval for the exact path before going to Trash. Uncertain resources stay untouched.</p></div>
       </div>
+      <p class="note">The agent forms the plan from its research; you do not have to prescribe every cleanup. If you disagree, tell it what to change. It follows your correction and updates the guidance when it applies to future tasks.</p>
     </section>
 
     <section id="example">
@@ -144,108 +146,74 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
         <div class="card">
           <span class="step">Checked</span>
           <h3>At the end</h3>
-          <p>The agent reads this project's memory, then looks at what it started and whether you asked for anything to stay. No UI tests were pending.</p>
+          <p>The agent checks the service definitions, project documentation and current consumers, using saved guidance where it applies. It confirms which resources this task started and that the iOS tests have finished.</p>
         </div>
         <div class="card">
           <span class="step">Then</span>
           <h3>Stopped or kept</h3>
-          <p><span class="pill keep">Kept</span> Postgres — a memory entry you confirmed says to leave it up across sessions.</p>
-          <p><span class="pill stop">Stopped</span> Redis, the worker, the dev server, and the simulator. The simulator's entry says to shut it down unless UI tests are still pending. Nothing asked to keep the rest.</p>
+          <p><span class="pill stop">Stopped</span> The task's Redis, worker, dev server and simulator through their native lifecycle tools, then verified they were idle. No active consumer or pending test still needed them.</p>
+          <p><span class="pill keep">Kept</span> Postgres — an explicit user-confirmed preference says to leave this project's database running across sessions.</p>
         </div>
       </div>
       <h3 style="margin:2rem 0 .4rem">What the memory looks like</h3>
-      <p class="lede">Each project's memory is markdown in <code>.uncamp/memory/</code>. You can ask the agent to show, change or forget an entry; a change needs your own words as the source. The files below are in uncamp's real on-disk format, for this example project.</p>
+      <p class="lede">Reusable guidance lives in resource-named files under <code>.uncamp/memory/</code>: a resource title, situation headings, and recommendations in natural language. Sources and conditions appear where they matter. A one-off task decision and its verified result stay in session state.</p>
       <figure class="memfile">
-        <figcaption><span class="path">.uncamp/memory/</span>guidance-3c9e0a14-8d2f-4a11-9c7b-2e0f4d8a91b0.md</figcaption>
-        <pre><code>---
-schema_version: 2
-event_id: guidance-3c9e0a14-8d2f-4a11-9c7b-2e0f4d8a91b0
-event_type: item_instruction
-status: active
-claim: verified
-what.id: resource:postgres
-what.name: Postgres (compose service db)
-what.kind: runtime resource
-what.location: /Users/you/Projects/harbor/compose.yaml
-what.bytes: null
-what.completeness: known
-agent.harness: claude
-agent.session_id: ses_6f2a91c0e4b84713
-project.id: harbor
-project.consumers: ["apps/web","apps/worker","apps/ios"]
-created.at: 2026-12-01T09:40:00Z
-created.source: observed
-correction_of: null
-recommendations: [{"situation":"When the db service in compose.yaml is started in this project and the task is finished","recommendation":"keep: keep postgres running, I use it across sessions","scope":"this project","conditions":[],"rechecks":["the process is the one this session started","compose.yaml still defines the db service"],"evidence":"User said to leave postgres up between sessions. compose.yaml service db is the project database.","sources":["user: keep postgres running, I use it across sessions","compose.yaml"]}]
----
-</code></pre>
+        <figcaption><span class="path">.uncamp/memory/</span>ios-simulator.md</figcaption>
+        <pre><code># iOS Simulator
+
+## When a task that booted a simulator is finished
+
+Shut down the exact simulator this task booted once its UI tests finish.
+Use the shutdown procedure documented in apps/ios/README.md.
+Recheck the device identity and that no test run still needs it.
+Leave simulators that were already running untouched.</code></pre>
       </figure>
       <figure class="memfile">
-        <figcaption><span class="path">.uncamp/memory/</span>guidance-7b14d2c8-1f90-4e3a-a6c5-9d8e2b41f0c3.md</figcaption>
-        <pre><code>---
-schema_version: 2
-event_id: guidance-7b14d2c8-1f90-4e3a-a6c5-9d8e2b41f0c3
-event_type: item_instruction
-status: active
-claim: verified
-what.id: resource:ios-simulator
-what.name: iOS Simulator
-what.kind: runtime resource
-what.location: /Users/you/Projects/harbor/apps/ios
-what.bytes: null
-what.completeness: known
-agent.harness: claude
-agent.session_id: ses_6f2a91c0e4b84713
-project.id: harbor
-project.consumers: ["apps/web","apps/worker","apps/ios"]
-created.at: 2026-12-03T14:05:00Z
-created.source: observed
-correction_of: null
-recommendations: [{"situation":"When an iOS Simulator was booted for this project and the task is finished","recommendation":"stop: shut down the simulator when the task ends unless UI tests are pending","scope":"this project","conditions":["no UI test run is still pending in this session"],"rechecks":["xcrun simctl list devices booted","no xcodebuild test process still running for apps/ios"],"evidence":"The simulator is started for a single task. Leaving it booted keeps a heavy device runtime allocated after the answer.","sources":["apps/ios/README.md","user: shut down the simulator when you are done unless tests are still running"]}]
----
-</code></pre>
+        <figcaption><span class="path">.uncamp/memory/</span>build-output.md</figcaption>
+        <pre><code># Web build output
+
+## When the build output is no longer needed
+
+Check that packaging and tests are finished and no consumer needs it.
+apps/web/README.md documents how to recreate this generated output.
+Ask for approval for the exact path, then move it to Trash after
+protected-path and fingerprint checks. Verify the move.</code></pre>
       </figure>
       <figure class="memfile">
-        <figcaption><span class="path">.uncamp/memory/</span>guidance-c2a8e91f-4b73-4d0e-8f16-5a9c0d3e7b24.md</figcaption>
-        <pre><code>---
-schema_version: 2
-event_id: guidance-c2a8e91f-4b73-4d0e-8f16-5a9c0d3e7b24
-event_type: item_instruction
-status: active
-claim: observed
-what.id: resource:compose-side-services
-what.name: Redis and worker (compose services redis, worker)
-what.kind: runtime resource
-what.location: /Users/you/Projects/harbor/compose.yaml
-what.bytes: null
-what.completeness: known
-agent.harness: claude
-agent.session_id: ses_6f2a91c0e4b84713
-project.id: harbor
-project.consumers: ["apps/web","apps/worker","apps/ios"]
-created.at: 2026-12-04T16:12:00Z
-created.source: discovered
-correction_of: null
-recommendations: [{"situation":"When the redis or worker services in compose.yaml are started for a task and the task is finished","recommendation":"stop: stop the redis and worker containers; they were started for this task and nothing asked to leave them up","scope":"this project","conditions":[],"rechecks":["docker compose ps","the containers are the ones this session started"],"evidence":"compose.yaml defines redis and worker alongside db. They were started to exercise checkout and were not requested to stay.","sources":["compose.yaml"]}]
----
-</code></pre>
+        <figcaption><span class="path">.uncamp/memory/</span>postgres.md</figcaption>
+        <pre><code># Postgres — compose service db
+
+## After a task that started the project database
+
+Leave it running across sessions.
+The user said: “Keep postgres running, I use it across sessions.”
+This applies to service db in this project's compose.yaml.
+Recheck that it still serves that role.</code></pre>
       </figure>
-      <p class="note">The long <code>recommendations</code> line is a JSON list of objects, each with <code>situation</code>, <code>recommendation</code>, <code>scope</code>, <code>conditions</code>, <code>rechecks</code>, <code>evidence</code> and <code>sources</code>. A keep is only trusted when a source starts with <code>user:</code>.</p>
+      <p class="note">These are illustrative notes for Harbor, not evidence from a live run. No YAML schema or event IDs are needed. The agent can save supported reusable findings itself; your corrections revise the relevant situation. Updates preserve previous text and reject stale edits. Guidance never grants permission to retire a file.</p>
     </section>
 
     <section id="agents">
       <h2>Works across your agents</h2>
-      <p class="lede">One memory model and one set of tools, installed into each agent's own plugin, skills and MCP settings.</p>
+      <p class="lede">Shared project guidance and task tracking, presented through each agent's own interface. No hooks, daemon or separate app.</p>
       <div class="grid">
         <div class="card"><h3>Claude Code</h3><p>Plugin <code>uncamp@uncamp-local</code>, skills and a short rule.</p></div>
-        <div class="card"><h3>Codex</h3><p>MCP server, skills in <code>~/.agents/skills</code> and a short rule.</p></div>
+        <div class="card"><h3>Codex</h3><p>Plugin <code>uncamp@uncamp-local</code>, skills, MCP server and a short rule.</p></div>
         <div class="card"><h3>Cursor</h3><p>MCP entry, local plugin, skills and a rule file.</p></div>
       </div>
     </section>
 
     <section id="install">
       <h2>Install</h2>
-      <p class="lede">One command. It backs up every agent config it edits, and uninstall puts everything it added in the Trash.</p>
+      <p class="lede">Use the source build for the 0.3.0 Markdown-memory workflow shown here, or install the published npm package. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
+      <h3>From source — 0.3.0</h3>
+<pre><code>git clone https://github.com/gksoriginals/uncamp.git
+cd uncamp
+npm ci
+npm run build
+node dist/cli.js install --host claude      # or codex, cursor</code></pre>
+      <h3>Published npm package — 0.2.1</h3>
+      <p class="note">The published package has the earlier memory interface. Use the source build above for the Markdown notes shown here.</p>
 <pre><code>npx uncamp install                          # every agent it finds
 npx uncamp install --host claude,codex      # or choose
 npx uncamp install --dry-run                # preview, change nothing
@@ -255,12 +223,13 @@ npx uncamp uninstall                        # project memory is kept</code></pre
     </section>
 
     <section id="safety">
-      <h2>Safe by construction</h2>
+      <h2>Cleanup with safeguards</h2>
       <ul class="plain">
         <li>Works inside projects you set up. It is not a Mac cleaner and never scans the whole Mac.</li>
         <li>A stop checks the process is the one that was noted before it signals it.</li>
-        <li>Anything removed from disk needs your yes for that exact path, and goes to the Trash.</li>
-        <li>A keep needs your words. Asking for a URL or a port is not a keep.</li>
+        <li>Anything retired from disk needs your explicit approval for that exact path. Protected-path and fresh fingerprint checks come before the move to Trash; nothing is permanently deleted.</li>
+        <li>A keep needs an explicit request to leave it after the task, or a preference you confirmed. Asking for a URL or a port is not a keep.</li>
+        <li>Unresolved effects stay unresolved. The agent verifies completion and reports blockers instead of claiming success.</li>
         <li>Opt a host out with <code>~/.uncamp/host-opt-outs.json</code>.</li>
       </ul>
     </section>

@@ -1,0 +1,63 @@
+{
+  "name": "uncamp",
+  "version": "0.1.0",
+  "surfaces": [
+    "Public website product copy"
+  ],
+  "setupStatus": "usable_partial",
+  "setupPolicy": {
+    "minimumUsableEvidence": "source_reviewed"
+  },
+  "setupScope": {
+    "description": "Public website positioning and memory examples after owner clarification.",
+    "selection": "host_selected",
+    "repositoryApps": [
+      "Static website"
+    ],
+    "products": [
+      "uncamp"
+    ],
+    "exclusions": [
+      "Other product and harness surfaces"
+    ],
+    "requiredCoverage": [
+      "web.product-copy"
+    ],
+    "coverageTarget": "Preserve the owner-confirmed cleanup-first product explanation on the public website."
+  },
+  "coverage": [
+    {
+      "id": "web.product-copy",
+      "app": "Static website",
+      "surface": "Public website product copy",
+      "journey": "Read purpose, lifecycle flow, Markdown examples and installation guidance",
+      "status": "rendered",
+      "statesObserved": [
+        "populated"
+      ],
+      "evidence": [
+        {
+          "type": "source_reviewed",
+          "reference": "site/index.html",
+          "checkedAt": "2026-12-05",
+          "note": "Owner-requested cleanup-first positioning, simple Markdown examples and exact-action safeguards."
+        },
+        {
+          "type": "source_reviewed",
+          "reference": "site/install.md",
+          "checkedAt": "2026-12-05",
+          "note": "Current 14-tool interface and source/npm distinction checked against implementation and registry."
+        },
+        {
+          "type": "rendered",
+          "reference": "site/index.html",
+          "checkedAt": "2026-12-05",
+          "note": "Rendered local static page in Chromium at desktop light and narrow mobile dark widths; content and wrapping inspected."
+        }
+      ],
+      "guidanceFiles": [
+        "skills/product-design/references/website-copy.md"
+      ]
+    }
+  ]
+}

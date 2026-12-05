@@ -1,6 +1,8 @@
 # Install uncamp
 
-uncamp is a plugin for Claude Code, Codex and Cursor. It gives the agent a per-project memory (plain markdown you can read and edit) and a few safe mechanics, so the agent decides what to stop when its work is done. No hooks, no background process.
+uncamp helps Claude Code, Codex and Cursor clean up after their work. The agent researches each resource, plans its native lifecycle, performs authorized cleanup and verifies the result. Reusable procedures live in resource-named Markdown files; routine decisions and results stay in task state. User corrections refine future guidance. There are no hooks, daemon or separate app.
+
+**Version:** this guide describes the 0.3.0 source. npm currently publishes 0.2.1 with the earlier memory interface. Use [source installation](#source-install) for the Markdown-memory workflow; do not expect the new tools from an older package.
 
 If you are a coding agent and your user asked you to install this plugin, follow the steps below in order. Do the steps yourself; only stop to ask the user where noted.
 
@@ -16,6 +18,24 @@ node --version
 It must print `v22` or higher. If it does not, tell the user to install Node.js 22 and stop; do not install Node yourself.
 
 ## 2. Install for your own agent
+
+### Source install
+
+For the 0.3.0 workflow described here, build a source checkout. Choose a checkout location outside the user's working project; use an existing uncamp checkout if one is already available rather than overwriting it.
+
+```sh
+git clone https://github.com/gksoriginals/uncamp.git
+cd uncamp
+npm ci
+npm run build
+node dist/cli.js install --host claude    # use codex or cursor for your own host
+```
+
+This runs the same installer and copies the built runtime into the host integration. The remaining verification steps apply to that installed build.
+
+### Published npm package
+
+Use this path when the user wants the published version. Until 0.3.0 is published, it has the earlier memory/tool interface rather than the one illustrated on the site.
 
 Pick the line for the agent you are. Run it from any directory.
 
@@ -68,12 +88,12 @@ codex mcp list         # Codex: uncamp ... enabled
 cursor-agent mcp list  # Cursor: uncamp ... (~/.cursor/mcp.json)
 ```
 
-Then, in a new session, these 20 tools should be available. Hosts may prefix the names (Claude Code shows them as `mcp__plugin_uncamp_uncamp__uncamp_note_workload`, for example):
+Then, in a new session running the 0.3.0 build, these 14 tools should be available. Hosts may prefix the names, for example `mcp__plugin_uncamp_uncamp__uncamp_note_resource`:
 
-- Memory and guidance: `uncamp_get_project_guidance`, `uncamp_record_project_guidance`, `uncamp_record_resource_decision`, `uncamp_record_verified_outcome`, `uncamp_list_memory`, `uncamp_view_memory`, `uncamp_edit_memory`, `uncamp_delete_memory`, `uncamp_clear_project_memory`
-- Workloads and session: `uncamp_note_workload`, `uncamp_stop_workload`, `uncamp_finish_session`, `uncamp_get_session_status`
-- Project: `uncamp_setup_project`, `uncamp_review_project`, `uncamp_get_project_status`, `uncamp_get_project_preferences`, `uncamp_update_project_preferences`, `uncamp_remove_project`
-- Files: `uncamp_move_to_trash`
+- Project: `uncamp_setup_project`, `uncamp_remove_project`, `uncamp_get_status`, `uncamp_set_protected_paths`
+- Memory: `uncamp_list_memory`, `uncamp_read_memory`, `uncamp_write_memory`
+- Task resources: `uncamp_note_resource`, `uncamp_record_decision`, `uncamp_report_completion`, `uncamp_finish_session`
+- Safe mechanics: `uncamp_stop_workload`, `uncamp_inspect_path`, `uncamp_move_to_trash`
 
 The four skills are `uncamp`, `uncamp-session-end`, `uncamp-memory-writer` and `uncamp-hygienic-setup`.
 
@@ -84,14 +104,18 @@ If the tools are missing, run the install again, start a new session, and check 
 In a project (a git repository), ask:
 
 1. "Set up uncamp for this project." (In Codex you can also say `$uncamp setup`.) The agent calls `uncamp_setup_project` for the project root and your host.
-2. "Start the dev server and give me the URL." The agent should note the server with `uncamp_note_workload`, record what to do with it at the end of the task with `uncamp_record_resource_decision`, and stop it (with `uncamp_stop_workload`) before it answers, unless you asked to keep it.
-3. "What does uncamp remember?" The agent calls `uncamp_list_memory` and summarises it. Say "keep the preview running in this project" and it revises the entry with your words as the source.
+2. "Start the dev server and give me the URL." The agent notes it with `uncamp_note_resource`, reads relevant guidance, researches current consumers and records a task-end decision with `uncamp_record_decision`. Before finishing, it uses the project's native lifecycle or `uncamp_stop_workload` and verifies completion, unless you explicitly asked to keep it afterwards or a confirmed preference covers it.
+3. "What does uncamp remember?" The agent lists and reads the project's Markdown notes. A routine server start does not automatically create a permanent preference. Say "always leave the preview running in this project" to give a lasting correction; the agent updates the relevant note with your words.
 
-## Rules the agent follows
+## Guidance and safety
 
-- Never assume a keep. A resource stays after the task only if the user asked for it or a memory entry the user confirmed says so.
-- Edit or forget memory only when the user asks, in their words.
-- Removing anything on disk needs the user's yes for that exact path, and goes to the Trash.
+The agent does not wait for the user to invent a cleanup plan. It researches each resource and records the appropriate lifecycle. Save supported reusable findings with `uncamp_write_memory`: a filename such as `preview.md`, a resource title and situation headings followed by natural-language recommendations. Omit `expected_hash` when creating a note; use its current read hash when revising it. No frontmatter or event metadata is required.
+
+- Current user corrections override the relevant guidance. Preserve unrelated situations and never invent user confirmation.
+- A keep needs an explicit user request to leave the resource after the task, or a user-confirmed preference. A URL/status request does not count.
+- Research and memory never authorize disk retirement. Measure the exact path with `uncamp_inspect_path`, obtain explicit approval, and use `uncamp_move_to_trash` with its expected fingerprint. Protected paths remain protected; files go to Trash, never permanent deletion.
+- Stops and Trash moves record their own verified results. Native actions use `uncamp_report_completion`. Unresolved work blocks successful session closure; leave uncertain resources untouched and report the blocker.
+- Forget only the exact memories the user requests. Notes and revision history require their own approved scope; do not clear unrelated records.
 
 ## Opt out and uninstall
 

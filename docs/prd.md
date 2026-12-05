@@ -4,7 +4,7 @@
 
 ## Problem and goal
 
-Coding-agent work leaves workloads running, artifacts on disk and setup changes without an explicit lifecycle decision. uncamp helps the agent leave resources in the state the user wants when the task ends. It is a harness plugin: four skills, one agent rule, a small stdio MCP server and the harness's chat. No hooks, daemon, native app, system monitor or whole-Mac cleaner.
+Coding-agent work leaves workloads running, artifacts on disk and setup changes without an explicit lifecycle decision. uncamp helps the agent research each resource, plan its lifecycle and clean up what the task leaves behind, verifying the result before it finishes. User corrections refine that researched plan and future guidance; they are not a prerequisite for investigation or proposing cleanup. It is a harness plugin: four skills, one agent rule, a small stdio MCP server and the harness's chat. No hooks, daemon, native app, system monitor or whole-Mac cleaner.
 
 ## Responsibilities
 
