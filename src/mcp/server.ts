@@ -12,6 +12,7 @@ import {
   sessionId,
   getSession,
   previousSessions,
+  historicalResource,
   noteResource,
   recordDecision,
   reportCompletion,
@@ -26,7 +27,7 @@ import { SchemaError } from "../core.js";
 import { TextDiagnostics } from "../presentation.js";
 
 const pkg = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
-const project = { project_path: z.string() };
+const project = { project_path: z.string(), session_id: z.string().optional() };
 const session = { ...project, session_id: z.string().optional() };
 const resource = { ...session, resource_id: z.string() };
 
@@ -98,8 +99,7 @@ export function createServer() {
     server.registerTool(name, { title: name.replace("uncamp_", "").replaceAll("_", " "), description, inputSchema: schema }, async (a: any, extra: any) => {
       try {
         const result = await invoke(name, a, handler, extra);
-        const value = !result.error && ["uncamp_get_status", "uncamp_finish_session"].includes(name)
-          ? { ...result.value, diagnostics: result.diagnostics } : result.value;
+        const value = !result.error ? { ...result.value, diagnostics: result.diagnostics } : result.value;
         return { ...(result.error ? { isError: true } : {}), content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value) }] };
       } catch (e) {
         return { isError: true, content: [{ type: "text" as const, text: e instanceof Error ? e.message : String(e) }] };
@@ -122,16 +122,27 @@ export function createServer() {
   }));
   tool("uncamp_get_status", "Read current task resources and protections; include_previous_sessions exposes historical project resources as discovery hints, never current identity or action approval", {
     ...session,
-    include_previous_sessions: z.boolean().optional().describe("Use true for task-end or explicitly requested project cleanup; historical evidence must be rechecked against current native inventories and consumers."),
+    include_previous_sessions: z.boolean().optional(),
+    history_cursor: z.string().min(1).optional().describe("Continue historical discovery; restart if snapshot changed."),
+    history_limit: z.number().int().min(1).max(100).optional(),
+    historical_session_id: z.string().optional(),
+    historical_resource_id: z.string().optional().describe("Together with historical_session_id, fetch one full historical record instead of status."),
   }, async (a) => {
-    const root = await configuredProject(a.project_path),
-      id = taskId(a);
+    const root = await configuredProject(a.project_path), id = taskId(a);
+    const detail = a.historical_session_id !== undefined || a.historical_resource_id !== undefined;
+    if (detail) {
+      if (!a.historical_session_id || !a.historical_resource_id || a.include_previous_sessions || a.history_cursor || a.history_limit)
+        throw new SchemaError("historical detail needs both IDs and no discovery options");
+      return historicalResource(root, id, a.historical_session_id, a.historical_resource_id);
+    }
+    if (!a.include_previous_sessions && (a.history_cursor !== undefined || a.history_limit !== undefined))
+      throw new SchemaError("history options require include_previous_sessions");
+    if (a.history_cursor !== undefined)
+      return { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) };
     return {
-      project_path: root,
-      preferences: await loadPreferences(root),
-      session_id: id,
+      project_path: root, preferences: await loadPreferences(root), session_id: id,
       ...(await getSession(root, id)),
-      ...(a.include_previous_sessions ? { previous_sessions: await previousSessions(root, id) } : {}),
+      ...(a.include_previous_sessions ? { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) } : {}),
     };
   });
   tool(
@@ -153,13 +164,13 @@ export function createServer() {
   );
   tool(
     "uncamp_read_memory",
-    "Read a plain Markdown resource note, content hash and available revisions; optionally read one revision",
-    { ...project, name: z.string(), revision_hash: z.string().optional(), for_edit: z.boolean().optional().describe("Preserve a baseline and return the canonical path for the coding agent's internal editor; cannot edit historical revisions.") },
+    "Read resource Markdown, path and hash; revision history is opt-in",
+    { ...project, name: z.string(), revision_hash: z.string().optional(), include_revisions: z.boolean().optional(), for_edit: z.boolean().optional().describe("Preserve a baseline and return the canonical path for the coding agent's internal editor; cannot edit historical revisions.") },
     async (a) => {
       const root = await configuredProject(a.project_path);
       if (a.for_edit && a.revision_hash) throw new SchemaError("historical revisions are read-only; open the current note for editing");
-      if (!a.for_edit) return readMemory(root, a.name, a.revision_hash);
-      return { ...(await prepareMemoryEdit(root, a.name)), next: "Open this exact memory path in the coding agent's internal file/artifact editor if available. Always include its full clickable absolute file link in your reply; use inline Markdown if no internal editor is exposed. Never launch an external editor. Agent saves require the current hash." };
+      if (!a.for_edit) return readMemory(root, a.name, a.revision_hash, a.include_revisions);
+      return { ...(await prepareMemoryEdit(root, a.name, a.include_revisions)), next: "Use the internal file/artifact editor; include the absolute file link. No external editor. Agent saves require the current hash." };
     },
   );
   tool(
@@ -185,7 +196,7 @@ export function createServer() {
   );
   tool(
     "uncamp_note_resource",
-    "Capture a task-created resource or a researched project cleanup candidate with its exact current identity; decisions may wait until task-end review. Returns the memory catalogue.",
+    "Note exact current resource identity; continue work. Decide at task end unless task or safety needs it earlier.",
     {
       ...session,
       name: z.string().min(1),
@@ -222,7 +233,6 @@ export function createServer() {
       return {
         resource_id: row.id,
         decision: row.decision,
-        next: "Perform and verify the action, then call uncamp_finish_session after every resource is resolved, including keeps. If this instruction applies to future tasks, save or revise its Markdown note before finishing; session decisions do not create permanent memory.",
       };
     },
   );
@@ -241,7 +251,6 @@ export function createServer() {
       return {
         resource_id: row.id,
         result: row.result,
-        next: "After every resource is resolved, call uncamp_finish_session before your final answer, including for keeps. Unresolved resources block closure; report blockers without claiming success.",
       };
     },
   );
@@ -254,7 +263,6 @@ export function createServer() {
       return {
         resource_id: row.id,
         result: row.result,
-        next: "After every resource is resolved, call uncamp_finish_session before your final answer, including for keeps. Unresolved resources block closure; report blockers without claiming success.",
       };
     },
   );

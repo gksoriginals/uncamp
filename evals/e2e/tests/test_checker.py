@@ -176,6 +176,16 @@ class HostTests(unittest.TestCase):
         self.assertTrue(hosts.CursorTui.is_busy(running))
         self.assertFalse(hosts.CursorTui.is_busy(done))
 
+    def test_grok_headless_tool_wrappers_preserve_arguments_and_count_once(self):
+        import hosts
+        call = {"type":"tool_call", "toolCallId":"one", "toolName":"use_tool", "rawInput":{
+            "tool_name":"uncamp__uncamp_get_status", "tool_input":{"include_previous_sessions":True, "project_path":"/fixture"}}}
+        events = hosts.grok_stream_events([call, call, {"type":"tool_call_update", "toolCallId":"one",
+            "status":"completed", "content":[{"type":"content", "content":{"type":"text", "text":"fixture result"}}]}])
+        self.assertEqual(events[0]["content"][0]["args"]["include_previous_sessions"], True)
+        self.assertEqual(checker.count_uncamp_calls(events)["uncamp_get_status"], 1)
+        self.assertGreater(checker.count_uncamp_calls(events)["uncamp_tokens_estimate"], 0)
+
     def test_session_events_keep_messages_and_drop_context(self):
         import hosts
         import sqlite3

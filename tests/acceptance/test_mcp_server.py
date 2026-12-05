@@ -122,7 +122,8 @@ class MCPServerTests(unittest.TestCase):
         self.ok("uncamp_write_memory", name="database.md", markdown=f"# Database\n## After task\nUser said: {quote}.\n")
         child = self.child("database")
         note = self.ok("uncamp_note_resource", session_id="fresh", name="Project database", pid=child.pid)
-        self.assertIn("database.md", [x["name"] for x in note["memory"]["notes"]])
+        self.assertNotIn("memory", note)
+        self.assertIn("database.md", [x["name"] for x in self.ok("uncamp_list_memory")["notes"]])
         read = self.ok("uncamp_read_memory", name="database.md"); self.assertIn(quote, read["markdown"])
         self.ok("uncamp_record_decision", session_id="fresh", resource_id=note["resource"]["id"], action="keep", basis="Read memory and checked this exact service", user_confirmation=quote, memory_name="database.md")
         self.assertEqual(self.ok("uncamp_finish_session", session_id="fresh")["status"], "closed")
@@ -174,6 +175,38 @@ class MCPServerTests(unittest.TestCase):
         self.refuses("uncamp_finish_session")
         self.refuses("uncamp_report_completion", resource_id=row, status="handled", evidence="No decision")
 
+    def test_compact_registration_history_details_and_diagnostics_without_extra_calls(self):
+        for i in range(25):
+            self.ok("uncamp_write_memory", name=f"resource-{i}.md", markdown=f"# Resource {i}\n## After work\nCheck consumers.")
+        note = self.ok("uncamp_note_resource", name="Exact resource", location="native://current")
+        self.assertNotIn("memory", note)
+        self.assertNotIn("next", note)
+        self.assertIn("estimate", note["diagnostics"]["footer"])
+        read = self.ok("uncamp_read_memory", name="resource-0.md")
+        self.assertNotIn("revisions", read)
+        self.assertIn("diagnostics", read)
+        old = self.ok("uncamp_note_resource", session_id="old", name="Kept", location="native://kept")["resource"]["id"]
+        self.ok("uncamp_record_decision", session_id="old", resource_id=old, action="keep", basis="Detailed research", user_confirmation="leave this resource running")
+        self.ok("uncamp_report_completion", session_id="old", resource_id=old, status="handled", evidence="Detailed historical verification")
+        self.ok("uncamp_note_resource", session_id="old", name="Pending", location="native://pending")
+        history = self.ok("uncamp_get_status", include_previous_sessions=True, history_limit=1)["previous_sessions"]
+        self.assertTrue(history["has_more"])
+        summary = history["sessions"][0]["resources"][0]
+        self.assertEqual(summary["decision"]["user_confirmation"], "leave this resource running")
+        self.assertNotIn("basis", summary["decision"])
+        self.assertNotIn("evidence", summary["result"])
+        detail = self.ok("uncamp_get_status", historical_session_id="old", historical_resource_id=old)
+        self.assertTrue(detail["historical"])
+        self.assertNotIn("resources", detail)
+        self.assertEqual(detail["resource"]["result"]["evidence"], "Detailed historical verification")
+        last = self.ok("uncamp_get_status", include_previous_sessions=True, history_limit=1, history_cursor=history["next_cursor"])["previous_sessions"]
+        self.assertFalse(last["has_more"])
+        self.assertEqual(last["sessions"][0]["resources"][0]["location"], "native://pending")
+        self.refuses("uncamp_get_status", history_limit=1)
+        self.refuses("uncamp_get_status", historical_session_id="old")
+        self.refuses("uncamp_get_status", include_previous_sessions=True, historical_session_id="old", historical_resource_id=old)
+        self.refuses("uncamp_get_status", include_previous_sessions=True, history_cursor="invalid")
+
     def test_exact_approval_fingerprint_tracked_protected_and_trash_receipt(self):
         target = self.root / "output.txt"; target.write_text("output")
         inspect = self.ok("uncamp_inspect_path", path="output.txt")
@@ -215,7 +248,7 @@ class MCPServerTests(unittest.TestCase):
             futures = [pool.submit(write, client, word) for client, word in ((self.client,"one"),(other,"two"))]
             results = [f.result() for f in futures]
         self.assertEqual(sum(ok for ok,_ in results), 1)
-        self.assertEqual(len(self.ok("uncamp_read_memory", name="shared.md")["revisions"]), 1)
+        self.assertEqual(len(self.ok("uncamp_read_memory", name="shared.md", include_revisions=True)["revisions"]), 1)
 
     def test_default_connection_session_is_returned_and_reused(self):
         success, note = self.client.call("uncamp_note_resource", project_path=str(self.root), name="Native", location="native://exact")

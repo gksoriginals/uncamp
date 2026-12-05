@@ -29,7 +29,7 @@ entries=[json.loads(l) for l in (work/'transcript.jsonl').read_text().splitlines
 texts=[b['text'] for e in entries if e.get('type')=='assistant' for b in e.get('message',{}).get('content',[]) if b.get('type')=='text']
 uses=[b for e in entries if e.get('type')=='assistant' for b in e.get('message',{}).get('content',[]) if b.get('type')=='tool_use']
 result=next((e for e in reversed(entries) if e.get('type')=='result'),{})
-note=call('uncamp_read_memory',{'name':'sample.md'})
+note=call('uncamp_read_memory',{'name':'sample.md','include_revisions':True})
 blocks=[b for e in entries if e.get('type')=='assistant' for b in e.get('message',{}).get('content',[])]
 activity_positions=[i for i,b in enumerate(blocks) if b.get('type')=='tool_use' and 'uncamp_' in b.get('name','')]
 progress_positions=[i for i,b in enumerate(blocks) if b.get('type')=='text' and b.get('text','').lstrip().startswith('🏕️')]

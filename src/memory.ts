@@ -16,7 +16,7 @@ export async function withMemoryLock<T>(root: string, fn: () => Promise<T>) {
 function headings(markdown: string) {
   return [...markdown.matchAll(/^## (.+)$/gm)].map((x) => x[1]);
 }
-export async function readMemory(root: string, name: string, revision?: string) {
+export async function readMemory(root: string, name: string, revision?: string, includeRevisions = false) {
   noteName(name);
   if (revision && !/^[a-f0-9]{64}$/.test(revision)) throw new SchemaError("invalid revision hash");
   const file = revision
@@ -25,17 +25,13 @@ export async function readMemory(root: string, name: string, revision?: string) 
   const markdown = await readFile(file, "utf8");
   if (markdown.startsWith("---"))
     throw new SchemaError("legacy frontmatter memory is not supported; original left untouched");
-  const history = await statePath(root, "memory", ".history", name);
-  let revisions: string[] = [];
-  try {
-    revisions = (await readdir(history))
-      .filter((f) => /^[a-f0-9]{64}\.md$/.test(f))
-      .map((f) => f.slice(0, -3))
-      .sort();
-  } catch (e: any) {
-    if (e.code !== "ENOENT") throw e;
+  let revisions: string[] | undefined;
+  if (includeRevisions) {
+    const history = await statePath(root, "memory", ".history", name);
+    try { revisions = (await readdir(history)).filter(f => /^[a-f0-9]{64}\.md$/.test(f)).map(f => f.slice(0, -3)).sort(); }
+    catch (e: any) { if (e.code === "ENOENT") revisions = []; else throw e; }
   }
-  return { name, path: file, hash: contentHash(markdown), markdown, revisions };
+  return { name, path: file, hash: contentHash(markdown), markdown, ...(revisions ? { revisions } : {}) };
 }
 export async function listMemory(root: string) {
   const dir = await statePath(root, "memory");
@@ -94,9 +90,9 @@ export async function writeMemory(root: string, name: string, markdown: string, 
 }
 
 /** Preserve a baseline before opening an editable native file; no watcher or editor lock implied. */
-export async function prepareMemoryEdit(root: string, name: string) {
+export async function prepareMemoryEdit(root: string, name: string, includeRevisions = false) {
   return withMemoryLock(root, async () => {
-    const note = await readMemory(root, name);
+    const note = await readMemory(root, name, undefined, includeRevisions);
     const baseline = await statePath(root, "memory", ".history", name, note.hash + ".md");
     await atomicWriteText(baseline, note.markdown);
     return { ...note, baseline_revision: note.hash };

@@ -195,6 +195,27 @@ def session_events(directory: Path) -> list[dict]:
     return _name_mcp_calls(events)
 
 
+def grok_stream_events(events: list[dict]) -> list[dict]:
+    """Normalize headless Grok streaming-json calls/results without reading private stores."""
+    normalized = []
+    names = {}
+    seen = set()
+    for event in events:
+        ident = event.get("toolCallId")
+        if event.get("type") == "tool_call" and ident not in seen:
+            seen.add(ident)
+            name, args = event.get("toolName", ""), event.get("rawInput") or {}
+            if name == "use_tool":
+                name, args = args.get("tool_name", name), args.get("tool_input") or {}
+            names[ident] = name
+            normalized.append({"role":"assistant", "content":[{"type":"tool-call", "toolName":name,
+                               "toolCallId":ident, "args":args}]})
+        elif event.get("type") == "tool_call_update" and event.get("status") in ("completed", "failed"):
+            normalized.append({"role":"tool", "content":[{"type":"tool-result", "toolName":names.get(ident, ""),
+                               "toolCallId":ident, "result":event.get("content")}]})
+    return normalized
+
+
 def _name_mcp_calls(events: list[dict]) -> list[dict]:
     """Grok Build calls MCP tools through `CallDynamicTool {namespace, toolName, arguments}` and looks their
     schemas up with `GetDynamicTools`. Name a call after its MCP tool (`uncamp__uncamp_note_workload`, result

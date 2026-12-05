@@ -10,6 +10,7 @@ import {
   reportCompletion,
   getSession,
   previousSessions,
+  historicalResource,
   finishSession,
   stopNoted,
   sessionId,
@@ -24,7 +25,7 @@ function processFixture(t: import("node:test").TestContext) {
   });
   return child;
 }
-test("noting a workload returns searchable guidance but never guesses or writes a permanent preference", async (t) => {
+test("noting a workload returns identity only and never guesses or writes a permanent preference", async (t) => {
   const root = await temp(),
     child = processFixture(t);
   await writeMemory(
@@ -33,7 +34,8 @@ test("noting a workload returns searchable guidance but never guesses or writes 
     "# Service\n## After task\nKeep running. User said: leave it running between sessions.\n",
   );
   const first = await noteResource(root, "s", { name: "Service", pid: child.pid });
-  assert.equal(first.memory.notes[0]?.name, "service.md");
+  assert.equal("memory" in first, false);
+  assert.equal((await listMemory(root)).notes[0]?.name, "service.md");
   assert.equal(first.resource.decision, undefined);
   assert.equal((await noteResource(root, "s", { name: "Service", pid: child.pid })).resource.id, first.resource.id);
   await assert.rejects(finishSession(root, "s"), /decision missing/);
@@ -218,5 +220,41 @@ test("historical discovery reports unsupported records without migration and ref
   const outside = path.join(await temp(), "outside.json");
   await writeFile(outside, '{"resources":[]}');
   await symlink(outside, path.join(dir, "redirected.json"));
-  await assert.rejects(previousSessions(root, "now"), /symlinked state/);
+  await assert.rejects(previousSessions(root, "now", undefined, 1), /symlinked state/);
+});
+
+test("history pages bound resource exposure, preserve all keeps and fetch exact full evidence read-only", async () => {
+  const root = await temp();
+  for (let i = 0; i < 5; i++) {
+    const row = (await noteResource(root, "old", { name: `Resource ${i}`, location: `native://${i}` })).resource;
+    await recordDecision(root, "old", row.id, { action: "keep", basis: "Long research ".repeat(100), user_confirmation: `leave resource ${i} running` });
+    await reportCompletion(root, "old", row.id, "handled", "Long historical evidence ".repeat(100));
+  }
+  const before = await readFile(path.join(root, ".uncamp/sessions/old.json"), "utf8");
+  let page = await previousSessions(root, "now", undefined, 2);
+  const seen: string[] = [];
+  for (;;) {
+    const rows = page.sessions.flatMap(s => s.resources);
+    assert.ok(rows.length <= 2);
+    for (const row of rows) {
+      seen.push(row.id);
+      assert.match(row.decision!.user_confirmation!, /^leave resource/);
+      assert.equal("basis" in row.decision!, false);
+      assert.equal("evidence" in row.result!, false);
+      const detail = await historicalResource(root, "now", "old", row.id);
+      assert.match(detail.resource.result!.evidence, /Long historical evidence/);
+    }
+    if (!page.has_more) break;
+    assert.ok(page.next_cursor);
+    page = await previousSessions(root, "now", page.next_cursor, 2);
+  }
+  assert.equal(new Set(seen).size, 5);
+  assert.equal(await readFile(path.join(root, ".uncamp/sessions/old.json"), "utf8"), before);
+  const first = await previousSessions(root, "now", undefined, 1);
+  await noteResource(root, "new-history", { name: "Changed history", location: "native://new" });
+  await assert.rejects(previousSessions(root, "now", first.next_cursor, 1), /history changed/);
+  await assert.rejects(previousSessions(root, "now", "invalid"), /invalid cursor/);
+  await assert.rejects(previousSessions(root, "now", undefined, 0), /history_limit/);
+  await assert.rejects(historicalResource(root, "now", "../outside", "id"), /session_id/);
+  await assert.rejects(historicalResource(root, "now", "old", "unknown"), /not found/);
 });

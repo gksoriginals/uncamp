@@ -117,3 +117,9 @@ runtime venv) to the cache before a run, because the installed plugin writes its
 Run `python3 evals/e2e/project_cleanup_smoke.py` after building. Four isolated Claude cases review a recorded prior-session resource, an unrecorded manual resource, a live consumer, a confirmed keep and an unrelated baseline. They cover automatic task-end review, explicit project cleanup without disk approval, assessment-only scope and exact approved Trash retirement. The evaluator checks real state before teardown, untouched historical records, unsupported keep decisions and current history reads; no global installation is changed. This is sampled fixture evidence, not multi-host reliability qualification.
 
 `python3 evals/e2e/project_cleanup_smoke.py --historical-keep-only` additionally tests an explicit keep stored only in a closed previous session, with no memory note. The historical records must remain unchanged and the kept process must remain live.
+
+## Cost and limited cross-host checks
+
+`python3 evals/e2e/cost_profile.py --output build/token-cost-candidate.json` measures actual emitted text and complete paginated discovery without model calls. Reports are not billed-token measurements. See `docs/token-cost-validation.md`.
+
+The project cleanup runner accepts `--host claude|grok --case explicit-cleanup` for one paid fixture instead of the full suite. Grok uses project-local MCP, an explicit workflow path, `--trust` and a non-model connectivity preflight; no global installation is modified. These invocations are paid: run only within the user's authorized session budget. The current task used one Claude run, one untrusted blocked Grok run and one trusted Grok run; do not automatically retry.

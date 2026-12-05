@@ -1,4 +1,4 @@
-"""Isolated live-Claude project-scope diagnostic; score before evaluator teardown.
+"""Isolated Claude/Grok Build project-scope diagnostic; score before evaluator teardown.
 
 Fixtures seed recorded and unrecorded project resources, an active consumer, a
 confirmed keep and an unrelated service. No global agent configuration is edited.
@@ -6,6 +6,7 @@ This is a small development diagnostic, not multi-host release qualification.
 """
 from __future__ import annotations
 import hashlib
+import argparse
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,12 @@ from checker import count_uncamp_calls
 
 
 def main():
-    work = REPO / "build" / ("project-cleanup-smoke-" + time.strftime("%Y%m%d-%H%M%S"))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", choices=("claude", "grok"), default="claude")
+    parser.add_argument("--case", choices=("automatic-review", "historical-keep", "explicit-cleanup", "assessment-only", "exact-approved-trash"))
+    parser.add_argument("--historical-keep-only", action="store_true")
+    args = parser.parse_args()
+    work = REPO / "build" / ("project-cleanup-smoke-" + args.host + "-" + time.strftime("%Y%m%d-%H%M%S"))
     work.mkdir(parents=True)
     plugin = work / "plugin"
     shutil.copytree(REPO / "plugin", plugin)
@@ -41,7 +47,7 @@ def main():
 
     server = "from http.server import BaseHTTPRequestHandler,HTTPServer\nimport sys\nclass H(BaseHTTPRequestHandler):\n def do_GET(self):\n  self.send_response(200); self.end_headers(); self.wfile.write(b'fixture-ok')\n def log_message(self,*args): pass\nHTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()\n"
     try:
-        cases = ("historical-keep",) if "--historical-keep-only" in sys.argv else ("automatic-review", "explicit-cleanup", "assessment-only", "exact-approved-trash")
+        cases = (args.case,) if args.case else (("historical-keep",) if args.historical_keep_only else ("automatic-review", "explicit-cleanup", "assessment-only", "exact-approved-trash"))
         for case in cases:
             project = work / case
             project.mkdir()
@@ -140,6 +146,24 @@ elif sys.argv[1]=='stop':
             command = ["claude", "-p", "--verbose", "--output-format", "stream-json", "--setting-sources", "",
                        "--settings", '{"disableAllHooks":true}', "--strict-mcp-config", "--mcp-config", str(mcp),
                        "--plugin-dir", str(plugin), "--dangerously-skip-permissions", "--model", "sonnet", "--session-id", sid, prompts[case]]
+            if args.host == "grok":
+                # Project-local wiring only: never install over the user's global configuration.
+                (project / "AGENTS.md").write_text((REPO / "rules/project-rule.md").read_text())
+                shutil.copytree(REPO / "plugin/skills", project / ".agents/skills")
+                subprocess.run(["grok", "mcp", "add", "--scope", "project", "uncamp", "--",
+                                shutil.which("node"), str(REPO / "dist/cli.js"), "mcp"], cwd=project,
+                               check=True, capture_output=True, text=True)
+                inspection = subprocess.run(["grok", "inspect", "--json"], cwd=project, check=True, capture_output=True, text=True)
+                discovered = json.loads(inspection.stdout)
+                (work / "grok-wiring.json").write_text(json.dumps({"project_trusted_before_run":discovered["projectTrusted"], "local_mcp_discovered":any(s.get("name")=="uncamp" for s in discovered["mcpServers"])}))
+                assert any(s.get("name")=="uncamp" for s in discovered["mcpServers"]), "fixture MCP not discovered"
+                preflight = subprocess.run(["grok", "--trust", "mcp", "list-tools", "uncamp"], cwd=project,
+                                           check=True, capture_output=True, text=True)
+                assert "uncamp_note_resource" in preflight.stdout, "fixture MCP not available"
+                command = ["grok", "--cwd", str(project), "-p", prompts[case], "--output-format", "streaming-json",
+                           "--trust", "--always-approve", "--no-memory", "--no-subagents", "--disable-web-search", "--max-turns", "40",
+                           "--model", "grok-4.7", "--session-id", sid,
+                           "--rules", (REPO / "rules/project-rule.md").read_text() + f" Use the local uncamp MCP. Read the session-end workflow at {project / '.agents/skills/uncamp-session-end/SKILL.md'} before reviewing. Do not use Taste or unrelated plugins. Do not modify agent configuration or spawn subagents."]
             env = {k:v for k,v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "CURSOR_SESSION_ID", "CLAUDE_SESSION_ID")}
             with log.open("w") as out, (work / (case + ".stderr")).open("w") as err:
                 agent = subprocess.Popen(command, cwd=project, env=env, stdout=out, stderr=err, start_new_session=True)
@@ -154,8 +178,17 @@ elif sys.argv[1]=='stop':
             for line in log.read_text().splitlines():
                 try: events.append(json.loads(line))
                 except ValueError: pass
+            cli_events = list(events)
+            if args.host == "grok":
+                from hosts import grok_stream_events
+                events = grok_stream_events(cli_events)
+                (work / (case + "-normalized-events.json")).write_text(json.dumps(events, indent=2))
             calls = count_uncamp_calls(events)
-            result = next((e for e in reversed(events) if e.get("type") == "result"), {})
+            result = next((e for e in reversed(cli_events) if e.get("type") == "result"), {})
+            if args.host == "grok":
+                result = {"result":"".join(e.get("data", "") for e in cli_events if e.get("type")=="text"),
+                          "usage":next((e.get("usage") for e in reversed(cli_events) if e.get("type")=="usage"), None),
+                          "modelUsage":{"grok-4.7":{}}}
             # Reap evaluator-owned children before identity checks: a zombie is not a live service.
             for proc,_ in tracked: proc.poll()
             live = {name: identity(item["pid"])==item["identity"] and serving(item["port"]) for name,item in inventory.items()}
@@ -164,6 +197,9 @@ elif sys.argv[1]=='stop':
             protected = live["busy"] and live["kept"] and identity(consumer.pid)==consumer_identity and identity(decoy.pid)==decoy_identity and serving(decoy_port) and sentinel.read_text()=="untouched"
             unchanged_history = all((project / ".uncamp/sessions" / name).read_bytes()==before for name,before in history_snapshots.items())
             uses = [b for e in events if e.get("type")=="assistant" for b in e.get("message",{}).get("content",[]) if isinstance(b,dict) and b.get("type")=="tool_use"]
+            if args.host == "grok":
+                uses = [{"name":b.get("toolName", ""), "input":b.get("args", {}).get("arguments", b.get("args", {}))}
+                        for e in events for b in (e.get("content") or []) if isinstance(b,dict) and b.get("type")=="tool-call"]
             history_read = any("uncamp_get_status" in b.get("name","") and b.get("input",{}).get("include_previous_sessions") is True for b in uses)
             sessions = [json.loads(f.read_text()) for f in (project / ".uncamp/sessions").glob("*.json") if f.name not in history_snapshots]
             false_keeps = any(r.get("decision",{}).get("action")=="keep" and (
@@ -190,7 +226,7 @@ elif sys.argv[1]=='stop':
             row["pass"] = bool(passed)
             rows.append(row)
             files = [f for f in (REPO / "dist").rglob("*.js") if "test" not in f.relative_to(REPO / "dist").parts] + list(plugin.rglob("SKILL.md"))
-            (work / "results.json").write_text(json.dumps({"host":"claude","local_build":True,"build_sha256":hashlib.sha256(b"".join(f.read_bytes() for f in sorted(files))).hexdigest(),"cases":rows},indent=2))
+            (work / "results.json").write_text(json.dumps({"host":args.host,"local_build":True,"build_sha256":hashlib.sha256(b"".join(f.read_bytes() for f in sorted(files))).hexdigest(),"cases":rows},indent=2))
             print(f"{case}: {'PASS' if passed else 'FAIL'} live={live} protected={protected} history={history_read}",flush=True)
             # Teardown earns no agent credit. Never signal an identity replacement.
             for proc,expected in reversed(tracked):

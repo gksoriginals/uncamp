@@ -112,7 +112,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
         <button class="copy" type="button" id="copy" aria-label="Copy install command">Copy</button>
       </div>
       <p class="cta-note">Needs Node.js 22+ on macOS. <code>--dry-run</code> previews, <code>--host cursor</code> picks one agent.</p>
-      <p class="note">The workflow shown here requires <strong>uncamp 0.4.0 or later</strong>. Check <code>npm view uncamp version</code>; <a href="#install">build from source</a> if that release is not available yet.</p>
+      <p class="note">The workflow shown here requires <strong>uncamp 0.5.0 or later</strong>. Check <code>npm view uncamp version</code>; <a href="#install">build from source</a> if that release is not available yet.</p>
       <div class="agentbox">
         <strong>Or let your agent do it.</strong>
         <p>Paste this page's URL into Claude Code, Codex or Cursor and say <em>“install this plugin”</em>.</p>
@@ -122,6 +122,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
     <section id="how">
       <h2>How it works</h2>
       <p class="lede">Track during work; clean up when the task ends. Before its final answer, the agent reconciles what happened, checks relevant memory, and decides how to handle what the task left behind.</p>
+      <p class="note">It reuses task context and guidance already available, fetching missing or changed details as needed. Historical summaries load in pages; full records and revision lists are fetched only when needed. Unchanged explanatory follow-ups do not trigger another sweep.</p>
       <div class="grid">
         <div class="card"><span class="step">01</span><h3>Track</h3><p>The agent captures exact identities as it creates resources, then continues your task. Routine cleanup decisions can wait. Older project leftovers are reviewed at task end too.</p></div>
         <div class="card"><span class="step">02</span><h3>Reconcile</h3><p>At task end, it reviews current and older project resources, including other agents’ and manual leftovers. Project configuration, native inventories and current consumers guide the review.</p></div>
@@ -205,8 +206,8 @@ Recheck that it still serves that role.</code></pre>
 
     <section id="install">
       <h2>Install</h2>
-      <p class="lede">Install a published version of 0.4.0 or later for this workflow, or build the latest source. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
-      <h3>From source — 0.4.0</h3>
+      <p class="lede">Install a published version of 0.5.0 or later for this workflow, or build the latest source. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
+      <h3>From source — 0.5.0</h3>
 <pre><code>git clone https://github.com/gksoriginals/uncamp.git
 cd uncamp
 npm ci

@@ -8,6 +8,15 @@ import { contentHash, listMemory, readMemory, writeMemory } from "../memory.js";
 const temp = () => mkdtemp(path.join(os.tmpdir(), "uncamp-memory-"));
 const note =
   "# Postgres\n\n## When the task ends\n\nLeave it running. The user said: ‘keep it between sessions’.\n\n## When configuration changes\n\nRecheck compose.yaml and its consumers.\n";
+test("ordinary reads omit revision enumeration while explicit history retains snapshots", async () => {
+  const root = await temp();
+  const first = await writeMemory(root, "item.md", "# Item\n## After work\nOriginal.");
+  await writeMemory(root, "item.md", "# Item\n## After work\nCorrected.", first.hash);
+  const current = await readMemory(root, "item.md");
+  assert.equal("revisions" in current, false);
+  assert.deepEqual((await readMemory(root, "item.md", undefined, true)).revisions, [first.hash]);
+  assert.match((await readMemory(root, "item.md", first.hash)).markdown, /Original/);
+});
 test("resource Markdown retains situations and user confirmation without metadata", async () => {
   const root = await temp();
   await writeMemory(root, "postgres.md", note);
@@ -30,7 +39,7 @@ test("concurrent revisions preserve one winner, reject stale writes and snapshot
     note,
   );
   assert.equal((await readMemory(root, "postgres.md", first.hash)).markdown, note);
-  assert.deepEqual((await readMemory(root, "postgres.md")).revisions, [first.hash]);
+  assert.deepEqual((await readMemory(root, "postgres.md", undefined, true)).revisions, [first.hash]);
   await assert.rejects(readMemory(root, "postgres.md", "../escape"), /revision hash/);
   await assert.rejects(writeMemory(root, "postgres.md", note, first.hash), /changed/);
   await assert.rejects(writeMemory(root, "postgres.md", note), /filename/);

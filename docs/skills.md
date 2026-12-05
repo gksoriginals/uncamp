@@ -4,7 +4,7 @@ Five portable Agent Skills share plain Markdown guidance and one set of safety r
 
 | Skill | What it does |
 | --- | --- |
-| `uncamp-session-end/` | When work starts something that keeps running or holding resources: note its identity and continue working. Before replying, reconcile task history and resources, use current task context and relevant memory, decide, act and verify. Save reusable learning and lasting corrections. Never assume a keep. |
+| `uncamp-session-end/` | When work starts something that keeps running or holding resources: note its identity and continue working. At task completion, reconcile task history and resources, use current task context and relevant memory, decide, act and verify. Save reusable learning and lasting corrections. Never assume a keep. |
 | `uncamp-hygienic-setup/` | Before setup, builds and installs: consult memory and investigate when it affects the task or safety; prefer cheaper repeatable setup. Defer routine cleanup research to task end. |
 | `uncamp-memory-writer/` | How to read, write and revise reusable plain Markdown guidance, preserving user confirmations and conditions in prose. |
 | `resources/` | Show recorded resources as an inline Markdown table on request or command; no cleanup authorization. |
@@ -29,3 +29,5 @@ Install sets up the uncamp plugin (skills and MCP server) for Claude Code and Co
 Project memory format: [item-memory contract](item-memory.md). Outcome records: [cleanup records](cleanup-records.md).
 
 Project review covers older leftovers as well as the current task. Explicit project analysis/cleanup requests route through `uncamp` and `uncamp-session-end`, including tasks that start nothing. Historical records are optional discovery hints; native inventories cover unrecorded resources. Assessment scope, explicit keeps, active consumers and exact-path Trash approval still govern actions.
+
+Reuse task context and applicable guidance already available; refresh missing/changed information rather than duplicating research. Unchanged explanatory follow-ups need no new sweep. Complete historical discovery follows every summary page, with focused detail reads where needed. Shared Markdown stays authoritative for resource guidance; native memories supplied by the harness are optional discovery hints. Editing instructions are in a separate reference loaded for edits.

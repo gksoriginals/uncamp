@@ -1,8 +1,9 @@
+import type { Dirent } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { atomicWriteText, SchemaError, statePath, withFileLock, redactText } from "./core.js";
 import { processFact, identityMatches, stopProcess, listeningPid, type ProcessFact } from "./workloads.js";
-import { listMemory, readMemory } from "./memory.js";
+import { readMemory } from "./memory.js";
 
 type Decision = { action: "stop" | "keep" | "handle"; basis: string; user_confirmation?: string };
 export type Resource = {
@@ -33,47 +34,68 @@ export async function getSession(root: string, id: string): Promise<Session> {
     return { resources: [] };
   }
 }
-/** Historical discovery only: never mutate another task or infer a current lifecycle. */
-export async function previousSessions(root: string, currentId: string) {
+/** Read-only historical summaries. The cursor binds to the complete current snapshot. */
+export async function previousSessions(root: string, currentId: string, cursor?: string, limit = 20) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new SchemaError("history_limit must be 1..100");
   const dir = await statePath(root, "sessions");
-  let entries;
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch (e: any) {
-    if (e.code === "ENOENT") return { sessions: [], unsupported_files: [] };
-    throw e;
-  }
-  const sessions: ({ session_id: string } & Session)[] = [],
-    unsupported_files: string[] = [];
+  let entries: Dirent[];
+  try { entries = await readdir(dir, { withFileTypes: true }); }
+  catch (e: any) { if (e.code === "ENOENT") entries = []; else throw e; }
+  type Entry = { session_id: string; resource?: Resource; ended_at?: string; unsupported_file?: string };
+  const records: Entry[] = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.name.endsWith(".json") || entry.name === currentId + ".json") continue;
-    // Validate even non-files: redirected state must fail closed, not be followed.
-    await statePath(root, "sessions", entry.name);
+    await statePath(root, "sessions", entry.name); // Redirected state fails closed even off-page.
     const id = entry.name.slice(0, -5);
-    if (!entry.isFile() || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) {
-      unsupported_files.push(entry.name);
-      continue;
-    }
     try {
-      const session = await getSession(root, id);
-      if (!session.resources.every(r =>
-        r && typeof r.id === "string" && typeof r.name === "string" && typeof r.location === "string",
-      )) {
-        unsupported_files.push(entry.name);
-        continue;
-      }
-      sessions.push({
-        session_id: id,
-        resources: session.resources,
-        ...(session.ended_at ? { ended_at: session.ended_at } : {}),
-      });
+      if (!entry.isFile() || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) throw new SchemaError("unsupported session file");
+      const saved = await getSession(root, id);
+      if (!saved.resources.every(r => r && typeof r.id === "string" && typeof r.name === "string" && typeof r.location === "string"))
+        throw new SchemaError("unsupported session file");
+      const base = { session_id: id, ...(saved.ended_at ? { ended_at: saved.ended_at } : {}) };
+      if (!saved.resources.length) records.push(base);
+      for (const r of saved.resources) records.push({ ...base, resource: r });
     } catch (e) {
       if (e instanceof SyntaxError || (e instanceof SchemaError && e.message.startsWith("unsupported session file")))
-        unsupported_files.push(entry.name);
+        records.push({ session_id: id, unsupported_file: entry.name });
       else throw e;
     }
   }
-  return { sessions, unsupported_files };
+  const snapshot = createHash("sha256").update(JSON.stringify([root, currentId, records])).digest("hex");
+  let offset = 0;
+  if (cursor) {
+    try {
+      const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString());
+      if (parsed.snapshot !== snapshot) throw new Error();
+      offset = parsed.offset;
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset >= records.length) throw new Error();
+    } catch { throw new SchemaError("history changed or invalid cursor; restart discovery"); }
+  }
+  const page = records.slice(offset, offset + limit);
+  const sessions: { session_id: string; ended_at?: string; resources: ReturnType<typeof historicalSummary>[] }[] = [];
+  const unsupported_files: string[] = [];
+  for (const row of page) {
+    if (row.unsupported_file) { unsupported_files.push(row.unsupported_file); continue; }
+    let saved = sessions.find(s => s.session_id === row.session_id);
+    if (!saved) { saved = { session_id: row.session_id, ...(row.ended_at ? { ended_at: row.ended_at } : {}), resources: [] }; sessions.push(saved); }
+    if (row.resource) saved.resources.push(historicalSummary(row.resource));
+  }
+  const has_more = offset + page.length < records.length;
+  return { sessions, unsupported_files, has_more,
+    ...(has_more ? { next_cursor: Buffer.from(JSON.stringify({ snapshot, offset: offset + page.length })).toString("base64url") } : {}) };
+}
+function historicalSummary(r: Resource) {
+  return { id: r.id, name: r.name, location: r.location,
+    ...(r.decision ? { decision: { action: r.decision.action, ...(r.decision.user_confirmation ? { user_confirmation: r.decision.user_confirmation } : {}) } } : {}),
+    ...(r.result ? { result: { status: r.result.status } } : {}) };
+}
+export async function historicalResource(root: string, currentId: string, historicalId: string, resourceId: string) {
+  sessionId(historicalId);
+  if (historicalId === currentId) throw new SchemaError("use current status for this session");
+  const saved = await getSession(root, historicalId);
+  const row = saved.resources.find(r => r && r.id === resourceId);
+  if (!row) throw new SchemaError("historical resource not found");
+  return { historical: true, session_id: historicalId, resource: row, ...(saved.ended_at ? { ended_at: saved.ended_at } : {}) };
 }
 async function update<T>(root: string, id: string, fn: (session: Session) => T | Promise<T>) {
   const file = await sessionFile(root, id);
@@ -123,12 +145,7 @@ export async function noteResource(
     session.resources.push(next);
     return next;
   });
-  return {
-    session_id: id,
-    resource: row,
-    memory: await listMemory(root),
-    next: "Identity noted. Leave the decision pending and continue the task. Before the final answer, review task context and project leftovers with uncamp_get_status (include_previous_sessions: true), refresh the catalogue with uncamp_list_memory, read relevant notes and decide. Investigate earlier when the task or safety requires it. No note match is assumed.",
-  };
+  return { session_id: id, resource: row };
 }
 export async function recordDecision(
   root: string,
