@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>uncamp — clean up after your coding agent</title>
-<meta name="description" content="Help Claude Code, Codex and Cursor review project resources, clean up leftovers at task end, and remember your guidance in editable Markdown.">
+<title>uncamp: clean up after your coding agent</title>
+<meta name="description" content="Help Claude Code, Codex and Cursor clean up running services, temporary files and other leftovers, and remember what you want to keep.">
 <meta name="theme-color" content="#faf9f6">
 <link rel="canonical" href="https://gksoriginals.github.io/uncamp/">
 <link rel="alternate" type="text/markdown" href="install.md">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232e4a3d'/%3E%3Cpath d='M8 23 16 8l8 15z' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
-<meta property="og:title" content="uncamp — clean up after your coding agent">
-<meta property="og:description" content="Project resources reviewed at task end. Reusable guidance remembered in Markdown.">
+<meta property="og:title" content="uncamp: clean up after your coding agent">
+<meta property="og:description" content="Running services and temporary files cleaned up at task end. Your preferences remembered in Markdown.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://gksoriginals.github.io/uncamp/">
 <style>
@@ -29,8 +29,11 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--forest);outline-off
 .links{justify-self:end;display:flex;gap:28px;align-items:center;font-size:14px}
 .links a,.repository{text-decoration:none;padding-block:12px}
 .repository{font-size:14px;font-weight:600}
-.hero{border-block:1px solid var(--line)}
-.hero-inner{padding-block:40px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.hero{border:0}
+.hero-copy .command{width:fit-content;max-width:100%}
+.hero-inner{padding-block:40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;align-items:center}
+.tent-art{display:block;align-self:stretch;min-height:260px;background:var(--ink);-webkit-mask:url("tent-line.png") center/140% auto no-repeat;mask:url("tent-line.png") center/140% auto no-repeat}
+.tent-art img{display:none}
 h1{font-size:clamp(36px,4.5vw,54px);line-height:1.08;letter-spacing:-2px;max-width:900px;margin:0 0 18px;font-weight:650;text-wrap:balance}
 .intro{max-width:650px;font-size:17px;line-height:1.55;margin:0 0 24px}
 .command{display:flex;align-items:center;gap:16px;max-width:100%;background:var(--surface);border:1px solid #c9cfc5;border-radius:6px;padding:6px 6px 6px 16px}
@@ -41,22 +44,24 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:1.08;letter-spacing:-2px;max-wid
 .requirements{margin:12px 0 0;font-size:12px;color:#465347}
 main>section{padding-block:32px}
 h2{font-size:26px;line-height:1.2;letter-spacing:-.7px;margin:0 0 12px;font-weight:650}
-h3{font-size:20px;line-height:1.3;letter-spacing:-.4px;margin:0 0 8px;font-weight:650}
-p{margin:0 0 12px}
+h3{text-wrap:balance;font-size:20px;line-height:1.3;letter-spacing:-.4px;margin:0 0 8px;font-weight:650}
+p{margin:0 0 12px;text-wrap:pretty}
 .section-intro{max-width:750px;color:var(--muted);margin-bottom:20px}
 code{font: .86em/1.5 var(--mono);background:var(--soft);padding:2px 4px;border-radius:3px;overflow-wrap:anywhere}
 .panels{display:grid;gap:24px}
-.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center;min-width:0;padding-top:20px;border-top:1px solid var(--line)}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center;min-width:0;padding-top:20px;}
 .panel h3{margin-top:0}
 .panel .example{margin:0}
-.panel p{color:var(--muted);max-width:740px;font-size:15px}
+.panel-copy{max-width:58ch;min-width:0}
+.panel p{color:var(--muted);font-size:15px;line-height:1.65}
+.panel p:last-child{margin-bottom:0}
 .example{margin:16px 0 0}
 .example img{display:block;width:100%;height:auto;aspect-ratio:640/390;object-fit:contain;border:1px solid #bfc8bf;border-radius:6px;background:#fff}
-.support{border-top:1px solid var(--line);padding-block:32px}
+.support{padding-block:32px}
 .safeguards{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
 .safeguards strong{display:block;font-size:15px;margin-bottom:3px;font-weight:600}
 .safeguards p{font-size:14px;color:var(--muted);margin:0}
-footer{border-top:1px solid var(--line);padding-block:18px;font-size:13px;color:var(--muted)}
+footer{padding-block:18px;font-size:13px;color:var(--muted)}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
 footer nav{display:flex;gap:20px}
 footer nav a{min-height:44px;display:inline-flex;align-items:center}
@@ -67,10 +72,12 @@ footer nav a{min-height:44px;display:inline-flex;align-items:center}
  .wrap{width:calc(100% - 32px)}
  .top{grid-template-columns:1fr auto;gap:0;min-height:60px;padding-top:6px}
  .brand,.repository{min-height:44px;display:inline-flex;align-items:center}
- .links{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between;gap:16px;border-top:1px solid var(--line);font-size:13px}
+ .links{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between;gap:16px;font-size:13px}
  .links a{display:flex;align-items:center;min-height:44px;padding:10px 0}
-  .hero-inner{padding-block:32px;min-height:0}
- h1{font-size:40px;letter-spacing:-1.5px;max-width:480px;margin-bottom:14px}
+ .hero-inner{position:relative;display:block;padding-block:32px}
+ .hero-copy h1{font-size:clamp(28px,8vw,36px);letter-spacing:-1px;padding-right:88px}
+ .tent-art{position:absolute;top:32px;right:0;width:80px;height:64px;min-height:0;background:none;-webkit-mask:none;mask:none}
+ .tent-art img{display:block;position:absolute;left:-20%;top:0;width:140%;height:100%;object-fit:contain;filter:drop-shadow(.35px 0 0 var(--ink)) drop-shadow(-.35px 0 0 var(--ink)) drop-shadow(0 .35px 0 var(--ink)) drop-shadow(0 -.35px 0 var(--ink))}
  .intro{font-size:16px;max-width:470px;margin-bottom:20px}
  main>section{padding-block:24px}
  h2{font-size:24px}
@@ -86,7 +93,7 @@ footer nav a{min-height:44px;display:inline-flex;align-items:center}
  .safeguards{grid-template-columns:1fr;gap:14px}
   footer{padding-block:16px}
 }
-@media(max-width:360px){h1{font-size:35px}.command{gap:8px;padding-left:10px}.command code{font-size:12px}.prompt{margin-right:5px}.copy{width:44px;padding:0}.requirements{font-size:11px}}
+@media(max-width:360px){.hero-copy h1{padding-right:72px}.tent-art{width:64px}.command{gap:8px;padding-left:10px}.command code{font-size:12px}.prompt{margin-right:5px}.copy{width:44px;padding:0}.requirements{font-size:11px}}
 </style>
 </head>
 <body>
@@ -101,40 +108,42 @@ footer nav a{min-height:44px;display:inline-flex;align-items:center}
 </header>
 <div class="hero">
  <div class="wrap hero-inner">
-  <h1>Clean up after your coding agent.</h1>
-  <p class="intro">Help Claude Code, Codex and Cursor review project resources, clean up leftovers, and remember how you want them handled.</p>
+  <div class="hero-copy"><h1>Clean up after your coding agent.</h1>
+  <p class="intro">Help Claude Code, Codex and Cursor clean up running services, temporary files and other leftovers, and remember what you want to keep.</p>
   <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
   <p class="requirements">macOS 14+ · Node.js 22+ · Open source</p>
+  </div>
+  <span class="tent-art" aria-hidden="true"><img src="tent-line.png" alt="" width="1756" height="896"></span>
  </div>
 </div>
 <main class="wrap" id="main">
  <section id="how" aria-labelledby="how-title">
   <h2 id="how-title">How it works</h2>
-  <p class="section-intro">Finish coding with fewer leftovers to deal with. uncamp helps your agent clean up the project, explain what remains and remember your preferences.</p>
+  <p class="section-intro">Keep your project tidy after coding. uncamp helps your agent clean up leftovers, show what remains and remember your preferences.</p>
   <div class="panels">
     <div class="panel" id="panel-track"><div class="panel-copy">
      <h3>Stay focused on your task</h3>
-     <p>Start services, run tests and debug as usual. uncamp helps your agent account for the resources your work leaves behind, so you don’t have to maintain a separate cleanup checklist.</p>
-     <p>When the task ends, unused services can be stopped and disposable files can go to Trash with your approval. The review also covers leftovers from earlier sessions, other agents and manual work.</p></div>
-     <figure class="example"><img src="screen-work@2x.png" width="640" height="390" alt="Example agent conversation: integration services are started and noted as project resources."></figure>
+     <p>Start services, run tests and debug as usual. Your agent keeps track of what it starts and creates so you don’t have to manage a separate cleanup checklist.</p>
+     <p>At task end, it checks running services, generated files and other leftovers from this task, earlier sessions, other agents and manual work. Unneeded services can stop; files go to Trash only with your approval.</p></div>
+     <figure class="example"><img src="screen-work@2x.png" width="640" height="390" alt="Example agent conversation: integration services are started and recorded for later review."></figure>
     </div>
     <div class="panel" id="panel-cleanup"><div class="panel-copy">
      <h3>See the cleanup result</h3>
-     <p>Get a clear account of what was cleaned up, what you asked to keep and what still needs your attention. Active, shared or uncertain resources stay untouched; unresolved work is called out.</p>
-     <p>You can also ask for project cleanup whenever you need it, even when the leftovers came from earlier work.</p></div>
+     <p>See what was cleaned up, what you asked to keep and what still needs attention. Anything still in use, shared or uncertain stays untouched, and unresolved work is called out.</p>
+     <p>You can ask for project cleanup at any time, even when your current task created nothing.</p></div>
      <figure class="example"><img src="screen-end@2x.png" width="640" height="390" loading="lazy" alt="Example agent conversation: unused services are stopped, Postgres is kept, and disk retirement awaits approval."></figure>
     </div>
     <div class="panel" id="panel-review"><div class="panel-copy">
-     <h3>Review resources in your conversation</h3>
-     <p>Ask “Show my project resources” to see recorded resources and their outcomes in a table, right where you’re working. Ask your agent to check what is still running when you need a fresh picture.</p>
-     <p>For a review without changes, ask “Analyze this project’s resources without changing anything.”</p></div>
-     <figure class="example"><img src="screen-inspect@2x.png" width="640" height="390" loading="lazy" alt="Example inline resource table and a user correction saved as project guidance."></figure>
+     <h3>See what’s running</h3>
+     <p>Ask “Show what’s running and what was left behind” for a current project review. You can also ask for a table of saved activity and cleanup outcomes.</p>
+     <p>To review without making changes, say “Check this project without changing anything.”</p></div>
+     <figure class="example"><img src="screen-inspect@2x.png" width="640" height="390" loading="lazy" alt="Example table of saved activity and a user correction remembered for the project."></figure>
     </div>
     <div class="panel" id="panel-memory"><div class="panel-copy">
      <h3 id="memory">Make your preferences stick</h3>
-     <p>Tell the agent “Keep Postgres running between sessions” or “Always stop this project’s preview when the task ends.” Lasting project instructions are remembered for future sessions.</p>
-     <p>You can read and edit the saved guidance as plain Markdown. Ask to change how a resource is managed, and your agent helps you update the relevant note.</p></div>
-     <figure class="example"><img src="screen-memory@2x.png" width="640" height="390" loading="lazy" alt="Illustration of a resource memory shown alongside an agent conversation. Editor availability varies by host."></figure>
+     <p>Say “Keep Postgres running between sessions” or “Always stop this project’s preview when the task ends.” Your lasting preferences carry into future sessions.</p>
+     <p>Saved guidance is plain Markdown you can read and edit. Ask to change how a resource is managed, and the agent helps you update its note.</p></div>
+     <figure class="example"><img src="screen-memory@2x.png" width="640" height="390" loading="lazy" alt="Illustration of saved cleanup guidance shown alongside an agent conversation. Editor availability varies by host."></figure>
     </div>
   </div>
  </section>
@@ -142,9 +151,9 @@ footer nav a{min-height:44px;display:inline-flex;align-items:center}
   <section id="safety" aria-labelledby="safety-title">
    <h2 id="safety-title">Safeguards</h2>
    <ul class="safeguards">
-    <li><strong>Check identity and consumers.</strong><p>Review stays within the project. Process stops recheck identity; active, shared and uncertain resources stay untouched.</p></li>
-    <li><strong>Respect what you ask to keep.</strong><p>Your explicit instructions and confirmed preferences guide the plan. A missing keep instruction calls for research.</p></li>
-    <li><strong>Approve the exact path.</strong><p>Disk retirement needs your approval, protected-path checks and a fresh fingerprint. Files go to Trash.</p></li>
+    <li><strong>Protect active work.</strong><p>Cleanup stays within the project you’re working on. Anything active, shared or uncertain stays untouched.</p></li>
+    <li><strong>Keep your preferences.</strong><p>Your explicit instructions and confirmed preferences guide cleanup. Missing guidance calls for research.</p></li>
+    <li><strong>Approve the exact path.</strong><p>You approve the exact path before a file moves to Trash. Protection checks apply to every move.</p></li>
    </ul>
   </section>
 
