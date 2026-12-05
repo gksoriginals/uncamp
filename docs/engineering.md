@@ -67,3 +67,29 @@ Safety mechanics remain in `trash.ts` and `workloads.ts`; atomic writes, locks, 
 The source build removes obsolete emitted JavaScript whose owning TypeScript file no longer exists, so stale modules/tests cannot leak into packages or test discovery after a rewrite. This is generated code maintenance, not project-resource retirement.
 
 `npm test`, `npm run test:acceptance`, `npm run check:sync`, `npm pack --dry-run`. Acceptance uses Python's standard library to exercise stdio MCP and simulated-HOME install/uninstall; macOS CI exercises native Trash. Historical reference evals remain frozen historical checks, not current live acceptance. Live coding-agent smoke results must identify the exact local build and observed action/machine-state evidence.
+
+## Automated npm releases
+
+`.github/workflows/publish.yml` publishes after a **published, stable GitHub release**. Its tag must be exactly `v<package.json version>`, package/lockfile versions must match, and the release commit must be reachable from `main`. Drafts, prereleases, mismatched tags and ordinary pushes do not publish.
+
+The workflow reuses the complete Linux/macOS checks from `evals.yml` through `workflow_call`. Only after both pass does a clean Node 24 job install dependencies, verify generated files, build a tarball and publish that archive to the public npm registry with OIDC/provenance. The publishing job has `id-token: write`, does not restore dependency caches, and uses no npm token secret.
+
+### One-time npm connection
+
+In the `uncamp` package settings on npm, add a GitHub Actions trusted publisher:
+
+- Organization/user: `gksoriginals`
+- Repository: `uncamp`
+- Workflow filename: `publish.yml` (not its full path)
+- Environment: leave blank (the job does not use a GitHub environment)
+- Allowed actions: enable direct `npm publish`, not only staged publishing
+
+The workflow must already exist on GitHub. npm requires an authenticated package maintainer for this configuration; no credential belongs in the repository. A new connection must complete its first successful publish within two days or npm expires it. See [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+
+### Release steps
+
+1. Update the version with `npm version <version> --no-git-tag-version`, run `npm run sync`, and commit/push the version and generated files together.
+2. Publish a GitHub release tagged `v<version>` targeting that commit on `main`. The workflow runs the release checks and publishes automatically. Creating a draft does nothing.
+3. Check the workflow and `npm view uncamp version`. npm versions are immutable; a repeated publish of an existing version fails rather than replacing it.
+
+For CI-only verification, run `gh workflow run publish.yml --ref main`. Manual dispatch **always uses `npm publish --dry-run`** and cannot publish a version. It checks packaging/workflow execution, not the real npm OIDC authorization exchange. Do not describe a dry run as a successful publication.

@@ -120,6 +120,8 @@ npm run sync              # regenerate plugin manifests and the marketplace file
 npm run check:sync        # fail if any generated file is out of date
 ```
 
+Publishing is automatic when a stable GitHub release is published after the release checks pass. See [npm release setup and workflow](docs/engineering.md#automated-npm-releases).
+
 Further reading: [engineering guide](docs/engineering.md), [abstraction audit](docs/abstraction-audit.md), [release gates](docs/release-gates.md) and [eval results](docs/e2e-eval.md).
 
 ## License

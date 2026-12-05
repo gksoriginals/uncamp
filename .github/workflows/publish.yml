@@ -1,0 +1,65 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    uses: ./.github/workflows/evals.yml
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check release identity
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_DRAFT: ${{ github.event.release.draft }}
+        run: |
+          node scripts/check-release.mjs
+          git merge-base --is-ancestor HEAD origin/main
+      - run: npm ci
+      - run: npm run check:sync
+      - name: Build the publishable tarball
+        id: package
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/npm-pack.json"
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          import path from 'node:path';
+          const [pkg] = JSON.parse(readFileSync(path.join(process.env.RUNNER_TEMP, 'npm-pack.json')));
+          if (!pkg || pkg.files.some(file => file.path.startsWith('dist/test/'))) throw new Error('Invalid package contents');
+          appendFileSync(process.env.GITHUB_OUTPUT, `tarball=${path.join(process.env.RUNNER_TEMP, pkg.filename)}\n`);
+          NODE
+      - name: Verify publishing without changing npm
+        if: steps.release.outputs.dry_run == 'true'
+        env:
+          PACKAGE_TARBALL: ${{ steps.package.outputs.tarball }}
+        run: npm publish "$PACKAGE_TARBALL" --access public --dry-run
+      - name: Publish to npm with trusted publishing
+        if: steps.release.outputs.dry_run == 'false'
+        env:
+          PACKAGE_TARBALL: ${{ steps.package.outputs.tarball }}
+        run: npm publish "$PACKAGE_TARBALL" --access public --provenance
