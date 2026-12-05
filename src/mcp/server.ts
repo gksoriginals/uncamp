@@ -10,6 +10,7 @@ import { loadPreferences, writePreferences } from "../preferences.js";
 import { listMemory, readMemory, writeMemory, withMemoryLock, prepareMemoryEdit } from "../memory.js";
 import {
   sessionId,
+  activeSession,
   getSession,
   previousSessions,
   historicalResource,
@@ -59,16 +60,33 @@ export function createServer() {
   const connectionSession = sessionId(
     process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID || randomUUID(),
   );
+  const activeTasks = new Map<string, string>();
+  async function currentTask(root: string, seed: string) {
+    const key = JSON.stringify([root, seed]);
+    const id = await activeSession(root, activeTasks.get(key) ?? seed);
+    activeTasks.set(key, id);
+    return id;
+  }
   const taskId = (a: { session_id?: string }) => sessionId(a.session_id ?? connectionSession);
   const server = new McpServer(
     { name: "uncamp", version: pkg.version },
     {
       instructions:
-        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. Read relevant memory before deciding. Memory never grants retirement approval.",
+        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Report unavailable discovery sources as coverage gaps. Read relevant memory before deciding. Memory never grants retirement approval.",
     },
   );
   const diagnostics = new TextDiagnostics();
   async function invoke(name: string, a: any, handler: (a: any) => Promise<any>, extra?: any) {
+    const requestArguments = a;
+    const sessionTools = new Set(["uncamp_get_status", "uncamp_note_resource", "uncamp_record_decision", "uncamp_report_completion", "uncamp_stop_workload", "uncamp_move_to_trash", "uncamp_finish_session"]);
+    if (sessionTools.has(name)) {
+      const root = await configuredProject(a.project_path);
+      const seed = taskId(a);
+      const strict = a.session_id && (["uncamp_record_decision", "uncamp_report_completion", "uncamp_stop_workload", "uncamp_finish_session"].includes(name) || (name === "uncamp_move_to_trash" && a.resource_id));
+      if (!strict) {
+        a = { ...a, session_id: await currentTask(root, seed) };
+      }
+    }
     const token = extra?._meta?.progressToken;
     const labels: Record<string, string> = {
       uncamp_read_memory: "Reading resource guidance",
@@ -87,12 +105,14 @@ export function createServer() {
       }
     };
     await progress(0, "🏕️ " + label + ".");
-    const key = JSON.stringify([await projectRoot(a.project_path), taskId(a)]);
+    const diagnosticRoot = await projectRoot(a.project_path);
+    const diagnosticId = sessionTools.has(name) ? taskId(a) : await currentTask(diagnosticRoot, taskId(a));
+    const key = JSON.stringify([diagnosticRoot, diagnosticId]);
     let value, error = false;
     try { value = await handler(a); }
     catch (e) { value = e instanceof Error ? e.message : String(e); error = true; }
     await progress(1, error ? "Request blocked; see the reported reason." : "Request completed; see the verified outcome.");
-    diagnostics.add(key, { name, arguments: a }, value);
+    diagnostics.add(key, { name, arguments: requestArguments }, value);
     return { value, error, diagnostics: diagnostics.read(key) };
   }
   function tool(name: string, description: string, schema: any, handler: (a: any) => Promise<any>) {
@@ -114,6 +134,7 @@ export function createServer() {
       return {
         project_path: await projectRoot(a.project_path),
         actions: await configureProject(a.project_path, [a.agent]),
+        next: "Run an initial assessment with uncamp-session-end even when records are empty. Consult project-relevant native harness memories through supported retrieval or supplied context, then identify current resources from project evidence, research consumers/lifecycle and propose decisions. Native memory is a lead, not current identity or cleanup approval. If unavailable, use project evidence and report the gap. Setup authorizes no cleanup. Start a fresh agent session if newly installed tools/rules are not loaded; never claim this chat adopted them.",
       };
     },
   );
@@ -142,6 +163,7 @@ export function createServer() {
     return {
       project_path: root, preferences: await loadPreferences(root), session_id: id,
       ...(await getSession(root, id)),
+      coverage: "Records are not a complete project inventory or live check; empty records do not prove cleanliness. For project analysis/cleanup follow uncamp-session-end using native project memory/current evidence beyond records; report inaccessible sources. A status request authorizes no cleanup.",
       ...(a.include_previous_sessions ? { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) } : {}),
     };
   });
@@ -296,25 +318,31 @@ export function createServer() {
       if (!a.user_approval.trim()) throw new SchemaError("explicit user approval for the exact path is required");
       const root = await configuredProject(a.project_path),
         { base, target } = await actionTarget(a.project_path, a.path, root),
-        id = taskId(a),
         relative = path.relative(base, target);
+      let id = taskId(a);
       if (!target.startsWith(base + path.sep)) throw new SchemaError("outside-selected-project");
       const current = await getSession(root, id);
-      const standalone = !a.resource_id && (!!current.ended_at || current.resources.length === 0);
+      let standalone = !a.resource_id && (!!current.ended_at || current.resources.length === 0);
       let row;
       if (a.resource_id) {
         if (current.ended_at)
           throw new SchemaError("session is closed; note the resource in the current task before acting");
         row = current.resources.find((r) => r.id === a.resource_id);
-        if (!row || row.process || path.resolve(base, row.location) !== target || row.decision?.action !== "handle")
-          throw new SchemaError("resource must identify this exact path with a handle decision");
+        if (!row || row.process || path.resolve(base, row.location) !== target)
+          throw new SchemaError("resource must identify this exact non-process path");
       } else {
-        row = (await noteResource(root, id, { name: path.basename(target), location: target })).resource;
-        await recordDecision(root, id, row.id, {
-          action: "handle",
-          basis: "Exact Trash action approved by the user: " + a.user_approval,
-        });
+        const noted = await noteResource(root, id, { name: path.basename(target), location: target });
+        if (noted.session_id !== id) standalone = true;
+        id = noted.session_id;
+        row = noted.resource;
       }
+      if (row.decision?.action === "keep")
+        throw new SchemaError("resource explicitly kept; reconcile the user's changed instruction and revise its decision before retirement");
+      if (row.decision && row.decision.action !== "handle")
+        throw new SchemaError("resource has an incompatible decision; reconcile it before retirement");
+      if (!row.decision) await recordDecision(root, id, row.id, {
+        action: "handle", basis: "Exact Trash action approved by the user: " + a.user_approval,
+      });
       const move = () =>
         moveToTrash(base, relative, a.expected_fingerprint, {
           consent: [relative],
@@ -327,15 +355,24 @@ export function createServer() {
           ? await withMemoryLock(root, move)
           : await move();
       await recordTrashResult(root, id, row.id, destination);
-      if (standalone) await finishSession(root, id);
+      let closed;
+      if (standalone) {
+        try { closed = await finishSession(root, id); }
+        catch (e) {
+          // A concurrent resource may have joined this task. Preserve the verified receipt.
+          if (!(e instanceof SchemaError && e.message.startsWith("Session not closed:"))) throw e;
+        }
+      }
+      const sessionClosed = closed?.status === "closed";
       return {
         session_id: id,
         resource_id: row.id,
         path: target,
         trash_destination: destination,
         status: "moved_to_trash",
-        session_closed: standalone,
-        ...(!standalone ? { next: "Finish the current session after its other resources are resolved." } : {}),
+        session_closed: sessionClosed,
+        ...(closed?.next_session_id ? { next_session_id: closed.next_session_id } : {}),
+        ...(!sessionClosed ? { next: "Finish the current session after its other resources are resolved." } : {}),
       };
     },
   );

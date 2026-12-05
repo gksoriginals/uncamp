@@ -85,7 +85,9 @@ class CLITests(unittest.TestCase):
 
     def test_install_registers_all_three_hosts_and_uninstall_removes_only_uncamp(self):
         before = snapshot(self.home)
-        self.run_cli("install", "--host", ",".join(HOSTS))
+        installation = json.loads(self.run_cli("install", "--host", ",".join(HOSTS)).stdout)
+        self.assertIn("fresh agent session", installation["next"])
+        self.assertIn("already-open chat", installation["next"])
         runtime_cli = self.home / ".uncamp/runtime/dist/cli.js"
         self.assertTrue(runtime_cli.is_file())
         self.assertTrue((self.home / ".uncamp/install-manifest.json").is_file())

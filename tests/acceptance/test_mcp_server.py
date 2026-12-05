@@ -259,6 +259,114 @@ class MCPServerTests(unittest.TestCase):
         self.assertEqual(status["session_id"], note["session_id"])
         self.assertEqual(len(status["resources"]), 1)
 
+    def test_same_chat_successor_history_and_reconnect_preserve_unfinished_work(self):
+        env = {**self.env, "CODEX_THREAD_ID":"same-chat"}
+        client = MCP(env); self.addCleanup(client.close)
+        def ok(tool, **args):
+            success, result = client.call(tool, project_path=str(self.root), **args)
+            self.assertTrue(success, result); return result
+        first = ok("uncamp_note_resource", name="First task", location="native://first")
+        first_id = first["session_id"]; resource_id = first["resource"]["id"]
+        ok("uncamp_record_decision", session_id=first_id, resource_id=resource_id, action="keep", basis="User instruction", user_confirmation="leave this running between tasks")
+        ok("uncamp_report_completion", session_id=first_id, resource_id=resource_id, status="handled", evidence="Verified native consumer status")
+        closed = ok("uncamp_finish_session", session_id=first_id)
+        saved = (self.root / f".uncamp/sessions/{first_id}.json").read_bytes()
+        status = ok("uncamp_get_status", include_previous_sessions=True)
+        self.assertEqual(status["session_id"], closed["next_session_id"])
+        self.assertEqual(status["resources"], [])
+        self.assertEqual(status["previous_sessions"]["sessions"][0]["resources"][0]["decision"]["user_confirmation"], "leave this running between tasks")
+        second = ok("uncamp_note_resource", name="Second task", location="native://second")
+        self.assertNotEqual(second["session_id"], first_id)
+        self.assertNotIn("decision", second["resource"])
+        reconnected = MCP(env); self.addCleanup(reconnected.close)
+        success, resumed = reconnected.call("uncamp_get_status", project_path=str(self.root))
+        self.assertTrue(success, resumed)
+        self.assertEqual(resumed["session_id"], second["session_id"])
+        self.assertEqual(resumed["resources"][0]["id"], second["resource"]["id"])
+        success, _ = reconnected.call("uncamp_record_decision", project_path=str(self.root), session_id=first_id, resource_id=resource_id, action="handle", basis="Stale closed task")
+        self.assertFalse(success)
+        self.assertEqual((self.root / f".uncamp/sessions/{first_id}.json").read_bytes(), saved)
+
+    def test_consecutive_standalone_trash_and_registered_approval_preserve_receipts(self):
+        receipts = []
+        snapshots = {}
+        for name in ("one.txt", "two.txt"):
+            path = self.root / name; path.write_text(name)
+            measured = self.ok("uncamp_inspect_path", path=name)
+            moved = self.ok("uncamp_move_to_trash", path=name, expected_fingerprint=measured["fingerprint"], user_approval=f"Move exact path {path} to Trash")
+            self.assertTrue(moved["session_closed"])
+            receipts.append(moved["session_id"])
+            snapshots[moved["session_id"]] = (self.root / f".uncamp/sessions/{moved['session_id']}.json").read_bytes()
+        self.assertEqual(len(set(receipts)), 2)
+        path = self.root / "three.txt"; path.write_text("three")
+        noted = self.ok("uncamp_note_resource", name="Third output", location=str(path))
+        measured = self.ok("uncamp_inspect_path", path=str(path))
+        moved = self.ok("uncamp_move_to_trash", session_id=noted["session_id"], resource_id=noted["resource"]["id"], path=str(path), expected_fingerprint=measured["fingerprint"], user_approval=f"Move exact path {path} to Trash")
+        self.assertFalse(path.exists())
+        self.assertFalse(moved["session_closed"])
+        current = self.ok("uncamp_get_status")
+        self.assertEqual(current["resources"][0]["decision"]["action"], "handle")
+        self.ok("uncamp_finish_session", session_id=noted["session_id"])
+        history = self.ok("uncamp_get_status", include_previous_sessions=True)
+        self.assertEqual(history["resources"], [])
+        self.assertEqual(len(history["previous_sessions"]["sessions"]), 3)
+        for sid, before in snapshots.items():
+            self.assertEqual((self.root / f".uncamp/sessions/{sid}.json").read_bytes(), before)
+
+    def test_trash_approval_does_not_silently_override_a_keep(self):
+        path = self.root / "kept.txt"; path.write_text("keep")
+        noted = self.ok("uncamp_note_resource", name="Kept file", location=str(path))
+        self.ok("uncamp_record_decision", resource_id=noted["resource"]["id"], action="keep", basis="User instruction", user_confirmation="leave this file here")
+        measured = self.ok("uncamp_inspect_path", path=str(path))
+        for extra in ({}, {"resource_id":noted["resource"]["id"]}):
+            message = self.refuses("uncamp_move_to_trash", path=str(path), expected_fingerprint=measured["fingerprint"], user_approval=f"Move {path}", **extra)
+            self.assertIn("explicitly kept", message)
+        self.assertEqual(path.read_text(), "keep")
+        self.assertEqual(self.ok("uncamp_get_status")["resources"][0]["decision"]["action"], "keep")
+
+    def test_concurrent_standalone_moves_keep_both_verified_receipts(self):
+        from concurrent.futures import ThreadPoolExecutor
+        env = {**self.env, "CODEX_THREAD_ID":"trash-race"}
+        clients = [MCP(env), MCP(env)]
+        for client in clients: self.addCleanup(client.close)
+        requests = []
+        for name in ("parallel-one.txt", "parallel-two.txt"):
+            path = self.root / name; path.write_text(name)
+            measured = self.ok("uncamp_inspect_path", path=str(path))
+            requests.append({"project_path":str(self.root), "path":str(path), "expected_fingerprint":measured["fingerprint"], "user_approval":f"Move exact path {path} to Trash"})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(client.call, "uncamp_move_to_trash", **request) for client, request in zip(clients, requests)]
+            results = [f.result() for f in futures]
+        self.assertTrue(all(success for success, _ in results), results)
+        for (_, result), request in zip(results, requests):
+            self.assertFalse(Path(request["path"]).exists())
+            self.assertEqual(Path(result["trash_destination"]).read_text(), Path(request["path"]).name)
+        success, status = clients[0].call("uncamp_get_status", project_path=str(self.root))
+        self.assertTrue(success, status)
+        if status["resources"]:
+            success, closed = clients[0].call("uncamp_finish_session", project_path=str(self.root), session_id=status["session_id"])
+            self.assertTrue(success, closed)
+        success, history = clients[0].call("uncamp_get_status", project_path=str(self.root), include_previous_sessions=True)
+        self.assertTrue(success, history)
+        receipts = [r for s in history["previous_sessions"]["sessions"] for r in s["resources"]]
+        self.assertEqual(len(receipts), 2)
+
+    def test_empty_status_is_read_only_and_setup_hands_off_to_native_memory_assessment(self):
+        sessions = self.root / ".uncamp/sessions"
+        self.assertFalse(sessions.exists())
+        status = self.ok("uncamp_get_status", include_previous_sessions=True)
+        self.assertEqual(status["resources"], [])
+        self.assertIn("empty records do not prove cleanliness", status["coverage"])
+        self.assertIn("authorizes no cleanup", status["coverage"])
+        self.assertFalse(sessions.exists())
+        setup = self.ok("uncamp_setup_project", agent="claude")
+        for phrase in ("native harness memories", "initial assessment", "Setup authorizes no cleanup", "fresh agent session"):
+            self.assertIn(phrase, setup["next"])
+        self.assertFalse(sessions.exists())
+        instruction = self.client.initialized.get("instructions", "")
+        self.assertIn("older project leftovers", instruction)
+        self.assertIn("coverage gaps", instruction)
+
     @unittest.skipUnless(sys.platform == "darwin", "native macOS Trash")
     def test_native_macos_trash_verifies_destination(self):
         env = {k:v for k,v in self.env.items() if k != "UNCAMP_TRASH_ROOT"}

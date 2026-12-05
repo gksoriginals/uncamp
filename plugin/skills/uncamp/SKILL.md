@@ -5,9 +5,9 @@ description: Analyze or clean project resources, configure uncamp, show or edit 
 
 # Manage uncamp and project resources
 
-Use uncamp MCP for project operations; infer the intended project and current harness from runtime context. `uncamp_setup_project` configures `codex`, `claude` or `cursor`; whole-agent installation is `npx uncamp install`. Respect opt-outs. Setup can leave memory empty.
+Use uncamp MCP for project operations; infer the intended project and current harness from runtime context. `uncamp_setup_project` configures `codex`, `claude` or `cursor`; whole-agent installation is `npx uncamp install`. Respect opt-outs. Setup can leave memory empty; it hands off to an initial assessment using the agent’s own project-relevant native memories and current project evidence to identify/research resources and propose decisions, without cleanup permission. New installations may need a fresh agent session before tools/rules load; never claim an already-open chat has adopted them.
 
-Follow session-end for project review/cleanup, hygienic-setup for setup effects, resources for requested inline tables, and memory-writer for lasting guidance. Reuse applicable context instead of repeated reads; list/read missing guidance as needed. Task decisions are not permanent memories. For requested resource-management edits follow [internal editing](memory-editing.md).
+Empty records do not prove the project clean. Status requests remain read-only; follow session-end for project review/cleanup, hygienic-setup for setup effects, resources for requested inline tables, and memory-writer for lasting guidance. Reuse applicable context instead of repeated reads; list/read missing guidance as needed. Task decisions are not permanent memories. For requested resource-management edits follow [internal editing](memory-editing.md).
 
 Change protections through `uncamp_set_protected_paths` only on user instruction, preserving unrelated protections. Forget notes by inspecting the exact path and moving it through checked Trash mechanics with exact approval. Forgetting history additionally requires approval for the returned revision directory; clearing all memory requires approval for the exact memory directory. Never expand scope. `uncamp_remove_project` disables wiring, preserving guidance and sessions.
 

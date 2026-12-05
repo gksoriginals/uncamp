@@ -2,7 +2,7 @@
 
 uncamp helps Claude Code, Codex and Cursor clean up after their work. The agent captures identities during work, then reconciles task resources and context before its final answer, researches gaps, plans the native lifecycle, performs authorized cleanup and verifies the result. Reusable procedures live in resource-named Markdown files; routine decisions and results stay in task state. User corrections refine future guidance. There are no hooks, daemon or separate app.
 
-**Version:** this workflow requires 0.5.0 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Earlier versions may have a narrower cleanup scope or older memory interface.
+**Version:** this workflow requires 0.6.0 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Earlier versions may have a narrower cleanup scope or older memory interface.
 
 If you are a coding agent and your user asked you to install this plugin, follow the steps below in order. Do the steps yourself; only stop to ask the user where noted.
 
@@ -35,7 +35,7 @@ This runs the same installer and copies the built runtime into the host integrat
 
 ### Published npm package
 
-Use this path for the published version after checking it is 0.5.0 or later for the workflow shown here.
+Use this path for the published version after checking it is 0.6.0 or later for the workflow shown here.
 
 Pick the line for the agent you are. Run it from any directory.
 
@@ -88,7 +88,7 @@ codex mcp list         # Codex: uncamp ... enabled
 cursor-agent mcp list  # Cursor: uncamp ... (~/.cursor/mcp.json)
 ```
 
-Then, in a new session running the 0.5.0 build, these 14 tools should be available. Hosts may prefix the names, for example `mcp__plugin_uncamp_uncamp__uncamp_note_resource`:
+Then, in a new session running the 0.6.0 build, these 14 tools should be available. Hosts may prefix the names, for example `mcp__plugin_uncamp_uncamp__uncamp_note_resource`:
 
 - Project: `uncamp_setup_project`, `uncamp_remove_project`, `uncamp_get_status`, `uncamp_set_protected_paths`
 - Memory: `uncamp_list_memory`, `uncamp_read_memory`, `uncamp_write_memory`
@@ -144,3 +144,5 @@ Ask “Show the project resource review” or “Change how this resource is man
 Occasional 🏕️ updates mark actual resource/memory activity, never coding or publishing uncamp. The temporary final footer reports a partial character-based MCP text estimate and marks the full trace-token total unavailable. It is not a bill or a count of all reasoning, progress, schemas, instructions or replayed context. Host support and measured coverage must not be invented.
 
 Context efficiency: resource registration returns identity without repeating memory catalogues. The agent reuses applicable task context and guidance, fetches missing or changed details, and reads historical summaries in pages (following continuation for complete coverage). Full historical evidence and revision lists are requested only when needed. Unchanged explanatory follow-ups do not trigger another sweep. Shared resource Markdown remains portable across agents; native memories already supplied are optional hints. The diagnostic footer uses an existing response, never an extra status call.
+
+At every task-end or explicit resource review, including first setup and reviews with existing records, the agent consults its own project-relevant native memories where supported and current project evidence, researches resource consumers and proposes what to do. Missing memory/provider access is reported as a coverage gap. Setup and status do not authorize cleanup. Closed tasks now remain in history with distinct successor IDs; the same chat can complete multiple tasks without losing earlier receipts. Start a fresh agent session after installing to load new tools and rules.

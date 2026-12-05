@@ -14,7 +14,7 @@ export type Resource = {
   decision?: Decision;
   result?: { status: "handled" | "unresolved"; evidence: string; at: string; trash_destination?: string };
 };
-export type Session = { resources: Resource[]; ended_at?: string };
+export type Session = { resources: Resource[]; ended_at?: string; next_session_id?: string };
 export function sessionId(id?: string) {
   const value = id || process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID;
   if (!value || !/^[a-zA-Z0-9_-]{1,120}$/.test(value))
@@ -32,6 +32,20 @@ export async function getSession(root: string, id: string): Promise<Session> {
   } catch (e: any) {
     if (e.code !== "ENOENT") throw e;
     return { resources: [] };
+  }
+}
+/** Resolve a conversation/task seed without changing historical records. */
+export async function activeSession(root: string, seed: string): Promise<string> {
+  let id = sessionId(seed);
+  const visited = new Set<string>();
+  for (;;) {
+    if (visited.has(id)) throw new SchemaError("cyclic task history; use a new session ID and report the gap");
+    visited.add(id);
+    const saved = await getSession(root, id);
+    if (!saved.ended_at) return id;
+    // Stable across reconnects and concurrent callers, including pre-successor records.
+    const successor = saved.next_session_id ?? createHash("sha256").update(JSON.stringify([root, id, saved.ended_at])).digest("hex").slice(0, 32);
+    id = sessionId(successor);
   }
 }
 /** Read-only historical summaries. The cursor binds to the complete current snapshot. */
@@ -101,16 +115,17 @@ async function update<T>(root: string, id: string, fn: (session: Session) => T |
   const file = await sessionFile(root, id);
   await statePath(root, "sessions", id + ".json.lock");
   return withFileLock(file, async () => {
-    const session = await getSession(root, id),
-      result = await fn(session);
-    await atomicWriteText(file, JSON.stringify(session, null, 2) + "\n");
+    const session = await getSession(root, id);
+    const before = JSON.stringify(session);
+    const result = await fn(session);
+    if (JSON.stringify(session) !== before) await atomicWriteText(file, JSON.stringify(session, null, 2) + "\n");
     return result;
   });
 }
 function resource(session: Session, id: string) {
   const row = session.resources.find((r) => r.id === id);
   if (!row) throw new SchemaError("resource was not noted in this session");
-  if (session.ended_at) throw new SchemaError("session is closed; note a new resource to reopen it");
+  if (session.ended_at) throw new SchemaError("task is closed; use the returned next_session_id for new work");
   return row;
 }
 export async function noteResource(
@@ -125,13 +140,9 @@ export async function noteResource(
     throw new SchemaError("resource is not a live process");
   if (!fact && !a.location?.trim())
     throw new SchemaError("a non-process resource needs an exact location or native identity");
+  id = await activeSession(root, id);
   const row = await update(root, id, (session) => {
-    // A completed task is not a perpetual obligation to keep its old processes alive.
-    // Only a successfully closed session can be replaced; unresolved tasks retain all resources.
-    if (session.ended_at) {
-      session.resources = [];
-      delete session.ended_at;
-    }
+    if (session.ended_at) throw new SchemaError("task closed concurrently; retry noting with the returned active task ID");
     const existing = session.resources.find((r) =>
       fact ? r.process && identityMatches(fact, r.process) : !r.process && r.location === a.location,
     );
@@ -240,6 +251,7 @@ function closedSummary(session: Session, id: string) {
   return {
     session_id: id,
     status: "closed",
+    ...(session.next_session_id ? { next_session_id: session.next_session_id } : {}),
     resources: session.resources.map((r) => ({
       id: r.id,
       name: r.name,
@@ -251,6 +263,7 @@ function closedSummary(session: Session, id: string) {
 export async function finishSession(root: string, id: string) {
   return update(root, id, (session) => {
     if (session.ended_at) return closedSummary(session, id);
+    if (!session.resources.length) return { session_id: id, status: "idle", resources: [] };
     const pending: string[] = [];
     for (const row of session.resources) {
       if (row.result?.status === "unresolved") {
@@ -280,6 +293,7 @@ export async function finishSession(root: string, id: string) {
         `Session not closed: ${pending.join("; ")}. Resolve or report the blocker; do not claim completion.`,
       );
     session.ended_at = new Date().toISOString();
+    session.next_session_id = randomUUID();
     return closedSummary(session, id);
   });
 }

@@ -9,6 +9,7 @@ import {
   recordDecision,
   reportCompletion,
   getSession,
+  activeSession,
   previousSessions,
   historicalResource,
   finishSession,
@@ -125,20 +126,60 @@ test("session identifiers cannot traverse or collide by sanitization", () => {
   assert.equal(sessionId("task_1-A"), "task_1-A");
 });
 
-test("reopening completed task state does not inherit old keeps; unfinished tasks retain every resource", async () => {
+test("closed task history is immutable; new work uses a successor and unfinished work stays active", async () => {
   const root = await temp();
   const old = (await noteResource(root, "reused", { name: "Old task", location: "native://old" })).resource;
-  await recordDecision(root, "reused", old.id, { action: "handle", basis: "done" });
-  await reportCompletion(root, "reused", old.id, "handled", "verified idle");
-  await finishSession(root, "reused");
+  await recordDecision(root, "reused", old.id, { action: "keep", basis: "User instruction", user_confirmation: "leave it running" });
+  await reportCompletion(root, "reused", old.id, "handled", "verified active");
+  const closed = await finishSession(root, "reused");
+  const file = path.join(root, ".uncamp/sessions/reused.json");
+  const before = await readFile(file, "utf8");
   const next = await noteResource(root, "reused", { name: "Next task", location: "native://next" });
-  assert.equal(next.session_id, "reused");
-  assert.deepEqual(
-    (await getSession(root, "reused")).resources.map((r) => r.id),
-    [next.resource.id],
-  );
+  assert.notEqual(next.session_id, "reused");
+  assert.equal(next.session_id, closed.next_session_id);
+  assert.equal(await activeSession(root, "reused"), next.session_id);
+  assert.deepEqual((await getSession(root, "reused")).resources.map(r => r.id), [old.id]);
+  assert.equal(next.resource.decision, undefined);
   await noteResource(root, "reused", { name: "Another resource", location: "native://another" });
-  assert.equal((await getSession(root, "reused")).resources.length, 2);
+  assert.equal((await getSession(root, next.session_id)).resources.length, 2);
+  await assert.rejects(recordDecision(root, "reused", old.id, { action: "handle", basis: "stale task" }), /closed/);
+  assert.equal(await readFile(file, "utf8"), before);
+  assert.equal((await finishSession(root, "reused")).next_session_id, closed.next_session_id);
+  const history = await previousSessions(root, next.session_id);
+  assert.equal(history.sessions[0].resources[0].decision!.user_confirmation, "leave it running");
+});
+
+test("legacy closed tasks resolve a stable successor without rewriting history; idle finish writes nothing", async () => {
+  const root = await temp();
+  const dir = path.join(root, ".uncamp/sessions");
+  await mkdir(dir, { recursive: true });
+  const file = path.join(dir, "legacy.json");
+  const text = JSON.stringify({ resources: [], ended_at: "2026-12-05T00:00:00Z" });
+  await writeFile(file, text);
+  const next = await activeSession(root, "legacy");
+  assert.notEqual(next, "legacy");
+  assert.equal(await activeSession(root, "legacy"), next);
+  assert.equal(await readFile(file, "utf8"), text);
+  assert.equal((await finishSession(root, next)).status, "idle");
+  await assert.rejects(readFile(path.join(dir, next + ".json")), /ENOENT/);
+  await writeFile(path.join(dir, "cycle.json"), JSON.stringify({resources:[], ended_at:"closed", next_session_id:"cycle"}));
+  await assert.rejects(activeSession(root, "cycle"), /cyclic/);
+  await writeFile(path.join(dir, "invalid.json"), JSON.stringify({resources:[], ended_at:"closed", next_session_id:"../outside"}));
+  await assert.rejects(activeSession(root, "invalid"), /session_id/);
+});
+
+test("concurrent new resources from a closed seed join one successor without losing history", async () => {
+  const root = await temp();
+  const old = (await noteResource(root, "chat", {name:"Earlier", location:"native://earlier"})).resource;
+  await recordDecision(root, "chat", old.id, {action:"handle", basis:"Documented lifecycle"});
+  await reportCompletion(root, "chat", old.id, "handled", "Native result verified");
+  const closed = await finishSession(root, "chat");
+  const before = await readFile(path.join(root, ".uncamp/sessions/chat.json"), "utf8");
+  const rows = await Promise.all(["one", "two"].map(name => noteResource(root, "chat", {name, location:`native://${name}`})));
+  assert.equal(rows[0].session_id, closed.next_session_id);
+  assert.equal(rows[1].session_id, closed.next_session_id);
+  assert.equal((await getSession(root, rows[0].session_id)).resources.length, 2);
+  assert.equal(await readFile(path.join(root, ".uncamp/sessions/chat.json"), "utf8"), before);
 });
 
 test("an exec-style command change is unresolved, never falsely reported as stopped", async (t) => {

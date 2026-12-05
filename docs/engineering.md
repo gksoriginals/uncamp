@@ -97,6 +97,8 @@ For CI-only verification, run `gh workflow run publish.yml --ref main`. Manual d
 
 ## Harness UI
 
-There is no custom frontend, MCP App, HTML resource or UI dependency. The `resources` skill requests an inline recorded-resource table through `uncamp_get_status`. The coding agent renders Markdown in its own response; ordinary coding does not automatically open or dump a table. `presentation.ts` handles temporary text counters, while the existing MCP server emits 🏕️ titles and opt-in progress notifications.
+There is no custom frontend, MCP App, HTML resource or UI dependency. The `resources` skill requests an inline recorded-resource table through `uncamp_get_status`. The coding agent renders Markdown in its own response; ordinary coding does not automatically open or dump a table. `presentation.ts` handles temporary text counters, while the existing MCP server emits plain tool titles and opt-in 🏕️ progress notifications.
 
 Presentation instructions live at `plugin/skills/uncamp/presentation.md`. Memory editing uses the harness's own internal file/artifact editor. `prepareMemoryEdit` snapshots a baseline through the existing memory lock/history paths before opening. It does not watch or intercept direct editor saves; agent writes still use the existing hash and revision checks. No external editor, permanent telemetry or token cap is added.
+
+Closed session records carry a successor task ID. The MCP connection caches lookup positions, while persisted successor links allow reconnects to follow a conversation seed without overwriting history or maintaining a separate registry. Explicit closed-task mutations fail. No-data completion is idle and does not create history. First setup uses the skill’s native-memory/project-discovery assessment handoff; current chats may need restarting to load new rules/tools.
