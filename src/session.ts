@@ -85,7 +85,7 @@ export async function noteResource(
     session_id: id,
     resource: row,
     memory: await listMemory(root),
-    next: "Read relevant notes with uncamp_read_memory before deciding; check their scope and current evidence. No note match is assumed.",
+    next: "Identity noted. Leave the decision pending and continue the task. Before the final answer, reconcile task history and current context with uncamp_get_status, refresh the catalogue with uncamp_list_memory, read relevant notes and decide. Investigate earlier when the task or safety requires it. No note match is assumed.",
   };
 }
 export async function recordDecision(
@@ -131,8 +131,8 @@ export async function reportCompletion(
   if (!evidence.trim()) throw new SchemaError("report current verification evidence");
   return update(root, id, (session) => {
     const row = resource(session, resourceId);
-    if (!row.decision) throw new SchemaError("record the decision first");
-    if (status === "handled" && row.process) {
+    if (status === "handled" && !row.decision) throw new SchemaError("record the decision first");
+    if (status === "handled" && row.process && row.decision) {
       const state = processState(row.process);
       if (state === "changed" || (row.decision.action === "keep" ? state !== "running" : state === "running"))
         throw new SchemaError("live process state does not match the decision or its identity changed");
@@ -194,12 +194,12 @@ export async function finishSession(root: string, id: string) {
     if (session.ended_at) return closedSummary(session, id);
     const pending: string[] = [];
     for (const row of session.resources) {
-      if (!row.decision) {
-        pending.push(`${row.name}: decision missing`);
-        continue;
-      }
       if (row.result?.status === "unresolved") {
         pending.push(`${row.name}: unresolved`);
+        continue;
+      }
+      if (!row.decision) {
+        pending.push(`${row.name}: decision missing`);
         continue;
       }
       if (row.process) {

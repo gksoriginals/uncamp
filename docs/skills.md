@@ -4,8 +4,8 @@ Four portable Agent Skills share plain Markdown guidance and one set of safety r
 
 | Skill | What it does |
 | --- | --- |
-| `uncamp-session-end/` | When work starts something that keeps running or holding resources: note it, decide its end-of-task outcome from project memory or investigation, record the decision, follow it before replying, and update memory when the user corrects it. Never assume a keep. |
-| `uncamp-hygienic-setup/` | Before setup, builds and installs: read project memory, research unfamiliar resources from principles, prefer cheaper repeatable setup, record reusable decisions. |
+| `uncamp-session-end/` | When work starts something that keeps running or holding resources: note its identity and continue working. Before replying, reconcile task history and resources, use current task context and relevant memory, decide, act and verify. Save reusable learning and lasting corrections. Never assume a keep. |
+| `uncamp-hygienic-setup/` | Before setup, builds and installs: consult memory and investigate when it affects the task or safety; prefer cheaper repeatable setup. Defer routine cleanup research to task end. |
 | `uncamp-memory-writer/` | How to read, write and revise reusable plain Markdown guidance, preserving user confirmations and conditions in prose. |
 | `uncamp/` | Project setup, viewing memory, clearing project memory, removing uncamp from a project. |
 

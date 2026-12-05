@@ -1,6 +1,6 @@
 # Current local smoke
 
-Run `python3 evals/e2e/smoke.py` after building to exercise this checkout in an isolated Claude Code instance. It loads a copied local plugin pinned to this build, disables hooks, records transcripts and scores exact resource state. This is a small smoke, not a multi-host release-gate result. The broader runner below uses the installed build and the current Markdown/session interface.
+Run `python3 evals/e2e/smoke.py` after building to exercise this checkout in an isolated Claude Code instance. It loads a copied local plugin pinned to this build, disables hooks, records transcripts and scores exact resource state. It also checks deferred decision order, seeded missed registration at a resume boundary, and unresolved task context. The evaluator removes inherited host session identifiers so its agents cannot accidentally share the parent chat identity. The smoke continues through failures to collect diagnostic evidence, but exits unsuccessfully unless every case passes. This is a small smoke, not a multi-host release-gate result. The broader runner below uses the installed build and the current Markdown/session interface.
 
 # uncamp end-to-end suite
 

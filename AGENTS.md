@@ -8,7 +8,7 @@ uncamp helps coding agents leave the Mac the way they found it: workloads, store
 
 ## Priorities
 
-1. The skills come first: hygienic setup, session-end, and the memory writer. When the agent first meets a resource it decides what should happen to it once the work is done, from per-project memory or its own investigation, records the task decision in session state, saves reusable guidance in plain Markdown, and follows the decision before its final answer. Retiring anything on disk requires explicit user approval for the exact path. Files go to Trash after protected-path and fingerprint checks.
+1. The skills come first: hygienic setup, session-end, and the memory writer. When the task creates a persistent resource, note its identity immediately and continue working. Before the final answer, reconcile task-created resources and current task context, consult relevant memory, investigate gaps, decide, act and verify. Routine decisions and cleanup may wait until task end; investigate earlier when the task or safety requires it. Task decisions stay in session state; reusable guidance belongs in plain Markdown. Retiring anything on disk requires explicit user approval for the exact path. Files go to Trash after protected-path and fingerprint checks.
 2. `npx uncamp install` (or `node dist/cli.js install`) installs for the whole agent, with a per-project opt-out. The harness presents everything. uncamp's context cost is measured by the eval runner; there is no token cap.
 
 ## Safety rules (non-negotiable)
@@ -44,5 +44,5 @@ Canonical sources: `plugin/skills/`, `rules/project-rule.md`, `src/`. Plugin man
 - Batch your fixes: finish all the changes, push once, and run CI once.
 
 <!-- uncamp-rule:start v=2.0 -->
-If your work starts something that keeps running or keeps holding CPU, memory, or disk after its command (for example a server or preview, even for a quick check), note it with uncamp MCP right after launch, decide and record with uncamp what should happen to it when the work is done, and follow the uncamp-session-end skill before your final answer, including for side steps. Never assume a keep.
+If your work starts something that keeps running or keeps holding CPU, memory, or disk after its command (for example a server or preview, even for a quick check), note its exact identity with uncamp MCP right after launch and continue the task; routine decisions and cleanup can wait; before your final answer, follow the uncamp-session-end skill: use uncamp_get_status to reconcile task-created resources with task history and current context, consult relevant memory, decide, act and verify, including for side steps. Never assume a keep.
 <!-- uncamp-rule:end -->

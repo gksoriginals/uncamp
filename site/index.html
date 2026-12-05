@@ -112,7 +112,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
         <button class="copy" type="button" id="copy" aria-label="Copy install command">Copy</button>
       </div>
       <p class="cta-note">Needs Node.js 22+ on macOS. <code>--dry-run</code> previews, <code>--host cursor</code> picks one agent.</p>
-      <p class="note"><strong>0.3.0 source preview:</strong> the Markdown-memory workflow shown here is not yet on npm (currently 0.2.1). <a href="#install">Install from source</a> to use it.</p>
+      <p class="note">The workflow shown here requires <strong>uncamp 0.3.0 or later</strong>. Check <code>npm view uncamp version</code>; <a href="#install">build from source</a> if that release is not available yet.</p>
       <div class="agentbox">
         <strong>Or let your agent do it.</strong>
         <p>Paste this page's URL into Claude Code, Codex or Cursor and say <em>“install this plugin”</em>.</p>
@@ -121,14 +121,14 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
 
     <section id="how">
       <h2>How it works</h2>
-      <p class="lede">Cleanup is the job. The agent investigates each resource, chooses its lifecycle from project evidence and relevant memory, then follows that plan before it finishes.</p>
+      <p class="lede">Track during work; clean up when the task ends. Before its final answer, the agent reconciles what happened, checks relevant memory, and decides how to handle what the task left behind.</p>
       <div class="grid">
-        <div class="card"><span class="step">01</span><h3>Track</h3><p>The agent notes the resources its task creates, with their exact identities. Pre-existing resources stay outside the task unless you direct a change.</p></div>
-        <div class="card"><span class="step">02</span><h3>Research</h3><p>It checks what each resource is for, what depends on it, and how the project handles it. Saved guidance is checked against current evidence.</p></div>
-        <div class="card"><span class="step">03</span><h3>Plan</h3><p>It records what should happen when the task ends, using the project's native lifecycle. Repeatable procedures become readable Markdown notes.</p></div>
+        <div class="card"><span class="step">01</span><h3>Track</h3><p>The agent captures exact identities as it creates resources, then continues your task. Routine cleanup decisions can wait. Pre-existing resources stay outside the task unless you direct a change.</p></div>
+        <div class="card"><span class="step">02</span><h3>Reconcile</h3><p>At task end, it reviews its work for missed resources and changed dependencies or instructions. It reads relevant memory and investigates gaps.</p></div>
+        <div class="card"><span class="step">03</span><h3>Plan</h3><p>It decides from the whole task's context and current evidence, using the project's native lifecycle. Repeatable procedures become readable Markdown notes.</p></div>
         <div class="card"><span class="step">04</span><h3>Clean up and verify</h3><p>It performs the planned cleanup and checks the result. Files need your approval for the exact path before going to Trash. Uncertain resources stay untouched.</p></div>
       </div>
-      <p class="note">The agent forms the plan from its research; you do not have to prescribe every cleanup. If you disagree, tell it what to change. It follows your correction and updates the guidance when it applies to future tasks.</p>
+      <p class="note">The agent investigates earlier when it affects the task or safety. It forms the cleanup plan from its research and what happened during the task; you do not have to prescribe every cleanup. If you disagree, tell it what to change. It follows your correction and updates the guidance when it applies to future tasks.</p>
     </section>
 
     <section id="example">
@@ -156,7 +156,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
         </div>
       </div>
       <h3 style="margin:2rem 0 .4rem">What the memory looks like</h3>
-      <p class="lede">Reusable guidance lives in resource-named files under <code>.uncamp/memory/</code>: a resource title, situation headings, and recommendations in natural language. Sources and conditions appear where they matter. A one-off task decision and its verified result stay in session state.</p>
+      <p class="lede">Reusable guidance lives in resource-named files under <code>.uncamp/memory/</code>: a resource title, situation headings, and recommendations in natural language. A short description identifies the resource; sources and conditions appear where they matter. The agent uses filenames and situation headings to find relevant notes, then checks applicability. A one-off task decision and its verified result stay in session state.</p>
       <figure class="memfile">
         <figcaption><span class="path">.uncamp/memory/</span>ios-simulator.md</figcaption>
         <pre><code># iOS Simulator
@@ -205,15 +205,15 @@ Recheck that it still serves that role.</code></pre>
 
     <section id="install">
       <h2>Install</h2>
-      <p class="lede">Use the source build for the 0.3.0 Markdown-memory workflow shown here, or install the published npm package. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
+      <p class="lede">Install a published version of 0.3.0 or later for this workflow, or build the latest source. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
       <h3>From source — 0.3.0</h3>
 <pre><code>git clone https://github.com/gksoriginals/uncamp.git
 cd uncamp
 npm ci
 npm run build
 node dist/cli.js install --host claude      # or codex, cursor</code></pre>
-      <h3>Published npm package — 0.2.1</h3>
-      <p class="note">The published package has the earlier memory interface. Use the source build above for the Markdown notes shown here.</p>
+      <h3>Published npm package</h3>
+      <p class="note">Check <code>npm view uncamp version</code> for the current release. Versions earlier than 0.3.0 have the older memory interface.</p>
 <pre><code>npx uncamp install                          # every agent it finds
 npx uncamp install --host claude,codex      # or choose
 npx uncamp install --dry-run                # preview, change nothing

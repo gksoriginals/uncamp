@@ -14,7 +14,7 @@ This applies to service `db` in this project's `compose.yaml`.
 Recheck that it still serves that role.
 ```
 
-Use multiple situation headings when needed. Write important scope, conditions, sources and procedures naturally; do not manufacture metadata. A routine task decision is session state, not automatically a reusable note.
+Include a short natural-language description identifying the resource. Use descriptive filenames to distinguish similar resources and multiple situation headings when needed. Filename matching is a clue, not an identity check; no separate index or embedding store is required. Write important scope, conditions, sources and procedures naturally; do not manufacture metadata. A routine task decision is session state, not automatically a reusable note.
 
 `uncamp_list_memory` returns filenames, titles and situation headings. The agent selects and reads relevant notes using `uncamp_read_memory`, then verifies current identity and conditions. `uncamp_note_resource` returns the same catalogue to make saved guidance discoverable without heuristic matching.
 

@@ -55,10 +55,11 @@ There is no global project index, persistent standing approval store, heuristic 
 
 ## Task flow
 
-1. Note a task-created resource through `uncamp_note_resource`; read the returned memory catalogue and fetch relevant Markdown notes.
-2. Judge current identity, conditions and consumers. Record the task decision; write reusable guidance only when warranted.
-3. Perform native lifecycle actions and report verification evidence. Identity-checked stops and approved Trash moves save their results automatically.
-4. Finish only after resources are resolved; missing evidence or contradictory live state blocks successful closure.
+1. Capture each persistent task-created resource's identity through `uncamp_note_resource` and continue the task. Routine decisions may remain pending.
+2. Before the final answer, reconcile task commands, actions and changes with `uncamp_get_status`. Note missed resources only from exact evidence; do not sweep unrelated resources.
+3. Use the whole task's context, including changed consumers and user instructions. Refresh `uncamp_list_memory`, read relevant situations, investigate gaps and record or revise decisions. Investigate earlier only when the task or safety requires it.
+4. Perform native lifecycle actions and report verification evidence. Identity-checked stops and approved Trash moves save their results automatically. An unresolved report needs no invented decision.
+5. Finish only after resources are resolved; missing evidence or contradictory live state blocks successful closure. Save reusable findings and lasting preferences as Markdown, not routine task decisions. Closure covers noted resources, not proof of exhaustive discovery; abrupt termination can prevent reconciliation.
 
 Safety mechanics remain in `trash.ts` and `workloads.ts`; atomic writes, locks, state-path checks and redaction are in `core.ts`. See [MCP](mcp-interface.md), [memory](item-memory.md) and [completion](cleanup-records.md).
 

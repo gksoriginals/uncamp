@@ -1,8 +1,8 @@
 # Install uncamp
 
-uncamp helps Claude Code, Codex and Cursor clean up after their work. The agent researches each resource, plans its native lifecycle, performs authorized cleanup and verifies the result. Reusable procedures live in resource-named Markdown files; routine decisions and results stay in task state. User corrections refine future guidance. There are no hooks, daemon or separate app.
+uncamp helps Claude Code, Codex and Cursor clean up after their work. The agent captures identities during work, then reconciles task resources and context before its final answer, researches gaps, plans the native lifecycle, performs authorized cleanup and verifies the result. Reusable procedures live in resource-named Markdown files; routine decisions and results stay in task state. User corrections refine future guidance. There are no hooks, daemon or separate app.
 
-**Version:** this guide describes the 0.3.0 source. npm currently publishes 0.2.1 with the earlier memory interface. Use [source installation](#source-install) for the Markdown-memory workflow; do not expect the new tools from an older package.
+**Version:** this workflow requires 0.3.0 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Older packages use the earlier memory interface.
 
 If you are a coding agent and your user asked you to install this plugin, follow the steps below in order. Do the steps yourself; only stop to ask the user where noted.
 
@@ -21,7 +21,7 @@ It must print `v22` or higher. If it does not, tell the user to install Node.js 
 
 ### Source install
 
-For the 0.3.0 workflow described here, build a source checkout. Choose a checkout location outside the user's working project; use an existing uncamp checkout if one is already available rather than overwriting it.
+To use the latest source, build a checkout. Choose a checkout location outside the user's working project; use an existing uncamp checkout if one is already available rather than overwriting it.
 
 ```sh
 git clone https://github.com/gksoriginals/uncamp.git
@@ -35,7 +35,7 @@ This runs the same installer and copies the built runtime into the host integrat
 
 ### Published npm package
 
-Use this path when the user wants the published version. Until 0.3.0 is published, it has the earlier memory/tool interface rather than the one illustrated on the site.
+Use this path for the published version after checking it is 0.3.0 or later for the workflow shown here.
 
 Pick the line for the agent you are. Run it from any directory.
 
@@ -104,7 +104,7 @@ If the tools are missing, run the install again, start a new session, and check 
 In a project (a git repository), ask:
 
 1. "Set up uncamp for this project." (In Codex you can also say `$uncamp setup`.) The agent calls `uncamp_setup_project` for the project root and your host.
-2. "Start the dev server and give me the URL." The agent notes it with `uncamp_note_resource`, reads relevant guidance, researches current consumers and records a task-end decision with `uncamp_record_decision`. Before finishing, it uses the project's native lifecycle or `uncamp_stop_workload` and verifies completion, unless you explicitly asked to keep it afterwards or a confirmed preference covers it.
+2. "Start the dev server and give me the URL." The agent captures its identity with `uncamp_note_resource` and continues your task. Before finishing, it reconciles task history with `uncamp_get_status`, accounts for changed consumers and instructions, reads relevant guidance, investigates gaps and records a decision with `uncamp_record_decision`. Then it uses the project's native lifecycle or `uncamp_stop_workload` and verifies completion, unless you explicitly asked to keep it afterwards or a confirmed preference covers it.
 3. "What does uncamp remember?" The agent lists and reads the project's Markdown notes. A routine server start does not automatically create a permanent preference. Say "always leave the preview running in this project" to give a lasting correction; the agent updates the relevant note with your words.
 
 ## Guidance and safety

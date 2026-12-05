@@ -154,3 +154,31 @@ test("an exec-style command change is unresolved, never falsely reported as stop
   await assert.rejects(reportCompletion(root, "s", row.id, "handled", "assume stopped"), /identity changed/);
   await assert.rejects(finishSession(root, "s"), /unresolved/);
 });
+
+test("pending resources survive task work; reconciliation can add misses and revise decisions from task context", async () => {
+  const root = await temp();
+  const first = (await noteResource(root, "task", { name: "Initially noted", location: "native://first" })).resource;
+  assert.equal((await getSession(root, "task")).resources[0].decision, undefined);
+  await recordDecision(root, "task", first.id, { action: "keep", basis: "Initial user instruction", user_confirmation: "leave it running after this task" });
+  await reportCompletion(root, "task", first.id, "handled", "Native status confirmed active");
+  const missed = (await noteResource(root, "task", { name: "Recovered from task history", location: "native://missed" })).resource;
+  await assert.rejects(finishSession(root, "task"), /decision missing/);
+  await recordDecision(root, "task", first.id, { action: "handle", basis: "User changed instruction during task; new consumer finished; native teardown now applies" });
+  assert.equal((await getSession(root, "task")).resources[0].result, undefined);
+  await assert.rejects(finishSession(root, "task"), /completion evidence/);
+  for (const row of [first, missed]) {
+    if (row.id === missed.id) await recordDecision(root, "task", row.id, { action: "handle", basis: "Task history established exact ownership and documented lifecycle" });
+    await reportCompletion(root, "task", row.id, "handled", "Native teardown verified idle");
+  }
+  assert.equal((await finishSession(root, "task")).status, "closed");
+  assert.deepEqual((await listMemory(root)).notes, []);
+});
+
+test("uncertain lifecycle can be reported without inventing a decision; handled still needs one", async () => {
+  const root = await temp();
+  const row = (await noteResource(root, "task", { name: "Uncertain consumer", location: "native://uncertain" })).resource;
+  await reportCompletion(root, "task", row.id, "unresolved", "Task context revealed another consumer; no lifecycle action established, left untouched");
+  assert.equal((await getSession(root, "task")).resources[0].decision, undefined);
+  await assert.rejects(finishSession(root, "task"), /unresolved/);
+  await assert.rejects(reportCompletion(root, "task", row.id, "handled", "pretend done"), /decision first/);
+});

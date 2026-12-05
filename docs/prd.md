@@ -1,6 +1,6 @@
-# uncamp PRD v4
+# uncamp PRD v5
 
-**Owner:** Gopi · **Date:** 5 December 2026 (IST) · **Status:** User-approved plugin simplification. See [implementation plan](simplification-plan.md).
+**Owner:** Gopi · **Date:** 5 December 2026 (IST) · **Status:** User-approved deferred task-end cleanup. See [workflow plan](task-end-plan.md) and the preceding [simplification plan](simplification-plan.md).
 
 ## Problem and goal
 
@@ -10,11 +10,15 @@ Coding-agent work leaves workloads running, artifacts on disk and setup changes 
 
 The harness identifies resources, researches consumers and native lifecycle procedures, judges which guidance applies and performs authorized project actions. uncamp provides memory, compact task state, identity-checked process stops, safe Trash moves and installation plumbing. It does not choose lifecycle actions, execute commands from memory or infer resource identity from kinds, ports or command hashes. Port-to-PID lookup is an optional mechanical convenience, never a cross-session identity match.
 
-At first contact with a resource the task starts or is explicitly directed to change, the agent notes it and decides its task-end lifecycle from relevant memory or investigation. Noting returns the complete memory catalogue with titles and situation headings so saved guidance is discoverable. The agent reads relevant notes and rechecks current identity, scope and conditions. Task decisions stay in the session; lasting preferences and reusable learning go into guidance.
+Immediately after starting or creating a persistent resource, the agent captures its exact identity and continues the task. Decisions may remain pending during work; routine investigation and cleanup wait until task end. Investigate earlier when it affects the task or safety. Noting returns the memory catalogue as a discoverability aid, not a demand for immediate lookup.
+
+Before the final answer, the agent reconciles commands, tool actions and project changes with its session inventory, noting missed task-created resources from exact current evidence. It considers why each resource was created, its actual use, changed consumers or dependencies and all user instructions during the task. It refreshes the catalogue, reads relevant guidance and rechecks identity, scope and conditions before deciding, acting and verifying. Earlier decisions may change with task context. No project-wide or whole-Mac sweep; memories do not define the inventory. Uncertain ownership means no action and an unresolved report, without a fabricated decision.
+
+Task history remains in the harness, not a duplicated transcript or event log. Task decisions stay in the session; lasting preferences and reusable learning go into guidance. Without hooks, closure can check only noted resources; discovery and final reconciliation depend on the agent and cannot run after abrupt termination.
 
 ## Readable project memory
 
-One resource-named file such as `.uncamp/memory/postgres.md` contains a resource title and situation headings followed by natural-language recommendations. Multiple situations may coexist. Necessary scope, conditions, sources, native procedures and user confirmation belong in the prose. No YAML frontmatter, event IDs, claim labels, harness/session attribution or mandatory empty fields.
+One resource-named file such as `.uncamp/memory/postgres.md` contains a descriptive resource title, a short description identifying the resource, and situation headings followed by natural-language recommendations. Multiple situations may coexist. Necessary scope, conditions, sources, native procedures and user confirmation belong in the prose. No YAML frontmatter, event IDs, claim labels, harness/session attribution or mandatory empty fields.
 
 Writes use content-hash optimistic concurrency and atomic replacement. Creation cannot overwrite an existing filename. Stale edits require reconciliation. Changed notes preserve previous text under `memory/.history/<name>/<content-hash>.md`; unchanged writes create no revision. No event graph or global index. Secrets are redacted before persistence.
 

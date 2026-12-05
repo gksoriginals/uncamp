@@ -129,6 +129,15 @@ class MCPServerTests(unittest.TestCase):
         self.refuses("uncamp_finish_session")
         self.ok("uncamp_report_completion", resource_id=row, status="handled", evidence="Consumer ended; native tool verified exact resource idle")
         self.ok("uncamp_finish_session")
+    def test_unresolved_without_decision_is_visible_and_cannot_close(self):
+        row = self.ok("uncamp_note_resource", name="Uncertain", location="native://uncertain")["resource"]["id"]
+        self.ok("uncamp_report_completion", resource_id=row, status="unresolved", evidence="Another consumer found during the task; lifecycle not established")
+        state = self.ok("uncamp_get_status")
+        self.assertNotIn("decision", state["resources"][0])
+        self.assertEqual(state["resources"][0]["result"]["status"], "unresolved")
+        self.refuses("uncamp_finish_session")
+        self.refuses("uncamp_report_completion", resource_id=row, status="handled", evidence="No decision")
+
     def test_exact_approval_fingerprint_tracked_protected_and_trash_receipt(self):
         target = self.root / "output.txt"; target.write_text("output")
         inspect = self.ok("uncamp_inspect_path", path="output.txt")

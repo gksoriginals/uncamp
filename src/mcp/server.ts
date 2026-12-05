@@ -145,7 +145,7 @@ export function createServer() {
   );
   tool(
     "uncamp_note_resource",
-    "Note something this task started or created; returns the memory catalogue for the agent to check",
+    "Capture this task-created resource identity immediately; decisions may wait until task-end reconciliation. Returns the memory catalogue.",
     {
       ...session,
       name: z.string().min(1),
@@ -163,7 +163,7 @@ export function createServer() {
   );
   tool(
     "uncamp_record_decision",
-    "Record this resource's task-end action. Keep needs the user's explicit words. Does not write reusable memory.",
+    "Record or revise this resource's task-end action using current task context and relevant guidance. Keep needs the user's explicit words. Does not write reusable memory.",
     {
       ...resource,
       action: z.enum(["stop", "keep", "handle"]),
@@ -182,13 +182,13 @@ export function createServer() {
       return {
         resource_id: row.id,
         decision: row.decision,
-        next: "If this instruction applies to future tasks, save or revise a Markdown note with uncamp_write_memory before finishing. Session decisions do not create permanent memory.",
+        next: "Perform and verify the action, then call uncamp_finish_session after every resource is resolved, including keeps. If this instruction applies to future tasks, save or revise its Markdown note before finishing; session decisions do not create permanent memory.",
       };
     },
   );
   tool(
     "uncamp_report_completion",
-    "Report verification of a native action or an unresolved blocker. uncamp rechecks noted process state.",
+    "Report verification of a native action or an unresolved blocker. Unresolved needs no decision; handled requires one. uncamp rechecks noted process state.",
     { ...resource, status: z.enum(["handled", "unresolved"]), evidence: z.string().min(1) },
     async (a) => {
       const row = await reportCompletion(
@@ -198,7 +198,11 @@ export function createServer() {
         a.status,
         a.evidence,
       );
-      return { resource_id: row.id, result: row.result };
+      return {
+        resource_id: row.id,
+        result: row.result,
+        next: "After every resource is resolved, call uncamp_finish_session before your final answer, including for keeps. Unresolved resources block closure; report blockers without claiming success.",
+      };
     },
   );
   tool(
@@ -207,7 +211,11 @@ export function createServer() {
     { ...resource, grace_seconds: z.number().min(0).max(30).default(5) },
     async (a) => {
       const row = await stopNoted(await configuredProject(a.project_path), taskId(a), a.resource_id, a.grace_seconds);
-      return { resource_id: row.id, result: row.result };
+      return {
+        resource_id: row.id,
+        result: row.result,
+        next: "After every resource is resolved, call uncamp_finish_session before your final answer, including for keeps. Unresolved resources block closure; report blockers without claiming success.",
+      };
     },
   );
   tool(
