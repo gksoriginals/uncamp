@@ -127,5 +127,3 @@ Further reading: [engineering guide](docs/engineering.md), [abstraction audit](d
 ## License
 
 [MIT](LICENSE)
-
-At every task-end or explicit resource review, including first setup and reviews with existing records, the agent consults its own project-relevant native memories where supported and current project evidence, researches resource consumers and proposes what to do. Missing memory/provider access is reported as a coverage gap. Setup and status do not authorize cleanup. Closed tasks now remain in history with distinct successor IDs; the same chat can complete multiple tasks without losing earlier receipts. Start a fresh agent session after installing to load new tools and rules.
