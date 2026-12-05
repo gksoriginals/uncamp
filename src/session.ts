@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { atomicWriteText, SchemaError, statePath, withFileLock, redactText } from "./core.js";
 import { processFact, identityMatches, stopProcess, listeningPid, type ProcessFact } from "./workloads.js";
@@ -26,12 +26,54 @@ async function sessionFile(root: string, id: string) {
 export async function getSession(root: string, id: string): Promise<Session> {
   try {
     const data = JSON.parse(await readFile(await sessionFile(root, id), "utf8"));
-    if (!Array.isArray(data.resources)) throw new SchemaError("unsupported session file; use a new task session ID");
+    if (!data || !Array.isArray(data.resources)) throw new SchemaError("unsupported session file; use a new task session ID");
     return data;
   } catch (e: any) {
     if (e.code !== "ENOENT") throw e;
     return { resources: [] };
   }
+}
+/** Historical discovery only: never mutate another task or infer a current lifecycle. */
+export async function previousSessions(root: string, currentId: string) {
+  const dir = await statePath(root, "sessions");
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (e: any) {
+    if (e.code === "ENOENT") return { sessions: [], unsupported_files: [] };
+    throw e;
+  }
+  const sessions: ({ session_id: string } & Session)[] = [],
+    unsupported_files: string[] = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.name.endsWith(".json") || entry.name === currentId + ".json") continue;
+    // Validate even non-files: redirected state must fail closed, not be followed.
+    await statePath(root, "sessions", entry.name);
+    const id = entry.name.slice(0, -5);
+    if (!entry.isFile() || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) {
+      unsupported_files.push(entry.name);
+      continue;
+    }
+    try {
+      const session = await getSession(root, id);
+      if (!session.resources.every(r =>
+        r && typeof r.id === "string" && typeof r.name === "string" && typeof r.location === "string",
+      )) {
+        unsupported_files.push(entry.name);
+        continue;
+      }
+      sessions.push({
+        session_id: id,
+        resources: session.resources,
+        ...(session.ended_at ? { ended_at: session.ended_at } : {}),
+      });
+    } catch (e) {
+      if (e instanceof SyntaxError || (e instanceof SchemaError && e.message.startsWith("unsupported session file")))
+        unsupported_files.push(entry.name);
+      else throw e;
+    }
+  }
+  return { sessions, unsupported_files };
 }
 async function update<T>(root: string, id: string, fn: (session: Session) => T | Promise<T>) {
   const file = await sessionFile(root, id);
@@ -85,7 +127,7 @@ export async function noteResource(
     session_id: id,
     resource: row,
     memory: await listMemory(root),
-    next: "Identity noted. Leave the decision pending and continue the task. Before the final answer, reconcile task history and current context with uncamp_get_status, refresh the catalogue with uncamp_list_memory, read relevant notes and decide. Investigate earlier when the task or safety requires it. No note match is assumed.",
+    next: "Identity noted. Leave the decision pending and continue the task. Before the final answer, review task context and project leftovers with uncamp_get_status (include_previous_sessions: true), refresh the catalogue with uncamp_list_memory, read relevant notes and decide. Investigate earlier when the task or safety requires it. No note match is assumed.",
   };
 }
 export async function recordDecision(

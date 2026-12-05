@@ -56,7 +56,7 @@ There is no global project index, persistent standing approval store, heuristic 
 ## Task flow
 
 1. Capture each persistent task-created resource's identity through `uncamp_note_resource` and continue the task. Routine decisions may remain pending.
-2. Before the final answer, reconcile task commands, actions and changes with `uncamp_get_status`. Note missed resources only from exact evidence; do not sweep unrelated resources.
+2. Before the final answer, reconcile task context and project leftovers with `uncamp_get_status` (`include_previous_sessions: true`), project configuration and scoped native inventories. Include earlier sessions, other agents and manual work. Note current identities, never replay history; leave unrelated resources alone.
 3. Use the whole task's context, including changed consumers and user instructions. Refresh `uncamp_list_memory`, read relevant situations, investigate gaps and record or revise decisions. Investigate earlier only when the task or safety requires it.
 4. Perform native lifecycle actions and report verification evidence. Identity-checked stops and approved Trash moves save their results automatically. An unresolved report needs no invented decision.
 5. Finish only after resources are resolved; missing evidence or contradictory live state blocks successful closure. Save reusable findings and lasting preferences as Markdown, not routine task decisions. Closure covers noted resources, not proof of exhaustive discovery; abrupt termination can prevent reconciliation.

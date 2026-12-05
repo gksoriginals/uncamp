@@ -1,10 +1,10 @@
-# uncamp PRD v5
+# uncamp PRD v6
 
-**Owner:** Gopi · **Date:** 5 December 2026 (IST) · **Status:** User-approved deferred task-end cleanup. See [workflow plan](task-end-plan.md) and the preceding [simplification plan](simplification-plan.md).
+**Owner:** Gopi · **Date:** 5 December 2026 (IST) · **Status:** User-approved project resource cleanup. See [project cleanup plan](project-cleanup-plan.md). See [workflow plan](task-end-plan.md) and the preceding [simplification plan](simplification-plan.md).
 
 ## Problem and goal
 
-Coding-agent work leaves workloads running, artifacts on disk and setup changes without an explicit lifecycle decision. uncamp helps the agent research each resource, plan its lifecycle and clean up what the task leaves behind, verifying the result before it finishes. User corrections refine that researched plan and future guidance; they are not a prerequisite for investigation or proposing cleanup. It is a harness plugin: four skills, one agent rule, a small stdio MCP server and the harness's chat. No hooks, daemon, native app, system monitor or whole-Mac cleaner.
+Coding-agent work leaves workloads running, artifacts on disk and setup changes without an explicit lifecycle decision. uncamp helps the agent research each resource, plan its lifecycle and clean up project resources no longer needed, including older leftovers, verifying the result before it finishes. User corrections refine that researched plan and future guidance; they are not a prerequisite for investigation or proposing cleanup. It is a harness plugin: four skills, one agent rule, a small stdio MCP server and the harness's chat. No hooks, daemon, native app, system monitor or whole-Mac cleaner.
 
 ## Responsibilities
 
@@ -12,7 +12,11 @@ The harness identifies resources, researches consumers and native lifecycle proc
 
 Immediately after starting or creating a persistent resource, the agent captures its exact identity and continues the task. Decisions may remain pending during work; routine investigation and cleanup wait until task end. Investigate earlier when it affects the task or safety. Noting returns the memory catalogue as a discoverability aid, not a demand for immediate lookup.
 
-Before the final answer, the agent reconciles commands, tool actions and project changes with its session inventory, noting missed task-created resources from exact current evidence. It considers why each resource was created, its actual use, changed consumers or dependencies and all user instructions during the task. It refreshes the catalogue, reads relevant guidance and rechecks identity, scope and conditions before deciding, acting and verifying. Earlier decisions may change with task context. No project-wide or whole-Mac sweep; memories do not define the inventory. Uncertain ownership means no action and an unresolved report, without a fabricated decision.
+Before the final answer, the agent reconciles commands, tool actions and project changes with its session inventory, noting missed task-created resources from exact current evidence. It considers why each resource was created, its actual use, changed consumers or dependencies and all user instructions during the task. It refreshes the catalogue, reads relevant guidance and rechecks identity, scope and conditions before deciding, acting and verifying. Earlier decisions may change with task context. Also review project leftovers using project configuration, documentation, scoped native inventories and optional previous-session hints from `uncamp_get_status` (`include_previous_sessions: true`). This includes resources created in earlier sessions, other agents and manual work, whether or not uncamp tracked them. No whole-Mac sweep; memories and records do not define the inventory. Uncertain ownership means no action and an unresolved report, without a fabricated decision.
+
+An explicit request to analyze or clean project resources triggers the same project review even if this task starts nothing. Assessment-only scope permits research and proposals, not execution. A general cleanup request permits supported project-native non-disk actions, not arbitrary disk retirement or overriding explicit keeps. Absence of a keep instruction calls for investigation; it is not proof of disuse. Establish exact current identity, project relationship, consumers, pending work, recreation/data-loss risk and native lifecycle before acting. Active/shared/uncertain resources and project deliverables or user data without retirement approval remain untouched. Applicable explicit keeps from current instructions, confirmed guidance or previous records are honored unless explicitly superseded; never infer expiration.
+
+Note freshly verified project cleanup candidates in the current task. Report unresolved candidates with their exact known identity and evidence, without a fabricated decision; report identity gaps and discovery limits in chat. Previous task records remain unchanged, and their PIDs, decisions and approvals are never replayed.
 
 Task history remains in the harness, not a duplicated transcript or event log. Task decisions stay in the session; lasting preferences and reusable learning go into guidance. Without hooks, closure can check only noted resources; discovery and final reconciliation depend on the agent and cannot run after abrupt termination.
 

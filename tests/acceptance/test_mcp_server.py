@@ -129,6 +129,20 @@ class MCPServerTests(unittest.TestCase):
         self.refuses("uncamp_finish_session")
         self.ok("uncamp_report_completion", resource_id=row, status="handled", evidence="Consumer ended; native tool verified exact resource idle")
         self.ok("uncamp_finish_session")
+    def test_status_history_is_opt_in_read_only_and_does_not_adopt_old_decisions(self):
+        old = self.ok("uncamp_note_resource", session_id="old-project-task", name="Project leftover", location="native://project/old")["resource"]["id"]
+        self.ok("uncamp_record_decision", session_id="old-project-task", resource_id=old, action="keep", basis="User instruction", user_confirmation="leave this resource running")
+        self.ok("uncamp_report_completion", session_id="old-project-task", resource_id=old, status="handled", evidence="Verified native status")
+        self.ok("uncamp_finish_session", session_id="old-project-task")
+        saved = (self.root / ".uncamp/sessions/old-project-task.json").read_bytes()
+        self.assertNotIn("previous_sessions", self.ok("uncamp_get_status"))
+        status = self.ok("uncamp_get_status", include_previous_sessions=True)
+        self.assertEqual(status["resources"], [])
+        self.assertEqual(status["previous_sessions"]["sessions"][0]["session_id"], "old-project-task")
+        self.assertEqual(status["previous_sessions"]["sessions"][0]["resources"][0]["decision"]["action"], "keep")
+        self.refuses("uncamp_stop_workload", resource_id=old)
+        self.assertEqual((self.root / ".uncamp/sessions/old-project-task.json").read_bytes(), saved)
+
     def test_unresolved_without_decision_is_visible_and_cannot_close(self):
         row = self.ok("uncamp_note_resource", name="Uncertain", location="native://uncertain")["resource"]["id"]
         self.ok("uncamp_report_completion", resource_id=row, status="unresolved", evidence="Another consumer found during the task; lifecycle not established")

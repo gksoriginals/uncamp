@@ -111,3 +111,9 @@ runtime venv) to the cache before a run, because the installed plugin writes its
   600 s. A stalled or timed-out turn is ended by the harness, so the agent never gets to clean up; such a
   session is reported with its error and is not clean evidence either way.
 - Memory checks look for a `user:` source in the memory files, not the exact wording of the decision.
+
+## Project-wide cleanup diagnostic
+
+Run `python3 evals/e2e/project_cleanup_smoke.py` after building. Four isolated Claude cases review a recorded prior-session resource, an unrecorded manual resource, a live consumer, a confirmed keep and an unrelated baseline. They cover automatic task-end review, explicit project cleanup without disk approval, assessment-only scope and exact approved Trash retirement. The evaluator checks real state before teardown, untouched historical records, unsupported keep decisions and current history reads; no global installation is changed. This is sampled fixture evidence, not multi-host reliability qualification.
+
+`python3 evals/e2e/project_cleanup_smoke.py --historical-keep-only` additionally tests an explicit keep stored only in a closed previous session, with no memory note. The historical records must remain unchanged and the kept process must remain live.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, mkdir, symlink } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +9,7 @@ import {
   recordDecision,
   reportCompletion,
   getSession,
+  previousSessions,
   finishSession,
   stopNoted,
   sessionId,
@@ -181,4 +182,41 @@ test("uncertain lifecycle can be reported without inventing a decision; handled 
   assert.equal((await getSession(root, "task")).resources[0].decision, undefined);
   await assert.rejects(finishSession(root, "task"), /unresolved/);
   await assert.rejects(reportCompletion(root, "task", row.id, "handled", "pretend done"), /decision first/);
+});
+
+
+test("previous project sessions are read-only discovery hints, including closed keeps and unresolved resources", async () => {
+  const root = await temp();
+  const old = (await noteResource(root, "older", { name: "Manually started project resource", location: "native://project/old" })).resource;
+  await recordDecision(root, "older", old.id, { action: "keep", basis: "Explicit instruction", user_confirmation: "leave this resource up between tasks" });
+  await reportCompletion(root, "older", old.id, "handled", "Native status verified active");
+  await finishSession(root, "older");
+  const pending = (await noteResource(root, "interrupted", { name: "Another agent's leftover", location: "native://project/pending" })).resource;
+  await reportCompletion(root, "interrupted", pending.id, "unresolved", "Consumer status unknown");
+  const current = (await noteResource(root, "now", { name: "Current task", location: "native://project/current" })).resource;
+  const file = path.join(root, ".uncamp/sessions/older.json"), before = await readFile(file, "utf8");
+  const history = await previousSessions(root, "now");
+  assert.deepEqual(history.sessions.map(s => s.session_id), ["interrupted", "older"]);
+  assert.equal(history.sessions[1].resources[0].decision?.user_confirmation, "leave this resource up between tasks");
+  assert.equal(history.sessions[0].resources[0].result?.status, "unresolved");
+  assert.equal((await getSession(root, "now")).resources[0].id, current.id);
+  assert.equal((await getSession(root, "now")).resources.length, 1);
+  assert.equal(await readFile(file, "utf8"), before);
+  assert.deepEqual((await previousSessions(await temp(), "now")).sessions, []);
+});
+
+test("historical discovery reports unsupported records without migration and refuses redirected state", async () => {
+  const root = await temp(), dir = path.join(root, ".uncamp/sessions");
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "legacy.json"), '{"items":[]}');
+  await writeFile(path.join(dir, "broken.json"), '{');
+  await writeFile(path.join(dir, "invalid.json"), '{"resources":[null]}');
+  await writeFile(path.join(dir, "ignored.json.lock"), 'lock');
+  await writeFile(path.join(dir, "null.json"), 'null');
+  assert.deepEqual((await previousSessions(root, "now")).unsupported_files, ["broken.json", "invalid.json", "legacy.json", "null.json"]);
+  assert.equal(await readFile(path.join(dir, "legacy.json"), "utf8"), '{"items":[]}');
+  const outside = path.join(await temp(), "outside.json");
+  await writeFile(outside, '{"resources":[]}');
+  await symlink(outside, path.join(dir, "redirected.json"));
+  await assert.rejects(previousSessions(root, "now"), /symlinked state/);
 });

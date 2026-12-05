@@ -9,3 +9,5 @@ Operational results live with noted resources in `.uncamp/sessions/<session-id>.
 Reusable procedures belong in [plain project memory](item-memory.md); approval for the exact disk action is still required. See [MCP interface](mcp-interface.md).
 
 Registration may remain undecided during work. At task end the agent reconciles its commands, actions and project changes with the inventory, accounts for changed task context and consults relevant memory. Unresolved evidence may be reported before a decision exists; it still blocks closure. This record neither discovers omitted resources nor replaces harness task history.
+
+A researched leftover from an earlier session, another agent or manual work is noted under its current identity in the reviewing task. Optional previous-session discovery is read-only; it neither transfers decisions nor marks prior sessions complete. Completion concerns this task's handled or unresolved inventory, not a guarantee of project-wide discovery.

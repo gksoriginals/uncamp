@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>uncamp: coding agents that clean up after themselves</title>
-<meta name="description" content="uncamp helps Claude Code, Codex and Cursor research what their work creates, plan the cleanup, and verify it is handled when the task ends. Simple Markdown guidance carries useful learning forward.">
+<meta name="description" content="uncamp helps Claude Code, Codex and Cursor review current and older project resources, plan safe cleanup, and verify the result when the task ends. Simple Markdown guidance carries useful learning forward.">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://gksoriginals.github.io/uncamp/">
 <link rel="alternate" type="text/markdown" href="install.md">
@@ -106,13 +106,13 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
     <div class="hero" id="top">
       <p class="eyebrow">For Claude Code, Codex and Cursor</p>
       <h1>Your agent should <em>clean up after itself.</em></h1>
-      <p class="sub">uncamp helps your coding agent research the resources its work creates, plan how to clean them up, and verify the result when the task ends. Useful learning carries forward in simple project Markdown.</p>
+      <p class="sub">uncamp helps your coding agent review project resources, including older leftovers, plan safe cleanup, and verify the result when the task ends. Useful learning carries forward in simple project Markdown.</p>
       <div class="cmd" role="group" aria-label="Install command">
         <code id="cmd"><span class="p">$</span>npx uncamp install</code>
         <button class="copy" type="button" id="copy" aria-label="Copy install command">Copy</button>
       </div>
       <p class="cta-note">Needs Node.js 22+ on macOS. <code>--dry-run</code> previews, <code>--host cursor</code> picks one agent.</p>
-      <p class="note">The workflow shown here requires <strong>uncamp 0.3.0 or later</strong>. Check <code>npm view uncamp version</code>; <a href="#install">build from source</a> if that release is not available yet.</p>
+      <p class="note">The workflow shown here requires <strong>uncamp 0.3.1 or later</strong>. Check <code>npm view uncamp version</code>; <a href="#install">build from source</a> if that release is not available yet.</p>
       <div class="agentbox">
         <strong>Or let your agent do it.</strong>
         <p>Paste this page's URL into Claude Code, Codex or Cursor and say <em>“install this plugin”</em>.</p>
@@ -123,12 +123,12 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
       <h2>How it works</h2>
       <p class="lede">Track during work; clean up when the task ends. Before its final answer, the agent reconciles what happened, checks relevant memory, and decides how to handle what the task left behind.</p>
       <div class="grid">
-        <div class="card"><span class="step">01</span><h3>Track</h3><p>The agent captures exact identities as it creates resources, then continues your task. Routine cleanup decisions can wait. Pre-existing resources stay outside the task unless you direct a change.</p></div>
-        <div class="card"><span class="step">02</span><h3>Reconcile</h3><p>At task end, it reviews its work for missed resources and changed dependencies or instructions. It reads relevant memory and investigates gaps.</p></div>
+        <div class="card"><span class="step">01</span><h3>Track</h3><p>The agent captures exact identities as it creates resources, then continues your task. Routine cleanup decisions can wait. Older project leftovers are reviewed at task end too.</p></div>
+        <div class="card"><span class="step">02</span><h3>Reconcile</h3><p>At task end, it reviews current and older project resources, including other agents’ and manual leftovers. Project configuration, native inventories and current consumers guide the review.</p></div>
         <div class="card"><span class="step">03</span><h3>Plan</h3><p>It decides from the whole task's context and current evidence, using the project's native lifecycle. Repeatable procedures become readable Markdown notes.</p></div>
         <div class="card"><span class="step">04</span><h3>Clean up and verify</h3><p>It performs the planned cleanup and checks the result. Files need your approval for the exact path before going to Trash. Uncertain resources stay untouched.</p></div>
       </div>
-      <p class="note">The agent investigates earlier when it affects the task or safety. It forms the cleanup plan from its research and what happened during the task; you do not have to prescribe every cleanup. If you disagree, tell it what to change. It follows your correction and updates the guidance when it applies to future tasks.</p>
+      <p class="note">You can also ask: “Analyze this project’s resources and clean up what is no longer needed.” Analysis-only requests make no changes. Missing keep instructions trigger research, not removal permission. The agent investigates earlier when it affects the task or safety. It forms the cleanup plan from its research and what happened during the task; you do not have to prescribe every cleanup. If you disagree, tell it what to change. It follows your correction and updates the guidance when it applies to future tasks.</p>
     </section>
 
     <section id="example">
@@ -166,7 +166,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
 Shut down the exact simulator this task booted once its UI tests finish.
 Use the shutdown procedure documented in apps/ios/README.md.
 Recheck the device identity and that no test run still needs it.
-Leave simulators that were already running untouched.</code></pre>
+Review earlier project instances separately using current identity and consumers.</code></pre>
       </figure>
       <figure class="memfile">
         <figcaption><span class="path">.uncamp/memory/</span>build-output.md</figcaption>
@@ -205,15 +205,15 @@ Recheck that it still serves that role.</code></pre>
 
     <section id="install">
       <h2>Install</h2>
-      <p class="lede">Install a published version of 0.3.0 or later for this workflow, or build the latest source. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
-      <h3>From source — 0.3.0</h3>
+      <p class="lede">Install a published version of 0.3.1 or later for this workflow, or build the latest source. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
+      <h3>From source — 0.3.1</h3>
 <pre><code>git clone https://github.com/gksoriginals/uncamp.git
 cd uncamp
 npm ci
 npm run build
 node dist/cli.js install --host claude      # or codex, cursor</code></pre>
       <h3>Published npm package</h3>
-      <p class="note">Check <code>npm view uncamp version</code> for the current release. Versions earlier than 0.3.0 have the older memory interface.</p>
+      <p class="note">Check <code>npm view uncamp version</code> for the current release. Earlier versions may have a narrower cleanup scope or older memory interface.</p>
 <pre><code>npx uncamp install                          # every agent it finds
 npx uncamp install --host claude,codex      # or choose
 npx uncamp install --dry-run                # preview, change nothing

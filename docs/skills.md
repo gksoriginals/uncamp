@@ -26,3 +26,5 @@ Install sets up the uncamp plugin (skills and MCP server) for Claude Code and Co
 - Resolve linked worktrees to the primary project root. Leave unconfigured or opted-out projects alone. Only explicitly requested exact memory paths may be forgotten through checked Trash mechanics; other durable state remains protected.
 
 Project memory format: [item-memory contract](item-memory.md). Outcome records: [cleanup records](cleanup-records.md).
+
+Project review covers older leftovers as well as the current task. Explicit project analysis/cleanup requests route through `uncamp` and `uncamp-session-end`, including tasks that start nothing. Historical records are optional discovery hints; native inventories cover unrecorded resources. Assessment scope, explicit keeps, active consumers and exact-path Trash approval still govern actions.

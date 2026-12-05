@@ -11,6 +11,7 @@ import { listMemory, readMemory, writeMemory, withMemoryLock } from "../memory.j
 import {
   sessionId,
   getSession,
+  previousSessions,
   noteResource,
   recordDecision,
   reportCompletion,
@@ -89,7 +90,10 @@ export function createServer() {
   tool("uncamp_remove_project", "Remove project wiring; preserve memory and sessions", project, async (a) => ({
     actions: await unconfigureProject(a.project_path),
   }));
-  tool("uncamp_get_status", "Read project preferences and the current session's resources", session, async (a) => {
+  tool("uncamp_get_status", "Read current task resources and protections; include_previous_sessions exposes historical project resources as discovery hints, never current identity or action approval", {
+    ...session,
+    include_previous_sessions: z.boolean().optional().describe("Use true for task-end or explicitly requested project cleanup; historical evidence must be rechecked against current native inventories and consumers."),
+  }, async (a) => {
     const root = await configuredProject(a.project_path),
       id = taskId(a);
     return {
@@ -97,6 +101,7 @@ export function createServer() {
       preferences: await loadPreferences(root),
       session_id: id,
       ...(await getSession(root, id)),
+      ...(a.include_previous_sessions ? { previous_sessions: await previousSessions(root, id) } : {}),
     };
   });
   tool(
@@ -145,12 +150,12 @@ export function createServer() {
   );
   tool(
     "uncamp_note_resource",
-    "Capture this task-created resource identity immediately; decisions may wait until task-end reconciliation. Returns the memory catalogue.",
+    "Capture a task-created resource or a researched project cleanup candidate with its exact current identity; decisions may wait until task-end review. Returns the memory catalogue.",
     {
       ...session,
       name: z.string().min(1),
       location: z.string().optional(),
-      pid: z.number().int().positive().optional().describe("PID you started; takes precedence over port"),
+      pid: z.number().int().positive().optional().describe("Exact current PID established from task creation or project research; takes precedence over port"),
       port: z
         .number()
         .int()

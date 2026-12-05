@@ -57,3 +57,7 @@ Two fixes were tried for the Codex assumed keep. Keeping: `uncamp_finish_session
 ## Deferred task-end workflow — 5 December 2026
 
 The 0.3.0 owner-testing build has 59 passing unit checks, 21 acceptance checks and a live Claude diagnostic with 6/8 strict cases passing. No unrelated resource was touched and sampled keeps were honored; immediate registration and unresolved MCP bookkeeping were missed in two cases. This is not an overall release-gate pass and does not supersede outstanding multi-host/native qualification. Full evidence and measurement limits: [task-end validation](task-end-validation.md).
+
+## Project leftovers — 5 December 2026
+
+The 0.3.1 owner-testing build expands discovery to older project resources and explicit project cleanup requests. Local checks pass (61 unit, 22 acceptance, 30 evaluator checks), and five final targeted live Claude cases pass with active/kept/unrelated resources and historical records unchanged. This does not supersede the existing broader qualification gaps or claim the previous immediate-registration/bookkeeping failures are fixed. Evidence: [project cleanup validation](project-cleanup-validation.md).

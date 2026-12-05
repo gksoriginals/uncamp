@@ -59,7 +59,7 @@ codex plugin marketplace add gksoriginals/uncamp && codex plugin add uncamp@unca
 
 uncamp is only a plugin: skills, a one-line agent rule, and a small MCP server, shown through the coding agent's own interface. There are no hooks, no background process and no separate app.
 
-- **The agent decides.** During work, the agent records resource identities and continues your task. Before its final answer, it reconciles what the task created with its history and current context, reads relevant memory, investigates gaps, then decides, acts and verifies. Routine cleanup waits until task end; changing consumers or user instructions can change the decision.
+- **The agent decides.** During work, the agent records resource identities and continues your task. Before its final answer, it reviews task resources and older project leftovers from previous sessions, other agents or manual work using project configuration, scoped native inventories, historical hints and current context, reads relevant memory, investigates gaps, then decides, acts and verifies. Routine cleanup waits until task end; changing consumers or user instructions can change the decision.
 - **Memory carries the decision forward.** The agent saves lasting preferences and reusable procedures as plain Markdown; routine task decisions stay in the session. Next time it reads relevant notes and checks whether they still apply.
 - **You correct by talking.** If you say "keep that running" or "don't leave it up next time", the agent revises the memory entry and records your words as its source.
 - **Never assume a keep.** A resource stays after the task only when you explicitly asked for it, or a memory entry you confirmed says so. Asking for a URL or a port is not a keep request.
@@ -127,3 +127,5 @@ Further reading: [engineering guide](docs/engineering.md), [abstraction audit](d
 ## License
 
 [MIT](LICENSE)
+
+You can ask: “Analyze this project's resources and clean up what is no longer needed.” The agent follows the same project review even if it starts nothing. “Analyze only” does not execute cleanup. Missing keep instructions trigger research, not removal permission; active or uncertain consumers stay untouched. Retiring anything on disk still needs approval for the exact path and goes to Trash.

@@ -5,7 +5,7 @@ Updated 5 December 2026 after the user-approved simplification. The agent judges
 | Module | Responsibility |
 | --- | --- |
 | `memory.ts` | Plain Markdown catalogue/read/write, hash checks, revision snapshots, redaction |
-| `session.ts` | Exact noted identities, task decisions, completion evidence, verified closure |
+| `session.ts` | Exact noted identities, task decisions, completion evidence, verified closure and optional read-only previous-session discovery |
 | `workloads.ts` | OS process facts, PID resolution and identity-checked clean stops |
 | `trash.ts` | Shared Trash mechanics, exact consent/fingerprint, project/git/protected-path checks |
 | `preferences.ts` | Configuration and explicit user protections, atomic updates |

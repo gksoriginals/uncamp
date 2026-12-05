@@ -1,13 +1,15 @@
 ---
 name: uncamp
-description: Set up or remove uncamp for this project, show or edit its plain Markdown resource guidance, or forget requested memories safely.
+description: Analyze or clean project resources, set up or remove uncamp, show or edit plain Markdown guidance, or forget requested memories safely.
 ---
 
-# Manage uncamp
+# Manage uncamp and project resources
 
 Use uncamp MCP for project operations. Establish the intended project from the workspace and the current harness from your runtime. `uncamp_setup_project` configures that project for `codex`, `claude` or `cursor`; global installation is `npx uncamp install`. Setup may validly leave memory empty. Opted-out projects remain untouched.
 
-Read `uncamp_get_status` for project preferences and current session resources. Use one stable session ID throughout a task. `uncamp_set_protected_paths` changes additional protected paths only when the user requests it; preserve unrelated protections.
+For “analyze the project resources and clean up” or an equivalent request, follow the session-end skill now, even if this task starts nothing. Review project configuration and native inventories as well as prior session hints; resources created by other agents or manual work are eligible only after current research establishes a safe lifecycle. An analysis-only request is not permission to execute cleanup. A broad cleanup request does not override keeps, active consumers or exact-path disk approval.
+
+Read `uncamp_get_status` for project preferences and current session resources; use `include_previous_sessions: true` for project review, treating old records only as historical evidence. Use one stable session ID throughout a task. `uncamp_set_protected_paths` changes additional protected paths only when the user requests it; preserve unrelated protections.
 
 List memory with `uncamp_list_memory` and fetch relevant notes with `uncamp_read_memory`. Show the user the prose. Use the memory-writer skill to create or update reusable guidance and user corrections. Do not read `.uncamp/` directly or interpret runtime internals. Unsupported legacy files are left untouched; this version does not migrate or interpret them.
 
