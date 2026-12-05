@@ -1,5 +1,19 @@
 # Task-end workflow validation
 
+## 0.9.1 — note quality from Ally dogfood, 5 December 2026
+
+A real 0.9.0 sweep of the Ally workspace wrote 4 notes without prompting, and every handled resource was linked. Three quality issues showed up:
+- a note explained what uncamp's Trash tool refuses;
+- notes recorded this run's date, cache size and an anonymous volume ID instead of how to find them;
+- one output was recorded both as a combined resource and as its separate paths.
+
+0.9.1 tightens wording only, in the memory-writer skill, the `uncamp_write_memory` markdown description and the `uncamp_note_resource` location description:
+- notes cover the resource, never uncamp or the agent's tools;
+- changing values are described by how to find them;
+- each record holds one exact identity.
+
+No tool behaviour changed.
+
 ## 0.9.0 — resource memory loop, 5 December 2026
 
 0.9.0 separates **task state** (this resource's decision and verified outcome) from **resource memory** (reusable handling guidance for any outcome). Closure now requires every decided resource to link a note read or written in the task, or give a `no_guidance_reason` for a genuine one-off. The full requirement map is in the [coverage matrix](coverage-matrix.md).

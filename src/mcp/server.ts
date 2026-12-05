@@ -239,7 +239,7 @@ export function createServer() {
       markdown: z
         .string()
         .describe(
-          "Plain Markdown with # Resource title, then ## Situation heading and recommendation prose. Use actual newlines. No frontmatter.",
+          "Plain Markdown with # Resource title, then ## Situation heading and recommendation prose. Use actual newlines. No frontmatter. Guidance about the resource, not about uncamp or the agent's tools. For values that change (IDs, sizes, dates, ports, counts), say how to find them, not this task's values.",
         ),
       expected_hash: z
         .string()
@@ -269,7 +269,7 @@ export function createServer() {
     {
       ...session,
       name: z.string().min(1),
-      location: z.string().optional(),
+      location: z.string().optional().describe("One exact native identity (an image or container ID, a device UDID, an absolute path or a URL). Note each separately; never combine several in one resource or note a group and its parts both"),
       pid: z.number().int().positive().optional().describe("Exact current PID established from task creation or project research; takes precedence over port"),
       port: z
         .number()
