@@ -1,0 +1,7 @@
+# Discovery and closure review
+
+Outcome: agent-led discovery follows project activity and relationships rather than a fixed example list. Known candidates must be noted when discovered; uncertain identities and inaccessible sources must remain visible. Docker images/build cache illustrate related artifacts, not an added taxonomy or automatic prune permission.
+
+The public finish tool will require a compact agent-reported review: checked scope/evidence, explicit candidate reconciliation, and coverage gaps. Save it with task state, including reviews with no resources, and expose it in closure/history. A partial review may close handled bookkeeping but must remain labeled partial; unresolved noted resources still block closure. Internal standalone Trash receipts remain bookkeeping-only with discovery explicitly unreported. No independent scanner, hooks, extra per-resource narrative, or claim of exhaustive discovery.
+
+Tests: existing lifecycle and safety tests are acceptance contracts and remain intact. MCP finish fixtures will supply the newly approved review argument, preserving their original assertions. Add direct and black-box checks for missing review/reconciliation, partial and empty reviews, history visibility, idempotence, and unresolved blocking. No tests are removed. Run npm test, acceptance tests, sync checks, stub/reference evals and evaluator tests. Existing safety, exact approval and Trash constraints remain unchanged. No paid harness runs for this change.

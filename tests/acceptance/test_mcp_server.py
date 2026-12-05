@@ -15,6 +15,8 @@ import threading
 import unittest
 from pathlib import Path
 
+REVIEW = {"summary": "Checked fixture project configuration, task activity and scoped native evidence beyond records", "candidates_reconciled": True, "gaps": []}
+
 REPO = Path(__file__).resolve().parents[2]
 
 class MCP:
@@ -75,6 +77,29 @@ class MCPServerTests(unittest.TestCase):
             if proc.poll() is None: proc.terminate()
             proc.wait(timeout=5)
         self.addCleanup(cleanup); return proc
+    def test_finish_requires_reconciled_review_and_preserves_empty_partial_coverage(self):
+        # Approved review contract: no review or unreconciled candidates cannot close.
+        success, error = self.client.call("uncamp_finish_session", **self.args)
+        self.assertFalse(success, error)
+        success, error = self.client.call("uncamp_finish_session", **self.args,
+            review={**REVIEW, "candidates_reconciled": False})
+        self.assertFalse(success, error)
+        self.assertNotIn("ended_at", self.ok("uncamp_get_status"))
+        review = {**REVIEW, "gaps": ["Builder socket unavailable; related images and cache not inspected"]}
+        closed = self.ok("uncamp_finish_session", review=review)
+        self.assertEqual(closed["discovery"], "partial")
+        self.assertEqual(closed["resources"], [])
+        self.assertEqual(closed["review"], review)
+        history = self.ok("uncamp_get_status", session_id=closed["next_session_id"], include_previous_sessions=True)
+        self.assertEqual(history["previous_sessions"]["sessions"][0]["review"], review)
+        self.assertEqual(history["previous_sessions"]["sessions"][0]["discovery"], "partial")
+        saved = (self.root / ".uncamp/sessions/acceptance.json").read_bytes()
+        retry = self.ok("uncamp_finish_session", review=REVIEW)
+        # Diagnostics count calls; the immutable closure payload and on-disk task must match.
+        self.assertEqual({k:v for k,v in retry.items() if k != "diagnostics"},
+                         {k:v for k,v in closed.items() if k != "diagnostics"})
+        self.assertEqual((self.root / ".uncamp/sessions/acceptance.json").read_bytes(), saved)
+
     def test_discovery_plain_memory_corrections_and_stale_writes(self):
         tools = self.client.request("tools/list", {})["tools"]
         self.assertEqual({t["name"] for t in tools}, {
@@ -101,12 +126,12 @@ class MCPServerTests(unittest.TestCase):
         self.ok("uncamp_record_decision", resource_id=stop, action="stop", basis="Only needed for this task")
         self.refuses("uncamp_record_decision", resource_id=keep, action="keep", basis="Useful")
         self.ok("uncamp_record_decision", resource_id=keep, action="keep", basis="Current explicit user direction", user_confirmation="Leave this service running after the task")
-        self.refuses("uncamp_finish_session")
+        self.refuses("uncamp_finish_session", review=REVIEW)
         self.assertNotIn("ended_at", self.ok("uncamp_get_status"))
         self.refuses("uncamp_report_completion", resource_id=stop, status="handled", evidence="not actually stopped")
         result = self.ok("uncamp_stop_workload", resource_id=stop, grace_seconds=1)
         self.assertEqual(result["result"]["status"], "handled"); noted.wait(timeout=5)
-        self.assertEqual(self.ok("uncamp_finish_session")["status"], "closed")
+        self.assertEqual(self.ok("uncamp_finish_session", review=REVIEW)["status"], "closed")
         self.assertIsNone(kept.poll()); self.assertIsNone(decoy.poll())
         self.assertEqual(self.ok("uncamp_list_memory")["notes"], [])
     def test_identity_mismatch_never_signals_replacement(self):
@@ -126,13 +151,13 @@ class MCPServerTests(unittest.TestCase):
         self.assertIn("database.md", [x["name"] for x in self.ok("uncamp_list_memory")["notes"]])
         read = self.ok("uncamp_read_memory", name="database.md"); self.assertIn(quote, read["markdown"])
         self.ok("uncamp_record_decision", session_id="fresh", resource_id=note["resource"]["id"], action="keep", basis="Read memory and checked this exact service", user_confirmation=quote, memory_name="database.md")
-        self.assertEqual(self.ok("uncamp_finish_session", session_id="fresh")["status"], "closed")
+        self.assertEqual(self.ok("uncamp_finish_session", review=REVIEW, session_id="fresh")["status"], "closed")
         row = self.ok("uncamp_note_resource", name="Native resource", location="native://project/exact")["resource"]["id"]
         self.ok("uncamp_record_decision", resource_id=row, action="handle", basis="Documented native lifecycle")
         self.ok("uncamp_report_completion", resource_id=row, status="unresolved", evidence="Shared consumer is active")
-        self.refuses("uncamp_finish_session")
+        self.refuses("uncamp_finish_session", review=REVIEW)
         self.ok("uncamp_report_completion", resource_id=row, status="handled", evidence="Consumer ended; native tool verified exact resource idle")
-        self.ok("uncamp_finish_session")
+        self.ok("uncamp_finish_session", review=REVIEW)
     def test_native_memory_edit_preparation_progress_and_no_ui_surface(self):
         self.ok("uncamp_write_memory", name="sample.md", markdown="# Sample\n## After task\nOriginal.\n")
         result = self.client.request("tools/call", {"name":"uncamp_read_memory", "arguments":{**self.args,"name":"sample.md","for_edit":True}, "_meta":{"progressToken":"ux-progress"}})
@@ -156,7 +181,7 @@ class MCPServerTests(unittest.TestCase):
         old = self.ok("uncamp_note_resource", session_id="old-project-task", name="Project leftover", location="native://project/old")["resource"]["id"]
         self.ok("uncamp_record_decision", session_id="old-project-task", resource_id=old, action="keep", basis="User instruction", user_confirmation="leave this resource running")
         self.ok("uncamp_report_completion", session_id="old-project-task", resource_id=old, status="handled", evidence="Verified native status")
-        self.ok("uncamp_finish_session", session_id="old-project-task")
+        self.ok("uncamp_finish_session", review=REVIEW, session_id="old-project-task")
         saved = (self.root / ".uncamp/sessions/old-project-task.json").read_bytes()
         self.assertNotIn("previous_sessions", self.ok("uncamp_get_status"))
         status = self.ok("uncamp_get_status", include_previous_sessions=True)
@@ -172,7 +197,7 @@ class MCPServerTests(unittest.TestCase):
         state = self.ok("uncamp_get_status")
         self.assertNotIn("decision", state["resources"][0])
         self.assertEqual(state["resources"][0]["result"]["status"], "unresolved")
-        self.refuses("uncamp_finish_session")
+        self.refuses("uncamp_finish_session", review=REVIEW)
         self.refuses("uncamp_report_completion", resource_id=row, status="handled", evidence="No decision")
 
     def test_compact_registration_history_details_and_diagnostics_without_extra_calls(self):
@@ -220,7 +245,7 @@ class MCPServerTests(unittest.TestCase):
         result = self.ok("uncamp_move_to_trash", path="output.txt", expected_fingerprint=fresh["fingerprint"], user_approval="Move output.txt to Trash")
         self.assertFalse(target.exists()); self.assertEqual(Path(result["trash_destination"]).read_text(), "changed")
         self.assertEqual(self.ok("uncamp_get_status")["resources"][0]["result"]["trash_destination"], result["trash_destination"])
-        self.ok("uncamp_finish_session")
+        self.ok("uncamp_finish_session", review=REVIEW)
         tracked = self.root / "tracked.txt"; tracked.write_text("source")
         subprocess.run(["git", "-C", str(self.root), "add", "tracked.txt"], check=True)
         fp = self.ok("uncamp_inspect_path", path="tracked.txt")["fingerprint"]
@@ -237,7 +262,7 @@ class MCPServerTests(unittest.TestCase):
         memory = self.ok("uncamp_inspect_path", path=".uncamp/memory")
         self.ok("uncamp_move_to_trash", path=memory["path"], expected_fingerprint=memory["fingerprint"], user_approval="Clear this project's .uncamp/memory")
         self.assertFalse((self.root / ".uncamp/memory").exists())
-        self.assertTrue((self.root / ".uncamp/preferences.json").exists()); self.ok("uncamp_finish_session")
+        self.assertTrue((self.root / ".uncamp/preferences.json").exists()); self.ok("uncamp_finish_session", review=REVIEW)
     def test_separate_mcp_processes_cannot_overwrite_each_others_edits(self):
         from concurrent.futures import ThreadPoolExecutor
         first = self.ok("uncamp_write_memory", name="shared.md", markdown="# Shared\n## After task\nOriginal.\n")
@@ -269,7 +294,7 @@ class MCPServerTests(unittest.TestCase):
         first_id = first["session_id"]; resource_id = first["resource"]["id"]
         ok("uncamp_record_decision", session_id=first_id, resource_id=resource_id, action="keep", basis="User instruction", user_confirmation="leave this running between tasks")
         ok("uncamp_report_completion", session_id=first_id, resource_id=resource_id, status="handled", evidence="Verified native consumer status")
-        closed = ok("uncamp_finish_session", session_id=first_id)
+        closed = ok("uncamp_finish_session", review=REVIEW, session_id=first_id)
         saved = (self.root / f".uncamp/sessions/{first_id}.json").read_bytes()
         status = ok("uncamp_get_status", include_previous_sessions=True)
         self.assertEqual(status["session_id"], closed["next_session_id"])
@@ -295,6 +320,7 @@ class MCPServerTests(unittest.TestCase):
             measured = self.ok("uncamp_inspect_path", path=name)
             moved = self.ok("uncamp_move_to_trash", path=name, expected_fingerprint=measured["fingerprint"], user_approval=f"Move exact path {path} to Trash")
             self.assertTrue(moved["session_closed"])
+            self.assertEqual(moved["discovery"], "not_reported")
             receipts.append(moved["session_id"])
             snapshots[moved["session_id"]] = (self.root / f".uncamp/sessions/{moved['session_id']}.json").read_bytes()
         self.assertEqual(len(set(receipts)), 2)
@@ -306,7 +332,7 @@ class MCPServerTests(unittest.TestCase):
         self.assertFalse(moved["session_closed"])
         current = self.ok("uncamp_get_status")
         self.assertEqual(current["resources"][0]["decision"]["action"], "handle")
-        self.ok("uncamp_finish_session", session_id=noted["session_id"])
+        self.ok("uncamp_finish_session", review=REVIEW, session_id=noted["session_id"])
         history = self.ok("uncamp_get_status", include_previous_sessions=True)
         self.assertEqual(history["resources"], [])
         self.assertEqual(len(history["previous_sessions"]["sessions"]), 3)
@@ -344,7 +370,7 @@ class MCPServerTests(unittest.TestCase):
         success, status = clients[0].call("uncamp_get_status", project_path=str(self.root))
         self.assertTrue(success, status)
         if status["resources"]:
-            success, closed = clients[0].call("uncamp_finish_session", project_path=str(self.root), session_id=status["session_id"])
+            success, closed = clients[0].call("uncamp_finish_session", review=REVIEW, project_path=str(self.root), session_id=status["session_id"])
             self.assertTrue(success, closed)
         success, history = clients[0].call("uncamp_get_status", project_path=str(self.root), include_previous_sessions=True)
         self.assertTrue(success, history)

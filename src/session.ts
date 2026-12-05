@@ -14,7 +14,12 @@ export type Resource = {
   decision?: Decision;
   result?: { status: "handled" | "unresolved"; evidence: string; at: string; trash_destination?: string };
 };
-export type Session = { resources: Resource[]; ended_at?: string; next_session_id?: string };
+export type Review = { summary: string; candidates_reconciled: true; gaps: string[] };
+type Discovery = "partial" | "agent_reported" | "not_reported";
+export function discoveryCoverage(session: { review?: Review }): Discovery {
+  return session.review ? (session.review.gaps.length ? "partial" : "agent_reported") : "not_reported";
+}
+export type Session = { review?: Review; resources: Resource[]; ended_at?: string; next_session_id?: string };
 export function sessionId(id?: string) {
   const value = id || process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID;
   if (!value || !/^[a-zA-Z0-9_-]{1,120}$/.test(value))
@@ -55,7 +60,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
   let entries: Dirent[];
   try { entries = await readdir(dir, { withFileTypes: true }); }
   catch (e: any) { if (e.code === "ENOENT") entries = []; else throw e; }
-  type Entry = { session_id: string; resource?: Resource; ended_at?: string; unsupported_file?: string };
+  type Entry = { discovery?: Discovery; review?: Review; session_id: string; resource?: Resource; ended_at?: string; unsupported_file?: string };
   const records: Entry[] = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.name.endsWith(".json") || entry.name === currentId + ".json") continue;
@@ -66,7 +71,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
       const saved = await getSession(root, id);
       if (!saved.resources.every(r => r && typeof r.id === "string" && typeof r.name === "string" && typeof r.location === "string"))
         throw new SchemaError("unsupported session file");
-      const base = { session_id: id, ...(saved.ended_at ? { ended_at: saved.ended_at } : {}) };
+      const base = { session_id: id, discovery: discoveryCoverage(saved), ...(saved.review ? { review: saved.review } : {}), ...(saved.ended_at ? { ended_at: saved.ended_at } : {}) };
       if (!saved.resources.length) records.push(base);
       for (const r of saved.resources) records.push({ ...base, resource: r });
     } catch (e) {
@@ -86,12 +91,12 @@ export async function previousSessions(root: string, currentId: string, cursor?:
     } catch { throw new SchemaError("history changed or invalid cursor; restart discovery"); }
   }
   const page = records.slice(offset, offset + limit);
-  const sessions: { session_id: string; ended_at?: string; resources: ReturnType<typeof historicalSummary>[] }[] = [];
+  const sessions: { discovery?: Discovery; review?: Review; session_id: string; ended_at?: string; resources: ReturnType<typeof historicalSummary>[] }[] = [];
   const unsupported_files: string[] = [];
   for (const row of page) {
     if (row.unsupported_file) { unsupported_files.push(row.unsupported_file); continue; }
     let saved = sessions.find(s => s.session_id === row.session_id);
-    if (!saved) { saved = { session_id: row.session_id, ...(row.ended_at ? { ended_at: row.ended_at } : {}), resources: [] }; sessions.push(saved); }
+    if (!saved) { saved = { session_id: row.session_id, discovery: row.discovery, ...(row.review ? { review: row.review } : {}), ...(row.ended_at ? { ended_at: row.ended_at } : {}), resources: [] }; sessions.push(saved); }
     if (row.resource) saved.resources.push(historicalSummary(row.resource));
   }
   const has_more = offset + page.length < records.length;
@@ -255,6 +260,8 @@ function closedSummary(session: Session, id: string) {
   return {
     session_id: id,
     status: "closed",
+    discovery: discoveryCoverage(session),
+    ...(session.review ? { review: session.review } : {}),
     ...(session.next_session_id ? { next_session_id: session.next_session_id } : {}),
     resources: session.resources.map((r) => ({
       id: r.id,
@@ -264,10 +271,12 @@ function closedSummary(session: Session, id: string) {
     })),
   };
 }
-export async function finishSession(root: string, id: string) {
+export async function finishSession(root: string, id: string, review?: Review): Promise<ReturnType<typeof closedSummary>> {
+  if (review && (!review.summary.trim() || review.candidates_reconciled !== true || !Array.isArray(review.gaps) || review.gaps.some(gap => typeof gap !== "string" || !gap.trim())))
+    throw new SchemaError("review needs checked scope/evidence, reconciled candidates and explicit coverage gaps");
   return update(root, id, (session) => {
     if (session.ended_at) return closedSummary(session, id);
-    if (!session.resources.length) return { session_id: id, status: "idle", resources: [] };
+    if (!session.resources.length && !review) return { session_id: id, status: "idle", discovery: "not_reported", resources: [] };
     const pending: string[] = [];
     for (const row of session.resources) {
       if (row.result?.status === "unresolved") {
@@ -296,6 +305,7 @@ export async function finishSession(root: string, id: string) {
       throw new SchemaError(
         `Session not closed: ${pending.join("; ")}. Resolve or report the blocker; do not claim completion.`,
       );
+    if (review) session.review = { summary: redactText(review.summary), candidates_reconciled: true, gaps: review.gaps.map(gap => redactText(gap)) };
     session.ended_at = new Date().toISOString();
     session.next_session_id = randomUUID();
     return closedSummary(session, id);

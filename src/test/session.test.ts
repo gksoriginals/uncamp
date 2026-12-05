@@ -299,3 +299,31 @@ test("history pages bound resource exposure, preserve all keeps and fetch exact 
   await assert.rejects(historicalResource(root, "now", "../outside", "id"), /session_id/);
   await assert.rejects(historicalResource(root, "now", "old", "unknown"), /not found/);
 });
+
+test("empty reviews persist partial coverage in history, advance tasks and remain immutable", async () => {
+  const root = await temp();
+  const review = { summary: "Checked task commands and project build configuration", candidates_reconciled: true as const,
+    gaps: ["Builder unavailable; cache attribution not checked"] };
+  const closed = await finishSession(root, "empty-review", review);
+  assert.equal(closed.status, "closed");
+  assert.equal(closed.discovery, "partial");
+  assert.deepEqual((await getSession(root, "empty-review")).review, review);
+  assert.equal(await activeSession(root, "empty-review"), closed.next_session_id);
+  assert.deepEqual((await previousSessions(root, closed.next_session_id!)).sessions[0].review, review);
+  const retried = await finishSession(root, "empty-review", {summary: "Different retry", candidates_reconciled: true, gaps: []});
+  assert.deepEqual(retried, closed);
+});
+
+test("review does not override unresolved candidates or claim exhaustive discovery", async () => {
+  const root = await temp();
+  const review = {summary: "Checked project task outputs and current consumers", candidates_reconciled: true as const, gaps: []};
+  const row = (await noteResource(root, "review", {name: "Candidate", location: "native://exact"})).resource;
+  await reportCompletion(root, "review", row.id, "unresolved", "Current consumer unknown");
+  await assert.rejects(finishSession(root, "review", review), /unresolved/);
+  assert.equal((await getSession(root, "review")).review, undefined);
+  await recordDecision(root, "review", row.id, {action: "handle", basis: "Current lifecycle established"});
+  await reportCompletion(root, "review", row.id, "handled", "Native action verified");
+  assert.equal((await finishSession(root, "review", review)).discovery, "agent_reported");
+  assert.equal((await finishSession(root, "internal")).discovery, "not_reported");
+  await assert.rejects(finishSession(root, "bad", {...review, summary: " "}), /review needs/);
+});

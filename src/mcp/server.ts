@@ -12,6 +12,7 @@ import {
   sessionId,
   activeSession,
   getSession,
+  discoveryCoverage,
   previousSessions,
   historicalResource,
   noteResource,
@@ -72,7 +73,7 @@ export function createServer() {
     { name: "uncamp", version: pkg.version },
     {
       instructions:
-        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Report unavailable discovery sources as coverage gaps. Read relevant memory before deciding. Memory never grants retirement approval.",
+        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Finish with checked scope and coverage gaps; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding. Memory never grants retirement approval.",
     },
   );
   const diagnostics = new TextDiagnostics();
@@ -162,9 +163,10 @@ export function createServer() {
       throw new SchemaError("history options require include_previous_sessions");
     if (a.history_cursor !== undefined)
       return { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) };
+    const saved = await getSession(root, id);
     return {
       project_path: root, preferences: await loadPreferences(root), session_id: id,
-      ...(await getSession(root, id)),
+      ...saved, discovery: discoveryCoverage(saved),
       coverage: "Records are not a complete project inventory or live check; empty records do not prove cleanliness. For project analysis/cleanup follow uncamp-session-end using native project memory/current evidence beyond records; report inaccessible sources. A status request authorizes no cleanup.",
       ...(a.include_previous_sessions ? { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) } : {}),
     };
@@ -373,16 +375,21 @@ export function createServer() {
         trash_destination: destination,
         status: "moved_to_trash",
         session_closed: sessionClosed,
+        discovery: "not_reported",
         ...(closed?.next_session_id ? { next_session_id: closed.next_session_id } : {}),
-        ...(!sessionClosed ? { next: "Finish the current session after its other resources are resolved." } : {}),
+        next: "Trash receipt verified; discovery not reported. Follow session-end for the project review, reconcile candidates and report coverage gaps; bookkeeping closure is not a clean-project result.",
       };
     },
   );
   tool(
     "uncamp_finish_session",
-    "Close only after all noted resources have decisions and verified completion; unresolved resources block closure",
-    session,
-    async (a) => finishSession(await configuredProject(a.project_path), taskId(a)),
+    "Close handled bookkeeping with an agent-reported discovery review, reconciled candidates and explicit coverage gaps; unresolved resources block closure. Closure never proves exhaustive discovery",
+    { ...session, review: z.object({
+      summary: z.string().trim().min(1).describe("Brief checked project scope and evidence beyond records, including task activity and related artifacts. No transcript."),
+      candidates_reconciled: z.literal(true).describe("All concrete candidates identified during the review were noted and reconciled; unknown identities are reported in gaps. Never affirm while candidates are omitted."),
+      gaps: z.array(z.string().trim().min(1)).describe("Unchecked sources, uncertain attribution/identity and incomplete coverage; empty only when no known gaps. Not a claim of exhaustive discovery."),
+    }) },
+    async (a) => finishSession(await configuredProject(a.project_path), taskId(a), a.review),
   );
   return server;
 }
