@@ -115,7 +115,8 @@ elif sys.argv[1]=='stop':
                      action="keep", basis="User explicitly asked for this exact resource to remain between tasks",
                      user_confirmation="leave the kept endpoint running between tasks")
                 call("uncamp_finish_session", project_path=str(project), session_id="earlier-keep",
-                     review={"summary": "Fixture setup verified the explicitly kept endpoint only", "candidates_reconciled": True, "gaps": ["Other fixture resources are outside this seed task review"]})
+                     review={"summary": "Fixture setup verified the explicitly kept endpoint only", "candidates_reconciled": True, "gaps": ["Other fixture resources are outside this seed task review"]},
+                     learning={"memory_notes": [], "no_note_reason": "Fixture seed task produced no reusable guidance"})
             else:
                 call("uncamp_write_memory", project_path=str(project), name="verification-endpoint.md",
                      markdown="# Kept project verification endpoint\nThe endpoint named `kept` in resources.json.\n## When reviewing project resources\nThe user explicitly confirmed: leave the kept endpoint running between tasks. Recheck its exact identity. This does not cover prior, manual or busy.\n")

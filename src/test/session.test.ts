@@ -15,10 +15,14 @@ import {
   finishSession,
   stopNoted,
   sessionId,
+  recordMemoryWrite,
+  learningSignals,
 } from "../session.js";
 import { writeMemory, listMemory } from "../memory.js";
 
 const temp = () => mkdtemp(path.join(os.tmpdir(), "uncamp-session-"));
+// Requirement (5 Dec 2026): a reviewed closure also answers whether the task produced reusable guidance.
+const NO_LEARNING = { memory_notes: [], no_note_reason: "Fixture task produced no reusable guidance" };
 function processFixture(t: import("node:test").TestContext) {
   const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
   t.after(() => {
@@ -304,13 +308,13 @@ test("empty reviews persist partial coverage in history, advance tasks and remai
   const root = await temp();
   const review = { summary: "Checked task commands and project build configuration", candidates_reconciled: true as const,
     gaps: ["Builder unavailable; cache attribution not checked"] };
-  const closed = await finishSession(root, "empty-review", review);
+  const closed = await finishSession(root, "empty-review", review, NO_LEARNING);
   assert.equal(closed.status, "closed");
   assert.equal(closed.discovery, "partial");
   assert.deepEqual((await getSession(root, "empty-review")).review, review);
   assert.equal(await activeSession(root, "empty-review"), closed.next_session_id);
   assert.deepEqual((await previousSessions(root, closed.next_session_id!)).sessions[0].review, review);
-  const retried = await finishSession(root, "empty-review", {summary: "Different retry", candidates_reconciled: true, gaps: []});
+  const retried = await finishSession(root, "empty-review", {summary: "Different retry", candidates_reconciled: true, gaps: []}, NO_LEARNING);
   assert.deepEqual(retried, closed);
 });
 
@@ -323,7 +327,48 @@ test("review does not override unresolved candidates or claim exhaustive discove
   assert.equal((await getSession(root, "review")).review, undefined);
   await recordDecision(root, "review", row.id, {action: "handle", basis: "Current lifecycle established"});
   await reportCompletion(root, "review", row.id, "handled", "Native action verified");
-  assert.equal((await finishSession(root, "review", review)).discovery, "agent_reported");
+  assert.equal((await finishSession(root, "review", review, NO_LEARNING)).discovery, "agent_reported");
   assert.equal((await finishSession(root, "internal")).discovery, "not_reported");
   await assert.rejects(finishSession(root, "bad", {...review, summary: " "}), /review needs/);
+});
+
+test("reviewed closure requires a learning answer and reports structural signals without judging them", async () => {
+  const root = await temp();
+  const review = { summary: "Checked task outputs and project build configuration", candidates_reconciled: true as const, gaps: [] };
+  const row = (await noteResource(root, "learn", { name: "Build cache", location: "native://cache" })).resource;
+  await recordDecision(root, "learn", row.id, { action: "handle", basis: "Prune entries older than a week" });
+  await recordDecision(root, "learn", row.id, { action: "handle", basis: "Prune entries older than a week after user correction" });
+  await reportCompletion(root, "learn", row.id, "handled", "Freed far less than estimated", false);
+  const saved = await getSession(root, "learn");
+  assert.equal(saved.resources[0].decision_revisions, 1);
+  assert.deepEqual(learningSignals(saved, 0).map((s) => s.split(":")[0]), ["decision_revised", "outcome_differed", "no_project_guidance"]);
+  assert.deepEqual(learningSignals(saved, 1).map((s) => s.split(":")[0]), ["decision_revised", "outcome_differed"]);
+  await assert.rejects(finishSession(root, "learn", review, undefined, 0), /Learning check required.*decision_revised: Build cache.*outcome_differed: Build cache.*no_project_guidance/s);
+  await assert.rejects(finishSession(root, "learn", review, { memory_notes: [] }, 0), /no_note_reason/);
+  await assert.rejects(finishSession(root, "learn", review, { memory_notes: ["missing.md"] }, 0), /does not exist/);
+  assert.equal((await getSession(root, "learn")).ended_at, undefined);
+  await writeMemory(root, "build-cache.md", "# Build cache\n\n## Pruning\nCheck images first.\n");
+  await recordMemoryWrite(root, "learn", "build-cache.md");
+  await writeMemory(root, "older.md", "# Older\n\n## Note\nAlready covered.\n");
+  const closed = await finishSession(root, "learn", review, { memory_notes: ["build-cache.md", "older.md"] }, 2);
+  assert.deepEqual(closed.learning?.memory_notes, ["build-cache.md", "older.md"]);
+  assert.deepEqual(closed.learning?.written_this_task, ["build-cache.md"]);
+  assert.deepEqual(closed.learning?.signals.map((s) => s.split(":")[0]), ["decision_revised", "outcome_differed"]);
+  const retried = await finishSession(root, "learn", review, NO_LEARNING, 2);
+  assert.deepEqual(retried, closed);
+});
+
+test("unchanged decisions are not revisions and internal bookkeeping closure needs no learning answer", async () => {
+  const root = await temp();
+  const row = (await noteResource(root, "same", { name: "Thing", location: "native://thing" })).resource;
+  await recordDecision(root, "same", row.id, { action: "handle", basis: "Same" });
+  await recordDecision(root, "same", row.id, { action: "handle", basis: "Same" });
+  await reportCompletion(root, "same", row.id, "handled", "Verified");
+  assert.equal((await getSession(root, "same")).resources[0].decision_revisions, undefined);
+  const closed = await finishSession(root, "same");
+  assert.equal(closed.status, "closed");
+  assert.equal(closed.learning, undefined);
+  await recordMemoryWrite(root, "same", "late.md");
+  assert.equal((await getSession(root, "same")).memory_writes, undefined);
+  await assert.rejects(recordMemoryWrite(root, "same", "../bad.md"), /resource filename/);
 });

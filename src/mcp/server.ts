@@ -21,6 +21,9 @@ import {
   finishSession,
   stopNoted,
   recordTrashResult,
+  recordMemoryWrite,
+  learningSignals,
+  learningPrompt,
 } from "../session.js";
 import { fingerprint, moveToTrash } from "../trash.js";
 import { configureProject, unconfigureProject } from "../setup.js";
@@ -73,7 +76,7 @@ export function createServer() {
     { name: "uncamp", version: pkg.version },
     {
       instructions:
-        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Finish with checked scope and coverage gaps; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding. Memory never grants retirement approval.",
+        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Finish with checked scope and coverage gaps plus a learning answer: notes written for reusable guidance, or why none; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding. Memory never grants retirement approval.",
     },
   );
   const diagnostics = new TextDiagnostics();
@@ -218,7 +221,12 @@ export function createServer() {
         .optional()
         .describe("Omit for creation. For an update, use the exact hash returned by uncamp_read_memory."),
     },
-    async (a) => writeMemory(await configuredProject(a.project_path), a.name, a.markdown, a.expected_hash),
+    async (a) => {
+      const root = await configuredProject(a.project_path);
+      const written = await writeMemory(root, a.name, a.markdown, a.expected_hash);
+      await recordMemoryWrite(root, await currentTask(root, taskId(a)), a.name);
+      return written;
+    },
   );
   tool(
     "uncamp_note_resource",
@@ -259,24 +267,26 @@ export function createServer() {
       return {
         resource_id: row.id,
         decision: row.decision,
+        ...(row.decision_revisions
+          ? { next: "Decision revised. If a user correction or new evidence caused it, it is likely reusable guidance; address it in the learning answer at closure." }
+          : {}),
       };
     },
   );
   tool(
     "uncamp_report_completion",
     "Report verification of a native action or an unresolved blocker. Unresolved needs no decision; handled requires one. uncamp rechecks noted process state.",
-    { ...resource, status: z.enum(["handled", "unresolved"]), evidence: z.string().min(1) },
+    { ...resource, status: z.enum(["handled", "unresolved"]), evidence: z.string().min(1),
+      matched_expectation: z.boolean().optional().describe("false when the verified outcome differed from what you expected or told the user (for example far less reclaimed, or a different effect)") },
     async (a) => {
-      const row = await reportCompletion(
-        await configuredProject(a.project_path),
-        taskId(a),
-        a.resource_id,
-        a.status,
-        a.evidence,
-      );
+      const root = await configuredProject(a.project_path), id = taskId(a);
+      const row = await reportCompletion(root, id, a.resource_id, a.status, a.evidence, a.matched_expectation);
+      const saved = await getSession(root, id);
+      const ready = saved.resources.every((r) => r.result?.status === "handled");
       return {
         resource_id: row.id,
         result: row.result,
+        ...(ready ? { next: learningPrompt(learningSignals(saved, (await listMemory(root)).notes.length)) } : {}),
       };
     },
   );
@@ -377,19 +387,25 @@ export function createServer() {
         session_closed: sessionClosed,
         discovery: "not_reported",
         ...(closed?.next_session_id ? { next_session_id: closed.next_session_id } : {}),
-        next: "Trash receipt verified; discovery not reported. Follow session-end for the project review, reconcile candidates and report coverage gaps; bookkeeping closure is not a clean-project result.",
+        next: "Trash receipt verified; discovery not reported. Follow session-end for the project review, reconcile candidates, report coverage gaps and answer the learning check; bookkeeping closure is not a clean-project result.",
       };
     },
   );
   tool(
     "uncamp_finish_session",
-    "Close handled bookkeeping with an agent-reported discovery review, reconciled candidates and explicit coverage gaps; unresolved resources block closure. Closure never proves exhaustive discovery",
+    "Close handled bookkeeping with an agent-reported discovery review and a learning answer; unresolved resources block closure. Closure never proves exhaustive discovery",
     { ...session, review: z.object({
       summary: z.string().trim().min(1).describe("Brief checked project scope and evidence beyond records, including task activity and related artifacts. No transcript."),
       candidates_reconciled: z.literal(true).describe("All concrete candidates identified during the review were noted and reconciled; unknown identities are reported in gaps. Never affirm while candidates are omitted."),
       gaps: z.array(z.string().trim().min(1)).describe("Unchecked sources, uncertain attribution/identity and incomplete coverage; empty only when no known gaps. Not a claim of exhaustive discovery."),
-    }) },
-    async (a) => finishSession(await configuredProject(a.project_path), taskId(a), a.review),
+    }), learning: z.object({
+      memory_notes: z.array(z.string()).describe("Memory note filenames written or updated (or confirmed already covering it) for reusable guidance from this task: user corrections, unexpected outcomes, resources no note covered, repeatable procedures."),
+      no_note_reason: z.string().optional().describe("Required when memory_notes is empty: why this task produced nothing reusable, addressing any reported signals."),
+    }).optional().describe("Required. Omit only to receive the current learning signals.") },
+    async (a) => {
+      const root = await configuredProject(a.project_path);
+      return finishSession(root, taskId(a), a.review, a.learning, (await listMemory(root)).notes.length);
+    },
   );
   return server;
 }

@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { atomicWriteText, SchemaError, statePath, withFileLock, redactText } from "./core.js";
 import { processFact, identityMatches, stopProcess, listeningPid, type ProcessFact } from "./workloads.js";
-import { readMemory } from "./memory.js";
+import { readMemory, noteName } from "./memory.js";
 
 type Decision = { action: "stop" | "keep" | "handle"; basis: string; user_confirmation?: string };
 export type Resource = {
@@ -12,14 +12,36 @@ export type Resource = {
   location: string;
   process?: ProcessFact;
   decision?: Decision;
-  result?: { status: "handled" | "unresolved"; evidence: string; at: string; trash_destination?: string };
+  /** Count of changes to an already recorded decision; a structural learning signal. */
+  decision_revisions?: number;
+  result?: { status: "handled" | "unresolved"; evidence: string; at: string; trash_destination?: string; matched_expectation?: boolean };
 };
 export type Review = { summary: string; candidates_reconciled: true; gaps: string[] };
 type Discovery = "partial" | "agent_reported" | "not_reported";
 export function discoveryCoverage(session: { review?: Review }): Discovery {
   return session.review ? (session.review.gaps.length ? "partial" : "agent_reported") : "not_reported";
 }
-export type Session = { review?: Review; resources: Resource[]; ended_at?: string; next_session_id?: string };
+/** Agent-supplied answer to "did this task produce reusable guidance?". Code checks shape and note existence only. */
+export type Learning = { memory_notes: string[]; no_note_reason?: string };
+type LearningRecord = Learning & { written_this_task: string[]; signals: string[] };
+export type Session = { review?: Review; learning?: LearningRecord; memory_writes?: string[]; resources: Resource[]; ended_at?: string; next_session_id?: string };
+/**
+ * Structural facts that often mean reusable guidance exists. They prompt the agent; they never
+ * choose what to write, and they do not inspect resource kinds or free text.
+ */
+export function learningSignals(session: Session, guidanceNotes: number): string[] {
+  const signals: string[] = [];
+  for (const r of session.resources) {
+    if (r.decision_revisions) signals.push(`decision_revised: ${r.name}`);
+    if (r.result?.matched_expectation === false) signals.push(`outcome_differed: ${r.name}`);
+  }
+  if (guidanceNotes === 0 && session.resources.length) signals.push("no_project_guidance: resources were handled with no memory notes in this project");
+  return signals;
+}
+export function learningPrompt(signals: string[]) {
+  return "Before uncamp_finish_session, decide whether this task produced reusable guidance (a user correction, an unexpected outcome, a resource no note covers, a procedure worth repeating). Write or update notes through the memory-writer skill and pass learning.memory_notes, or pass learning.no_note_reason." +
+    (signals.length ? ` Signals in this task: ${signals.join("; ")}. Address each in a note or in the reason.` : "");
+}
 export function sessionId(id?: string) {
   const value = id || process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID;
   if (!value || !/^[a-zA-Z0-9_-]{1,120}$/.test(value))
@@ -186,11 +208,14 @@ export async function recordDecision(
   }
   return update(root, id, (session) => {
     const row = resource(session, resourceId);
-    row.decision = {
+    const next: Decision = {
       action: decision.action,
       basis: redactText(decision.basis),
       ...(decision.user_confirmation ? { user_confirmation: redactText(decision.user_confirmation) } : {}),
     };
+    if (row.decision && JSON.stringify(row.decision) !== JSON.stringify(next))
+      row.decision_revisions = (row.decision_revisions ?? 0) + 1;
+    row.decision = next;
     delete row.result;
     return row;
   });
@@ -206,6 +231,7 @@ export async function reportCompletion(
   resourceId: string,
   status: "handled" | "unresolved",
   evidence: string,
+  matchedExpectation?: boolean,
 ) {
   if (!evidence.trim()) throw new SchemaError("report current verification evidence");
   return update(root, id, (session) => {
@@ -216,8 +242,17 @@ export async function reportCompletion(
       if (state === "changed" || (row.decision.action === "keep" ? state !== "running" : state === "running"))
         throw new SchemaError("live process state does not match the decision or its identity changed");
     }
-    row.result = { status, evidence: redactText(evidence), at: new Date().toISOString() };
+    row.result = { status, evidence: redactText(evidence), at: new Date().toISOString(),
+      ...(matchedExpectation !== undefined ? { matched_expectation: matchedExpectation } : {}) };
     return row;
+  });
+}
+/** Mechanics only: remember which notes this task wrote, so closure can show it. */
+export async function recordMemoryWrite(root: string, id: string, name: string) {
+  noteName(name);
+  return update(root, id, (session) => {
+    if (session.ended_at) return;
+    session.memory_writes = [...new Set([...(session.memory_writes ?? []), name])];
   });
 }
 export async function stopNoted(root: string, id: string, resourceId: string, grace = 5) {
@@ -262,6 +297,7 @@ function closedSummary(session: Session, id: string) {
     status: "closed",
     discovery: discoveryCoverage(session),
     ...(session.review ? { review: session.review } : {}),
+    ...(session.learning ? { learning: session.learning } : {}),
     ...(session.next_session_id ? { next_session_id: session.next_session_id } : {}),
     resources: session.resources.map((r) => ({
       id: r.id,
@@ -271,9 +307,21 @@ function closedSummary(session: Session, id: string) {
     })),
   };
 }
-export async function finishSession(root: string, id: string, review?: Review): Promise<ReturnType<typeof closedSummary>> {
+export async function finishSession(root: string, id: string, review?: Review, learning?: Learning, guidanceNotes = 0): Promise<ReturnType<typeof closedSummary>> {
   if (review && (!review.summary.trim() || review.candidates_reconciled !== true || !Array.isArray(review.gaps) || review.gaps.some(gap => typeof gap !== "string" || !gap.trim())))
     throw new SchemaError("review needs checked scope/evidence, reconciled candidates and explicit coverage gaps");
+  if (learning) {
+    if (!Array.isArray(learning.memory_notes)) throw new SchemaError("learning.memory_notes must be a list of note filenames");
+    if (!learning.memory_notes.length && !learning.no_note_reason?.trim())
+      throw new SchemaError("learning needs memory_notes written or confirmed for this task, or a no_note_reason");
+    for (const name of learning.memory_notes) {
+      try { await readMemory(root, name); }
+      catch (e: any) {
+        if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
+        throw e;
+      }
+    }
+  }
   return update(root, id, (session) => {
     if (session.ended_at) return closedSummary(session, id);
     if (!session.resources.length && !review) return { session_id: id, status: "idle", discovery: "not_reported", resources: [] };
@@ -305,6 +353,18 @@ export async function finishSession(root: string, id: string, review?: Review): 
       throw new SchemaError(
         `Session not closed: ${pending.join("; ")}. Resolve or report the blocker; do not claim completion.`,
       );
+    const signals = learningSignals(session, guidanceNotes);
+    // Agent-reported reviews also answer the learning question; internal standalone bookkeeping does not.
+    if (review && !learning) throw new SchemaError(`Learning check required. ${learningPrompt(signals)}`);
+    if (learning) {
+      const written = session.memory_writes ?? [];
+      session.learning = {
+        memory_notes: [...new Set(learning.memory_notes)],
+        written_this_task: learning.memory_notes.filter((n) => written.includes(n)),
+        ...(learning.no_note_reason?.trim() ? { no_note_reason: redactText(learning.no_note_reason.trim()) } : {}),
+        signals,
+      };
+    }
     if (review) session.review = { summary: redactText(review.summary), candidates_reconciled: true, gaps: review.gaps.map(gap => redactText(gap)) };
     session.ended_at = new Date().toISOString();
     session.next_session_id = randomUUID();
