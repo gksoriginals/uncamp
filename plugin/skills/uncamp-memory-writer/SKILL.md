@@ -1,14 +1,22 @@
 ---
 name: uncamp-memory-writer
-description: Save reusable resource procedures and lasting user-confirmed preferences as project Markdown.
+description: Save reusable handling guidance for a project resource (any outcome) and lasting user-confirmed preferences as project Markdown.
 ---
 
-# Write useful project memory
+# Write useful resource memory
 
-Shared `.uncamp/memory/` is the cross-agent source of resource guidance. Reuse the current catalogue/context when applicable; list/read missing notes through MCP. Native memories are optional hints, not another required lookup or duplicate store.
+Shared `.uncamp/memory/` is the cross-agent source of resource guidance. Task state already records this task's decision and outcome; memory records what the next agent should know to handle the same resource. Write it whenever you research and handle a resource, whether you kept, stopped, removed or otherwise handled it. It does not depend on a user correction or a keep.
 
-Write reusable learning or lasting user preferences, not routine decisions or task transcripts. Write when the user corrected a resource review or decision, an outcome differed from what you expected, you handled a resource that no note covers, or you established a project-native procedure worth repeating. Generalize the lesson for the next agent; a one-off approval stays in the task. Use a resource filename such as `postgres.md`, a descriptive `# Resource` with brief identity/scope, then `## Situation` headings and recommendation prose. Express sources, conditions and native procedures naturally as needed; preserve the user's actual words for confirmed keeps. Distinguish similarly named resources; no mandatory metadata, frontmatter or separate index.
+**One note per resource.** List the catalogue first (`uncamp_list_memory`; creation is refused without a current listing). If a note already covers the resource, read it and add or revise a `## Situation` with its hash instead of creating another file. Name new notes after the resource, such as `postgres.md` or `docker-build-cache.md`.
 
-Create with no `expected_hash`; revise with the current read hash. Re-read/reconcile stale writes or collisions. Changed writes preserve revisions; request revision lists with `include_revisions: true` only when needed. Corrections supersede affected guidance without changing unrelated situations or inventing confirmation. For user-requested edits follow [internal editing](../uncamp/memory-editing.md).
+**Format.** `# Resource title`, one or two lines identifying it (what it is, where it lives, what creates it). Then one `## Situation` heading per case, each with prose covering:
+- the researched recommendation (what to do, with the native procedure);
+- the conditions that matter (consumers, data or recreation risk, what must be true);
+- how a future task verifies it still applies;
+- the user's actual words for any confirmed keep or approval preference. Never write a keep situation without the user's words asking to leave the resource after the task; a task request to start, check or show it is not a keep.
 
-Memory never grants retirement permission. Missing MCP is an integration failure, not permission to read runtime internals or write another store. Use [presentation guidance](../uncamp/presentation.md) for summaries and the existing diagnostic footer.
+Generalize for the next agent: no task transcript, PIDs, one-off approvals or dates unless they matter; describe how to find changing values (ports, tags, IDs) rather than recording this task's values. Do not write notes about your own agent session process or harness/agent configuration. A correction from the user supersedes the affected situation without touching unrelated ones or inventing confirmation. No frontmatter, metadata or separate index.
+
+**Link it.** Pass `resource_ids` to `uncamp_write_memory` to link the note to the decided resources in this task, or use `uncamp_link_memory` later. Revise with the current read hash; re-read and reconcile on stale writes or collisions. Revision lists only when needed (`include_revisions: true`). For user-requested edits follow [internal editing](../uncamp/memory-editing.md).
+
+Memory is guidance, verified each time; it never grants retirement permission. Missing MCP is an integration failure, not permission to read runtime internals or write another store. Use [presentation guidance](../uncamp/presentation.md) for summaries and the diagnostic footer.

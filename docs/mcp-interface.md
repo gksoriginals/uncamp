@@ -13,11 +13,12 @@ The local stdio server (`uncamp mcp`) exposes 14 tools. Skills explain when to u
 | `uncamp_write_memory` | Create with no expected hash, or atomically revise using the current hash |
 | `uncamp_note_resource` | Note a task-created resource or researched project cleanup candidate with its current exact identity |
 | `uncamp_record_decision` | Record stop/keep/handle and basis; keeps quote explicit user confirmation |
-| `uncamp_report_completion` | Report evidence for a native action, or an unresolved blocker; optional `matched_expectation`; returns the learning prompt once every resource is handled |
+| `uncamp_report_completion` | Report evidence for a native action, or an unresolved blocker; returns the memory prompt once every resource is handled |
 | `uncamp_stop_workload` | Stop a stop-decided noted process after fresh identity checks; save the result |
 | `uncamp_inspect_path` | Measure an exact path's fingerprint before approval; identify a note's revision directory |
 | `uncamp_move_to_trash` | Retire that exact approved path with the expected fingerprint and save the verified destination |
-| `uncamp_finish_session` | Close only after decisions, verified completion, a discovery review and a learning answer; signals nothing |
+| `uncamp_link_memory` | Link a decided resource to the note holding its reusable guidance (read or written this task), or a no-guidance reason; leaves decision and result unchanged |
+| `uncamp_finish_session` | Close only after decisions, verified completion, a discovery review and a memory link or reason for every decided resource; signals nothing |
 
 Project tools accept `project_path`; session operations use a stable `session_id` or the harness session ID. When the harness supplies none, the MCP connection gets a generated UUID, returned when noting; reuse that ID across reconnects. There is no process-PID session fallback. Closed tasks are never replaced. They persist next_session_id; a conversation/task seed follows closed-task successors for status and new resource registration. Reuse the returned active session_id for mutations; finish returns next_session_id for later work. Explicit resource mutations against closed IDs fail; explicit finish retries are idempotent. Unfinished tasks resume across reconnects. Older closed records derive a stable successor without rewriting their bytes. Empty finish returns idle and creates no task record. Worktrees share primary state; file actions remain in the selected checkout. Opted-out, unconfigured or symlinked-state projects fail closed.
 

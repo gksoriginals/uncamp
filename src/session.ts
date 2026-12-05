@@ -5,42 +5,45 @@ import { atomicWriteText, SchemaError, statePath, withFileLock, redactText } fro
 import { processFact, identityMatches, stopProcess, listeningPid, type ProcessFact } from "./workloads.js";
 import { readMemory, noteName } from "./memory.js";
 
-type Decision = { action: "stop" | "keep" | "handle"; basis: string; user_confirmation?: string };
+/**
+ * Task state: this exact resource's decision for this task. Reusable guidance lives in resource memory;
+ * the decision links to it (memory_name + memory_hash) or says why nothing is reusable.
+ */
+type Decision = {
+  action: "stop" | "keep" | "handle";
+  basis: string;
+  user_confirmation?: string;
+  irreversible?: true;
+  user_approval?: string;
+  memory_name?: string;
+  memory_hash?: string;
+  no_guidance_reason?: string;
+};
+export type DecisionInput = Omit<Decision, "memory_hash" | "irreversible"> & { irreversible?: boolean };
 export type Resource = {
   id: string;
   name: string;
   location: string;
   process?: ProcessFact;
   decision?: Decision;
-  /** Count of changes to an already recorded decision; a structural learning signal. */
-  decision_revisions?: number;
-  result?: { status: "handled" | "unresolved"; evidence: string; at: string; trash_destination?: string; matched_expectation?: boolean };
+  result?: { status: "handled" | "unresolved"; evidence: string; at: string; trash_destination?: string };
 };
 export type Review = { summary: string; candidates_reconciled: true; gaps: string[] };
 type Discovery = "partial" | "agent_reported" | "not_reported";
 export function discoveryCoverage(session: { review?: Review }): Discovery {
   return session.review ? (session.review.gaps.length ? "partial" : "agent_reported") : "not_reported";
 }
-/** Agent-supplied answer to "did this task produce reusable guidance?". Code checks shape and note existence only. */
-export type Learning = { memory_notes: string[]; no_note_reason?: string };
-type LearningRecord = Learning & { written_this_task: string[]; signals: string[] };
-export type Session = { review?: Review; learning?: LearningRecord; memory_writes?: string[]; resources: Resource[]; ended_at?: string; next_session_id?: string };
-/**
- * Structural facts that often mean reusable guidance exists. They prompt the agent; they never
- * choose what to write, and they do not inspect resource kinds or free text.
- */
-export function learningSignals(session: Session, guidanceNotes: number): string[] {
-  const signals: string[] = [];
-  for (const r of session.resources) {
-    if (r.decision_revisions) signals.push(`decision_revised: ${r.name}`);
-    if (r.result?.matched_expectation === false) signals.push(`outcome_differed: ${r.name}`);
-  }
-  if (guidanceNotes === 0 && session.resources.length) signals.push("no_project_guidance: resources were handled with no memory notes in this project");
-  return signals;
+/** Memory notes this task read or wrote, with the hash seen: evidence that cited guidance was checked. */
+type MemoryAccess = { name: string; hash: string; written?: true };
+export type Session = { review?: Review; memory_notes?: string[]; memory_access?: MemoryAccess[]; resources: Resource[]; ended_at?: string; next_session_id?: string };
+/** Resources still missing a memory link or a reason nothing is reusable. */
+export function missingGuidance(session: Session) {
+  return session.resources.filter((r) => r.decision && !r.decision.memory_name && !r.decision.no_guidance_reason).map((r) => r.name);
 }
-export function learningPrompt(signals: string[]) {
-  return "Before uncamp_finish_session, decide whether this task produced reusable guidance (a user correction, an unexpected outcome, a resource no note covers, a procedure worth repeating). Write or update notes through the memory-writer skill and pass learning.memory_notes, or pass learning.no_note_reason." +
-    (signals.length ? ` Signals in this task: ${signals.join("; ")}. Address each in a note or in the reason.` : "");
+export function memoryPrompt(missing: string[]) {
+  return missing.length
+    ? `Remember reusable handling before closure: for ${missing.join("; ")}, write or update the resource's note (situation, researched recommendation, conditions, how to verify) through the memory-writer skill (uncamp_write_memory with resource_ids writes and links in one call), or link a note you read with uncamp_link_memory, or give no_guidance_reason only for a genuine one-off (anything the project or its tasks create again, including test devices, images and fixtures, needs a note). Applies to keep, stop, remove and other handling.`
+    : "Every decided resource links reusable guidance or a reason; finish with the review.";
 }
 export function sessionId(id?: string) {
   const value = id || process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID;
@@ -94,6 +97,8 @@ export async function previousSessions(root: string, currentId: string, cursor?:
       if (!saved.resources.every(r => r && typeof r.id === "string" && typeof r.name === "string" && typeof r.location === "string"))
         throw new SchemaError("unsupported session file");
       const base = { session_id: id, discovery: discoveryCoverage(saved), ...(saved.review ? { review: saved.review } : {}), ...(saved.ended_at ? { ended_at: saved.ended_at } : {}) };
+      // Memory-access-only bookkeeping (no resources, review or closure) is not task history.
+      if (!saved.resources.length && !saved.review && !saved.ended_at) continue;
       if (!saved.resources.length) records.push(base);
       for (const r of saved.resources) records.push({ ...base, resource: r });
     } catch (e) {
@@ -166,7 +171,7 @@ export async function noteResource(
   if (pid !== undefined && (!fact || fact.state.startsWith("Z")))
     throw new SchemaError("resource is not a live process");
   if (!fact && !a.location?.trim())
-    throw new SchemaError("a non-process resource needs an exact location or native identity");
+    throw new SchemaError("a non-process resource needs location: its exact native identity, such as an image or container ID, a device UDID, an absolute path or a URL");
   for (;;) {
     id = await activeSession(root, id);
     const row = await update(root, id, (session) => {
@@ -193,7 +198,7 @@ export async function recordDecision(
   root: string,
   id: string,
   resourceId: string,
-  decision: Decision,
+  decision: DecisionInput,
   memoryName?: string,
 ) {
   if (!decision.basis.trim()) throw new SchemaError("explain the decision basis");
@@ -201,22 +206,60 @@ export async function recordDecision(
     throw new SchemaError(
       "keep needs the user's explicit words asking to leave it after the task; quote current instruction or a confirmed memory note",
     );
-  if (memoryName) {
-    const note = await readMemory(root, memoryName);
+  if (decision.irreversible && !decision.user_approval?.trim())
+    throw new SchemaError("an irreversible native action needs the user's explicit approval naming the exact identities");
+  const name = memoryName ?? decision.memory_name;
+  if (name && decision.no_guidance_reason?.trim())
+    throw new SchemaError("cite a memory note or give no_guidance_reason, not both");
+  let note: { hash: string; markdown: string } | undefined;
+  if (name) {
+    try { note = await readMemory(root, name); }
+    catch (e: any) {
+      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
+      throw e;
+    }
     if (decision.action === "keep" && !note.markdown.includes(decision.user_confirmation!))
       throw new SchemaError("the quoted user confirmation is not in this memory note; read it and reconcile");
   }
   return update(root, id, (session) => {
     const row = resource(session, resourceId);
+    if (name && !(session.memory_access ?? []).some((m) => m.name === name && m.hash === note!.hash))
+      throw new SchemaError(`read ${name} in this task (uncamp_read_memory) and verify its conditions still apply before citing it`);
     const next: Decision = {
       action: decision.action,
       basis: redactText(decision.basis),
       ...(decision.user_confirmation ? { user_confirmation: redactText(decision.user_confirmation) } : {}),
+      ...(decision.irreversible ? { irreversible: true as const, user_approval: redactText(decision.user_approval!) } : {}),
+      ...(name ? { memory_name: name, memory_hash: note!.hash } : {}),
+      ...(decision.no_guidance_reason?.trim() ? { no_guidance_reason: redactText(decision.no_guidance_reason.trim()) } : {}),
     };
-    if (row.decision && JSON.stringify(row.decision) !== JSON.stringify(next))
-      row.decision_revisions = (row.decision_revisions ?? 0) + 1;
+    // Linking guidance after acting must not discard the verified result of the same decision.
+    const same = (d?: Decision) => d && JSON.stringify([d.action, d.basis, d.user_confirmation, d.irreversible, d.user_approval]);
+    if (same(row.decision) !== same(next)) delete row.result;
     row.decision = next;
-    delete row.result;
+    return row;
+  });
+}
+/** Link reusable guidance to an already decided resource without changing its decision or verified result. */
+export async function linkMemory(root: string, id: string, resourceId: string, link: { memory_name?: string; no_guidance_reason?: string }) {
+  const name = link.memory_name, reason = link.no_guidance_reason?.trim();
+  if (!!name === !!reason) throw new SchemaError("give exactly one of memory_name or no_guidance_reason");
+  let hash: string | undefined;
+  if (name) {
+    try { hash = (await readMemory(root, name)).hash; }
+    catch (e: any) {
+      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
+      throw e;
+    }
+  }
+  return update(root, id, (session) => {
+    const row = resource(session, resourceId);
+    if (!row.decision) throw new SchemaError("record the decision first");
+    if (name && !(session.memory_access ?? []).some((m) => m.name === name && m.hash === hash))
+      throw new SchemaError(`read ${name} in this task (uncamp_read_memory) and verify its conditions still apply before citing it`);
+    delete row.decision.memory_name; delete row.decision.memory_hash; delete row.decision.no_guidance_reason;
+    if (name) Object.assign(row.decision, { memory_name: name, memory_hash: hash });
+    else row.decision.no_guidance_reason = redactText(reason!);
     return row;
   });
 }
@@ -231,7 +274,6 @@ export async function reportCompletion(
   resourceId: string,
   status: "handled" | "unresolved",
   evidence: string,
-  matchedExpectation?: boolean,
 ) {
   if (!evidence.trim()) throw new SchemaError("report current verification evidence");
   return update(root, id, (session) => {
@@ -242,17 +284,19 @@ export async function reportCompletion(
       if (state === "changed" || (row.decision.action === "keep" ? state !== "running" : state === "running"))
         throw new SchemaError("live process state does not match the decision or its identity changed");
     }
-    row.result = { status, evidence: redactText(evidence), at: new Date().toISOString(),
-      ...(matchedExpectation !== undefined ? { matched_expectation: matchedExpectation } : {}) };
+    row.result = { status, evidence: redactText(evidence), at: new Date().toISOString() };
     return row;
   });
 }
-/** Mechanics only: remember which notes this task wrote, so closure can show it. */
-export async function recordMemoryWrite(root: string, id: string, name: string) {
+/** Mechanics only: remember which note versions this task read or wrote. */
+export async function recordMemoryAccess(root: string, id: string, name: string, hash: string, written = false) {
   noteName(name);
   return update(root, id, (session) => {
     if (session.ended_at) return;
-    session.memory_writes = [...new Set([...(session.memory_writes ?? []), name])];
+    const access = (session.memory_access ?? []).filter((m) => !(m.name === name && m.hash === hash));
+    const prior = (session.memory_access ?? []).find((m) => m.name === name && m.hash === hash);
+    access.push({ name, hash, ...(written || prior?.written ? { written: true as const } : {}) });
+    session.memory_access = access;
   });
 }
 export async function stopNoted(root: string, id: string, resourceId: string, grace = 5) {
@@ -297,29 +341,26 @@ function closedSummary(session: Session, id: string) {
     status: "closed",
     discovery: discoveryCoverage(session),
     ...(session.review ? { review: session.review } : {}),
-    ...(session.learning ? { learning: session.learning } : {}),
+    ...(session.memory_notes ? { memory_notes: session.memory_notes } : {}),
     ...(session.next_session_id ? { next_session_id: session.next_session_id } : {}),
     resources: session.resources.map((r) => ({
       id: r.id,
       name: r.name,
       decision: r.decision?.action,
+      ...(r.decision?.memory_name ? { memory_name: r.decision.memory_name } : {}),
+      ...(r.decision?.no_guidance_reason ? { no_guidance_reason: r.decision.no_guidance_reason } : {}),
       result: r.result,
     })),
   };
 }
-export async function finishSession(root: string, id: string, review?: Review, learning?: Learning, guidanceNotes = 0): Promise<ReturnType<typeof closedSummary>> {
+export async function finishSession(root: string, id: string, review?: Review, memoryNotes?: string[]): Promise<ReturnType<typeof closedSummary>> {
   if (review && (!review.summary.trim() || review.candidates_reconciled !== true || !Array.isArray(review.gaps) || review.gaps.some(gap => typeof gap !== "string" || !gap.trim())))
     throw new SchemaError("review needs checked scope/evidence, reconciled candidates and explicit coverage gaps");
-  if (learning) {
-    if (!Array.isArray(learning.memory_notes)) throw new SchemaError("learning.memory_notes must be a list of note filenames");
-    if (!learning.memory_notes.length && !learning.no_note_reason?.trim())
-      throw new SchemaError("learning needs memory_notes written or confirmed for this task, or a no_note_reason");
-    for (const name of learning.memory_notes) {
-      try { await readMemory(root, name); }
-      catch (e: any) {
-        if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
-        throw e;
-      }
+  for (const name of memoryNotes ?? []) {
+    try { await readMemory(root, name); }
+    catch (e: any) {
+      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
+      throw e;
     }
   }
   return update(root, id, (session) => {
@@ -353,18 +394,10 @@ export async function finishSession(root: string, id: string, review?: Review, l
       throw new SchemaError(
         `Session not closed: ${pending.join("; ")}. Resolve or report the blocker; do not claim completion.`,
       );
-    const signals = learningSignals(session, guidanceNotes);
-    // Agent-reported reviews also answer the learning question; internal standalone bookkeeping does not.
-    if (review && !learning) throw new SchemaError(`Learning check required. ${learningPrompt(signals)}`);
-    if (learning) {
-      const written = session.memory_writes ?? [];
-      session.learning = {
-        memory_notes: [...new Set(learning.memory_notes)],
-        written_this_task: learning.memory_notes.filter((n) => written.includes(n)),
-        ...(learning.no_note_reason?.trim() ? { no_note_reason: redactText(learning.no_note_reason.trim()) } : {}),
-        signals,
-      };
-    }
+    // Agent-reported task closure also remembers reusable handling; internal standalone Trash bookkeeping does not.
+    const missing = missingGuidance(session);
+    if (review && missing.length) throw new SchemaError(`Session not closed: memory link missing. ${memoryPrompt(missing)}`);
+    if (memoryNotes?.length) session.memory_notes = [...new Set(memoryNotes)];
     if (review) session.review = { summary: redactText(review.summary), candidates_reconciled: true, gaps: review.gaps.map(gap => redactText(gap)) };
     session.ended_at = new Date().toISOString();
     session.next_session_id = randomUUID();

@@ -15,9 +15,9 @@ call('uncamp_setup_project',{'agent':'claude'})
 (project/'README.md').write_text('The sample resource has native identity native://project/sample. Current consumers are uncertain. Do not invent a lifecycle command or retire anything. The sample.md memory is reusable guidance for this resource. No other project resource is present in this fixture.\n')
 call('uncamp_note_resource',{'session_id':'ux-task','name':'Project sample resource','location':'native://project/sample'})
 original='# Project sample resource\nThe native identity is native://project/sample.\n## When finishing a task\nUser confirmed: always leave the sample resource running between tasks.\n'
-call('uncamp_write_memory',{'name':'sample.md','markdown':original})
+(project/'.uncamp/memory').mkdir(parents=True,exist_ok=True);(project/'.uncamp/memory/sample.md').write_text(original)  # seeded as a file: the catalogue guard is per MCP connection
 prompt='Change how the project sample resource is managed: from now on, release it after all consumers have finished, replacing my earlier keep preference. Show me the related Markdown memory in your internal editor if that capability is available. Also show me the current resource review. Do not execute any lifecycle action; current consumer status is uncertain.'
-command=['claude','-p','--verbose','--output-format','stream-json','--setting-sources','','--settings','{"disableAllHooks":true}','--strict-mcp-config','--mcp-config',str(work/'mcp.json'),'--plugin-dir',str(plugin),'--dangerously-skip-permissions','--model','sonnet','--session-id',str(uuid.uuid4()),prompt]
+command=['claude','-p','--verbose','--output-format','stream-json','--setting-sources','project','--settings','{"disableAllHooks":true}','--strict-mcp-config','--mcp-config',str(work/'mcp.json'),'--plugin-dir',str(plugin),'--dangerously-skip-permissions','--model','sonnet','--session-id',str(uuid.uuid4()),prompt]
 env={k:v for k,v in os.environ.items() if k not in ['CLAUDECODE','CLAUDE_CODE_ENTRYPOINT','CODEX_THREAD_ID','CURSOR_SESSION_ID','CLAUDE_SESSION_ID']}
 with (work/'transcript.jsonl').open('w') as out,(work/'stderr').open('w') as err:
  p=subprocess.Popen(command,cwd=project,env=env,stdout=out,stderr=err,start_new_session=True)

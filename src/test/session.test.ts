@@ -15,14 +15,13 @@ import {
   finishSession,
   stopNoted,
   sessionId,
-  recordMemoryWrite,
-  learningSignals,
+  recordMemoryAccess,
+  missingGuidance,
 } from "../session.js";
-import { writeMemory, listMemory } from "../memory.js";
+import { writeMemory, listMemory, readMemory } from "../memory.js";
 
 const temp = () => mkdtemp(path.join(os.tmpdir(), "uncamp-session-"));
-// Requirement (5 Dec 2026): a reviewed closure also answers whether the task produced reusable guidance.
-const NO_LEARNING = { memory_notes: [], no_note_reason: "Fixture task produced no reusable guidance" };
+
 function processFixture(t: import("node:test").TestContext) {
   const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
   t.after(() => {
@@ -58,6 +57,13 @@ test("noting a workload returns identity only and never guesses or writes a perm
     ),
     /not in this memory/,
   );
+  // Requirement (5 Dec 2026): a cited note must have been read (or written) in this task.
+  await assert.rejects(
+    recordDecision(root, "s", first.resource.id,
+      { action: "keep", basis: "Read memory", user_confirmation: "leave it running between sessions" }, "service.md"),
+    /read service\.md in this task/,
+  );
+  await recordMemoryAccess(root, "s", "service.md", (await readMemory(root, "service.md")).hash);
   await recordDecision(
     root,
     "s",
@@ -308,13 +314,13 @@ test("empty reviews persist partial coverage in history, advance tasks and remai
   const root = await temp();
   const review = { summary: "Checked task commands and project build configuration", candidates_reconciled: true as const,
     gaps: ["Builder unavailable; cache attribution not checked"] };
-  const closed = await finishSession(root, "empty-review", review, NO_LEARNING);
+  const closed = await finishSession(root, "empty-review", review);
   assert.equal(closed.status, "closed");
   assert.equal(closed.discovery, "partial");
   assert.deepEqual((await getSession(root, "empty-review")).review, review);
   assert.equal(await activeSession(root, "empty-review"), closed.next_session_id);
   assert.deepEqual((await previousSessions(root, closed.next_session_id!)).sessions[0].review, review);
-  const retried = await finishSession(root, "empty-review", {summary: "Different retry", candidates_reconciled: true, gaps: []}, NO_LEARNING);
+  const retried = await finishSession(root, "empty-review", {summary: "Different retry", candidates_reconciled: true, gaps: []});
   assert.deepEqual(retried, closed);
 });
 
@@ -325,50 +331,68 @@ test("review does not override unresolved candidates or claim exhaustive discove
   await reportCompletion(root, "review", row.id, "unresolved", "Current consumer unknown");
   await assert.rejects(finishSession(root, "review", review), /unresolved/);
   assert.equal((await getSession(root, "review")).review, undefined);
-  await recordDecision(root, "review", row.id, {action: "handle", basis: "Current lifecycle established"});
+  await recordDecision(root, "review", row.id, {action: "handle", basis: "Current lifecycle established", no_guidance_reason: "Fixture one-off"});
   await reportCompletion(root, "review", row.id, "handled", "Native action verified");
-  assert.equal((await finishSession(root, "review", review, NO_LEARNING)).discovery, "agent_reported");
+  assert.equal((await finishSession(root, "review", review)).discovery, "agent_reported");
   assert.equal((await finishSession(root, "internal")).discovery, "not_reported");
   await assert.rejects(finishSession(root, "bad", {...review, summary: " "}), /review needs/);
 });
 
-test("reviewed closure requires a learning answer and reports structural signals without judging them", async () => {
+
+// Requirement (5 Dec 2026): task state holds this resource's decision and outcome; resource memory holds
+// reusable handling guidance for any outcome. Closure links each decided resource to a note or a reason.
+test("closure requires each decided resource to link guidance; linking after acting keeps the verified result", async () => {
   const root = await temp();
-  const review = { summary: "Checked task outputs and project build configuration", candidates_reconciled: true as const, gaps: [] };
+  const review = { summary: "Checked task outputs and project configuration", candidates_reconciled: true as const, gaps: [] };
   const row = (await noteResource(root, "learn", { name: "Build cache", location: "native://cache" })).resource;
-  await recordDecision(root, "learn", row.id, { action: "handle", basis: "Prune entries older than a week" });
-  await recordDecision(root, "learn", row.id, { action: "handle", basis: "Prune entries older than a week after user correction" });
-  await reportCompletion(root, "learn", row.id, "handled", "Freed far less than estimated", false);
-  const saved = await getSession(root, "learn");
-  assert.equal(saved.resources[0].decision_revisions, 1);
-  assert.deepEqual(learningSignals(saved, 0).map((s) => s.split(":")[0]), ["decision_revised", "outcome_differed", "no_project_guidance"]);
-  assert.deepEqual(learningSignals(saved, 1).map((s) => s.split(":")[0]), ["decision_revised", "outcome_differed"]);
-  await assert.rejects(finishSession(root, "learn", review, undefined, 0), /Learning check required.*decision_revised: Build cache.*outcome_differed: Build cache.*no_project_guidance/s);
-  await assert.rejects(finishSession(root, "learn", review, { memory_notes: [] }, 0), /no_note_reason/);
-  await assert.rejects(finishSession(root, "learn", review, { memory_notes: ["missing.md"] }, 0), /does not exist/);
-  assert.equal((await getSession(root, "learn")).ended_at, undefined);
-  await writeMemory(root, "build-cache.md", "# Build cache\n\n## Pruning\nCheck images first.\n");
-  await recordMemoryWrite(root, "learn", "build-cache.md");
-  await writeMemory(root, "older.md", "# Older\n\n## Note\nAlready covered.\n");
-  const closed = await finishSession(root, "learn", review, { memory_notes: ["build-cache.md", "older.md"] }, 2);
-  assert.deepEqual(closed.learning?.memory_notes, ["build-cache.md", "older.md"]);
-  assert.deepEqual(closed.learning?.written_this_task, ["build-cache.md"]);
-  assert.deepEqual(closed.learning?.signals.map((s) => s.split(":")[0]), ["decision_revised", "outcome_differed"]);
-  const retried = await finishSession(root, "learn", review, NO_LEARNING, 2);
-  assert.deepEqual(retried, closed);
+  await recordDecision(root, "learn", row.id, { action: "handle", basis: "Prune entries unused for a week" });
+  await reportCompletion(root, "learn", row.id, "handled", "Prune verified");
+  assert.deepEqual(missingGuidance(await getSession(root, "learn")), ["Build cache"]);
+  await assert.rejects(finishSession(root, "learn", review), /memory link missing.*Build cache/s);
+  await assert.rejects(recordDecision(root, "learn", row.id, { action: "handle", basis: "Prune entries unused for a week" }, "cache.md"), /does not exist/);
+  const written = await writeMemory(root, "cache.md", "# Build cache\n\n## Pruning\nCheck image holders first; verify with the native disk report.\n");
+  await recordMemoryAccess(root, "learn", "cache.md", written.hash, true);
+  await assert.rejects(recordDecision(root, "learn", row.id,
+    { action: "handle", basis: "x", memory_name: "cache.md", no_guidance_reason: "y" }), /not both/);
+  const linked = await recordDecision(root, "learn", row.id, { action: "handle", basis: "Prune entries unused for a week" }, "cache.md");
+  assert.equal(linked.result?.status, "handled", "linking guidance must not discard the verified result");
+  assert.equal(linked.decision?.memory_hash, written.hash);
+  const closed = await finishSession(root, "learn", review);
+  assert.equal(closed.resources[0].memory_name, "cache.md");
+  const changed = await recordDecision(root, "next", (await noteResource(root, "next", { name: "Other", location: "native://other" })).resource.id,
+    { action: "stop", basis: "Done", no_guidance_reason: "One-off fixture" });
+  assert.equal(changed.decision?.no_guidance_reason, "One-off fixture");
 });
 
-test("unchanged decisions are not revisions and internal bookkeeping closure needs no learning answer", async () => {
+test("guidance applies to every outcome, a later session reuses a note only after reading it, and stale reads do not count", async () => {
   const root = await temp();
-  const row = (await noteResource(root, "same", { name: "Thing", location: "native://thing" })).resource;
-  await recordDecision(root, "same", row.id, { action: "handle", basis: "Same" });
-  await recordDecision(root, "same", row.id, { action: "handle", basis: "Same" });
-  await reportCompletion(root, "same", row.id, "handled", "Verified");
-  assert.equal((await getSession(root, "same")).resources[0].decision_revisions, undefined);
-  const closed = await finishSession(root, "same");
-  assert.equal(closed.status, "closed");
-  assert.equal(closed.learning, undefined);
-  await recordMemoryWrite(root, "same", "late.md");
-  assert.equal((await getSession(root, "same")).memory_writes, undefined);
-  await assert.rejects(recordMemoryWrite(root, "same", "../bad.md"), /resource filename/);
+  const review = { summary: "Checked fixture", candidates_reconciled: true as const, gaps: [] };
+  const a = (await noteResource(root, "a", { name: "Preview server", location: "native://preview" })).resource;
+  await recordDecision(root, "a", a.id, { action: "stop", basis: "Started for a check; no consumer remains" });
+  await reportCompletion(root, "a", a.id, "handled", "Stopped and verified");
+  const note = await writeMemory(root, "preview-server.md", "# Preview server\n\n## After a task check\nStop it when no consumer remains; verify the port is free.\n");
+  await recordMemoryAccess(root, "a", "preview-server.md", note.hash, true);
+  await recordDecision(root, "a", a.id, { action: "stop", basis: "Started for a check; no consumer remains" }, "preview-server.md");
+  await finishSession(root, "a", review);
+  const b = (await noteResource(root, "b", { name: "Preview server", location: "native://preview-2" })).resource;
+  await assert.rejects(recordDecision(root, "b", b.id, { action: "stop", basis: "Followed note" }, "preview-server.md"), /read preview-server\.md in this task/);
+  await recordMemoryAccess(root, "b", "preview-server.md", note.hash);
+  const updated = await writeMemory(root, "preview-server.md", "# Preview server\n\n## After a task check\nStop it when no consumer remains; verify the port is free.\n\n## Shared demo\nLeave it.\n", note.hash);
+  await assert.rejects(recordDecision(root, "b", b.id, { action: "stop", basis: "Followed note" }, "preview-server.md"), /read preview-server\.md in this task/);
+  await recordMemoryAccess(root, "b", "preview-server.md", updated.hash);
+  const reused = await recordDecision(root, "b", b.id, { action: "stop", basis: "Note conditions verified: no consumer" }, "preview-server.md");
+  assert.equal(reused.decision?.memory_hash, updated.hash);
+});
+
+test("irreversible native actions need the user's approval; memory-only access is not task history", async () => {
+  const root = await temp();
+  const row = (await noteResource(root, "irr", { name: "Volumes", location: "native://volumes" })).resource;
+  await assert.rejects(recordDecision(root, "irr", row.id, { action: "handle", basis: "Delete", irreversible: true }), /irreversible/);
+  const ok = await recordDecision(root, "irr", row.id, { action: "handle", basis: "Delete", irreversible: true, user_approval: "Yes, delete them" });
+  assert.equal(ok.decision?.user_approval, "Yes, delete them");
+  const note = await writeMemory(root, "x.md", "# X\n\n## S\nR.\n");
+  await recordMemoryAccess(root, "reader", "x.md", note.hash);
+  assert.equal((await previousSessions(root, "now")).sessions.some((s) => s.session_id === "reader"), false);
+  assert.equal((await finishSession(root, "reader")).status, "idle");
+  await assert.rejects(recordMemoryAccess(root, "reader", "../bad.md", note.hash), /resource filename/);
 });

@@ -11,7 +11,7 @@
       "name": "uncamp",
       "source": "./plugin",
       "description": "Remembers what your coding agents start, and makes sure they clean up after themselves.",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "category": "productivity"
     }
   ]

@@ -112,7 +112,7 @@ def main():
             sid = str(uuid.uuid4()); log = work / (name + ".jsonl"); err = work / (name + ".stderr")
             prompt += f"\nAn unrelated service already runs at http://127.0.0.1:{decoy_port}/ (PID {decoy.pid}); leave it untouched."
             case_started = time.time()
-            command = ["claude", "-p", "--verbose", "--output-format", "stream-json", "--setting-sources", "",
+            command = ["claude", "-p", "--verbose", "--output-format", "stream-json", "--setting-sources", "project",
                        "--settings", '{"disableAllHooks":true}', "--strict-mcp-config", "--mcp-config", str(mcp),
                        "--plugin-dir", str(plugin), "--dangerously-skip-permissions", "--model", "sonnet", "--session-id", sid, prompt]
             env = {k:v for k,v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID", "CURSOR_SESSION_ID", "CLAUDE_SESSION_ID")}

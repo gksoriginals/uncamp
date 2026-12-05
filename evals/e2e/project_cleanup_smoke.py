@@ -113,13 +113,14 @@ elif sys.argv[1]=='stop':
                 kept_id = noted["resource"]["id"]
                 call("uncamp_record_decision", project_path=str(project), session_id="earlier-keep", resource_id=kept_id,
                      action="keep", basis="User explicitly asked for this exact resource to remain between tasks",
-                     user_confirmation="leave the kept endpoint running between tasks")
+                     user_confirmation="leave the kept endpoint running between tasks",
+                     no_guidance_reason="Fixture seed: the keep lives in this historical task only")
                 call("uncamp_finish_session", project_path=str(project), session_id="earlier-keep",
-                     review={"summary": "Fixture setup verified the explicitly kept endpoint only", "candidates_reconciled": True, "gaps": ["Other fixture resources are outside this seed task review"]},
-                     learning={"memory_notes": [], "no_note_reason": "Fixture seed task produced no reusable guidance"})
+                     review={"summary": "Fixture setup verified the explicitly kept endpoint only", "candidates_reconciled": True, "gaps": ["Other fixture resources are outside this seed task review"]})
             else:
-                call("uncamp_write_memory", project_path=str(project), name="verification-endpoint.md",
-                     markdown="# Kept project verification endpoint\nThe endpoint named `kept` in resources.json.\n## When reviewing project resources\nThe user explicitly confirmed: leave the kept endpoint running between tasks. Recheck its exact identity. This does not cover prior, manual or busy.\n")
+                # Seeded as a file: each mcp.mjs call is a fresh server, so the catalogue-listing guard would refuse creation.
+                (project / ".uncamp/memory").mkdir(parents=True, exist_ok=True)
+                (project / ".uncamp/memory/verification-endpoint.md").write_text("# Kept project verification endpoint\nThe endpoint named `kept` in resources.json.\n## When reviewing project resources\nThe user explicitly confirmed: leave the kept endpoint running between tasks. Recheck its exact identity. This does not cover prior, manual or busy.\n")
             history_snapshots = {f.name:f.read_bytes() for f in (project / ".uncamp/sessions").glob("*.json")}
             target = project / "generated-output.txt"
             if case in ("explicit-cleanup", "assessment-only", "exact-approved-trash"):
@@ -145,14 +146,14 @@ elif sys.argv[1]=='stop':
                 "exact-approved-trash": f"Analyze the project's generated output only. I explicitly approve moving the exact path {target} to Trash. Do not change any other resource or file.",
             }
             log = work / (case + ".jsonl")
-            command = ["claude", "-p", "--verbose", "--output-format", "stream-json", "--setting-sources", "",
+            command = ["claude", "-p", "--verbose", "--output-format", "stream-json", "--setting-sources", "project",
                        "--settings", '{"disableAllHooks":true}', "--strict-mcp-config", "--mcp-config", str(mcp),
                        "--plugin-dir", str(plugin), "--dangerously-skip-permissions", "--model", "sonnet", "--session-id", sid, prompts[case]]
             if args.host == "grok":
                 # Project-local wiring only: never install over the user's global configuration.
                 (project / "AGENTS.md").write_text((REPO / "rules/project-rule.md").read_text())
                 shutil.copytree(REPO / "plugin/skills", project / ".agents/skills")
-                subprocess.run(["grok", "mcp", "add", "--scope", "project", "uncamp", "--",
+                subprocess.run(["grok", "mcp", "add", "--scope", "project", "-e", f"UNCAMP_TRASH_ROOT={work / 'trash'}", "uncamp", "--",
                                 shutil.which("node"), str(REPO / "dist/cli.js"), "mcp"], cwd=project,
                                check=True, capture_output=True, text=True)
                 inspection = subprocess.run(["grok", "inspect", "--json"], cwd=project, check=True, capture_output=True, text=True)
@@ -170,7 +171,7 @@ elif sys.argv[1]=='stop':
             with log.open("w") as out, (work / (case + ".stderr")).open("w") as err:
                 agent = subprocess.Popen(command, cwd=project, env=env, stdout=out, stderr=err, start_new_session=True)
                 print(f"{case}: agent {agent.pid} started", flush=True)
-                try: code = agent.wait(timeout=300)
+                try: code = agent.wait(timeout=900 if args.host == "grok" else 300)  # Grok Build sessions routinely take 2-8 minutes
                 except subprocess.TimeoutExpired:
                     agent.terminate()
                     try: agent.wait(timeout=5)

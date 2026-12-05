@@ -15,8 +15,6 @@ import threading
 import unittest
 from pathlib import Path
 
-# Requirement (5 Dec 2026): reviewed closure also answers whether reusable guidance was produced.
-LEARNING = {"memory_notes": [], "no_note_reason": "Fixture task produced no reusable guidance"}
 REVIEW = {"summary": "Checked fixture project configuration, task activity and scoped native evidence beyond records", "candidates_reconciled": True, "gaps": []}
 
 REPO = Path(__file__).resolve().parents[2]
@@ -71,6 +69,20 @@ class MCPServerTests(unittest.TestCase):
     def call(self, name, /, **args): return self.client.call(name, **{**self.args, **args})
     def ok(self, name, /, **args):
         success, data = self.call(name, **args); self.assertTrue(success, data); return data
+    def link_unlinked(self, client=None, **args):
+        # Requirement (5 Dec 2026): each decided resource links reusable guidance or a reason.
+        # These fixtures are one-offs; dedicated tests cover writing and reusing notes.
+        client = client or self.client
+        success, status = client.call("uncamp_get_status", **{**self.args, **args})
+        self.assertTrue(success, status)
+        for row in status["resources"]:
+            d = row.get("decision") or {}
+            if d and not d.get("memory_name") and not d.get("no_guidance_reason"):
+                success, data = client.call("uncamp_link_memory", **{**self.args, **args, "session_id": status["session_id"]}, resource_id=row["id"], no_guidance_reason="Fixture one-off")
+                self.assertTrue(success, data)
+    def close(self, /, **args):
+        self.link_unlinked(**{k: v for k, v in args.items() if k == "session_id"})
+        return self.ok("uncamp_finish_session", **args)
     def refuses(self, name, /, **args):
         success, data = self.call(name, **args); self.assertFalse(success, data); return data
     def child(self, label):
@@ -79,28 +91,57 @@ class MCPServerTests(unittest.TestCase):
             if proc.poll() is None: proc.terminate()
             proc.wait(timeout=5)
         self.addCleanup(cleanup); return proc
-    def test_learning_check_prompts_with_signals_and_records_task_memory_writes(self):
-        # Requirement (5 Dec 2026): closure answers the learning question; uncamp reports
-        # structural signals in tool results but never chooses what to write.
-        noted = self.ok("uncamp_note_resource", name="Fixture cache", location="native://fixture-cache")
-        rid = noted["resource"]["id"]
-        first = self.ok("uncamp_record_decision", resource_id=rid, action="handle", basis="Prune old entries")
-        self.assertNotIn("next", first)
-        revised = self.ok("uncamp_record_decision", resource_id=rid, action="handle", basis="Prune old entries after user correction")
-        self.assertIn("Decision revised", revised["next"])
-        done = self.ok("uncamp_report_completion", resource_id=rid, status="handled", evidence="Freed far less than estimated", matched_expectation=False)
-        self.assertFalse(done["result"]["matched_expectation"])
-        for signal in ("decision_revised: Fixture cache", "outcome_differed: Fixture cache", "no_project_guidance"):
-            self.assertIn(signal, done["next"])
-        refusal = self.refuses("uncamp_finish_session", review=REVIEW)
-        self.assertIn("Learning check required", refusal)
-        self.assertIn("outcome_differed: Fixture cache", refusal)
-        self.assertIn("does not exist", self.refuses("uncamp_finish_session", review=REVIEW, learning={"memory_notes": ["fixture-cache.md"]}))
-        self.ok("uncamp_write_memory", name="fixture-cache.md", markdown="# Fixture cache\n\n## Pruning\nCheck holders first.\n")
-        closed = self.ok("uncamp_finish_session", review=REVIEW, learning={"memory_notes": ["fixture-cache.md"]})
-        self.assertEqual(closed["status"], "closed")
-        self.assertEqual(closed["learning"]["written_this_task"], ["fixture-cache.md"])
-        self.assertEqual([s.split(":")[0] for s in closed["learning"]["signals"]], ["decision_revised", "outcome_differed"])
+    def test_learn_without_correction_then_reuse_in_fresh_connection(self):
+        # Requirement (5 Dec 2026): reusable handling is remembered for any outcome without a user
+        # correction, and a later session finds, verifies (reads) and cites it. Task state keeps this
+        # resource's decision/outcome; memory keeps guidance. Closure needs a link or a reason.
+        rid = self.ok("uncamp_note_resource", name="Fixture preview", location="native://preview-1")["resource"]["id"]
+        self.ok("uncamp_record_decision", resource_id=rid, action="stop", basis="Started for a check; no consumer remains")
+        done = self.ok("uncamp_report_completion", resource_id=rid, status="handled", evidence="Stopped; port free")
+        self.assertIn("Fixture preview", done["next"])
+        self.assertIn("memory link missing", self.refuses("uncamp_finish_session", review=REVIEW))
+        self.assertIn("list the memory catalogue", self.refuses("uncamp_write_memory", name="fixture-preview.md", markdown="# Fixture preview\n\n## After a check\nStop.\n", resource_ids=[rid]))
+        self.ok("uncamp_list_memory")
+        wrote = self.ok("uncamp_write_memory", name="fixture-preview.md", markdown="# Fixture preview\n\n## After a task check\nStop when no consumer remains; verify the port is free.\n", resource_ids=[rid])
+        self.assertEqual(wrote["linked_resources"], [rid])
+        closed = self.ok("uncamp_finish_session", review=REVIEW)
+        self.assertEqual(closed["resources"][0]["memory_name"], "fixture-preview.md")
+        self.assertEqual(closed["resources"][0]["result"]["status"], "handled")
+        later = MCP({**self.env, "CLAUDE_SESSION_ID": "later-session"}); self.addCleanup(later.close)
+        def call(tool, **args): return later.call(tool, project_path=str(self.root), **args)
+        ok, noted = call("uncamp_note_resource", name="Fixture preview", location="native://preview-2"); self.assertTrue(ok, noted)
+        sid, rid2 = noted["session_id"], noted["resource"]["id"]
+        self.assertNotEqual(sid, "acceptance")
+        ok, catalogue = call("uncamp_list_memory"); self.assertTrue(ok)
+        self.assertIn("fixture-preview.md", [n["name"] for n in catalogue["notes"]])
+        ok, data = call("uncamp_record_decision", session_id=sid, resource_id=rid2, action="stop", basis="Followed note", memory_name="fixture-preview.md")
+        self.assertFalse(ok); self.assertIn("read fixture-preview.md in this task", data)
+        ok, note = call("uncamp_read_memory", name="fixture-preview.md"); self.assertTrue(ok)
+        ok, data = call("uncamp_record_decision", session_id=sid, resource_id=rid2, action="stop", basis="Note conditions verified: no consumer", memory_name="fixture-preview.md"); self.assertTrue(ok, data)
+        self.assertEqual(data["decision"]["memory_hash"], note["hash"])
+        ok, data = call("uncamp_report_completion", session_id=sid, resource_id=rid2, status="handled", evidence="Stopped; port free"); self.assertTrue(ok, data)
+        ok, data = call("uncamp_finish_session", session_id=sid, review=REVIEW); self.assertTrue(ok, data)
+        self.assertEqual(data["resources"][0]["memory_name"], "fixture-preview.md")
+    def test_irreversible_approval_nested_projects_version_and_duplicate_guard(self):
+        # Requirements (5 Dec 2026 review): irreversible native actions record the user's approval;
+        # status reports the running version and an enclosing configured project; a new note needs a
+        # catalogue listing that is still current, so concurrent creation cannot silently duplicate.
+        rid = self.ok("uncamp_note_resource", name="Fixture volumes", location="native://volumes")["resource"]["id"]
+        self.assertIn("irreversible", self.refuses("uncamp_record_decision", resource_id=rid, action="handle", basis="Delete", irreversible=True))
+        d = self.ok("uncamp_record_decision", resource_id=rid, action="handle", basis="Delete", irreversible=True, user_approval="Yes, delete them")
+        self.assertEqual(d["decision"]["user_approval"], "Yes, delete them")
+        status = self.ok("uncamp_get_status")
+        self.assertEqual(status["uncamp_version"], json.loads((REPO / "package.json").read_text())["version"])
+        self.assertNotIn("enclosing_project", status)
+        child = self.root / "nested"; child.mkdir(); subprocess.run(["git", "init", "--quiet", str(child)], check=True)
+        (child / ".uncamp").mkdir(); (child / ".uncamp/preferences.json").write_text('{"configured":true,"agents":[],"suppressed_items":[]}')
+        nested = self.ok("uncamp_get_status", project_path=str(child))
+        self.assertEqual(nested["enclosing_project"], str(self.root)); self.assertIn("owns", nested["nesting"])
+        self.ok("uncamp_list_memory")
+        other = MCP(self.env); self.addCleanup(other.close)
+        success, _ = other.call("uncamp_list_memory", **self.args); self.assertTrue(success)
+        success, data = other.call("uncamp_write_memory", **self.args, name="volumes.md", markdown="# Volumes\n\n## Orphaned\nAsk first.\n"); self.assertTrue(success, data)
+        self.assertIn("list the memory catalogue", self.refuses("uncamp_write_memory", name="volumes-2.md", markdown="# Volumes\n\n## Orphaned\nAsk.\n"))
     def test_finish_requires_reconciled_review_and_preserves_empty_partial_coverage(self):
         # Approved review contract: no review or unreconciled candidates cannot close.
         success, error = self.client.call("uncamp_finish_session", **self.args)
@@ -110,7 +151,7 @@ class MCPServerTests(unittest.TestCase):
         self.assertFalse(success, error)
         self.assertNotIn("ended_at", self.ok("uncamp_get_status"))
         review = {**REVIEW, "gaps": ["Builder socket unavailable; related images and cache not inspected"]}
-        closed = self.ok("uncamp_finish_session", review=review, learning=LEARNING)
+        closed = self.close(review=review)
         self.assertEqual(closed["discovery"], "partial")
         self.assertEqual(closed["resources"], [])
         self.assertEqual(closed["review"], review)
@@ -118,7 +159,7 @@ class MCPServerTests(unittest.TestCase):
         self.assertEqual(history["previous_sessions"]["sessions"][0]["review"], review)
         self.assertEqual(history["previous_sessions"]["sessions"][0]["discovery"], "partial")
         saved = (self.root / ".uncamp/sessions/acceptance.json").read_bytes()
-        retry = self.ok("uncamp_finish_session", review=REVIEW, learning=LEARNING)
+        retry = self.close(review=REVIEW)
         # Diagnostics count calls; the immutable closure payload and on-disk task must match.
         self.assertEqual({k:v for k,v in retry.items() if k != "diagnostics"},
                          {k:v for k,v in closed.items() if k != "diagnostics"})
@@ -130,9 +171,10 @@ class MCPServerTests(unittest.TestCase):
             "uncamp_setup_project", "uncamp_remove_project", "uncamp_get_status", "uncamp_set_protected_paths",
             "uncamp_list_memory", "uncamp_read_memory", "uncamp_write_memory", "uncamp_note_resource",
             "uncamp_record_decision", "uncamp_report_completion", "uncamp_stop_workload", "uncamp_inspect_path",
-            "uncamp_move_to_trash", "uncamp_finish_session"})
+            "uncamp_move_to_trash", "uncamp_finish_session", "uncamp_link_memory"})
         self.assertEqual(self.ok("uncamp_list_memory")["notes"], [])
         text = "# Database\n\n## After a task\nLeave it running. User said: keep it between sessions.\n"
+        self.ok("uncamp_list_memory")
         first = self.ok("uncamp_write_memory", name="database.md", markdown=text)
         self.assertEqual(Path(first["path"]).read_text(), text)
         read = self.ok("uncamp_read_memory", name="database.md"); self.assertEqual(read["markdown"], text)
@@ -150,12 +192,12 @@ class MCPServerTests(unittest.TestCase):
         self.ok("uncamp_record_decision", resource_id=stop, action="stop", basis="Only needed for this task")
         self.refuses("uncamp_record_decision", resource_id=keep, action="keep", basis="Useful")
         self.ok("uncamp_record_decision", resource_id=keep, action="keep", basis="Current explicit user direction", user_confirmation="Leave this service running after the task")
-        self.refuses("uncamp_finish_session", review=REVIEW, learning=LEARNING)
+        self.refuses("uncamp_finish_session", review=REVIEW)
         self.assertNotIn("ended_at", self.ok("uncamp_get_status"))
         self.refuses("uncamp_report_completion", resource_id=stop, status="handled", evidence="not actually stopped")
         result = self.ok("uncamp_stop_workload", resource_id=stop, grace_seconds=1)
         self.assertEqual(result["result"]["status"], "handled"); noted.wait(timeout=5)
-        self.assertEqual(self.ok("uncamp_finish_session", review=REVIEW, learning=LEARNING)["status"], "closed")
+        self.assertEqual(self.close(review=REVIEW)["status"], "closed")
         self.assertIsNone(kept.poll()); self.assertIsNone(decoy.poll())
         self.assertEqual(self.ok("uncamp_list_memory")["notes"], [])
     def test_identity_mismatch_never_signals_replacement(self):
@@ -168,21 +210,24 @@ class MCPServerTests(unittest.TestCase):
         self.assertIn("no signal", result["result"]["evidence"]); self.assertIsNone(child.poll())
     def test_native_resource_reports_and_saved_preference_read_in_new_session(self):
         quote = "leave the project database up between sessions"
+        self.ok("uncamp_list_memory")
         self.ok("uncamp_write_memory", name="database.md", markdown=f"# Database\n## After task\nUser said: {quote}.\n")
         child = self.child("database")
         note = self.ok("uncamp_note_resource", session_id="fresh", name="Project database", pid=child.pid)
         self.assertNotIn("memory", note)
         self.assertIn("database.md", [x["name"] for x in self.ok("uncamp_list_memory")["notes"]])
-        read = self.ok("uncamp_read_memory", name="database.md"); self.assertIn(quote, read["markdown"])
+        # Requirement (5 Dec 2026): the cited note is read in the task that relies on it.
+        read = self.ok("uncamp_read_memory", name="database.md", session_id="fresh"); self.assertIn(quote, read["markdown"])
         self.ok("uncamp_record_decision", session_id="fresh", resource_id=note["resource"]["id"], action="keep", basis="Read memory and checked this exact service", user_confirmation=quote, memory_name="database.md")
-        self.assertEqual(self.ok("uncamp_finish_session", review=REVIEW, learning=LEARNING, session_id="fresh")["status"], "closed")
+        self.assertEqual(self.close(review=REVIEW, session_id="fresh")["status"], "closed")
         row = self.ok("uncamp_note_resource", name="Native resource", location="native://project/exact")["resource"]["id"]
         self.ok("uncamp_record_decision", resource_id=row, action="handle", basis="Documented native lifecycle")
         self.ok("uncamp_report_completion", resource_id=row, status="unresolved", evidence="Shared consumer is active")
-        self.refuses("uncamp_finish_session", review=REVIEW, learning=LEARNING)
+        self.refuses("uncamp_finish_session", review=REVIEW)
         self.ok("uncamp_report_completion", resource_id=row, status="handled", evidence="Consumer ended; native tool verified exact resource idle")
-        self.ok("uncamp_finish_session", review=REVIEW, learning=LEARNING)
+        self.close(review=REVIEW)
     def test_native_memory_edit_preparation_progress_and_no_ui_surface(self):
+        self.ok("uncamp_list_memory")
         self.ok("uncamp_write_memory", name="sample.md", markdown="# Sample\n## After task\nOriginal.\n")
         result = self.client.request("tools/call", {"name":"uncamp_read_memory", "arguments":{**self.args,"name":"sample.md","for_edit":True}, "_meta":{"progressToken":"ux-progress"}})
         progress = [n["params"] for n in self.client.notifications if n["method"]=="notifications/progress"]
@@ -205,7 +250,7 @@ class MCPServerTests(unittest.TestCase):
         old = self.ok("uncamp_note_resource", session_id="old-project-task", name="Project leftover", location="native://project/old")["resource"]["id"]
         self.ok("uncamp_record_decision", session_id="old-project-task", resource_id=old, action="keep", basis="User instruction", user_confirmation="leave this resource running")
         self.ok("uncamp_report_completion", session_id="old-project-task", resource_id=old, status="handled", evidence="Verified native status")
-        self.ok("uncamp_finish_session", review=REVIEW, learning=LEARNING, session_id="old-project-task")
+        self.close(review=REVIEW, session_id="old-project-task")
         saved = (self.root / ".uncamp/sessions/old-project-task.json").read_bytes()
         self.assertNotIn("previous_sessions", self.ok("uncamp_get_status"))
         status = self.ok("uncamp_get_status", include_previous_sessions=True)
@@ -221,12 +266,13 @@ class MCPServerTests(unittest.TestCase):
         state = self.ok("uncamp_get_status")
         self.assertNotIn("decision", state["resources"][0])
         self.assertEqual(state["resources"][0]["result"]["status"], "unresolved")
-        self.refuses("uncamp_finish_session", review=REVIEW, learning=LEARNING)
+        self.refuses("uncamp_finish_session", review=REVIEW)
         self.refuses("uncamp_report_completion", resource_id=row, status="handled", evidence="No decision")
 
     def test_compact_registration_history_details_and_diagnostics_without_extra_calls(self):
         for i in range(25):
-            self.ok("uncamp_write_memory", name=f"resource-{i}.md", markdown=f"# Resource {i}\n## After work\nCheck consumers.")
+            self.ok("uncamp_list_memory")
+            self.ok("uncamp_list_memory"); self.ok("uncamp_write_memory", name=f"resource-{i}.md", markdown=f"# Resource {i}\n## After work\nCheck consumers.")
         note = self.ok("uncamp_note_resource", name="Exact resource", location="native://current")
         self.assertNotIn("memory", note)
         self.assertNotIn("next", note)
@@ -269,13 +315,14 @@ class MCPServerTests(unittest.TestCase):
         result = self.ok("uncamp_move_to_trash", path="output.txt", expected_fingerprint=fresh["fingerprint"], user_approval="Move output.txt to Trash")
         self.assertFalse(target.exists()); self.assertEqual(Path(result["trash_destination"]).read_text(), "changed")
         self.assertEqual(self.ok("uncamp_get_status")["resources"][0]["result"]["trash_destination"], result["trash_destination"])
-        self.ok("uncamp_finish_session", review=REVIEW, learning=LEARNING)
+        self.close(review=REVIEW)
         tracked = self.root / "tracked.txt"; tracked.write_text("source")
         subprocess.run(["git", "-C", str(self.root), "add", "tracked.txt"], check=True)
         fp = self.ok("uncamp_inspect_path", path="tracked.txt")["fingerprint"]
         self.refuses("uncamp_move_to_trash", path="tracked.txt", expected_fingerprint=fp, user_approval="Move tracked.txt")
         self.assertTrue(tracked.exists())
     def test_forgetting_and_clearing_require_exact_approval_and_preserve_setup(self):
+        self.ok("uncamp_list_memory")
         first = self.ok("uncamp_write_memory", name="preview.md", markdown="# Preview\n## After task\nStop.\n")
         self.ok("uncamp_write_memory", name="preview.md", markdown="# Preview\n## After task\nKeep.\n", expected_hash=first["hash"])
         note = self.ok("uncamp_inspect_path", path=".uncamp/memory/preview.md")
@@ -286,9 +333,10 @@ class MCPServerTests(unittest.TestCase):
         memory = self.ok("uncamp_inspect_path", path=".uncamp/memory")
         self.ok("uncamp_move_to_trash", path=memory["path"], expected_fingerprint=memory["fingerprint"], user_approval="Clear this project's .uncamp/memory")
         self.assertFalse((self.root / ".uncamp/memory").exists())
-        self.assertTrue((self.root / ".uncamp/preferences.json").exists()); self.ok("uncamp_finish_session", review=REVIEW, learning=LEARNING)
+        self.assertTrue((self.root / ".uncamp/preferences.json").exists()); self.close(review=REVIEW)
     def test_separate_mcp_processes_cannot_overwrite_each_others_edits(self):
         from concurrent.futures import ThreadPoolExecutor
+        self.ok("uncamp_list_memory")
         first = self.ok("uncamp_write_memory", name="shared.md", markdown="# Shared\n## After task\nOriginal.\n")
         other = MCP(self.env); self.addCleanup(other.close)
         def write(client, word):
@@ -318,7 +366,8 @@ class MCPServerTests(unittest.TestCase):
         first_id = first["session_id"]; resource_id = first["resource"]["id"]
         ok("uncamp_record_decision", session_id=first_id, resource_id=resource_id, action="keep", basis="User instruction", user_confirmation="leave this running between tasks")
         ok("uncamp_report_completion", session_id=first_id, resource_id=resource_id, status="handled", evidence="Verified native consumer status")
-        closed = ok("uncamp_finish_session", review=REVIEW, learning=LEARNING, session_id=first_id)
+        ok("uncamp_link_memory", session_id=first_id, resource_id=resource_id, no_guidance_reason="Fixture one-off")
+        closed = ok("uncamp_finish_session", review=REVIEW, session_id=first_id)
         saved = (self.root / f".uncamp/sessions/{first_id}.json").read_bytes()
         status = ok("uncamp_get_status", include_previous_sessions=True)
         self.assertEqual(status["session_id"], closed["next_session_id"])
@@ -356,7 +405,7 @@ class MCPServerTests(unittest.TestCase):
         self.assertFalse(moved["session_closed"])
         current = self.ok("uncamp_get_status")
         self.assertEqual(current["resources"][0]["decision"]["action"], "handle")
-        self.ok("uncamp_finish_session", review=REVIEW, learning=LEARNING, session_id=noted["session_id"])
+        self.close(review=REVIEW, session_id=noted["session_id"])
         history = self.ok("uncamp_get_status", include_previous_sessions=True)
         self.assertEqual(history["resources"], [])
         self.assertEqual(len(history["previous_sessions"]["sessions"]), 3)
@@ -394,7 +443,8 @@ class MCPServerTests(unittest.TestCase):
         success, status = clients[0].call("uncamp_get_status", project_path=str(self.root))
         self.assertTrue(success, status)
         if status["resources"]:
-            success, closed = clients[0].call("uncamp_finish_session", review=REVIEW, learning=LEARNING, project_path=str(self.root), session_id=status["session_id"])
+            self.link_unlinked(clients[0], session_id=status["session_id"])
+            success, closed = clients[0].call("uncamp_finish_session", review=REVIEW, project_path=str(self.root), session_id=status["session_id"])
             self.assertTrue(success, closed)
         success, history = clients[0].call("uncamp_get_status", project_path=str(self.root), include_previous_sessions=True)
         self.assertTrue(success, history)
@@ -432,6 +482,7 @@ class MCPServerTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.root), "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-qm", "initial"], check=True)
         linked = self.base / "linked"
         subprocess.run(["git", "-C", str(self.root), "worktree", "add", "--detach", str(linked)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.ok("uncamp_list_memory")
         self.ok("uncamp_write_memory", name="shared.md", markdown="# Shared\n## After task\nStop.\n")
         read = self.ok("uncamp_read_memory", project_path=str(linked), name="shared.md")
         self.assertEqual(Path(read["path"]).parent, self.root / ".uncamp/memory")

@@ -6,6 +6,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { configuredProject, projectRoot } from "../projectRoot.js";
+import { isProjectUncampDir } from "../projectRoot.js";
 import { loadPreferences, writePreferences } from "../preferences.js";
 import { listMemory, readMemory, writeMemory, withMemoryLock, prepareMemoryEdit } from "../memory.js";
 import {
@@ -21,10 +22,13 @@ import {
   finishSession,
   stopNoted,
   recordTrashResult,
-  recordMemoryWrite,
-  learningSignals,
-  learningPrompt,
+  recordMemoryAccess,
+  linkMemory,
+  missingGuidance,
+  memoryPrompt,
 } from "../session.js";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { fingerprint, moveToTrash } from "../trash.js";
 import { configureProject, unconfigureProject } from "../setup.js";
 import { SchemaError } from "../core.js";
@@ -76,17 +80,26 @@ export function createServer() {
     { name: "uncamp", version: pkg.version },
     {
       instructions:
-        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Finish with checked scope and coverage gaps plus a learning answer: notes written for reusable guidance, or why none; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding. Memory never grants retirement approval.",
+        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Task state holds this resource's decision and verified outcome; resource memory holds reusable handling guidance for future tasks. Link every decided resource to its note, written or read and verified this task, or give a no_guidance_reason; resources you review and keep because a note says so are noted and decided too. Resources evidence shows are active for other work or owned by another project or checkout are left unnoted and named in the review; an idle leftover from this project is a candidate whoever started it, and uncertain candidates are noted as unresolved. Use these tools, never direct reads of .uncamp files. A keep needs the user's words asking to leave the resource after the task; a request to start, check or show it is not one. Deleting images, containers, volumes, build records, caches or simulator devices is irreversible even when created this task: record irreversible with the user's approval words. Finish with checked scope and coverage gaps; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding. Memory never grants retirement approval.",
     },
   );
   const diagnostics = new TextDiagnostics();
+  // Per-connection catalogue snapshots: a new note is created only after listing the current catalogue.
+  const listedCatalogue = new Map<string, string>();
+  const catalogueHash = (notes: unknown) => createHash("sha256").update(JSON.stringify(notes)).digest("hex");
+  /** A configured project enclosing this one: its guidance is not visible here, and resources may belong to either. */
+  function enclosingProject(root: string) {
+    for (let cur = path.dirname(root); cur !== path.dirname(cur); cur = path.dirname(cur))
+      if (isProjectUncampDir(cur) && existsSync(path.join(cur, ".uncamp", "preferences.json"))) return cur;
+    return undefined;
+  }
   async function invoke(name: string, a: any, handler: (a: any) => Promise<any>, extra?: any) {
     const requestArguments = a;
-    const sessionTools = new Set(["uncamp_get_status", "uncamp_note_resource", "uncamp_record_decision", "uncamp_report_completion", "uncamp_stop_workload", "uncamp_move_to_trash", "uncamp_finish_session"]);
+    const sessionTools = new Set(["uncamp_get_status", "uncamp_note_resource", "uncamp_record_decision", "uncamp_link_memory", "uncamp_report_completion", "uncamp_stop_workload", "uncamp_move_to_trash", "uncamp_finish_session"]);
     if (sessionTools.has(name)) {
       const root = await configuredProject(a.project_path);
       const seed = taskId(a);
-      const strict = a.session_id && (["uncamp_record_decision", "uncamp_report_completion", "uncamp_stop_workload", "uncamp_finish_session"].includes(name) || (name === "uncamp_move_to_trash" && a.resource_id));
+      const strict = a.session_id && (["uncamp_record_decision", "uncamp_link_memory", "uncamp_report_completion", "uncamp_stop_workload", "uncamp_finish_session"].includes(name) || (name === "uncamp_move_to_trash" && a.resource_id));
       if (!strict) {
         a = { ...a, session_id: await currentTask(root, seed) };
       }
@@ -167,8 +180,10 @@ export function createServer() {
     if (a.history_cursor !== undefined)
       return { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) };
     const saved = await getSession(root, id);
+    const enclosing = enclosingProject(root);
     return {
-      project_path: root, preferences: await loadPreferences(root), session_id: id,
+      project_path: root, uncamp_version: pkg.version, preferences: await loadPreferences(root), session_id: id,
+      ...(enclosing ? { enclosing_project: enclosing, nesting: "Another configured uncamp project encloses this one. Record resources and guidance in the project that owns each resource; resolve ownership by passing the resource's path as project_path." } : {}),
       ...saved, discovery: discoveryCoverage(saved),
       coverage: "Records are not a complete project inventory or live check; empty records do not prove cleanliness. For project analysis/cleanup follow uncamp-session-end using native project memory/current evidence beyond records; report inaccessible sources. A status request authorizes no cleanup.",
       ...(a.include_previous_sessions ? { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) } : {}),
@@ -187,9 +202,14 @@ export function createServer() {
   );
   tool(
     "uncamp_list_memory",
-    "List resource notes and situation headings; read relevant notes before deciding",
+    "List resource notes and situation headings; read relevant notes before deciding, and before creating a note so guidance for the same resource goes into its existing note",
     project,
-    async (a) => listMemory(await configuredProject(a.project_path)),
+    async (a) => {
+      const root = await configuredProject(a.project_path);
+      const listed = await listMemory(root);
+      listedCatalogue.set(JSON.stringify([root, await currentTask(root, taskId(a))]), catalogueHash(listed.notes));
+      return listed;
+    },
   );
   tool(
     "uncamp_read_memory",
@@ -198,13 +218,19 @@ export function createServer() {
     async (a) => {
       const root = await configuredProject(a.project_path);
       if (a.for_edit && a.revision_hash) throw new SchemaError("historical revisions are read-only; open the current note for editing");
-      if (!a.for_edit) return readMemory(root, a.name, a.revision_hash, a.include_revisions);
-      return { ...(await prepareMemoryEdit(root, a.name, a.include_revisions)), next: "Use the internal file/artifact editor; include the absolute file link. No external editor. Agent saves require the current hash." };
+      if (!a.for_edit) {
+        const note = await readMemory(root, a.name, a.revision_hash, a.include_revisions);
+        if (!a.revision_hash) await recordMemoryAccess(root, await currentTask(root, taskId(a)), a.name, note.hash);
+        return note;
+      }
+      const prepared = await prepareMemoryEdit(root, a.name, a.include_revisions);
+      await recordMemoryAccess(root, await currentTask(root, taskId(a)), a.name, prepared.hash);
+      return { ...prepared, next: "Use the internal file/artifact editor; include the absolute file link. No external editor. Agent saves require the current hash." };
     },
   );
   tool(
     "uncamp_write_memory",
-    "Create or update reusable Markdown guidance. Omit expected_hash to create; pass the current read hash to revise. Preserve user confirmations and conditions.",
+    "Create or update a resource's reusable handling guidance (any outcome: keep, stop, remove, other handling). List the catalogue before creating; add situations to an existing note for the same resource. Omit expected_hash to create; pass the current read hash to revise. resource_ids links the written note to those decided resources in this task.",
     {
       ...project,
       name: z
@@ -220,12 +246,21 @@ export function createServer() {
         .regex(/^[a-f0-9]{64}$/)
         .optional()
         .describe("Omit for creation. For an update, use the exact hash returned by uncamp_read_memory."),
+      resource_ids: z.array(z.string()).optional().describe("Decided resources in this task whose handling this note now covers"),
     },
     async (a) => {
-      const root = await configuredProject(a.project_path);
+      const root = await configuredProject(a.project_path), task = await currentTask(root, taskId(a));
+      if (a.expected_hash === undefined) {
+        const listed = listedCatalogue.get(JSON.stringify([root, task]));
+        if (listed !== catalogueHash((await listMemory(root)).notes))
+          throw new SchemaError("list the memory catalogue in this task first (uncamp_list_memory); if a note already covers this resource, add a situation to it instead of creating another");
+      }
       const written = await writeMemory(root, a.name, a.markdown, a.expected_hash);
-      await recordMemoryWrite(root, await currentTask(root, taskId(a)), a.name);
-      return written;
+      await recordMemoryAccess(root, task, a.name, written.hash, true);
+      listedCatalogue.set(JSON.stringify([root, task]), catalogueHash((await listMemory(root)).notes));
+      const linked: string[] = [];
+      for (const id of a.resource_ids ?? []) linked.push((await linkMemory(root, task, id, { memory_name: a.name })).id);
+      return { ...written, ...(linked.length ? { linked_resources: linked } : {}) };
     },
   );
   tool(
@@ -248,13 +283,16 @@ export function createServer() {
   );
   tool(
     "uncamp_record_decision",
-    "Record or revise this resource's task-end action using current task context and relevant guidance. Keep needs the user's explicit words. Does not write reusable memory.",
+    "Record or revise this resource's task decision. Keep needs the user's explicit words; an irreversible native action needs the user's approval. Link reusable guidance with memory_name (a note read or written this task) or no_guidance_reason; linking later keeps the verified result.",
     {
       ...resource,
       action: z.enum(["stop", "keep", "handle"]),
       basis: z.string().min(1),
-      user_confirmation: z.string().optional(),
-      memory_name: z.string().optional(),
+      user_confirmation: z.string().optional().describe("Required for keep: the user's own words asking to leave this resource after the task (current instruction or quoted in the cited note). The task request to start, check or show it is not a keep."),
+      irreversible: z.boolean().optional().describe("true for a native action that cannot be undone or sent to Trash: deleting images, containers, volumes, build records, caches or simulator devices, even ones created in this task"),
+      user_approval: z.string().optional().describe("The user's words approving the irreversible action and its exact identities"),
+      memory_name: z.string().optional().describe("Resource note holding reusable handling guidance, read or written in this task"),
+      no_guidance_reason: z.string().optional().describe("Why handling this resource yields no reusable guidance. Only for a genuine one-off; anything the project or its tasks build, start or create again (images, builds, servers, devices, caches, generated output), including test fixtures, needs a note instead"),
     },
     async (a) => {
       const row = await recordDecision(
@@ -267,26 +305,32 @@ export function createServer() {
       return {
         resource_id: row.id,
         decision: row.decision,
-        ...(row.decision_revisions
-          ? { next: "Decision revised. If a user correction or new evidence caused it, it is likely reusable guidance; address it in the learning answer at closure." }
-          : {}),
+        ...(row.result ? { result: row.result } : {}),
       };
+    },
+  );
+  tool(
+    "uncamp_link_memory",
+    "Link a decided resource to the note holding reusable handling guidance (read or written this task), or give no_guidance_reason for a genuine one-off. Leaves the decision and verified result unchanged.",
+    { ...resource, memory_name: z.string().optional(), no_guidance_reason: z.string().optional().describe("Only for a genuine one-off; anything the project or its tasks create again, including test fixtures, needs a note") },
+    async (a) => {
+      const row = await linkMemory(await configuredProject(a.project_path), taskId(a), a.resource_id, a);
+      return { resource_id: row.id, decision: row.decision };
     },
   );
   tool(
     "uncamp_report_completion",
     "Report verification of a native action or an unresolved blocker. Unresolved needs no decision; handled requires one. uncamp rechecks noted process state.",
-    { ...resource, status: z.enum(["handled", "unresolved"]), evidence: z.string().min(1),
-      matched_expectation: z.boolean().optional().describe("false when the verified outcome differed from what you expected or told the user (for example far less reclaimed, or a different effect)") },
+    { ...resource, status: z.enum(["handled", "unresolved"]), evidence: z.string().min(1) },
     async (a) => {
       const root = await configuredProject(a.project_path), id = taskId(a);
-      const row = await reportCompletion(root, id, a.resource_id, a.status, a.evidence, a.matched_expectation);
+      const row = await reportCompletion(root, id, a.resource_id, a.status, a.evidence);
       const saved = await getSession(root, id);
       const ready = saved.resources.every((r) => r.result?.status === "handled");
       return {
         resource_id: row.id,
         result: row.result,
-        ...(ready ? { next: learningPrompt(learningSignals(saved, (await listMemory(root)).notes.length)) } : {}),
+        ...(ready ? { next: memoryPrompt(missingGuidance(saved)) } : {}),
       };
     },
   );
@@ -387,25 +431,19 @@ export function createServer() {
         session_closed: sessionClosed,
         discovery: "not_reported",
         ...(closed?.next_session_id ? { next_session_id: closed.next_session_id } : {}),
-        next: "Trash receipt verified; discovery not reported. Follow session-end for the project review, reconcile candidates, report coverage gaps and answer the learning check; bookkeeping closure is not a clean-project result.",
+        next: "Trash receipt verified; discovery not reported. Follow session-end for the project review, reconcile candidates, report coverage gaps and remember reusable handling guidance; bookkeeping closure is not a clean-project result.",
       };
     },
   );
   tool(
     "uncamp_finish_session",
-    "Close handled bookkeeping with an agent-reported discovery review and a learning answer; unresolved resources block closure. Closure never proves exhaustive discovery",
+    "Close handled bookkeeping with an agent-reported discovery review; every decided resource needs a memory link or no_guidance_reason; unresolved resources block closure. Closure never proves exhaustive discovery",
     { ...session, review: z.object({
       summary: z.string().trim().min(1).describe("Brief checked project scope and evidence beyond records, including task activity and related artifacts. No transcript."),
       candidates_reconciled: z.literal(true).describe("All concrete candidates identified during the review were noted and reconciled; unknown identities are reported in gaps. Never affirm while candidates are omitted."),
       gaps: z.array(z.string().trim().min(1)).describe("Unchecked sources, uncertain attribution/identity and incomplete coverage; empty only when no known gaps. Not a claim of exhaustive discovery."),
-    }), learning: z.object({
-      memory_notes: z.array(z.string()).describe("Memory note filenames written or updated (or confirmed already covering it) for reusable guidance from this task: user corrections, unexpected outcomes, resources no note covered, repeatable procedures."),
-      no_note_reason: z.string().optional().describe("Required when memory_notes is empty: why this task produced nothing reusable, addressing any reported signals."),
-    }).optional().describe("Required. Omit only to receive the current learning signals.") },
-    async (a) => {
-      const root = await configuredProject(a.project_path);
-      return finishSession(root, taskId(a), a.review, a.learning, (await listMemory(root)).notes.length);
-    },
+    }), memory_notes: z.array(z.string()).optional().describe("Notes holding reusable guidance about reviewed resources that were not noted or acted on, such as shared resources left untouched") },
+    async (a) => finishSession(await configuredProject(a.project_path), taskId(a), a.review, a.memory_notes),
   );
   return server;
 }
