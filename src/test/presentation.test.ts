@@ -14,7 +14,7 @@ test("temporary diagnostics isolate scopes and disclose missing full trace usage
   assert.equal(a.estimated_tokens, Math.ceil(a.characters / 4));
   assert.equal(a.trace_total_tokens, null);
   assert.match(a.coverage, /Not billed tokens/);
-  assert.match(a.footer, /🏕️.*estimate.*unavailable/);
+  assert.match(a.footer, /uncamp.*estimate.*unavailable/);
   assert.equal(meter.read("b").calls, 0);
   assert.equal(new TextDiagnostics().read("a").calls, 0);
 });

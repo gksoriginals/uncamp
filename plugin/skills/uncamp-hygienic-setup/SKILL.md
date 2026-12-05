@@ -13,4 +13,4 @@ For anything the task creates that outlives its command, capture its exact ident
 
 Save reusable findings through the memory-writer skill. If MCP is unavailable, report the integration failure; do not create a substitute memory store.
 
-For visible activity updates, Markdown summaries, memory opening/editing and the temporary token footer, follow [presentation guidance](../uncamp/presentation.md). Important activity updates start with 🏕️.
+For visible activity updates, Markdown summaries, memory opening/editing and the temporary token footer, follow [presentation guidance](../uncamp/presentation.md). Reserve occasional 🏕️ updates for actual uncamp resource or memory operations, following that guidance.

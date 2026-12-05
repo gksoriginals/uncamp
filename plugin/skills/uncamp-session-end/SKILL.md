@@ -29,4 +29,4 @@ Save reusable researched procedures and lasting user preferences or corrections 
 
 Without hooks, discovery and reconciliation depend on the agent. Closure checks only noted resources; it cannot prove the inventory is exhaustive or run a sweep after abrupt termination.
 
-For visible activity updates, Markdown summaries, memory opening/editing and the temporary token footer, follow [presentation guidance](../uncamp/presentation.md). Important activity updates start with 🏕️.
+For visible activity updates, Markdown summaries, memory opening/editing and the temporary token footer, follow [presentation guidance](../uncamp/presentation.md). Reserve occasional 🏕️ updates for actual uncamp resource or memory operations, following that guidance.

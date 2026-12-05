@@ -62,7 +62,7 @@ Measure unprompted invocation, handled leftovers, wrong actions, missed/assumed 
 
 ## Harness-native presentation
 
-Important visible activity updates begin with 🏕️ and summarize milestones, not private reasoning or every tool call. Use the harness's native questions/approvals, concise Markdown summaries and tables where useful. The user's main task result comes first; verified cleanup, explicit keeps, pending approval and unresolved evidence remain distinguishable. No app, hooks, watcher or background UI service is added.
+Reserve occasional 🏕️ activity updates for actual uncamp resource review, cleanup and memory operations. Do not mark ordinary coding or development, tests and publication of uncamp itself. One useful opening update is usually enough; skip redundant bookkeeping updates and repeated markers. Tool titles remain plain. Updates summarize activity, not private reasoning. Use the harness's native questions/approvals, concise Markdown summaries and tables where useful. The user's main task result comes first; verified cleanup, explicit keeps, pending approval and unresolved evidence remain distinguishable. No app, hooks, watcher or background UI service is added.
 
 Resource-management edits open the relevant Markdown note through the coding agent's internal file/artifact editor where exposed. Never launch an external editor. `uncamp_read_memory` with `for_edit: true` returns the path/hash and preserves a baseline revision before editing; agent saves retain hash checks and revision snapshots. Manual internal-editor file saves use that editor's concurrency semantics, not MCP write validation. Unsupported surfaces show the note inline plus its full absolute file link, without claiming it opened.
 

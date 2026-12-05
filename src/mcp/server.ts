@@ -90,12 +90,12 @@ export function createServer() {
     let value, error = false;
     try { value = await handler(a); }
     catch (e) { value = e instanceof Error ? e.message : String(e); error = true; }
-    await progress(1, error ? "🏕️ Request blocked; see the reported reason." : "🏕️ Request completed; see the verified outcome.");
+    await progress(1, error ? "Request blocked; see the reported reason." : "Request completed; see the verified outcome.");
     diagnostics.add(key, { name, arguments: a }, value);
     return { value, error, diagnostics: diagnostics.read(key) };
   }
   function tool(name: string, description: string, schema: any, handler: (a: any) => Promise<any>) {
-    server.registerTool(name, { title: "🏕️ " + name.replace("uncamp_", "").replaceAll("_", " "), description, inputSchema: schema }, async (a: any, extra: any) => {
+    server.registerTool(name, { title: name.replace("uncamp_", "").replaceAll("_", " "), description, inputSchema: schema }, async (a: any, extra: any) => {
       try {
         const result = await invoke(name, a, handler, extra);
         const value = !result.error && ["uncamp_get_status", "uncamp_finish_session"].includes(name)

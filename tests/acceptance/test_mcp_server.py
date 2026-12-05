@@ -137,7 +137,9 @@ class MCPServerTests(unittest.TestCase):
         result = self.client.request("tools/call", {"name":"uncamp_read_memory", "arguments":{**self.args,"name":"sample.md","for_edit":True}, "_meta":{"progressToken":"ux-progress"}})
         progress = [n["params"] for n in self.client.notifications if n["method"]=="notifications/progress"]
         self.assertEqual([p["progress"] for p in progress], [0, 1])
-        self.assertTrue(all(p["progressToken"]=="ux-progress" and p["message"].startswith("🏕️") for p in progress))
+        self.assertTrue(all(p["progressToken"]=="ux-progress" for p in progress))
+        self.assertTrue(progress[0]["message"].startswith("🏕️"))
+        self.assertFalse(progress[1]["message"].startswith("🏕️"))
         self.assertFalse(result.get("isError"), result)
         memory = json.loads(result["content"][0]["text"])
         self.assertIn("internal file/artifact editor", memory["next"])
@@ -145,7 +147,7 @@ class MCPServerTests(unittest.TestCase):
         self.refuses("uncamp_read_memory", name="sample.md", for_edit=True, revision_hash=memory["baseline_revision"])
         self.assertNotIn("resources", self.client.initialized["capabilities"])
         tools = self.client.request("tools/list", {})["tools"]
-        self.assertTrue(all(t["title"].startswith("🏕️") and "ui" not in t.get("_meta", {}) for t in tools))
+        self.assertTrue(all(not t["title"].startswith("🏕️") and "ui" not in t.get("_meta", {}) for t in tools))
         self.assertIsNone(self.ok("uncamp_get_status")["diagnostics"]["trace_total_tokens"])
         self.refuses("uncamp_read_memory", name="../outside.md", for_edit=True)
 

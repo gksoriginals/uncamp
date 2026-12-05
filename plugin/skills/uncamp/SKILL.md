@@ -21,4 +21,4 @@ To forget a requested note, inspect its exact path with `uncamp_inspect_path` an
 
 Follow the hygienic-setup and session-end skills for resource work. uncamp provides identity-checked stops and approved Trash moves; the agent chooses native lifecycle actions and verifies their results. Missing MCP means report an integration failure and stop the uncamp operation; repair global integration with `npx uncamp install`. Do not substitute another memory store.
 
-For visible activity updates, Markdown summaries, memory opening/editing and the temporary token footer, follow [presentation guidance](presentation.md). Important activity updates start with 🏕️.
+For visible activity updates, Markdown summaries, memory opening/editing and the temporary token footer, follow [presentation guidance](presentation.md). Reserve occasional 🏕️ updates for actual uncamp resource or memory operations, following that guidance.
