@@ -107,11 +107,13 @@ export function createServer() {
     await progress(0, "🏕️ " + label + ".");
     const diagnosticRoot = await projectRoot(a.project_path);
     const diagnosticId = sessionTools.has(name) ? taskId(a) : await currentTask(diagnosticRoot, taskId(a));
-    const key = JSON.stringify([diagnosticRoot, diagnosticId]);
+    let key = JSON.stringify([diagnosticRoot, diagnosticId]);
     let value, error = false;
     try { value = await handler(a); }
     catch (e) { value = e instanceof Error ? e.message : String(e); error = true; }
     await progress(1, error ? "Request blocked; see the reported reason." : "Request completed; see the verified outcome.");
+    if (!error && ["uncamp_note_resource", "uncamp_move_to_trash"].includes(name) && typeof value?.session_id === "string")
+      key = JSON.stringify([diagnosticRoot, value.session_id]);
     diagnostics.add(key, { name, arguments: requestArguments }, value);
     return { value, error, diagnostics: diagnostics.read(key) };
   }

@@ -140,23 +140,27 @@ export async function noteResource(
     throw new SchemaError("resource is not a live process");
   if (!fact && !a.location?.trim())
     throw new SchemaError("a non-process resource needs an exact location or native identity");
-  id = await activeSession(root, id);
-  const row = await update(root, id, (session) => {
-    if (session.ended_at) throw new SchemaError("task closed concurrently; retry noting with the returned active task ID");
-    const existing = session.resources.find((r) =>
-      fact ? r.process && identityMatches(fact, r.process) : !r.process && r.location === a.location,
-    );
-    if (existing && !session.ended_at) return existing;
-    const next: Resource = {
-      id: randomUUID(),
-      name: redactText(a.name.trim()),
-      location: fact ? `process:${fact.pid}` : a.location!,
-      ...(fact ? { process: fact } : {}),
-    };
-    session.resources.push(next);
-    return next;
-  });
-  return { session_id: id, resource: row };
+  for (;;) {
+    id = await activeSession(root, id);
+    const row = await update(root, id, (session) => {
+      // Another request may close the task after resolution but before this lock.
+      // Nothing has been registered or acted on yet: advance without rewriting history.
+      if (session.ended_at) return undefined;
+      const existing = session.resources.find((r) =>
+        fact ? r.process && identityMatches(fact, r.process) : !r.process && r.location === a.location,
+      );
+      if (existing) return existing;
+      const next: Resource = {
+        id: randomUUID(),
+        name: redactText(a.name.trim()),
+        location: fact ? `process:${fact.pid}` : a.location!,
+        ...(fact ? { process: fact } : {}),
+      };
+      session.resources.push(next);
+      return next;
+    });
+    if (row) return { session_id: id, resource: row };
+  }
 }
 export async function recordDecision(
   root: string,
