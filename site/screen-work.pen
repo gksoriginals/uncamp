@@ -1,0 +1,423 @@
+{
+  "version": "2.25",
+  "children": [
+    {
+      "type": "frame",
+      "id": "CDpZc",
+      "x": 0,
+      "y": 0,
+      "name": "Claude Code - During Work",
+      "width": 640,
+      "height": 390,
+      "fill": "#FFFFFF",
+      "cornerRadius": 12,
+      "stroke": "#E2E0DC",
+      "layout": "vertical",
+      "justifyContent": "space_between",
+      "children": [
+        {
+          "type": "frame",
+          "id": "vNnej",
+          "name": "WindowBar",
+          "width": "fill_container",
+          "height": 42,
+          "fill": "#FFFFFF",
+          "padding": [
+            0,
+            14
+          ],
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "WgqqQ",
+              "name": "LeftControls",
+              "gap": 11,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "ygcOQ",
+                  "name": "TrafficLights",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "YH989",
+                      "name": "Dot",
+                      "fill": "#FF5F57",
+                      "width": 10,
+                      "height": 10
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "M6yuMz",
+                      "name": "Dot",
+                      "fill": "#FEBC2E",
+                      "width": 10,
+                      "height": 10
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "cohOw",
+                      "name": "Dot",
+                      "fill": "#28C840",
+                      "width": 10,
+                      "height": 10
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "NnCuG",
+                  "name": "LeftSidebarIcon",
+                  "width": 16,
+                  "height": 12,
+                  "fill": "#4A4742",
+                  "cornerRadius": 2.5,
+                  "gap": 1.3,
+                  "padding": 1.3,
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "cornerRadius": [
+                        1,
+                        0,
+                        0,
+                        1
+                      ],
+                      "id": "lRn7j",
+                      "name": "LPane",
+                      "fill": "#FFFFFF",
+                      "width": 3.5,
+                      "height": "fill_container"
+                    },
+                    {
+                      "type": "rectangle",
+                      "cornerRadius": [
+                        0,
+                        1,
+                        1,
+                        0
+                      ],
+                      "id": "tUIeZ",
+                      "name": "RPane",
+                      "fill": "#FFFFFF",
+                      "width": "fill_container",
+                      "height": "fill_container"
+                    }
+                  ]
+                },
+                {
+                  "type": "path",
+                  "id": "PnwUi",
+                  "name": "BackChevron",
+                  "geometry": "M7.5 1l-5.5 5.5 5.5 5.5 1-1-4.5-4.5 4.5-4.5z",
+                  "fill": "#4A4742",
+                  "width": 9,
+                  "height": 12
+                },
+                {
+                  "type": "path",
+                  "id": "wxxdi",
+                  "name": "ForwardChevron",
+                  "geometry": "M2.5 1l5.5 5.5-5.5 5.5-1-1 4.5-4.5-4.5-4.5z",
+                  "fill": "#C5C2BC",
+                  "width": 9,
+                  "height": 12
+                },
+                {
+                  "type": "frame",
+                  "id": "PmpCv",
+                  "name": "TitleWrap",
+                  "gap": 5,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "WBiuM",
+                      "name": "ThreadTitle",
+                      "fill": "#1C1B19",
+                      "content": "Fix webhook 429 retry",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "path",
+                      "id": "XZiRf",
+                      "name": "TitleChevron",
+                      "geometry": "M1 3l4 4 4-4-1-1-3 3-3-3z",
+                      "fill": "#4A4742",
+                      "width": 10,
+                      "height": 9
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "iyU3Q",
+              "name": "RightControls",
+              "gap": 13,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "path",
+                  "id": "i8gYNh",
+                  "name": "ShareIcon",
+                  "geometry": "M6.3 0.5l-3.1 3.1 0.9 0.9 1.7-1.7v6.4h1.4v-6.4l1.7 1.7 0.9-0.9-3.1-3.1z m-4.8 6v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-6h-1.4v5.6h-7.2v-5.6z",
+                  "fill": "#4A4742",
+                  "width": 13,
+                  "height": 14
+                },
+                {
+                  "type": "frame",
+                  "id": "FzCge",
+                  "name": "ListIcon",
+                  "width": 14,
+                  "height": 12,
+                  "layout": "vertical",
+                  "justifyContent": "space_between",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "br6Qc",
+                      "name": "LR",
+                      "width": "fill_container",
+                      "height": 2,
+                      "gap": 2.5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "pGMrM",
+                          "name": "LD",
+                          "fill": "#4A4742",
+                          "width": 2,
+                          "height": 2
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "G3K7oM",
+                          "name": "LL",
+                          "fill": "#4A4742",
+                          "width": "fill_container",
+                          "height": 1.4
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "b8eij",
+                      "name": "LR",
+                      "width": "fill_container",
+                      "height": 2,
+                      "gap": 2.5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "dK1Bp",
+                          "name": "LD",
+                          "fill": "#4A4742",
+                          "width": 2,
+                          "height": 2
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "WsQdS",
+                          "name": "LL",
+                          "fill": "#4A4742",
+                          "width": "fill_container",
+                          "height": 1.4
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ZaJ0y",
+                      "name": "LR",
+                      "width": "fill_container",
+                      "height": 2,
+                      "gap": 2.5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "upSpG",
+                          "name": "LD",
+                          "fill": "#4A4742",
+                          "width": 2,
+                          "height": 2
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "h0QAsP",
+                          "name": "LL",
+                          "fill": "#4A4742",
+                          "width": "fill_container",
+                          "height": 1.4
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "bbjcq",
+                  "name": "RightSidebarIcon",
+                  "width": 16,
+                  "height": 12,
+                  "fill": "#4A4742",
+                  "cornerRadius": 2.5,
+                  "gap": 1.3,
+                  "padding": 1.3,
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "cornerRadius": [
+                        1,
+                        0,
+                        0,
+                        1
+                      ],
+                      "id": "u838F",
+                      "name": "LPane",
+                      "fill": "#FFFFFF",
+                      "width": "fill_container",
+                      "height": "fill_container"
+                    },
+                    {
+                      "type": "rectangle",
+                      "cornerRadius": [
+                        0,
+                        1,
+                        1,
+                        0
+                      ],
+                      "id": "XNhUv",
+                      "name": "RPane",
+                      "fill": "#FFFFFF",
+                      "width": 3.5,
+                      "height": "fill_container"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rectangle",
+          "id": "ABwGF",
+          "name": "TopDivider",
+          "fill": "#EDEDEC",
+          "width": "fill_container",
+          "height": 1
+        },
+        {
+          "type": "frame",
+          "id": "XY98b",
+          "name": "ChatStream",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": 13,
+          "padding": [
+            18,
+            28,
+            12,
+            28
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "W1MV2",
+              "name": "UserRow",
+              "width": "fill_container",
+              "justifyContent": "end",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "VfzSO",
+                  "name": "UserBubble",
+                  "fill": "#F2F1EE",
+                  "cornerRadius": 12,
+                  "layout": "vertical",
+                  "padding": [
+                    7,
+                    14
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "mRl7Y",
+                      "name": "UserText",
+                      "fill": "#1C1B19",
+                      "content": "Run the billing integration tests and tell me why the webhook retry is failing.",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "xhHI9",
+              "name": "Summary1",
+              "fill": "#78756E",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Ran 2 commands, noted billing-compose with uncamp  ›",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fx5lg",
+              "name": "NoteText",
+              "fill": "#1C1B19",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "🏕️ Noted the 4 Compose containers started for this run (billing-postgres-1, billing-redis-1, billing-worker-1, billing-localstack-1) and will review them at task end.",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "Wmg0j",
+              "name": "Summary2",
+              "fill": "#78756E",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Ran 1 command, read src/webhooks/retry.ts  ›",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "XbJis",
+              "name": "DiagText",
+              "fill": "#1C1B19",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "The integration test fails because src/webhooks/retry.ts:42 ignores the Retry-After header on HTTP 429 responses and schedules the retry with 0ms delay. Patching retry.ts and re-running.",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fileToken": "40008975-817f-4c7d-8db4-6c525c018dc3"
+}

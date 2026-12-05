@@ -3,265 +3,164 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>uncamp: coding agents that clean up after themselves</title>
-<meta name="description" content="uncamp helps Claude Code, Codex and Cursor review current and older project resources, plan safe cleanup, and verify the result when the task ends. Simple Markdown guidance carries useful learning forward.">
-<meta name="color-scheme" content="light dark">
+<title>uncamp — clean up after your coding agent</title>
+<meta name="description" content="Help Claude Code, Codex and Cursor review project resources, clean up leftovers at task end, and remember your guidance in editable Markdown.">
+<meta name="theme-color" content="#faf9f6">
 <link rel="canonical" href="https://gksoriginals.github.io/uncamp/">
 <link rel="alternate" type="text/markdown" href="install.md">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e8590c'/%3E%3Cpath d='M8 23 16 8l8 15z' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
-<meta property="og:title" content="uncamp: coding agents that clean up after themselves">
-<meta property="og:description" content="Research each resource. Plan its cleanup. Act and verify. Simple project Markdown remembers what matters. For Claude Code, Codex and Cursor.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232e4a3d'/%3E%3Cpath d='M8 23 16 8l8 15z' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta property="og:title" content="uncamp — clean up after your coding agent">
+<meta property="og:description" content="Project resources reviewed at task end. Reusable guidance remembered in Markdown.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://gksoriginals.github.io/uncamp/">
 <style>
-:root{
-  --bg:#fbfaf8;--surface:#fff;--ink:#1b1a18;--muted:#625e57;--line:#e6e2db;--accent:#d9480f;--accent-ink:#fff;
-  --code-bg:#f2efe9;--shadow:0 1px 2px rgba(20,16,10,.05),0 8px 24px -12px rgba(20,16,10,.12);
-  --keep:#0f7a4a;--stop:#b42318;
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-}
-@media (prefers-color-scheme:dark){
-  :root{--bg:#12110f;--surface:#1b1a17;--ink:#f3f0ea;--muted:#a8a298;--line:#2e2b26;--accent:#ff8a4c;--accent-ink:#1b0e05;
-  --code-bg:#23211d;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);--keep:#3dd68c;--stop:#ff8d85}
-}
+:root{--paper:#faf9f6;--surface:#fff;--ink:#202b24;--muted:#58625a;--line:#dce0d9;--forest:#2e4a3d;--soft:#eef1eb;--sans:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans)}
-a{color:inherit;text-decoration-color:var(--accent);text-underline-offset:3px}
-a:hover{color:var(--accent)}
-code,pre{font-family:var(--mono);font-size:.92em}
-code{background:var(--code-bg);padding:.12em .4em;border-radius:6px}
-.wrap{max-width:60rem;margin:0 auto;padding:0 1.25rem}
-header.top{display:flex;justify-content:space-between;align-items:center;padding:1.1rem 0}
-.brand{font-weight:700;letter-spacing:-.01em;text-decoration:none;display:flex;gap:.5rem;align-items:center}
-.brand i{width:1.1rem;height:1.1rem;background:var(--accent);border-radius:.3rem;display:inline-block}
-nav.links{display:flex;gap:1.1rem;font-size:.95rem;color:var(--muted);align-items:center}
-nav.links a{text-decoration:none}
-a.gh{color:var(--ink);display:inline-flex;align-items:center;justify-content:center;padding:.2rem;border-radius:8px;text-decoration:none}
-a.gh:hover{color:var(--accent)}
-a.gh svg{display:block}
-.hero{padding:clamp(2.5rem,8vw,5.5rem) 0 2.5rem}
-.eyebrow{font:600 .8rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 1.1rem}
-h1{font-size:clamp(2.3rem,7vw,4.2rem);line-height:1.04;letter-spacing:-.03em;margin:0 0 1.2rem;max-width:16ch}
-h1 em{font-style:normal;color:var(--accent)}
-.sub{font-size:clamp(1.05rem,2.4vw,1.3rem);color:var(--muted);max-width:40rem;margin:0 0 2rem}
-.cmd{display:flex;align-items:center;gap:.6rem;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:.55rem .6rem .55rem 1rem;box-shadow:var(--shadow);max-width:30rem}
-.cmd code{background:none;padding:0;font-size:1rem;flex:1;overflow-x:auto;white-space:nowrap}
-.cmd .p{color:var(--accent);margin-right:.5rem;user-select:none}
-button.copy{font:600 .85rem var(--sans);border:0;border-radius:8px;padding:.5rem .85rem;background:var(--accent);color:var(--accent-ink);cursor:pointer}
-button.copy:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.cta-note{color:var(--muted);font-size:.95rem;margin:1rem 0 0}
-.agentbox{margin-top:2rem;border:1px dashed var(--line);border-radius:14px;padding:1rem 1.15rem;max-width:40rem;background:color-mix(in srgb,var(--surface) 60%,transparent)}
-.agentbox strong{display:block;margin-bottom:.2rem}
-.agentbox p{margin:.15rem 0;color:var(--muted);font-size:.97rem}
-section{padding:2.75rem 0;border-top:1px solid var(--line)}
-h2{font-size:clamp(1.5rem,3.6vw,2rem);letter-spacing:-.02em;line-height:1.15;margin:0 0 .6rem}
-h3{font-size:1.05rem;margin:0 0 .35rem}
-.lede{color:var(--muted);max-width:42rem;margin:0 0 1.6rem}
-.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1.1rem 1.15rem;box-shadow:var(--shadow)}
-.card p{margin:0;color:var(--muted);font-size:.97rem}
-.step{font:600 .78rem var(--mono);color:var(--accent);display:block;margin-bottom:.5rem}
-.ask{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem 1.2rem;box-shadow:var(--shadow);max-width:44rem;margin:0 0 1.2rem}
-.ask p{margin:0;color:var(--muted)}
-.ask .you{font-weight:600;color:var(--ink)}
-.flow p{margin:.35rem 0 0}
-.pill{display:inline-block;font:600 .72rem var(--mono);letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:.12rem .55rem;margin-right:.35rem}
-.pill.keep{color:var(--keep);border:1px solid color-mix(in srgb,var(--keep) 45%,var(--line))}
-.pill.stop{color:var(--stop);border:1px solid color-mix(in srgb,var(--stop) 45%,var(--line))}
-.memfile{margin:0 0 1rem;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;max-width:100%}
-.memfile figcaption{font:600 .78rem/1.3 var(--mono);padding:.7rem 1rem;border-bottom:1px solid var(--line);color:var(--ink);word-break:break-all}
-.memfile figcaption .path{color:var(--muted);font-weight:500}
-.memfile pre{margin:0;border-radius:0;font-size:.78rem;line-height:1.45;max-height:22rem;overflow:auto;padding:1rem;background:var(--code-bg);-webkit-overflow-scrolling:touch}
-.memfile code{background:none;padding:0;font-size:inherit;word-break:break-word;overflow-wrap:anywhere;white-space:pre-wrap}
-.note{color:var(--muted);font-size:.95rem;max-width:44rem}
-pre{background:var(--code-bg);border-radius:12px;padding:1rem 1.1rem;overflow-x:auto;margin:0 0 1rem;line-height:1.55}
-.demo{aspect-ratio:16/9;max-width:44rem;border:2px dashed var(--line);border-radius:16px;display:grid;place-items:center;text-align:center;color:var(--muted);padding:1rem;background:var(--surface)}
-.demo b{display:block;color:var(--ink)}
-ul.plain{padding-left:1.2rem;margin:0}
-ul.plain li{margin:.35rem 0}
-footer{border-top:1px solid var(--line);padding:2rem 0 3rem;color:var(--muted);font-size:.95rem}
-footer .wrap{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;justify-content:space-between;align-items:center}
-footer nav{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
-.skip{position:absolute;left:-999px}
-.skip:focus{left:1rem;top:1rem;background:var(--surface);padding:.5rem .8rem;border-radius:8px}
-@media (max-width:560px){nav.links .hide-s{display:none}.cmd{padding-left:.8rem}}
-@media (prefers-reduced-motion:no-preference){button.copy{transition:transform .08s}button.copy:active{transform:scale(.97)}}
+html{scroll-padding-top:16px;-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.55 var(--sans)}
+a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover{color:var(--forest)}
+button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:2px solid var(--forest);outline-offset:4px}
+.wrap{width:min(1120px,100% - 48px);margin-inline:auto}
+.top{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:32px;min-height:72px}
+.brand{display:inline-flex;align-items:center;gap:9px;font-size:22px;font-weight:700;letter-spacing:-.7px;text-decoration:none}
+.brand svg{width:23px;height:23px;flex:none}
+.links{justify-self:end;display:flex;gap:28px;align-items:center;font-size:14px}
+.links a,.repository{text-decoration:none;padding-block:12px}
+.repository{font-size:14px;font-weight:600}
+.hero{border-block:1px solid var(--line)}
+.hero-inner{padding-block:40px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+h1{font-size:clamp(36px,4.5vw,54px);line-height:1.08;letter-spacing:-2px;max-width:900px;margin:0 0 18px;font-weight:650;text-wrap:balance}
+.intro{max-width:650px;font-size:17px;line-height:1.55;margin:0 0 24px}
+.command{display:flex;align-items:center;gap:16px;max-width:100%;background:var(--surface);border:1px solid #c9cfc5;border-radius:6px;padding:6px 6px 6px 16px}
+.command code{font:14px/1.5 var(--mono);background:none;padding:0;white-space:nowrap;overflow-x:auto;min-width:0}
+.prompt{color:#637560;margin-right:10px;user-select:none}
+.copy{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--muted);width:44px;height:44px;padding:0;flex:none}
+.copy:hover{color:var(--forest);border-color:var(--forest)}
+.requirements{margin:12px 0 0;font-size:12px;color:#465347}
+main>section{padding-block:32px}
+h2{font-size:26px;line-height:1.2;letter-spacing:-.7px;margin:0 0 12px;font-weight:650}
+h3{font-size:20px;line-height:1.3;letter-spacing:-.4px;margin:0 0 8px;font-weight:650}
+p{margin:0 0 12px}
+.section-intro{max-width:750px;color:var(--muted);margin-bottom:20px}
+code{font: .86em/1.5 var(--mono);background:var(--soft);padding:2px 4px;border-radius:3px;overflow-wrap:anywhere}
+.panels{display:grid;gap:24px}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center;min-width:0;padding-top:20px;border-top:1px solid var(--line)}
+.panel h3{margin-top:0}
+.panel .example{margin:0}
+.panel p{color:var(--muted);max-width:740px;font-size:15px}
+.example{margin:16px 0 0}
+.example img{display:block;width:100%;height:auto;aspect-ratio:640/390;object-fit:contain;border:1px solid #bfc8bf;border-radius:6px;background:#fff}
+.support{border-top:1px solid var(--line);padding-block:32px}
+.safeguards{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.safeguards strong{display:block;font-size:15px;margin-bottom:3px;font-weight:600}
+.safeguards p{font-size:14px;color:var(--muted);margin:0}
+footer{border-top:1px solid var(--line);padding-block:18px;font-size:13px;color:var(--muted)}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+footer nav{display:flex;gap:20px}
+footer nav a{min-height:44px;display:inline-flex;align-items:center}
+.skip{position:absolute;left:12px;top:-80px;z-index:10;background:var(--surface);padding:10px 16px}
+.skip:focus{top:8px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(max-width:760px){
+ .wrap{width:calc(100% - 32px)}
+ .top{grid-template-columns:1fr auto;gap:0;min-height:60px;padding-top:6px}
+ .brand,.repository{min-height:44px;display:inline-flex;align-items:center}
+ .links{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between;gap:16px;border-top:1px solid var(--line);font-size:13px}
+ .links a{display:flex;align-items:center;min-height:44px;padding:10px 0}
+  .hero-inner{padding-block:32px;min-height:0}
+ h1{font-size:40px;letter-spacing:-1.5px;max-width:480px;margin-bottom:14px}
+ .intro{font-size:16px;max-width:470px;margin-bottom:20px}
+ main>section{padding-block:24px}
+ h2{font-size:24px}
+ .section-intro{font-size:14px;margin-bottom:16px}
+ .panels{grid-template-columns:1fr;gap:20px}
+ .panel{display:block;padding-top:20px}
+ .panel h3{margin-top:0}
+ .panel .example{margin-top:12px}
+ h3{font-size:18px}
+ .panel p{font-size:14px}
+ .example{margin-top:12px}
+ .support{padding-block:24px}
+ .safeguards{grid-template-columns:1fr;gap:14px}
+  footer{padding-block:16px}
+}
+@media(max-width:360px){h1{font-size:35px}.command{gap:8px;padding-left:10px}.command code{font-size:12px}.prompt{margin-right:5px}.copy{width:44px;padding:0}.requirements{font-size:11px}}
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="wrap">
-  <header class="top">
-    <a class="brand" href="#top"><i aria-hidden="true"></i>uncamp</a>
-    <nav class="links" aria-label="Site">
-      <a class="hide-s" href="#how">How it works</a>
-      <a class="hide-s" href="#example">Example</a>
-      <a class="gh" href="https://github.com/gksoriginals/uncamp" aria-label="uncamp on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
-    </nav>
-  </header>
-
-  <main id="main">
-    <div class="hero" id="top">
-      <p class="eyebrow">For Claude Code, Codex and Cursor</p>
-      <h1>Your agent should <em>clean up after itself.</em></h1>
-      <p class="sub">uncamp helps your coding agent review project resources, including older leftovers, plan safe cleanup, and verify the result when the task ends. Useful learning carries forward in simple project Markdown.</p>
-      <div class="cmd" role="group" aria-label="Install command">
-        <code id="cmd"><span class="p">$</span>npx uncamp install</code>
-        <button class="copy" type="button" id="copy" aria-label="Copy install command">Copy</button>
-      </div>
-      <p class="cta-note">Needs Node.js 22+ on macOS. <code>--dry-run</code> previews, <code>--host cursor</code> picks one agent.</p>
-      <p class="note">The workflow shown here requires <strong>uncamp 0.5.0 or later</strong>. Check <code>npm view uncamp version</code>; <a href="#install">build from source</a> if that release is not available yet.</p>
-      <div class="agentbox">
-        <strong>Or let your agent do it.</strong>
-        <p>Paste this page's URL into Claude Code, Codex or Cursor and say <em>“install this plugin”</em>.</p>
-      </div>
-    </div>
-
-    <section id="how">
-      <h2>How it works</h2>
-      <p class="lede">Track during work; clean up when the task ends. Before its final answer, the agent reconciles what happened, checks relevant memory, and decides how to handle what the task left behind.</p>
-      <p class="note">It reuses task context and guidance already available, fetching missing or changed details as needed. Historical summaries load in pages; full records and revision lists are fetched only when needed. Unchanged explanatory follow-ups do not trigger another sweep.</p>
-      <div class="grid">
-        <div class="card"><span class="step">01</span><h3>Track</h3><p>The agent captures exact identities as it creates resources, then continues your task. Routine cleanup decisions can wait. Older project leftovers are reviewed at task end too.</p></div>
-        <div class="card"><span class="step">02</span><h3>Reconcile</h3><p>At task end, it reviews current and older project resources, including other agents’ and manual leftovers. Project configuration, native inventories and current consumers guide the review.</p></div>
-        <div class="card"><span class="step">03</span><h3>Plan</h3><p>It decides from the whole task's context and current evidence, using the project's native lifecycle. Repeatable procedures become readable Markdown notes.</p></div>
-        <div class="card"><span class="step">04</span><h3>Clean up and verify</h3><p>It performs the planned cleanup and checks the result. Files need your approval for the exact path before going to Trash. Uncertain resources stay untouched.</p></div>
-      </div>
-      <p class="note">You can also ask: “Analyze this project’s resources and clean up what is no longer needed.” Analysis-only requests make no changes. Missing keep instructions trigger research, not removal permission. The agent investigates earlier when it affects the task or safety. It forms the cleanup plan from its research and what happened during the task; you do not have to prescribe every cleanup. If you disagree, tell it what to change. It follows your correction and updates the guidance when it applies to future tasks.</p>
-    </section>
-
-    <section id="example">
-      <h2>An example</h2>
-      <p class="lede">Harbor is a shop: a web app started with Docker Compose (Postgres, Redis, and a worker container) and an iOS app. This walk-through is an example, not a recording of a real run.</p>
-      <div class="ask">
-        <p><span class="you">You:</span> The iOS checkout screen fails when the cart is updated. Boot the simulator, start the stack, and tell me what you see.</p>
-      </div>
-      <div class="grid flow">
-        <div class="card">
-          <span class="step">Started</span>
-          <h3>For this task</h3>
-          <p><code>docker compose up</code> for the <code>db</code>, <code>redis</code> and <code>worker</code> services, the web dev server, an iOS Simulator, and the Harbor iOS app.</p>
-        </div>
-        <div class="card">
-          <span class="step">Checked</span>
-          <h3>At the end</h3>
-          <p>The agent checks the service definitions, project documentation and current consumers, using saved guidance where it applies. It confirms which resources this task started and that the iOS tests have finished.</p>
-        </div>
-        <div class="card">
-          <span class="step">Then</span>
-          <h3>Stopped or kept</h3>
-          <p><span class="pill stop">Stopped</span> The task's Redis, worker, dev server and simulator through their native lifecycle tools, then verified they were idle. No active consumer or pending test still needed them.</p>
-          <p><span class="pill keep">Kept</span> Postgres — an explicit user-confirmed preference says to leave this project's database running across sessions.</p>
-        </div>
-      </div>
-      <h3 style="margin:2rem 0 .4rem">What the memory looks like</h3>
-      <p class="lede">Reusable guidance lives in resource-named files under <code>.uncamp/memory/</code>: a resource title, situation headings, and recommendations in natural language. A short description identifies the resource; sources and conditions appear where they matter. The agent uses filenames and situation headings to find relevant notes, then checks applicability. A one-off task decision and its verified result stay in session state.</p>
-      <figure class="memfile">
-        <figcaption><span class="path">.uncamp/memory/</span>ios-simulator.md</figcaption>
-        <pre><code># iOS Simulator
-
-## When a task that booted a simulator is finished
-
-Shut down the exact simulator this task booted once its UI tests finish.
-Use the shutdown procedure documented in apps/ios/README.md.
-Recheck the device identity and that no test run still needs it.
-Review earlier project instances separately using current identity and consumers.</code></pre>
-      </figure>
-      <figure class="memfile">
-        <figcaption><span class="path">.uncamp/memory/</span>build-output.md</figcaption>
-        <pre><code># Web build output
-
-## When the build output is no longer needed
-
-Check that packaging and tests are finished and no consumer needs it.
-apps/web/README.md documents how to recreate this generated output.
-Ask for approval for the exact path, then move it to Trash after
-protected-path and fingerprint checks. Verify the move.</code></pre>
-      </figure>
-      <figure class="memfile">
-        <figcaption><span class="path">.uncamp/memory/</span>postgres.md</figcaption>
-        <pre><code># Postgres — compose service db
-
-## After a task that started the project database
-
-Leave it running across sessions.
-The user said: “Keep postgres running, I use it across sessions.”
-This applies to service db in this project's compose.yaml.
-Recheck that it still serves that role.</code></pre>
-      </figure>
-      <p class="note">These are illustrative notes for Harbor, not evidence from a live run. No YAML schema or event IDs are needed. The agent can save supported reusable findings itself; your corrections revise the relevant situation. Updates preserve previous text and reject stale edits. Guidance never grants permission to retire a file.</p>
-    </section>
-
-    <section id="agents">
-      <h2>Works across your agents</h2>
-      <p class="lede">Important activity updates begin with 🏕️. Recorded resources appear as an inline Markdown table when you ask or invoke the resources command. Guidance opens in the agent’s internal editor. No hooks, daemon, separate editor or standalone app.</p>
-      <div class="grid">
-        <div class="card"><h3>Claude Code</h3><p>Plugin <code>uncamp@uncamp-local</code>, skills and a short rule.</p></div>
-        <div class="card"><h3>Codex</h3><p>Plugin <code>uncamp@uncamp-local</code>, skills, MCP server and a short rule.</p></div>
-        <div class="card"><h3>Cursor</h3><p>MCP entry, local plugin, skills and a rule file.</p></div>
-      </div>
-    </section>
-
-    <section id="install">
-      <h2>Install</h2>
-      <p class="lede">Install a published version of 0.5.0 or later for this workflow, or build the latest source. Both paths back up the agent configs they edit; uninstall preserves project memory.</p>
-      <h3>From source — 0.5.0</h3>
-<pre><code>git clone https://github.com/gksoriginals/uncamp.git
-cd uncamp
-npm ci
-npm run build
-node dist/cli.js install --host claude      # or codex, cursor</code></pre>
-      <h3>Published npm package</h3>
-      <p class="note">Check <code>npm view uncamp version</code> for the current release. Earlier versions may have a narrower cleanup scope or older memory interface.</p>
-<pre><code>npx uncamp install                          # every agent it finds
-npx uncamp install --host claude,codex      # or choose
-npx uncamp install --dry-run                # preview, change nothing
-
-npx uncamp uninstall                        # project memory is kept</code></pre>
-      <p>Then start a new session and ask: <em>“set up uncamp for this project.”</em></p>
-    </section>
-
-    <section id="safety">
-      <h2>Cleanup with safeguards</h2>
-      <ul class="plain">
-        <li>Works inside projects you set up. It is not a Mac cleaner and never scans the whole Mac.</li>
-        <li>A stop checks the process is the one that was noted before it signals it.</li>
-        <li>Anything retired from disk needs your explicit approval for that exact path. Protected-path and fresh fingerprint checks come before the move to Trash; nothing is permanently deleted.</li>
-        <li>A keep needs an explicit request to leave it after the task, or a preference you confirmed. Asking for a URL or a port is not a keep.</li>
-        <li>Unresolved effects stay unresolved. The agent verifies completion and reports blockers instead of claiming success.</li>
-        <li>Opt a host out with <code>~/.uncamp/host-opt-outs.json</code>.</li>
-      </ul>
-    </section>
-
-    <section id="demo">
-      <h2>See it work</h2>
-      <!-- demo GIF goes here: an agent starts a preview, then stops it when the task ends. Replace this div with <img src="demo.gif" alt="..." width="..." height="..."> -->
-      <div class="demo" role="img" aria-label="Demo animation coming soon"><div><b>Demo coming soon</b>An agent starts a preview, then stops it when the task ends.</div></div>
-    </section>
-  </main>
+<header class="wrap top" id="top">
+ <a class="brand" href="#top" aria-label="uncamp home"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <rect width="24" height="24" rx="5" fill="var(--forest)"/>
+        <path d="M6 18 12 6l6 12z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>
+      </svg>uncamp</a>
+ <nav class="links" aria-label="Site"><a href="#how">How it works</a><a href="#safety">Safeguards</a><a href="#install">Install</a></nav>
+ <a class="repository" href="https://github.com/gksoriginals/uncamp">GitHub ↗</a>
+</header>
+<div class="hero">
+ <div class="wrap hero-inner">
+  <h1>Clean up after your coding agent.</h1>
+  <p class="intro">Help Claude Code, Codex and Cursor review project resources, clean up leftovers, and remember how you want them handled.</p>
+  <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
+  <p class="requirements">macOS 14+ · Node.js 22+ · Open source</p>
+ </div>
 </div>
-
-<footer>
-  <div class="wrap">
-    <span>uncamp · MIT licensed</span>
-    <nav aria-label="Footer">
-      <a class="gh" href="https://github.com/gksoriginals/uncamp" aria-label="uncamp on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
-      <a href="https://www.npmjs.com/package/uncamp">npm</a>
-    </nav>
+<main class="wrap" id="main">
+ <section id="how" aria-labelledby="how-title">
+  <h2 id="how-title">How it works</h2>
+  <p class="section-intro">Finish coding with fewer leftovers to deal with. uncamp helps your agent clean up the project, explain what remains and remember your preferences.</p>
+  <div class="panels">
+    <div class="panel" id="panel-track"><div class="panel-copy">
+     <h3>Stay focused on your task</h3>
+     <p>Start services, run tests and debug as usual. uncamp helps your agent account for the resources your work leaves behind, so you don’t have to maintain a separate cleanup checklist.</p>
+     <p>When the task ends, unused services can be stopped and disposable files can go to Trash with your approval. The review also covers leftovers from earlier sessions, other agents and manual work.</p></div>
+     <figure class="example"><img src="screen-work@2x.png" width="640" height="390" alt="Example agent conversation: integration services are started and noted as project resources."></figure>
+    </div>
+    <div class="panel" id="panel-cleanup"><div class="panel-copy">
+     <h3>See the cleanup result</h3>
+     <p>Get a clear account of what was cleaned up, what you asked to keep and what still needs your attention. Active, shared or uncertain resources stay untouched; unresolved work is called out.</p>
+     <p>You can also ask for project cleanup whenever you need it, even when the leftovers came from earlier work.</p></div>
+     <figure class="example"><img src="screen-end@2x.png" width="640" height="390" loading="lazy" alt="Example agent conversation: unused services are stopped, Postgres is kept, and disk retirement awaits approval."></figure>
+    </div>
+    <div class="panel" id="panel-review"><div class="panel-copy">
+     <h3>Review resources in your conversation</h3>
+     <p>Ask “Show my project resources” to see recorded resources and their outcomes in a table, right where you’re working. Ask your agent to check what is still running when you need a fresh picture.</p>
+     <p>For a review without changes, ask “Analyze this project’s resources without changing anything.”</p></div>
+     <figure class="example"><img src="screen-inspect@2x.png" width="640" height="390" loading="lazy" alt="Example inline resource table and a user correction saved as project guidance."></figure>
+    </div>
+    <div class="panel" id="panel-memory"><div class="panel-copy">
+     <h3 id="memory">Make your preferences stick</h3>
+     <p>Tell the agent “Keep Postgres running between sessions” or “Always stop this project’s preview when the task ends.” Lasting project instructions are remembered for future sessions.</p>
+     <p>You can read and edit the saved guidance as plain Markdown. Ask to change how a resource is managed, and your agent helps you update the relevant note.</p></div>
+     <figure class="example"><img src="screen-memory@2x.png" width="640" height="390" loading="lazy" alt="Illustration of a resource memory shown alongside an agent conversation. Editor availability varies by host."></figure>
+    </div>
   </div>
-</footer>
+ </section>
+ <div class="support">
+  <section id="safety" aria-labelledby="safety-title">
+   <h2 id="safety-title">Safeguards</h2>
+   <ul class="safeguards">
+    <li><strong>Check identity and consumers.</strong><p>Review stays within the project. Process stops recheck identity; active, shared and uncertain resources stay untouched.</p></li>
+    <li><strong>Respect what you ask to keep.</strong><p>Your explicit instructions and confirmed preferences guide the plan. A missing keep instruction calls for research.</p></li>
+    <li><strong>Approve the exact path.</strong><p>Disk retirement needs your approval, protected-path checks and a fresh fingerprint. Files go to Trash.</p></li>
+   </ul>
+  </section>
 
+ </div>
+</main>
+<footer><div class="wrap"><span>uncamp · MIT licensed</span><nav aria-label="Footer"><a href="https://github.com/gksoriginals/uncamp">Source</a><a href="install.md">Agent guide</a></nav></div></footer>
+<p class="sr-only" role="status" aria-live="polite" id="copy-status"></p>
 <script>
 (function(){
-  var b=document.getElementById('copy');
-  if(!b||!navigator.clipboard)return b&&b.remove();
-  b.addEventListener('click',function(){
-    navigator.clipboard.writeText('npx uncamp install').then(function(){
-      b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1600);
-    });
+ document.querySelectorAll('[data-copy]').forEach(function(button){
+  var original=button.innerHTML;
+  button.addEventListener('click',async function(){
+   try{await navigator.clipboard.writeText(button.getAttribute('data-copy'));button.innerHTML='<svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4"/></svg>';button.setAttribute('aria-label','Install command copied');document.getElementById('copy-status').textContent='Install command copied.';setTimeout(function(){button.innerHTML=original;button.setAttribute('aria-label','Copy install command');},1800);}
+   catch(error){var selection=window.getSelection();var range=document.createRange();range.selectNodeContents(button.previousElementSibling);selection.removeAllRanges();selection.addRange(range);document.getElementById('copy-status').textContent='Command selected. Copy it using your browser or keyboard.';}
   });
+ });
 })();
 </script>
 </body>

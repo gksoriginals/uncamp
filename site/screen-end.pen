@@ -1,0 +1,198 @@
+{
+  "version": "2.25",
+  "children": [
+    {
+      "type": "frame",
+      "id": "xVgM9",
+      "x": 0,
+      "y": 0,
+      "name": "Claude Code - Task End",
+      "width": 640,
+      "height": 390,
+      "fill": "#FFFFFF",
+      "cornerRadius": 12,
+      "stroke": "#E2E0DC",
+      "layout": "vertical",
+      "justifyContent": "space_between",
+      "children": [
+        {
+          "type": "frame",
+          "id": "JdYVa",
+          "name": "ChatStream",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": 14,
+          "padding": [
+            26,
+            28,
+            12,
+            28
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "zA2sw",
+              "name": "AssistantText",
+              "fill": "#1C1B19",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "🏕️ Reviewing task resources and .uncamp/memory/postgres.md before finishing.",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fXjw1",
+              "name": "SummaryToggle",
+              "fill": "#78756E",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Checked uncamp status, read postgres.md, stopped 3 containers, inspected apps/api/dist  ›",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "F9xloV",
+              "name": "AssistantText",
+              "fill": "#1C1B19",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Fixed the 429 backoff in src/webhooks/retry.ts:42; all integration tests pass.",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "K72IRI",
+              "name": "BulletRow",
+              "width": "fill_container",
+              "gap": 8,
+              "padding": [
+                0,
+                0,
+                0,
+                6
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "UV98L",
+                  "name": "Dot",
+                  "fill": "#1C1B19",
+                  "content": "•",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "text",
+                  "id": "S3TQWp",
+                  "name": "Line",
+                  "fill": "#1C1B19",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Stopped (verified): billing-redis-1, billing-worker-1, and billing-localstack-1.",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "KwE95",
+              "name": "BulletRow",
+              "width": "fill_container",
+              "gap": 8,
+              "padding": [
+                0,
+                0,
+                0,
+                6
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "KG01j",
+                  "name": "Dot",
+                  "fill": "#1C1B19",
+                  "content": "•",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "text",
+                  "id": "RavQq",
+                  "name": "Line",
+                  "fill": "#1C1B19",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Kept (explicit preference): billing-postgres-1 per .uncamp/memory/postgres.md.",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pnao4",
+              "name": "BulletRow",
+              "width": "fill_container",
+              "gap": 8,
+              "padding": [
+                0,
+                0,
+                0,
+                6
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "B8SUo",
+                  "name": "Dot",
+                  "fill": "#1C1B19",
+                  "content": "•",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "700"
+                },
+                {
+                  "type": "text",
+                  "id": "Wn76K",
+                  "name": "Line",
+                  "fill": "#1C1B19",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Pending approval: Move /Users/you/projects/billing-service/apps/api/dist (184 MB) to macOS Trash? Reply yes to confirm, or no to keep it.",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "U1v5QY",
+              "name": "DiagFooter",
+              "fill": "#78756E",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "uncamp · MCP text ≈190 tokens (estimate, connection/task only); full trace unavailable.",
+              "fontFamily": "JetBrains Mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fileToken": "3c58f088-effd-4408-a480-0bc3e75e5623"
+}

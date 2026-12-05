@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" role="img" aria-label="A tidy campsite clearing at dusk: rolled canvas pack, stone fire ring with embers out, enamel mug, and pine ridge">
+  <rect width="720" height="480" fill="#f3ede3"/>
+  <!-- Warm dusk horizon -->
+  <rect y="260" width="720" height="220" fill="#e9e0d2"/>
+  <circle cx="545" cy="136" r="44" fill="#e8925a" opacity="0.85"/>
+  <!-- Distant ridge -->
+  <path d="M0 272 L110 214 L225 256 L360 198 L495 252 L610 218 L720 264 L720 310 L0 310 Z" fill="#c9d1c5"/>
+  <!-- Pine silhouettes -->
+  <g fill="#2e4a3d">
+    <polygon points="74,282 96,216 118,282"/>
+    <polygon points="108,282 134,196 160,282"/>
+    <polygon points="150,282 170,228 190,282"/>
+    <polygon points="564,282 586,218 608,282"/>
+    <polygon points="598,282 624,194 650,282"/>
+    <polygon points="640,282 658,234 676,282"/>
+  </g>
+  <!-- Clearing ground -->
+  <path d="M0 282 Q360 268 720 282 L720 480 L0 480 Z" fill="#dfd4c3"/>
+  <ellipse cx="360" cy="378" rx="235" ry="42" fill="#d4c6b2"/>
+
+  <!-- Tidy stone fire ring (embers out) -->
+  <ellipse cx="395" cy="364" rx="58" ry="18" fill="#5b5750"/>
+  <ellipse cx="395" cy="364" rx="44" ry="11" fill="#3a3733"/>
+  <!-- Cool ash and crossed charred logs -->
+  <path d="M368 364 L416 359" stroke="#22201d" stroke-width="5" stroke-linecap="round"/>
+  <path d="M376 358 L412 368" stroke="#2b2824" stroke-width="5" stroke-linecap="round"/>
+  <!-- Faint wisps of cold smoke -->
+  <path d="M392 346 C386 332 400 320 393 304" fill="none" stroke="#8a8275" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+  <path d="M405 349 C411 336 400 326 406 312" fill="none" stroke="#8a8275" stroke-width="2" stroke-linecap="round" opacity="0.4"/>
+  <!-- Fire ring stones -->
+  <g fill="#8c857b" stroke="#5b5750" stroke-width="1.5">
+    <ellipse cx="342" cy="364" rx="11" ry="7"/>
+    <ellipse cx="358" cy="375" rx="12" ry="7"/>
+    <ellipse cx="384" cy="380" rx="13" ry="7"/>
+    <ellipse cx="412" cy="379" rx="13" ry="7"/>
+    <ellipse cx="436" cy="372" rx="12" ry="7"/>
+    <ellipse cx="448" cy="361" rx="10" ry="6.5"/>
+    <ellipse cx="354" cy="353" rx="10" ry="6"/>
+    <ellipse cx="434" cy="352" rx="10" ry="6"/>
+  </g>
+
+  <!-- Folded A-frame stakes & rolled canvas pack -->
+  <g transform="translate(154,316)">
+    <!-- Groundsheet / wooden board -->
+    <rect x="0" y="42" width="136" height="12" rx="3" fill="#7c5c43"/>
+    <!-- Rolled canvas tent -->
+    <rect x="8" y="14" width="108" height="28" rx="12" fill="#d9480f"/>
+    <ellipse cx="116" cy="28" rx="9" ry="14" fill="#b83b0a"/>
+    <ellipse cx="116" cy="28" rx="4.5" ry="7" fill="#7a2405"/>
+    <!-- Leather straps -->
+    <rect x="30" y="13" width="8" height="30" rx="2" fill="#3a2c22"/>
+    <rect x="84" y="13" width="8" height="30" rx="2" fill="#3a2c22"/>
+    <!-- Rolled sleeping pad on top -->
+    <rect x="22" y="0" width="76" height="16" rx="7" fill="#2e4a3d"/>
+    <ellipse cx="98" cy="8" rx="5" ry="8" fill="#21372d"/>
+  </g>
+
+  <!-- Enamel camp mug & folded tarp on the right -->
+  <g transform="translate(500,342)">
+    <!-- Folded tarp -->
+    <rect x="0" y="14" width="64" height="14" rx="3" fill="#5c6f63"/>
+    <rect x="4" y="8" width="56" height="8" rx="2" fill="#74887b"/>
+    <!-- Enamel mug -->
+    <rect x="20" y="-12" width="22" height="20" rx="3" fill="#fbfaf8" stroke="#1b1a18" stroke-width="2"/>
+    <rect x="20" y="-12" width="22" height="4" rx="1" fill="#d9480f"/>
+    <path d="M42 -8 C49 -8 49 4 42 4" fill="none" stroke="#1b1a18" stroke-width="2"/>
+  </g>
+</svg>
