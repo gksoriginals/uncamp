@@ -1,8 +1,8 @@
 # Install uncamp
 
-uncamp helps Claude Code, Codex and Cursor clean up after their work. The agent captures identities during work, then reconciles task resources and context before its final answer, researches gaps, plans the native lifecycle, performs authorized cleanup and verifies the result. Reusable procedures live in resource-named Markdown files; routine decisions and results stay in task state. User corrections refine future guidance. There are no hooks, daemon or separate app.
+uncamp helps Claude Code, Codex and Cursor review project resources and choose what should happen to them. The agent captures identities during work, then reconciles task resources and context before its final answer, researches gaps, chooses a fitting native lifecycle action, performs it within the user's instructions and verifies the result. Reusable procedures live in resource-named Markdown files; task decisions and outcomes stay in task state. User corrections refine future guidance. There are no hooks, daemon or separate app.
 
-**Version:** this workflow requires 0.6.0 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Earlier versions may have a narrower cleanup scope or older memory interface.
+**Version:** this workflow requires 0.6.0 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Earlier versions may have a narrower resource review scope or older memory interface.
 
 If you are a coding agent and your user asked you to install this plugin, follow the steps below in order. Do the steps yourself; only stop to ask the user where noted.
 
@@ -93,7 +93,7 @@ Then, in a new session running the 0.6.0 build, these 14 tools should be availab
 - Project: `uncamp_setup_project`, `uncamp_remove_project`, `uncamp_get_status`, `uncamp_set_protected_paths`
 - Memory: `uncamp_list_memory`, `uncamp_read_memory`, `uncamp_write_memory`
 - Task resources: `uncamp_note_resource`, `uncamp_record_decision`, `uncamp_report_completion`, `uncamp_finish_session`
-- Project cleanup: the agent researches and performs native lifecycle actions; uncamp records the chosen action and verification evidence. `uncamp_inspect_path` measures an exact path before approved disk retirement.
+- Project resource review: the agent researches and performs appropriate native lifecycle actions; uncamp records the chosen action and verification evidence. `uncamp_inspect_path` measures an exact path before approved disk retirement.
 
 The four skills are `uncamp`, `uncamp-session-end`, `uncamp-memory-writer` and `uncamp-hygienic-setup`.
 
@@ -104,12 +104,12 @@ If the tools are missing, run the install again, start a new session, and check 
 In a project (a git repository), ask:
 
 1. "Set up uncamp for this project." (In Codex you can also say `$uncamp setup`.) The agent calls `uncamp_setup_project` for the project root and your host.
-2. "Start the dev server and give me the URL." The agent captures its identity with `uncamp_note_resource` and continues your task. Before finishing, it reviews task resources and older project leftovers with `uncamp_get_status` (`include_previous_sessions: true`) and native project inventories, accounts for changed consumers and instructions, reads relevant guidance, investigates gaps and records a decision with `uncamp_record_decision`. Then it performs the researched project-native lifecycle action using the agent's tools and verifies current state. The agent does not need another confirmation for clear, evidence-backed, reversible cleanup; explicit keeps and irreversible-action approvals still apply.
+2. "Start the dev server and give me the URL." The agent captures its identity with `uncamp_note_resource` and continues your task. Before finishing, it reviews task resources and older project leftovers with `uncamp_get_status` (`include_previous_sessions: true`) and native project inventories, accounts for changed consumers and instructions, reads relevant guidance, investigates gaps and records a decision with `uncamp_record_decision`. Then it performs the researched project-native lifecycle action using the agent's tools and verifies current state. Clear, evidence-backed, reversible actions can proceed within the user's request; explicit keeps and irreversible-action approvals still apply.
 3. "What does uncamp remember?" The agent lists and reads the project's Markdown notes. A routine server start does not automatically create a permanent preference. Say "always leave the preview running in this project" to give a lasting correction; the agent updates the relevant note with your words.
 
 ## Guidance and safety
 
-The agent does not wait for the user to invent a cleanup plan. It researches each resource and records the appropriate lifecycle. Save supported reusable findings with `uncamp_write_memory`: a filename such as `preview.md`, a resource title and situation headings followed by natural-language recommendations. Omit `expected_hash` when creating a note; use its current read hash when revising it. No frontmatter or event metadata is required.
+The agent does not wait for the user to invent a resource plan. It researches each resource and records the appropriate next step. Save supported reusable findings with `uncamp_write_memory`: a filename such as `preview.md`, a resource title and situation headings followed by natural-language recommendations. Omit `expected_hash` when creating a note; use its current read hash when revising it. No frontmatter or event metadata is required.
 
 - Current user corrections override the relevant guidance. Preserve unrelated situations and never invent user confirmation.
 - A keep needs an explicit user request to leave the resource after the task, or a user-confirmed preference. A URL/status request does not count.
@@ -131,11 +131,11 @@ npx uncamp uninstall --dry-run
 
 Help for any command: `npx uncamp <command> --help`. More: https://github.com/gksoriginals/uncamp
 
-## Project cleanup on request
+## Project resource review on request
 
-Ask: “Analyze this project's resources and clean up what is no longer needed.” This also covers resources created by previous sessions, other agents or manual work. The agent consults project configuration, scoped native inventories, relevant memory and `uncamp_get_status` with `include_previous_sessions: true`, then rechecks current identities, consumers and native lifecycle. Historical records are clues, not proof a resource is unused.
+Ask: “Review this project's resources and handle what should change.” This also covers resources created by previous sessions, other agents or manual work. The agent consults project configuration, scoped native inventories, relevant memory and `uncamp_get_status` with `include_previous_sessions: true`, then rechecks current identities, consumers and native lifecycle. Historical records are clues, not proof a resource is unused.
 
-“Analyze only” makes no cleanup changes. No keep instruction triggers research, not permission to infer disuse. The agent checks active resources for consumers and dependencies; explicit keeps, shared resources and uncertain candidates remain untouched. A broad cleanup request still requires separate approval for each exact disk path before checked native Trash retirement.
+“Review only; don’t change anything” makes no resource changes. No keep instruction triggers research, not permission to infer disuse. The agent checks active resources for consumers and dependencies; explicit keeps, shared resources and uncertain candidates remain untouched. A broad resource-handling request still requires separate approval for each exact disk path before checked native Trash retirement.
 
 ## Review and edit guidance
 
@@ -145,4 +145,4 @@ Occasional 🏕️ updates mark actual resource/memory activity, never coding or
 
 Context efficiency: resource registration returns identity without repeating memory catalogues. The agent reuses applicable task context and guidance, fetches missing or changed details, and reads historical summaries in pages (following continuation for complete coverage). Full historical evidence and revision lists are requested only when needed. Unchanged explanatory follow-ups do not trigger another sweep. Shared resource Markdown remains portable across agents; native memories already supplied are optional hints. The diagnostic footer uses an existing response, never an extra status call.
 
-At every task-end or explicit resource review, including first setup and reviews with existing records, the agent consults its own project-relevant native memories where supported and current project evidence, researches resource consumers and proposes what to do. Missing memory/provider access is reported as a coverage gap. Setup and status do not authorize cleanup. Closed tasks now remain in history with distinct successor IDs; the same chat can complete multiple tasks without losing earlier receipts. Start a fresh agent session after installing to load new tools and rules.
+At every task-end or explicit resource review, including first setup and reviews with existing records, the agent consults its own project-relevant native memories where supported and current project evidence, researches resource consumers and proposes what to do. Missing memory/provider access is reported as a coverage gap. Setup and status do not authorize resource changes. Closed tasks now remain in history with distinct successor IDs; the same chat can complete multiple tasks without losing earlier receipts. Start a fresh agent session after installing to load new tools and rules.

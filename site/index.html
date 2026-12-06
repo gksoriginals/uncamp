@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>uncamp — nothing left behind</title>
-<meta name="description" content="Help Claude Code, Codex and Cursor review and clean up project resources at task end, with evidence-based decisions, checked actions and editable memory.">
+<meta name="description" content="Help Claude Code, Codex and Cursor review project resources at task end, choose evidence-based lifecycle actions, verify outcomes and remember reusable guidance.">
 <meta name="theme-color" content="#e9e6db">
 <link rel="canonical" href="https://gksoriginals.github.io/uncamp/">
 <link rel="alternate" type="text/markdown" href="install.md">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 24h24M7 24 16 7l9 17M16 7v17' fill='none' stroke='%2319231c' stroke-width='2.6'/%3E%3Cpath d='M20 24h8' stroke='%23a83c1c' stroke-width='2.6'/%3E%3C/svg%3E">
 <meta property="og:title" content="uncamp — nothing left behind">
-<meta property="og:description" content="Review and clean up the resources coding work leaves behind, with project evidence, checked actions and editable memory.">
+<meta property="og:description" content="Review the resources coding work leaves behind, choose an evidence-based next step, verify the outcome and remember reusable guidance.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://gksoriginals.github.io/uncamp/">
 <style>
@@ -94,8 +94,8 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 <div class="hero">
  <div class="wrap hero-inner">
   <div class="hero-copy">
-   <h1>Pack up. <span>Leave nothing.</span></h1>
-   <p class="intro">uncamp helps Claude Code, Codex and Cursor pack up after a task: review the project resources coding work leaves behind, clean up what is safe, and remember how to handle them next time.</p>
+   <h1>Review resources. <span>Choose what’s next.</span></h1>
+   <p class="intro">uncamp helps Claude Code, Codex and Cursor review project resources at task end, research how each one is used, choose a fitting next step and verify the result. Reusable guidance helps the agent handle them next time.</p>
    <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
    <p class="requirements">macOS 14+ · Node.js 22+ · open source</p>
   </div>
@@ -108,7 +108,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <path class="pack" d="M384 402v-43h122v43M397 359v-22h96v22M422 337v-15h46v15M409 374h72M409 386h72"/>
     <text class="site-num" x="38" y="55">01</text><text class="site-label" x="66" y="55">WORK STARTS</text>
     <text class="site-num" x="455" y="137">02</text><text class="site-label" x="483" y="137">REVIEW</text>
-    <text class="site-num" x="38" y="466">03</text><text class="site-label" x="66" y="466">CLEAR GROUND</text>
+    <text class="site-num" x="38" y="466">03</text><text class="site-label" x="66" y="466">READY FOR NEXT</text>
    </svg>
    <p class="clearing-note">task resources / reconciled</p>
   </div>
@@ -117,12 +117,12 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 <div class="manifest"><div class="wrap"><p><strong>The agent makes the plan.</strong> Project evidence and current instructions guide each decision.</p><p>Active, shared or uncertain work stays put.</p><p>Files move only with exact-path approval.</p></div></div>
 <main class="wrap" id="main">
  <section id="how" aria-labelledby="how-title">
-  <div class="section-head"><h2 id="how-title">Break camp without breaking flow.</h2><p>Work normally. Before its final answer, your agent reviews this task and older project leftovers, researches what still uses them, then acts within your instructions and verifies the result.</p></div>
+  <div class="section-head"><h2 id="how-title">A considered next step for every resource.</h2><p>Work normally. Before its final answer, your agent reviews resources from this task and earlier project work, researches what still uses them, chooses an appropriate action within your instructions and verifies the result.</p></div>
   <div class="panels">
-   <article class="panel"><div class="panel-copy"><h3>Stay focused on the work.</h3><p>Start services, run tests and debug as usual. Your agent notes exact identities as resources appear, without turning the task into a cleanup checklist.</p><p>At task end, it reconciles what happened and looks for related leftovers from this task, earlier sessions, other agents and manual work.</p></div><figure class="example"><img src="screen-work@2x.png" width="640" height="390" alt="Example agent conversation: integration services are started and recorded for later review."></figure></article>
-   <article class="panel"><div class="panel-copy"><h3>Make a plan from current evidence.</h3><p>The agent checks each resource’s current identity, consumers and project-native lifecycle before deciding what to propose or handle. A missing keep instruction triggers investigation—not automatic removal.</p><p>It acts only within the task’s scope, verifies what changed and reports what was packed up, kept or left unresolved. Active, shared and uncertain resources stay untouched.</p></div><figure class="example"><img src="screen-end@2x.png" width="640" height="390" loading="lazy" alt="Example agent conversation: unused services are stopped, Postgres is kept, and disk retirement awaits approval."></figure></article>
-   <article class="panel"><div class="panel-copy"><h3>Keep the campsite under your control.</h3><p>Ask for project cleanup at any time, even when the current task created nothing. Or say “Check this project without changing anything” for the same review with no cleanup actions.</p><p>You choose what stays. Moving anything on disk still needs your approval for that exact path; checked files go to Trash, never permanent deletion.</p></div><figure class="example"><img src="screen-inspect@2x.png" width="640" height="390" loading="lazy" alt="Example table of saved activity and a user correction remembered for the project."></figure></article>
-   <article class="panel"><div class="panel-copy"><h3>Remember how this project travels.</h3><p>Reusable procedures and preferences live in resource-named Markdown you can read and edit. The next session checks that guidance against the project as it is now; one-off task decisions stay with that task.</p><p>Say “Keep Postgres running between sessions” or “Always stop this project’s preview at task end” to correct the plan and carry that guidance forward.</p></div><figure class="example"><img src="screen-memory@2x.png" width="640" height="390" loading="lazy" alt="Illustration of saved cleanup guidance shown alongside an agent conversation. Editor availability varies by host."></figure></article>
+   <article class="panel"><div class="panel-copy"><h3>Stay focused on the work.</h3><p>Start services, run tests and debug as usual. Your agent notes exact identities as resources appear, without turning the task into a resource inventory checklist.</p><p>At task end, it reconciles what happened and looks for related resources from this task, earlier sessions, other agents and manual work.</p></div><figure class="example"><img src="screen-work@2x.png" width="640" height="390" alt="Example agent conversation: integration services are started and recorded for later review."></figure></article>
+   <article class="panel"><div class="panel-copy"><h3>Make a plan from current evidence.</h3><p>The agent checks each resource’s current identity, consumers and project-native lifecycle before choosing what to propose or handle. Depending on the evidence, it might stop a service, archive an artifact, restore a setup change or leave shared work alone.</p><p>It acts within the task’s scope, verifies what changed and reports the action and outcome. Active, shared and uncertain resources stay untouched.</p></div><figure class="example"><img src="screen-end@2x.png" width="640" height="390" loading="lazy" alt="Example agent conversation: an unused service is stopped, Postgres stays available, and a file waits for exact-path approval before Trash."></figure></article>
+   <article class="panel"><div class="panel-copy"><h3>Keep the campsite under your control.</h3><p>Ask your agent to review this project’s resources at any time, even when the current task created nothing. Or say “Review this project without changing anything” for the same assessment with no actions.</p><p>You set the scope. Moving anything on disk still needs your approval for that exact path; approved files go to Trash, never permanent deletion.</p></div><figure class="example"><img src="screen-inspect@2x.png" width="640" height="390" loading="lazy" alt="Example table of recorded activity and a user correction remembered for the project."></figure></article>
+   <article class="panel"><div class="panel-copy"><h3>Remember how this project works.</h3><p>Reusable procedures and preferences live in resource-named Markdown you can read and edit. The next session checks that guidance against the project as it is now; one-off task decisions stay with that task.</p><p>Say “Keep Postgres running between sessions” or “Restore this project’s preview setup after each task” to correct the plan and carry that guidance forward.</p></div><figure class="example"><img src="screen-memory@2x.png" width="640" height="390" loading="lazy" alt="Illustration of reusable resource guidance shown alongside an agent conversation. Editor availability varies by host."></figure></article>
   </div>
  </section>
  <section id="safety" class="safety" aria-labelledby="safety-title">
