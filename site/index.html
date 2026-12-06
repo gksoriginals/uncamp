@@ -44,7 +44,7 @@ h1 span{display:block;color:var(--orange);font-style:italic;font-weight:500}
 .requirements{margin:13px 0 0;color:var(--muted);font:11px/1.4 var(--mono);letter-spacing:.03em}
 .clearing{position:relative;aspect-ratio:1.17/1;border-bottom:1px solid var(--ink)}
 .clearing svg{display:block;width:100%;height:100%;overflow:visible}
-.clearing-note{position:absolute;right:0;bottom:14px;margin:0;font:10px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.08em}
+.clearing-note{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:space-between;margin:0;font:10px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.08em}
 .res-line,.ground,.res-keep,.res-pack{fill:none;stroke:var(--ink);stroke-linecap:square;stroke-linejoin:miter}
 .res-line{stroke-width:1.75}.ground{stroke-width:1}.res-keep{stroke-width:1.75}.res-pack{stroke:var(--orange);stroke-width:2.25}
 .res-dot{fill:var(--orange)}
@@ -195,7 +195,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 
     <path class="ground" d="M34 433h532"/>
    </svg>
-   <p class="clearing-note">local records · evidence-based</p>
+   <p class="clearing-note"><span>per-project records</span><span>evidence-based · local only</span></p>
   </div>
  </div>
 </div>
