@@ -41,7 +41,7 @@ h1 span{display:block}
 .prompt{color:var(--orange);margin-right:12px;user-select:none}
 .copy{display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-left:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
 .copy:hover{background:var(--ink);color:var(--canvas-light)}
-.requirements{margin:13px 0 0;color:var(--muted);font:11px/1.4 var(--mono);letter-spacing:.03em}
+.requirements{max-width:44ch;margin:13px 0 0;color:var(--muted);font:11px/1.5 var(--mono);letter-spacing:.01em;overflow-wrap:anywhere}
 .clearing{position:relative;aspect-ratio:1.17/1}
 .clearing:after{content:"";position:absolute;left:0;right:0;bottom:0;border-bottom:1px solid var(--ink)}
 .clearing svg{display:block;width:100%;height:100%;overflow:visible}
@@ -71,10 +71,6 @@ h1 span{display:block}
 .uncamp-scan{fill:none;stroke:var(--orange);stroke-width:1.75;animation:uncamp-scan 12s ease-in-out infinite}
 main>section{padding-block:110px}
 #how{padding-top:0}
-.how-start{padding:24px 0 96px}
-.how-callout{position:relative;padding:28px 32px;border:1px solid var(--line);background:var(--canvas)}
-.how-callout:before{content:"";position:absolute;inset:10px -10px -10px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);pointer-events:none}
-.how-callout p{max-width:90ch;margin:0 0 14px;font-size:17px;line-height:1.55}.how-callout p:last-child{margin-bottom:0}
 .section-head{display:grid;grid-template-columns:1fr 2fr;gap:48px;margin-bottom:64px}
 h2{margin:0;font:600 clamp(30px,3.8vw,48px)/1.08 var(--display);letter-spacing:-.075em}
 .section-head p{max-width:610px;margin:4px 0 0;font-size:19px;line-height:1.55}
@@ -128,8 +124,8 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes p4-full{0%,18%{opacity:1}19%,94%{opacity:0}95%,100%{opacity:1}}
 @keyframes p4-split{0%,18%{opacity:0}19%,94%{opacity:1}95%,100%{opacity:0}}
 @keyframes side-panel{0%,18%{transform:translateX(352px)}24%,92%{transform:translateX(0)}96%,100%{transform:translateX(352px)}}
-@media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero{min-height:auto}.hero-inner{grid-template-columns:1fr;gap:56px;padding-block:64px}.hero-copy{max-width:650px}.clearing{width:min(100%,620px)}.section-head,.safety,.how-start{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:36px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel:nth-child(even) .panel-copy{order:0}.panel:nth-child(even) .example{order:1}.closing{grid-template-columns:1fr;gap:40px}.closing .install-again{justify-self:start}}
-@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{grid-template-columns:1fr auto;min-height:68px}.links{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}.links a{font-size:12px}.repository{justify-self:end}.hero-inner{padding-block:48px;gap:40px}h1{font-size:clamp(32px,8.5vw,44px)}.intro{font-size:16px;margin-top:24px}.clearing-note{bottom:10px;font-size:8.5px;letter-spacing:.04em;gap:8px}main>section{padding-block:72px}.how-start{padding-block:48px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}.closing{padding-block:70px}.closing p{font-size:40px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
+@media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero{min-height:auto}.hero-inner{grid-template-columns:1fr;gap:56px;padding-block:64px}.hero-copy{max-width:650px}.clearing{width:min(100%,620px)}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:36px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel:nth-child(even) .panel-copy{order:0}.panel:nth-child(even) .example{order:1}.closing{grid-template-columns:1fr;gap:40px}.closing .install-again{justify-self:start}}
+@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{grid-template-columns:1fr auto;min-height:68px}.links{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}.links a{font-size:12px}.repository{justify-self:end}.hero-inner{padding-block:48px;gap:40px}h1{font-size:clamp(32px,8.5vw,44px)}.intro{font-size:16px;margin-top:24px}.clearing-note{bottom:10px;font-size:8.5px;letter-spacing:.04em;gap:8px}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}.closing{padding-block:70px}.closing p{font-size:40px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.step-1,.step-2,.step-3,.laptop-group,.move-sim,.move-docker,.move-server,.review-stage,.handle-stage,.trash-lid,.stop-slash,.keep-check,.docker-label,.server-label,.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}.heat-waves,.uncamp-scan{animation:none;opacity:0}}
 </style>
 </head>
@@ -144,9 +140,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
  <div class="wrap hero-inner">
   <div class="hero-copy">
    <h1>You keep building. <span>uncamp keeps your system tidy.</span></h1>
-   <p class="intro">uncamp isn’t a generic cleanup utility. Depending on your project’s setup and instructions, your agent stops a finished dev server, removes temporary containers, moves approved files to Trash, restores config changes, archives artifacts, or leaves a shared database running, keeping your machine tidy once a resource is out of use.</p>
+   <p class="intro">Uncamp is a coding agent plugin that keeps your machine tidy by helping your agent handle project resources when they’re no longer needed.<br>It stops finished services, restores setup, archives artifacts, moves approved files to Trash, and leaves shared resources running.</p>
    <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
-   <p class="requirements">macOS 14+ · Node.js 22+ · open source</p>
+   <p class="requirements">Or ask your coding agent to install and set up uncamp by sharing this page’s URL.</p>
   </div>
   <div class="clearing" aria-hidden="true">
    <svg viewBox="0 0 600 510">
@@ -222,9 +218,6 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
  </div>
 </div>
 <main class="wrap" id="main">
- <section class="how-start" aria-label="Installation guidance">
-  <div class="how-callout"><p>Run <code>npx uncamp install</code> in Terminal, or ask your coding agent: <q>Install uncamp for this host. Follow https://gksoriginals.com/uncamp/install.md.</q></p><p>Start a new session in your project so the agent can load the plugin. After that, work as usual; uncamp helps your agent review resources at task end.</p></div>
- </section>
  <section id="how" aria-labelledby="how-title">
   <h2 class="sr-only" id="how-title">How uncamp works</h2>
   <div class="panels">
