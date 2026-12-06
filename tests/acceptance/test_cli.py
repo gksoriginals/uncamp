@@ -87,6 +87,8 @@ class CLITests(unittest.TestCase):
         before = snapshot(self.home)
         installation = json.loads(self.run_cli("install", "--host", ",".join(HOSTS)).stdout)
         self.assertIn("fresh agent session", installation["next"])
+        self.assertIn("dormant ones", installation["next"])
+        self.assertIn("inline review table", installation["next"])
         self.assertIn("already-open chat", installation["next"])
         runtime_cli = self.home / ".uncamp/runtime/dist/cli.js"
         self.assertTrue(runtime_cli.is_file())

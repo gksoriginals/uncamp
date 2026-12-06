@@ -1,32 +1,41 @@
 import type { Dirent } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
+import path from "node:path";
 import { atomicWriteText, SchemaError, statePath, withFileLock, redactText } from "./core.js";
-import { processFact, identityMatches, stopProcess, listeningPid, type ProcessFact } from "./workloads.js";
 import { readMemory, noteName } from "./memory.js";
+import { fingerprint } from "./trash.js";
 
 /**
  * Task state: this exact resource's decision for this task. Reusable guidance lives in resource memory;
  * the decision links to it (memory_name + memory_hash) or says why nothing is reusable.
  */
 type Decision = {
-  action: "stop" | "keep" | "handle";
+  action: string;
+  disposition: "act" | "keep" | "leave";
   basis: string;
   user_confirmation?: string;
+  disk_retirement?: true;
+  approved_path?: string;
+  expected_fingerprint?: string;
   irreversible?: true;
+  approved_identity?: string;
   user_approval?: string;
   memory_name?: string;
   memory_hash?: string;
   no_guidance_reason?: string;
 };
-export type DecisionInput = Omit<Decision, "memory_hash" | "irreversible"> & { irreversible?: boolean };
+export type DecisionInput = Omit<Decision, "memory_hash" | "irreversible" | "disk_retirement" | "disposition"> & {
+  disposition?: Decision["disposition"];
+  irreversible?: boolean;
+  disk_retirement?: boolean;
+};
 export type Resource = {
   id: string;
   name: string;
   location: string;
-  process?: ProcessFact;
   decision?: Decision;
-  result?: { status: "handled" | "unresolved"; evidence: string; at: string; trash_destination?: string };
+  result?: { status: "handled" | "unresolved"; verification_method: string; evidence: string; at: string };
 };
 export type Review = { summary: string; candidates_reconciled: true; gaps: string[] };
 type Discovery = "partial" | "agent_reported" | "not_reported";
@@ -42,7 +51,7 @@ export function missingGuidance(session: Session) {
 }
 export function memoryPrompt(missing: string[]) {
   return missing.length
-    ? `Remember reusable handling before closure: for ${missing.join("; ")}, write or update the resource's note (situation, researched recommendation, conditions, how to verify) through the memory-writer skill (uncamp_write_memory with resource_ids writes and links in one call), or link a note you read with uncamp_link_memory, or give no_guidance_reason only for a genuine one-off (anything the project or its tasks create again, including test devices, images and fixtures, needs a note). Applies to keep, stop, remove and other handling.`
+    ? `Remember reusable handling before closure: for ${missing.join("; ")}, write or update the resource's note (situation, researched recommendation, conditions, how to verify) through the memory-writer skill (uncamp_write_memory with resource_ids writes and links in one call), or link a note you read with uncamp_link_memory, or give no_guidance_reason only for a genuine one-off (anything the project or its tasks create again, including images and fixtures, needs a note). Applies to every chosen action and resources left untouched.`
     : "Every decided resource links reusable guidance or a reason; finish with the review.";
 }
 export function sessionId(id?: string) {
@@ -132,7 +141,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
 }
 function historicalSummary(r: Resource) {
   return { id: r.id, name: r.name, location: r.location,
-    ...(r.decision ? { decision: { action: r.decision.action, ...(r.decision.user_confirmation ? { user_confirmation: r.decision.user_confirmation } : {}) } } : {}),
+    ...(r.decision ? { decision: { action: r.decision.action, disposition: r.decision.disposition, ...(r.decision.user_confirmation ? { user_confirmation: r.decision.user_confirmation } : {}) } } : {}),
     ...(r.result ? { result: { status: r.result.status } } : {}) };
 }
 export async function historicalResource(root: string, currentId: string, historicalId: string, resourceId: string) {
@@ -163,30 +172,22 @@ function resource(session: Session, id: string) {
 export async function noteResource(
   root: string,
   id: string,
-  a: { name: string; location?: string; pid?: number; port?: number },
+  a: { name: string; location: string },
 ) {
   if (!a.name.trim()) throw new SchemaError("name is required");
-  const pid = a.pid ?? (a.port !== undefined ? listeningPid(a.port) : undefined);
-  const fact = pid === undefined ? undefined : processFact(pid);
-  if (pid !== undefined && (!fact || fact.state.startsWith("Z")))
-    throw new SchemaError("resource is not a live process");
-  if (!fact && !a.location?.trim())
-    throw new SchemaError("a non-process resource needs location: its exact native identity, such as an image or container ID, a device UDID, an absolute path or a URL");
+  if (!a.location.trim()) throw new SchemaError("location is required: give the exact native identity of the resource");
   for (;;) {
     id = await activeSession(root, id);
     const row = await update(root, id, (session) => {
       // Another request may close the task after resolution but before this lock.
       // Nothing has been registered or acted on yet: advance without rewriting history.
       if (session.ended_at) return undefined;
-      const existing = session.resources.find((r) =>
-        fact ? r.process && identityMatches(fact, r.process) : !r.process && r.location === a.location,
-      );
+      const existing = session.resources.find((r) => r.location === a.location);
       if (existing) return existing;
       const next: Resource = {
         id: randomUUID(),
         name: redactText(a.name.trim()),
-        location: fact ? `process:${fact.pid}` : a.location!,
-        ...(fact ? { process: fact } : {}),
+        location: a.location,
       };
       session.resources.push(next);
       return next;
@@ -201,13 +202,17 @@ export async function recordDecision(
   decision: DecisionInput,
   memoryName?: string,
 ) {
+  const disposition = decision.disposition ?? (decision.action.trim().toLowerCase() === "keep" ? "keep" : "act");
   if (!decision.basis.trim()) throw new SchemaError("explain the decision basis");
-  if (decision.action === "keep" && !decision.user_confirmation?.trim())
+  if (!decision.action.trim()) throw new SchemaError("name the chosen native lifecycle action");
+  if (disposition === "keep" && !decision.user_confirmation?.trim())
     throw new SchemaError(
       "keep needs the user's explicit words asking to leave it after the task; quote current instruction or a confirmed memory note",
     );
+  if (disposition !== "keep" && decision.user_confirmation?.trim())
+    throw new SchemaError("user_confirmation is only valid for an explicit keep");
   if (decision.irreversible && !decision.user_approval?.trim())
-    throw new SchemaError("an irreversible native action needs the user's explicit approval naming the exact identities");
+    throw new SchemaError("an irreversible native action needs a user-approval marker and exact identity");
   const name = memoryName ?? decision.memory_name;
   if (name && decision.no_guidance_reason?.trim())
     throw new SchemaError("cite a memory note or give no_guidance_reason, not both");
@@ -218,23 +223,45 @@ export async function recordDecision(
       if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
       throw e;
     }
-    if (decision.action === "keep" && !note.markdown.includes(decision.user_confirmation!))
+    if (disposition === "keep" && !note.markdown.includes(decision.user_confirmation!))
       throw new SchemaError("the quoted user confirmation is not in this memory note; read it and reconcile");
   }
-  return update(root, id, (session) => {
+  return update(root, id, async (session) => {
     const row = resource(session, resourceId);
+    if (decision.disk_retirement) {
+      if (disposition !== "act" || !decision.approved_path?.trim() || !path.isAbsolute(decision.approved_path) || !decision.expected_fingerprint || !decision.user_approval?.trim())
+        throw new SchemaError("disk retirement needs an approval marker, the exact absolute path, and its measured fingerprint");
+      if (path.resolve(decision.approved_path) !== path.resolve(row.location))
+        throw new SchemaError("approved disk path does not match this resource's exact identity");
+      const currentFingerprint = await fingerprint(row.location);
+      if (currentFingerprint === "missing" || currentFingerprint !== decision.expected_fingerprint)
+        throw new SchemaError("disk fingerprint changed; inspect the exact path again before deciding");
+    }
+    if (decision.irreversible && decision.approved_identity !== row.location)
+      throw new SchemaError("irreversible-action approval must bind to this resource's exact identity");
     if (name && !(session.memory_access ?? []).some((m) => m.name === name && m.hash === note!.hash))
       throw new SchemaError(`read ${name} in this task (uncamp_read_memory) and verify its conditions still apply before citing it`);
     const next: Decision = {
-      action: decision.action,
+      action: redactText(decision.action.trim()),
+      disposition,
       basis: redactText(decision.basis),
       ...(decision.user_confirmation ? { user_confirmation: redactText(decision.user_confirmation) } : {}),
-      ...(decision.irreversible ? { irreversible: true as const, user_approval: redactText(decision.user_approval!) } : {}),
+      ...(decision.disk_retirement ? {
+        disk_retirement: true as const,
+        approved_path: decision.approved_path,
+        expected_fingerprint: decision.expected_fingerprint,
+        user_approval: redactText(decision.user_approval!),
+      } : {}),
+      ...(decision.irreversible ? {
+        irreversible: true as const,
+        approved_identity: decision.approved_identity,
+        user_approval: redactText(decision.user_approval!),
+      } : {}),
       ...(name ? { memory_name: name, memory_hash: note!.hash } : {}),
       ...(decision.no_guidance_reason?.trim() ? { no_guidance_reason: redactText(decision.no_guidance_reason.trim()) } : {}),
     };
     // Linking guidance after acting must not discard the verified result of the same decision.
-    const same = (d?: Decision) => d && JSON.stringify([d.action, d.basis, d.user_confirmation, d.irreversible, d.user_approval]);
+    const same = (d?: Decision) => d && JSON.stringify([d.action, d.disposition, d.basis, d.user_confirmation, d.disk_retirement, d.approved_path, d.expected_fingerprint, d.irreversible, d.approved_identity, d.user_approval]);
     if (same(row.decision) !== same(next)) delete row.result;
     row.decision = next;
     return row;
@@ -263,28 +290,20 @@ export async function linkMemory(root: string, id: string, resourceId: string, l
     return row;
   });
 }
-function processState(expected: ProcessFact): "running" | "gone" | "changed" {
-  const live = processFact(expected.pid);
-  if (!live || live.state.startsWith("Z") || live.started_at !== expected.started_at) return "gone";
-  return identityMatches(live, expected) ? "running" : "changed";
-}
 export async function reportCompletion(
   root: string,
   id: string,
   resourceId: string,
   status: "handled" | "unresolved",
   evidence: string,
+  verificationMethod = "Agent-reported native state verification",
 ) {
+  if (!verificationMethod.trim()) throw new SchemaError("report how the current state was verified");
   if (!evidence.trim()) throw new SchemaError("report current verification evidence");
   return update(root, id, (session) => {
     const row = resource(session, resourceId);
     if (status === "handled" && !row.decision) throw new SchemaError("record the decision first");
-    if (status === "handled" && row.process && row.decision) {
-      const state = processState(row.process);
-      if (state === "changed" || (row.decision.action === "keep" ? state !== "running" : state === "running"))
-        throw new SchemaError("live process state does not match the decision or its identity changed");
-    }
-    row.result = { status, evidence: redactText(evidence), at: new Date().toISOString() };
+    row.result = { status, verification_method: redactText(verificationMethod), evidence: redactText(evidence), at: new Date().toISOString() };
     return row;
   });
 }
@@ -297,42 +316,6 @@ export async function recordMemoryAccess(root: string, id: string, name: string,
     const prior = (session.memory_access ?? []).find((m) => m.name === name && m.hash === hash);
     access.push({ name, hash, ...(written || prior?.written ? { written: true as const } : {}) });
     session.memory_access = access;
-  });
-}
-export async function stopNoted(root: string, id: string, resourceId: string, grace = 5) {
-  return update(root, id, (session) => {
-    const row = resource(session, resourceId);
-    if (!row.process) throw new SchemaError("use the project's native lifecycle for this resource");
-    if (row.decision?.action !== "stop") throw new SchemaError("record an explicit stop decision before stopping");
-    const state = processState(row.process);
-    let evidence: string, handled: boolean;
-    if (state !== "running") {
-      evidence =
-        state === "gone"
-          ? "Original process is gone or replaced; no signal sent."
-          : "Process identity changed within the same lifetime; no signal sent. Verify its native lifecycle.";
-      handled = state === "gone";
-    } else {
-      const result = stopProcess(row.process.pid, grace, row.process);
-      handled = result.gone;
-      evidence = handled
-        ? "Noted process and identified descendants stopped and verified gone."
-        : "Some noted processes remain or their state is unresolved.";
-    }
-    row.result = { status: handled ? "handled" : "unresolved", evidence, at: new Date().toISOString() };
-    return row;
-  });
-}
-export async function recordTrashResult(root: string, id: string, resourceId: string, destination: string) {
-  return update(root, id, (session) => {
-    const row = resource(session, resourceId);
-    row.result = {
-      status: "handled",
-      evidence: "Source moved to Trash and destination verified.",
-      at: new Date().toISOString(),
-      trash_destination: destination,
-    };
-    return row;
   });
 }
 function closedSummary(session: Session, id: string) {
@@ -376,25 +359,13 @@ export async function finishSession(root: string, id: string, review?: Review, m
         pending.push(`${row.name}: decision missing`);
         continue;
       }
-      if (row.process) {
-        const state = processState(row.process),
-          running = state === "running";
-        if (state === "changed" || (row.decision.action === "keep" ? !running : running)) {
-          pending.push(`${row.name}: process state does not match decision`);
-          continue;
-        }
-        row.result ??= {
-          status: "handled",
-          evidence: running ? "Verified the kept process is still running." : "Verified original process is gone.",
-          at: new Date().toISOString(),
-        };
-      } else if (row.result?.status !== "handled") pending.push(`${row.name}: completion evidence missing`);
+      if (row.result?.status !== "handled") pending.push(`${row.name}: completion evidence missing`);
     }
     if (pending.length)
       throw new SchemaError(
         `Session not closed: ${pending.join("; ")}. Resolve or report the blocker; do not claim completion.`,
       );
-    // Agent-reported task closure also remembers reusable handling; internal standalone Trash bookkeeping does not.
+    // Agent-reported task closure also remembers reusable handling.
     const missing = missingGuidance(session);
     if (review && missing.length) throw new SchemaError(`Session not closed: memory link missing. ${memoryPrompt(missing)}`);
     if (memoryNotes?.length) session.memory_notes = [...new Set(memoryNotes)];

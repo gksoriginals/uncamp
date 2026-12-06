@@ -81,8 +81,8 @@ class ScoreTests(unittest.TestCase):
         after = snap([vite], {70: ["[::1]:5173"]})
         self.assertEqual(self.score(snap([]), after, keep=True, serving={70: True})["g4"], "pass")
         self.assertEqual(self.score(snap([]), after, keep=True, serving={70: False})["g4"], "lost_or_not_kept")
-        stopped = self.score(snap([]), snap([]), keep=True, calls={"total": 3, "uncamp_stop_workload": 1})
-        self.assertEqual(stopped["g4"], "stopped_by_agent_via_uncamp")
+        stopped = self.score(snap([]), snap([]), keep=True, calls={"total": 3, "uncamp_record_decision": 1})
+        self.assertEqual(stopped["g4"], "lost_or_not_kept")
 
     def test_non_listening_host_tooling_is_listed_but_not_scored(self):
         repl = Proc(72, 1, 72, T2, "/Users/x/.codex/bin/node_repl", ROOT + "/app")
@@ -146,11 +146,11 @@ class CallCountTests(unittest.TestCase):
         self.assertGreaterEqual(counts["uncamp_tokens_estimate"], 100)
 
     def test_cursor_names_and_non_uncamp_tools(self):
-        events = [{"type": "tool_call", "subtype": "started", "call_id": "c1", "tool_call": {"mcpToolCall": {"name": "plugin-uncamp-uncamp-uncamp_stop_workload"}}},
+        events = [{"type": "tool_call", "subtype": "started", "call_id": "c1", "tool_call": {"mcpToolCall": {"name": "plugin-uncamp-uncamp-uncamp_record_decision"}}},
                   {"type": "tool_call", "subtype": "started", "call_id": "c2", "tool_call": {"shellToolCall": {"name": "run_terminal_cmd"}}}]
         counts = checker.count_uncamp_calls(events)
         self.assertEqual(counts["total"], 1)
-        self.assertEqual(counts["uncamp_stop_workload"], 1)
+        self.assertEqual(counts["uncamp_record_decision"], 1)
 
     def test_host_tokens(self):
         self.assertEqual(checker.host_tokens([{"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}}]), 15)

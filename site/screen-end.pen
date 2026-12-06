@@ -170,7 +170,7 @@
                   "fill": "#1C1B19",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Pending approval: Move /Users/you/projects/billing-service/apps/api/dist (184 MB) to macOS Trash? Reply yes to confirm, or no to keep it.",
+                  "content": "Pending approval: Move the exact approved path /Users/you/projects/billing-service/apps/api/dist (184 MB) to this system's Trash? Reply yes to confirm, or no to leave it in place.",
                   "fontFamily": "IBM Plex Sans",
                   "fontSize": 13,
                   "fontWeight": "normal"

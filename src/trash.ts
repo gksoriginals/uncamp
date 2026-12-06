@@ -1,10 +1,8 @@
-import { lstat, readdir, readFile, rename, mkdir, realpath, readlink } from "node:fs/promises";
+import { lstat, readdir, readFile, rename, mkdir, readlink } from "node:fs/promises";
 import path from "node:path";
-import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { spawnSync } from "node:child_process";
-import { SchemaError, statePath, canonicalPath } from "./core.js";
+import { SchemaError } from "./core.js";
 export class TrashError extends SchemaError {
   constructor(message: string) {
     super(message);
@@ -54,71 +52,6 @@ async function trashPath(absolute: string, expected?: string): Promise<string> {
     throw new TrashError("Trash result could not be verified");
   return destination;
 }
-const neverPrefixes = [
-  "/System",
-  "/usr",
-  "/bin",
-  "/sbin",
-  "/Library",
-  "/private/var/db",
-  "/Applications",
-  "/opt/homebrew",
-];
-const homeSuffixes = [
-  "/Documents",
-  "/Pictures",
-  "/Movies",
-  "/Music",
-  "/Library/Mail",
-  "/.ssh",
-  "/.gnupg",
-  "/.aws",
-  "/.config/gcloud",
-];
-export function isUncampState(target: string) {
-  return path.resolve(target).split(path.sep).includes(".uncamp");
-}
-export async function isUncampTmp(target: string, root: string) {
-  const lexicalRoot = path.resolve(root),
-    lexicalTmp = path.join(lexicalRoot, ".uncamp", "tmp"),
-    raw = path.resolve(target);
-  if (raw === lexicalTmp || !raw.startsWith(lexicalTmp + path.sep)) return false;
-  let base: string;
-  try {
-    base = await realpath(path.resolve(root));
-  } catch {
-    return false;
-  }
-  const tmp = path.join(base, ".uncamp", "tmp");
-  try {
-    const realTmp = await realpath(tmp),
-      realTarget = await realpath(raw),
-      expectedTarget = path.join(realTmp, path.relative(lexicalTmp, raw));
-    return realTmp === tmp && realTarget === expectedTarget;
-  } catch {
-    return false;
-  }
-}
-export function isNeverDelete(target: string, neverTouch: string[] = []) {
-  const p = canonicalPath(target),
-    home = canonicalPath(process.env.HOME || "~");
-  if (
-    p === "/" ||
-    p === home ||
-    neverPrefixes.some((x) => p === x || p.startsWith(x + path.sep)) ||
-    homeSuffixes.some((x) => p === home + x || p.startsWith(home + x + path.sep))
-  )
-    return true;
-  const name = path.basename(p);
-  if (
-    name === ".env" ||
-    name.endsWith(".env") ||
-    name.startsWith("id_") ||
-    ["credentials", "credentials.json"].includes(name)
-  )
-    return true;
-  return neverTouch.some((x) => p === canonicalPath(x) || p.startsWith(canonicalPath(x) + path.sep));
-}
 export async function fingerprint(target: string): Promise<string> {
   let s;
   try {
@@ -144,50 +77,4 @@ export async function fingerprint(target: string): Promise<string> {
     return `dir:${s.ino}:${s.mtimeMs}:${s.nlink}:${h.digest("hex")}`;
   }
   return `other:${s.size}`;
-}
-/** Checks are shared by ordinary files and explicitly authorized memory retirement. */
-export async function moveToTrash(
-  root: string,
-  relative: string,
-  expected: string,
-  opts: { consent?: string[]; neverTouch?: string[]; allowMemory?: boolean; stateRoot?: string } = {},
-) {
-  const base = await realpath(root),
-    target = path.resolve(base, relative);
-  if (!opts.consent?.includes(relative))
-    throw new TrashError(`explicit user approval required for exact retirement: ${relative}`);
-  if (!target.startsWith(base + path.sep)) throw new TrashError(`outside-selected-project: ${relative}`);
-  const memory = path.join(base, ".uncamp", "memory"),
-    relMemory = path.relative(memory, target);
-  const memoryTarget =
-    target === memory ||
-    (path.dirname(target) === memory && /^[a-z0-9][a-z0-9-]{0,79}\.md$/.test(path.basename(target))) ||
-    /^\.history\/[a-z0-9][a-z0-9-]{0,79}\.md$/.test(relMemory);
-  const inTmp = await isUncampTmp(target, base);
-  if (isUncampState(target) && !inTmp) {
-    if (!opts.allowMemory || !memoryTarget) throw new TrashError(`uncamp-state: ${relative}`);
-    await statePath(base, ...path.relative(path.join(base, ".uncamp"), target).split(path.sep));
-  }
-  // Parent symlinks can redirect a lexical project path into protected or unrelated state.
-  const physicalParent = await realpath(path.dirname(target));
-  if (physicalParent !== path.dirname(target)) throw new TrashError("symlinked parent: refusing ambiguous retirement");
-  if (isNeverDelete(target, opts.neverTouch)) throw new TrashError(`never-delete: ${relative}`);
-  const fp = await fingerprint(target);
-  if (fp === "missing") throw new TrashError(`missing: ${relative}`);
-  if (fp !== expected) throw new TrashError(`fingerprint-mismatch: ${relative}`);
-  try {
-    const tracked = execFileSync("git", ["-C", base, "ls-files", "--", path.relative(base, target)], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    if (tracked.trim()) throw new TrashError(`tracked-or-dirty-source: ${relative}`);
-  } catch (e: any) {
-    if (e instanceof TrashError) throw e;
-    if (existsSync(path.join(base, ".git")))
-      throw new TrashError("cannot verify git tracking; leave the target untouched");
-  }
-  const { isSuppressed } = await import("./preferences.js");
-  if (await isSuppressed(opts.stateRoot ?? base, { location: target })) throw new TrashError(`suppressed: ${relative}`);
-  if ((await fingerprint(target)) !== expected) throw new TrashError(`fingerprint-mismatch: ${relative}`);
-  return trashPath(target, expected);
 }

@@ -1,6 +1,6 @@
 {
   "name": "uncamp",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Project resource review and cleanup for coding agents.",
   "license": "MIT",
   "author": "Gopikrishnan Sasikumar",
@@ -38,7 +38,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "npm run build && UNCAMP_CLAUDE_CLI=false UNCAMP_CODEX_CLI=false node --test 'dist/test/**/*.test.js'",
+    "test": "npm run build && UNCAMP_CLAUDE_CLI=false UNCAMP_CODEX_CLI=false node --test --test-concurrency=1 'dist/test/**/*.test.js'",
     "test:acceptance": "npm run build && python3 -m unittest discover -s tests/acceptance",
     "sync": "npm run build && node dist/scripts/sync.js",
     "check:sync": "npm run build && node dist/scripts/sync.js --check",

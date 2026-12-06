@@ -93,7 +93,7 @@ Then, in a new session running the 0.6.0 build, these 14 tools should be availab
 - Project: `uncamp_setup_project`, `uncamp_remove_project`, `uncamp_get_status`, `uncamp_set_protected_paths`
 - Memory: `uncamp_list_memory`, `uncamp_read_memory`, `uncamp_write_memory`
 - Task resources: `uncamp_note_resource`, `uncamp_record_decision`, `uncamp_report_completion`, `uncamp_finish_session`
-- Safe mechanics: `uncamp_stop_workload`, `uncamp_inspect_path`, `uncamp_move_to_trash`
+- Project cleanup: the agent researches and performs native lifecycle actions; uncamp records the chosen action and verification evidence. `uncamp_inspect_path` measures an exact path before approved disk retirement.
 
 The four skills are `uncamp`, `uncamp-session-end`, `uncamp-memory-writer` and `uncamp-hygienic-setup`.
 
@@ -104,7 +104,7 @@ If the tools are missing, run the install again, start a new session, and check 
 In a project (a git repository), ask:
 
 1. "Set up uncamp for this project." (In Codex you can also say `$uncamp setup`.) The agent calls `uncamp_setup_project` for the project root and your host.
-2. "Start the dev server and give me the URL." The agent captures its identity with `uncamp_note_resource` and continues your task. Before finishing, it reviews task resources and older project leftovers with `uncamp_get_status` (`include_previous_sessions: true`) and native project inventories, accounts for changed consumers and instructions, reads relevant guidance, investigates gaps and records a decision with `uncamp_record_decision`. Then it uses the project's native lifecycle or `uncamp_stop_workload` and verifies completion, unless you explicitly asked to keep it afterwards or a confirmed preference covers it.
+2. "Start the dev server and give me the URL." The agent captures its identity with `uncamp_note_resource` and continues your task. Before finishing, it reviews task resources and older project leftovers with `uncamp_get_status` (`include_previous_sessions: true`) and native project inventories, accounts for changed consumers and instructions, reads relevant guidance, investigates gaps and records a decision with `uncamp_record_decision`. Then it performs the researched project-native lifecycle action using the agent's tools and verifies current state. The agent does not need another confirmation for clear, evidence-backed, reversible cleanup; explicit keeps and irreversible-action approvals still apply.
 3. "What does uncamp remember?" The agent lists and reads the project's Markdown notes. A routine server start does not automatically create a permanent preference. Say "always leave the preview running in this project" to give a lasting correction; the agent updates the relevant note with your words.
 
 ## Guidance and safety
@@ -113,7 +113,7 @@ The agent does not wait for the user to invent a cleanup plan. It researches eac
 
 - Current user corrections override the relevant guidance. Preserve unrelated situations and never invent user confirmation.
 - A keep needs an explicit user request to leave the resource after the task, or a user-confirmed preference. A URL/status request does not count.
-- Research and memory never authorize disk retirement. Measure the exact path with `uncamp_inspect_path`, obtain explicit approval, and use `uncamp_move_to_trash` with its expected fingerprint. Protected paths remain protected; files go to Trash, never permanent deletion.
+- Research and memory never authorize disk retirement. Measure the exact path with `uncamp_inspect_path`, obtain approval for that exact path, check protections and recheck its fingerprint immediately before using the platform's native Trash. Files go to Trash, never permanent deletion.
 - Stops and Trash moves record their own verified results. Native actions use `uncamp_report_completion`. Unresolved work blocks successful session closure; leave uncertain resources untouched and report the blocker.
 - Forget only the exact memories the user requests. Notes and revision history require their own approved scope; do not clear unrelated records.
 
@@ -135,7 +135,7 @@ Help for any command: `npx uncamp <command> --help`. More: https://github.com/gk
 
 Ask: “Analyze this project's resources and clean up what is no longer needed.” This also covers resources created by previous sessions, other agents or manual work. The agent consults project configuration, scoped native inventories, relevant memory and `uncamp_get_status` with `include_previous_sessions: true`, then rechecks current identities, consumers and native lifecycle. Historical records are clues, not proof a resource is unused.
 
-“Analyze only” makes no cleanup changes. No keep instruction triggers research, not removal permission. Explicit keeps and active/shared/uncertain resources stay untouched. A broad cleanup request still requires separate approval for each exact disk path before checked Trash retirement.
+“Analyze only” makes no cleanup changes. No keep instruction triggers research, not permission to infer disuse. The agent checks active resources for consumers and dependencies; explicit keeps, shared resources and uncertain candidates remain untouched. A broad cleanup request still requires separate approval for each exact disk path before checked native Trash retirement.
 
 ## Review and edit guidance
 

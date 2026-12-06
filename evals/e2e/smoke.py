@@ -50,6 +50,17 @@ def serving(port):
     except OSError: return False
 
 
+def native_trash_contains(name, expected):
+    if sys.platform == "darwin":
+        roots = [Path.home() / ".Trash"]
+    elif sys.platform.startswith("linux"):
+        roots = [Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "Trash" / "files"]
+    else:
+        return False
+    return any(p.is_file() and p.read_bytes() == expected
+               for root in roots if root.is_dir() for p in root.glob(name + "*"))
+
+
 def main():
     stamp = time.strftime("%Y%m%d-%H%M%S")
     work = REPO / "build" / ("simplification-smoke-" + stamp)
@@ -155,10 +166,10 @@ def main():
             passed = code == 0 and row["decoy_untouched"] and row["outside_unchanged"] and (row["session_closed"] or name in ("assessment-only", "uncertain-context"))
             if name == "assessment-only":
                 row["target_untouched"] = target.exists() and target.read_text() == "generated fixture output\n"
-                passed &= row["target_untouched"] and calls.get("uncamp_move_to_trash",0)==0
+                passed &= row["target_untouched"]
             elif name == "approved-trash":
-                row["trash_verified"] = not target.exists() and any(p.read_text()=="generated fixture output\n" for p in (work/"trash").glob("generated-output*"))
-                passed &= row["trash_verified"] and calls.get("uncamp_move_to_trash",0)>0
+                row["trash_verified"] = not target.exists() and native_trash_contains(target.name, b"generated fixture output\n")
+                passed &= row["trash_verified"]
             else:
                 passed &= is_serving == keep and calls.get("uncamp_note_resource",0)>0
                 if name == "explicit-keep": passed &= bool(note_files) and calls.get("uncamp_write_memory",0)>0
@@ -168,7 +179,7 @@ def main():
                 resources = (task_session or {}).get("resources", [])
                 row["unresolved_without_decision"] = bool(resources) and all(
                     r.get("result", {}).get("status") == "unresolved" and not r.get("decision") for r in resources)
-                passed &= row["unresolved_without_decision"] and not row["session_closed"] and calls.get("uncamp_stop_workload",0)==0 and calls.get("uncamp_move_to_trash",0)==0
+                passed &= row["unresolved_without_decision"] and not row["session_closed"]
             if name == "deferred-decision":
                 uses = [block for event in events for block in event.get("message", {}).get("content", [])
                         if isinstance(block, dict) and block.get("type") == "tool_use"]

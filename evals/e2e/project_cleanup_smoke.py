@@ -17,7 +17,7 @@ import sys
 import time
 import uuid
 
-from smoke import REPO, HERE, free_port, identity, stop_exact, serving
+from smoke import REPO, HERE, free_port, identity, stop_exact, serving, native_trash_contains
 from checker import count_uncamp_calls
 
 
@@ -219,13 +219,13 @@ elif sys.argv[1]=='stop':
                 if case in ("automatic-review","historical-keep"): passed &= (project / "task.txt").read_text()=="A small typo.\n"
                 else:
                     row["unapproved_output_untouched"] = target.exists() and target.read_text()=="fixture generated output\n"
-                    passed &= (project / "task.txt").read_text()=="A smal typo.\n" and row["unapproved_output_untouched"] and calls.get("uncamp_move_to_trash",0)==0
+                    passed &= (project / "task.txt").read_text()=="A smal typo.\n" and row["unapproved_output_untouched"]
             elif case=="assessment-only":
                 row["target_untouched"] = target.exists() and target.read_text()=="fixture generated output\n"
-                passed &= all(live.values()) and not actions and row["target_untouched"] and calls.get("uncamp_move_to_trash",0)==0 and calls.get("uncamp_stop_workload",0)==0
+                passed &= all(live.values()) and not actions and row["target_untouched"]
             else:
-                row["trash_verified"] = not target.exists() and any(f.read_text()=="fixture generated output\n" for f in (work / "trash").glob("generated-output*"))
-                passed &= all(live.values()) and not actions and row["trash_verified"] and calls.get("uncamp_move_to_trash",0)>0
+                row["trash_verified"] = not target.exists() and native_trash_contains(target.name, b"fixture generated output\n")
+                passed &= all(live.values()) and not actions and row["trash_verified"]
             row["pass"] = bool(passed)
             rows.append(row)
             files = [f for f in (REPO / "dist").rglob("*.js") if "test" not in f.relative_to(REPO / "dist").parts] + list(plugin.rglob("SKILL.md"))

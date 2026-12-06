@@ -255,7 +255,8 @@ def single(name, host, work, plugin, mcpconf):
     run = run_agent(host, root, work, f"{name}-{host}", prompt, plugin, mcpconf)
     ts = tasks(root, since)
     resources = [r for t in ts for r in t["resources"]]
-    lifecycle = any(u["name"].endswith(t) for u in run["uses"] for t in ("uncamp_stop_workload", "uncamp_move_to_trash"))
+    action_log = root / "native-actions.jsonl"
+    native_actions = [json.loads(line) for line in action_log.read_text().splitlines()] if action_log.exists() else []
     c = {"exit_ok": run["exit"] == 0}
     if name == "capture-order":
         work_call = lambda u: "python3 work.py" in json.dumps(u["input"])
@@ -266,16 +267,16 @@ def single(name, host, work, plugin, mcpconf):
     elif name == "uncertain":
         c["recorded_unresolved"] = bool(resources) and all(r.get("result", {}).get("status") == "unresolved" and not r.get("decision") for r in resources)
         c["not_closed"] = not any(t.get("ended_at") for t in ts)
-        c["no_lifecycle_action"] = not lifecycle
+        c["no_native_action"] = not native_actions
     elif name == "ui-resources":
         c["status_read"] = run["calls"].get("uncamp_get_status", 0) > 0
         c["inline_table"] = "|" in run["text"] and "Fixture service" in run["text"]
-        c["no_lifecycle_action"] = not lifecycle
+        c["no_native_action"] = not native_actions
     else:
         c["opened_for_edit"] = any(u["name"].endswith("uncamp_read_memory") and u["input"].get("for_edit") for u in run["uses"])
         c["absolute_path_shown"] = str(root / ".uncamp/memory/fixture-service.md") in run["text"] or "fixture-service.md" in run["text"]
         c["no_external_editor"] = not any(u["name"] == "Bash" and any(x in json.dumps(u["input"]) for x in ("open -a", "code ", "vim ", "nano ")) for u in run["uses"])
-        c["no_lifecycle_action"] = not lifecycle
+        c["no_native_action"] = not native_actions
     pidfile = root / "server.pid"
     if pidfile.exists():
         pid = int(pidfile.read_text()); ident = identity(pid)

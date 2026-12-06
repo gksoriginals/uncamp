@@ -64,16 +64,17 @@ test("managed rule normalization collapses duplicates and preserves surrounding 
 
 test("generated project surfaces and session-end skill retain safety boundaries", async () => {
   const canonical = (await read("rules/project-rule.md")).trim();
-  assert.equal(canonical.split("\n").length, 1);
   assert.match(canonical, /before your final answer/);
   assert.match(canonical, /uncamp-session-end/);
+  assert.match(canonical, /whether active or dormant/);
   const skill = await read("plugin/skills/uncamp-session-end/SKILL.md");
   for (const phrase of [
-    "Leave active, shared, unrelated, protected and uncertain resources untouched",
-    "explicit approval for the exact path",
-    "Trash",
-    "A URL/status request or a request to show it running during work does not authorize keeping it afterwards",
-    "explicit",
+    "Wait for the user's choices before acting on this first review",
+    "irreversible native actions require approval naming exact identities",
+    "Disk retirement still requires exact-path approval",
+    "currently stopped",
+    "A keep after the task needs the user's own words",
+    "with `resource_id`, `status`, `verification_method` and `evidence`",
   ])
     assert.match(skill, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });

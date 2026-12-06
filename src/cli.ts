@@ -18,7 +18,7 @@ try {
       JSON.stringify({
         status: parsed.dry ? "dry-run" : parsed.command === "install" ? "installed" : "uninstalled",
         actions: result,
-        ...(!parsed.dry && parsed.command === "install" ? { next: "Start a fresh agent session, then set up uncamp for the project and run an initial assessment. An already-open chat may not load the newly installed tools or review rule." } : {}),
+        ...(!parsed.dry && parsed.command === "install" ? { next: "Start a fresh agent session, then set up the current project. On first use, the agent will record project-evidenced persistent resources, including dormant ones, show an inline review table, and wait for your choices. An already-open chat may not load the newly installed tools or review rule." } : {}),
       }),
     );
   } else {

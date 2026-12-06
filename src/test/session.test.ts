@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, mkdir, symlink } from "node:fs/promises";
-import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -13,35 +12,27 @@ import {
   previousSessions,
   historicalResource,
   finishSession,
-  stopNoted,
   sessionId,
   recordMemoryAccess,
   missingGuidance,
 } from "../session.js";
 import { writeMemory, listMemory, readMemory } from "../memory.js";
+import { fingerprint } from "../trash.js";
 
 const temp = () => mkdtemp(path.join(os.tmpdir(), "uncamp-session-"));
 
-function processFixture(t: import("node:test").TestContext) {
-  const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
-  t.after(() => {
-    child.kill();
-  });
-  return child;
-}
-test("noting a workload returns identity only and never guesses or writes a permanent preference", async (t) => {
-  const root = await temp(),
-    child = processFixture(t);
+test("noting a resource stores its exact identity and never guesses or writes a permanent preference", async () => {
+  const root = await temp();
   await writeMemory(
     root,
     "service.md",
     "# Service\n## After task\nKeep running. User said: leave it running between sessions.\n",
   );
-  const first = await noteResource(root, "s", { name: "Service", pid: child.pid });
+  const first = await noteResource(root, "s", { name: "Service", location: "process:4242|service.py|/project/server.py" });
   assert.equal("memory" in first, false);
   assert.equal((await listMemory(root)).notes[0]?.name, "service.md");
   assert.equal(first.resource.decision, undefined);
-  assert.equal((await noteResource(root, "s", { name: "Service", pid: child.pid })).resource.id, first.resource.id);
+  assert.equal((await noteResource(root, "s", { name: "Service", location: "process:4242|service.py|/project/server.py" })).resource.id, first.resource.id);
   await assert.rejects(finishSession(root, "s"), /decision missing/);
   await assert.rejects(
     recordDecision(root, "s", first.resource.id, { action: "keep", basis: "useful" }),
@@ -75,35 +66,9 @@ test("noting a workload returns identity only and never guesses or writes a perm
     },
     "service.md",
   );
-  await assert.rejects(stopNoted(root, "s", first.resource.id), /stop decision/);
+  await reportCompletion(root, "s", first.resource.id, "handled", "Process identity was still present and unchanged", "Compared process ID, start time and command");
   assert.equal((await finishSession(root, "s")).status, "closed");
   assert.equal((await listMemory(root)).notes.length, 1);
-});
-test("a stop decision alone cannot close; stopping records a verified result automatically", async (t) => {
-  const root = await temp(),
-    child = processFixture(t),
-    row = (await noteResource(root, "s", { name: "Task process", pid: child.pid })).resource;
-  await recordDecision(root, "s", row.id, { action: "stop", basis: "Started solely for this task" });
-  await assert.rejects(finishSession(root, "s"), /process state/);
-  await assert.rejects(reportCompletion(root, "s", row.id, "handled", "pretend stopped"), /live process/);
-  assert.equal((await getSession(root, "s")).ended_at, undefined);
-  const stopped = await stopNoted(root, "s", row.id, 0.1);
-  assert.equal(stopped.result?.status, "handled");
-  assert.equal((await finishSession(root, "s")).status, "closed");
-  assert.deepEqual((await listMemory(root)).notes, []);
-});
-test("a changed process identity is never signalled and an unnoted resource is refused", async (t) => {
-  const root = await temp(),
-    child = processFixture(t),
-    row = (await noteResource(root, "s", { name: "Task process", pid: child.pid })).resource;
-  const file = path.join(root, ".uncamp/sessions/s.json"),
-    session = JSON.parse(await readFile(file, "utf8"));
-  session.resources[0].process.started_at = "different process";
-  await writeFile(file, JSON.stringify(session));
-  await recordDecision(root, "s", row.id, { action: "stop", basis: "Task complete" });
-  assert.match((await stopNoted(root, "s", row.id)).result!.evidence, /no signal/);
-  process.kill(child.pid!, 0);
-  await assert.rejects(stopNoted(root, "s", "unrelated"), /not noted/);
 });
 test("generic resources support native evidence and unresolved resources block closure", async () => {
   const root = await temp(),
@@ -192,22 +157,6 @@ test("concurrent new resources from a closed seed join one successor without los
   assert.equal(await readFile(path.join(root, ".uncamp/sessions/chat.json"), "utf8"), before);
 });
 
-test("an exec-style command change is unresolved, never falsely reported as stopped", async (t) => {
-  const root = await temp(),
-    child = processFixture(t);
-  const row = (await noteResource(root, "s", { name: "Changing process", pid: child.pid })).resource;
-  const file = path.join(root, ".uncamp/sessions/s.json"),
-    stored = JSON.parse(await readFile(file, "utf8"));
-  stored.resources[0].process.command = "original command before exec";
-  await writeFile(file, JSON.stringify(stored));
-  await recordDecision(root, "s", row.id, { action: "stop", basis: "Task ended" });
-  const result = await stopNoted(root, "s", row.id);
-  assert.equal(result.result?.status, "unresolved");
-  assert.match(result.result!.evidence, /no signal/);
-  process.kill(child.pid!, 0);
-  await assert.rejects(reportCompletion(root, "s", row.id, "handled", "assume stopped"), /identity changed/);
-  await assert.rejects(finishSession(root, "s"), /unresolved/);
-});
 
 test("pending resources survive task work; reconciliation can add misses and revise decisions from task context", async () => {
   const root = await temp();
@@ -388,11 +337,63 @@ test("irreversible native actions need the user's approval; memory-only access i
   const root = await temp();
   const row = (await noteResource(root, "irr", { name: "Volumes", location: "native://volumes" })).resource;
   await assert.rejects(recordDecision(root, "irr", row.id, { action: "handle", basis: "Delete", irreversible: true }), /irreversible/);
-  const ok = await recordDecision(root, "irr", row.id, { action: "handle", basis: "Delete", irreversible: true, user_approval: "Yes, delete them" });
-  assert.equal(ok.decision?.user_approval, "Yes, delete them");
+  await assert.rejects(recordDecision(root, "irr", row.id, {
+    action: "Delete the exact resource", basis: "Delete", irreversible: true,
+    user_approval: "Approved",
+  }), /exact identity/);
+  await assert.rejects(recordDecision(root, "irr", row.id, {
+    action: "Delete the exact resource", basis: "Delete", irreversible: true,
+    user_approval: "Approved", approved_identity: "native://other",
+  }), /exact identity/);
+  const ok = await recordDecision(root, "irr", row.id, {
+    action: "Delete the exact resource", basis: "Delete", irreversible: true,
+    user_approval: "Approved", approved_identity: row.location,
+  });
+  assert.equal(ok.decision?.user_approval, "Approved");
+  assert.equal(ok.decision?.approved_identity, row.location);
   const note = await writeMemory(root, "x.md", "# X\n\n## S\nR.\n");
   await recordMemoryAccess(root, "reader", "x.md", note.hash);
   assert.equal((await previousSessions(root, "now")).sessions.some((s) => s.session_id === "reader"), false);
   assert.equal((await finishSession(root, "reader")).status, "idle");
   await assert.rejects(recordMemoryAccess(root, "reader", "../bad.md", note.hash), /resource filename/);
+});
+
+test("native action vocabulary is open and records how the agent verified the result", async () => {
+  const root = await temp();
+  const row = (await noteResource(root, "native-actions", { name: "Project setup", location: "file:///workspace/project/config/tool.json" })).resource;
+  await recordDecision(root, "native-actions", row.id, {
+    action: "Restore the project configuration from the recorded baseline",
+    disposition: "act",
+    basis: "The current diff is the unused setup change created by the completed task",
+  });
+  await reportCompletion(root, "native-actions", row.id, "handled", "Diff matches the committed baseline", "Compared current file with git show HEAD:path");
+  const saved = (await getSession(root, "native-actions")).resources[0]!;
+  assert.equal(saved.decision?.action, "Restore the project configuration from the recorded baseline");
+  assert.equal(saved.result?.verification_method, "Compared current file with git show HEAD:path");
+  assert.equal((await finishSession(root, "native-actions")).status, "closed");
+});
+
+test("disk retirement records exact path approval and a current fingerprint before native action", async () => {
+  const root = await temp(), file = path.join(await temp(), "build-output");
+  await writeFile(file, "reproducible artifact");
+  const row = (await noteResource(root, "disk-retirement", { name: "Build output", location: file })).resource;
+  const expectedFingerprint = await fingerprint(file);
+  const args = {
+    action: "Move the approved build output to the platform Trash",
+    disposition: "act" as const,
+    basis: "Reproducible output with no consumers",
+    disk_retirement: true,
+    expected_fingerprint: expectedFingerprint,
+    approved_path: file,
+    user_approval: "Approved exact-path Trash",
+  };
+  await assert.rejects(recordDecision(root, "disk-retirement", row.id, { ...args, user_approval: "" }), /approval marker/);
+  await assert.rejects(recordDecision(root, "disk-retirement", row.id, { ...args, approved_path: file + "-other" }), /does not match/);
+  await writeFile(file, "changed after inspection");
+  await assert.rejects(recordDecision(root, "disk-retirement", row.id, args), /fingerprint changed/);
+  const fresh = { ...args, expected_fingerprint: await fingerprint(file) };
+  const recorded = await recordDecision(root, "disk-retirement", row.id, fresh);
+  assert.equal(recorded.decision?.approved_path, file);
+  assert.equal(recorded.decision?.disk_retirement, true);
+  assert.equal(recorded.decision?.user_approval, "Approved exact-path Trash");
 });

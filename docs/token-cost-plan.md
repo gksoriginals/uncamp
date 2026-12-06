@@ -41,8 +41,8 @@ Owning files: `src/session.ts`, `src/mcp/server.ts`, related contract tests.
 - Remove the complete memory catalogue from `uncamp_note_resource`. Return the session/resource IDs and captured identity required by the next action. Keep the identity capture immediate; decisions still wait until task end when appropriate.
 - Remove repeated workflow paragraphs from routine success replies. Put the workflow in its skill; keep actionable errors and genuinely necessary next steps.
 - Keep task state minimal: exact identities, decisions, quoted keep confirmation where required, and concise verified outcome/blocker evidence. Do not persist a second task transcript or duplicate research notes. Do not remove the state needed to recover or enforce closure.
-- Preserve automatic result recording for stop and Trash operations; do not add a separate receipt-writing call.
-- Keep action APIs explicit. Do not merge research, approval and execution into an opaque automatic cleanup tool merely to save calls.
+- Keep project action recording explicit: the agent records the open-ended action, verification method and evidence after using its native tools. Do not add built-in project stop, Trash, or opaque cleanup execution tools.
+- Keep disk approval and fingerprint checks explicit and separate from the agent's native Trash operation.
 
 Acceptance: registration response size is independent of the number of memory notes; duplicate registrations do not cause repeated catalogue exposure; existing identity and closure guarantees still hold.
 
@@ -54,7 +54,7 @@ Owning files: `src/session.ts`, `src/memory.ts`, `src/mcp/server.ts`, session-en
 
 - Replace the unbounded full-history response with a compact paginated discovery view. Use an explicit continuation cursor and `has_more`/equivalent indication; never present a partial page as exhaustive.
 - Expose enough to identify candidates and locate their source: historical session/resource reference, name, exact recorded location, recorded outcome and relevant uncertainty. Include explicit keep text when present, including keeps stored only in old sessions, and distinguish every record as historical.
-- Fetch full process identity, decision basis and evidence only for selected historical records. Keep old records read-only. Do not automatically carry decisions or approvals into the current session.
+- Fetch full resource identity, decision basis and evidence only for selected historical records. Keep old records read-only. Do not automatically carry decisions or approvals into the current session.
 - Never silently drop or expire old keeps, unresolved resources or earlier sessions. Repeated historical identities may be grouped for display only if source references and conflicting instructions remain discoverable; do not infer resource equivalence from names, kinds or ports.
 - Choose bounded default page sizes for presentation, not a total token cap. Agents must continue discovery as required by task scope and report any coverage limitation. Pagination must not become permission to ignore older leftovers.
 - Prefer extending existing status/history reading rather than creating a second history store. Finalize request/response fields before implementation tests; only add a focused detail tool if the existing status interface would otherwise become ambiguous.
@@ -105,7 +105,7 @@ Acceptance: displaying diagnostics adds no tool call, does not duplicate invento
 
 ## Validation and test changes
 
-Contract tests to retain: user-confirmed keeps including history-only keeps; current process identity and descendant checks; exact approval/fingerprint/protected paths/Trash; selected checkout versus shared worktree state; opt-outs; stale writes and atomic snapshots; assessment-only behavior; unresolved/contradictory closure; untouched historical records; no resource-kind dispatch or commands executed from memory.
+Contract tests to retain: user-confirmed keeps including history-only keeps; exact-identity approval for irreversible native actions; exact-path approval, fingerprints and protected paths; selected checkout versus shared worktree state; opt-outs; stale writes and atomic snapshots; assessment-only behavior; unresolved/contradictory closure; untouched historical records; dormant resource registration; no resource-kind dispatch or commands executed from memory.
 
 Implementation-coupled expectations to replace, with the user's cost-cutting decision as justification: a catalogue on every registration, full history on every status, automatic revision enumeration, repeated `next` prose and the old diagnostics shape. Replace each with compactness, explicit retrieval, completeness/continuation and retained safety-evidence checks. Do not weaken a failed safety test to make the new shape pass.
 

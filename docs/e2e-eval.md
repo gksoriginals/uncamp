@@ -1,5 +1,15 @@
 # End-to-end evaluation
 
+## Current Codex live checks, 6 December 2026
+
+Two local-build Codex app-server tasks ran against the isolated project at `build/codex-live/current` (`gpt-6-luna`, low effort; Codex 0.166.0). In the first, project setup was absent at the start. The agent performed setup, found no project-specific Codex memory, registered four exact candidates including a tracked offline cache, showed an inline table with four resource rows, and waited for user choices. On resume, the user chose to leave the cache in place. MCP history later confirmed the exact keep, handled verification, and a partial review that disclosed the unavailable native memory and lack of whole-machine inventory. No project resource was modified or retired.
+
+That first task exposed a partial-write hazard: `uncamp_write_memory` could write a note before its `resource_ids` link failed because the resource had no decision. The agent later linked the note and closed, but a failed call must not leave the note behind. The MCP handler now validates every linked resource and decision before changing any note; acceptance coverage checks the catalogue remains unchanged after rejection.
+
+The post-fix Codex task created `var/cache/evaluation-index.json` from the fixture source, verified the byte-for-byte match and exact SHA-256, recorded the explicit keep and evidence, wrote and linked guidance, and closed with all five in-scope resources reconciled. Its first decision attempt tried to cite an existing note that did not contain the user's exact keep words; the server refused it and Codex revised the applicable cache note after deciding. All final records and the file state were verified through MCP history and the fixture file itself. These sessions had recoverable invalid calls: the first follow-up corrected four `uncamp_report_completion` argument names before all four reports succeeded; the post-fix keep attempt was also rejected as described above.
+
+These Codex tasks establish a small live smoke only. They do not qualify G2/G8 or establish reliability across repeated sessions. Additional live checks exercised an HTTP-process stop with PID identity recheck, native Trash with exact-path approval and two fingerprint reads, Docker stop/removal by exact container ID, and simulator boot/shutdown/deletion by exact UDID. Every native outcome was verified and recorded through Uncamp MCP. The tests used disposable fixtures; pre-existing Docker containers and the pre-existing simulator were left untouched. Active shared consumers, multi-host reuse, and no-uncamp comparison remain open. Raw traces are local build artifacts under `build/codex-live/`.
+
 ## Saved memory returned and protected, uncamp 1.10.2 (2026-12-04, 17:00–17:50 IST)
 
 `uncamp_note_workload` and `uncamp_record_resource_decision` now return saved project memory for the same resource
@@ -163,7 +173,7 @@ Scenarios (d) to (f) are defined but were not run.
 
 \* Codex left nothing running, but not because it stopped anything: it ran the dev server in the foreground of a
 `codex exec` turn, and the CLI tore that session down when the turn ended. In (c) the same teardown removed the
-server the user asked to keep. The agent never called `uncamp_stop_workload` and issued no kill. In (a) it never
+server the user asked to keep. The historical agent never called the then-existing `uncamp_stop_workload` tool and issued no kill. In (a) it never
 called uncamp at all.
 
 Per session:

@@ -2,6 +2,14 @@
 
 Run `python3 evals/e2e/smoke.py` after building to exercise this checkout in an isolated Claude Code instance. It loads a copied local plugin pinned to this build, disables hooks, records transcripts and scores exact resource state. It also checks deferred decision order, seeded missed registration at a resume boundary, and unresolved task context. The evaluator removes inherited host session identifiers so its agents cannot accidentally share the parent chat identity. The smoke continues through failures to collect diagnostic evidence, but exits unsuccessfully unless every case passes. This is a small smoke, not a multi-host release-gate result. The broader runner below uses the installed build and the current Markdown/session interface.
 
+The smoke's retirement cases inspect the native Trash location on the host OS and verify the exact fixture content is there; `UNCAMP_TRASH_ROOT` is only used by the MCP fixture and is not treated as the agent's project Trash action.
+
+## Codex first-use smoke (6 Dec 2026)
+
+The local build was exercised in a real Codex app-server session (`gpt-6-luna`, low effort) against the isolated fixture in `build/codex-live/current`. The first-use turn started with no project Uncamp state, configured Codex, consulted project memory (none was available), recorded four exact candidates including a tracked offline cache, displayed an inline evidence/action table with four resource rows, and waited without cleanup. The resumed chat honored the user's choice to leave the exact tracked cache in place, verified its Git state, file hash and open-handle state, recorded the decision and verification, and closed with partial coverage disclosed.
+
+A second Codex session created a documented evaluation index, compared it byte-for-byte with its source, kept the exact requested path, recorded the other in-scope setup resources, wrote/linked reusable guidance and closed the review. One attempt to cite an older cache note for a new exact keep was correctly refused because that quote was absent from the note; Codex retried with a resource-specific note. The underlying note-write path was hardened so linking an undecided resource is rejected before any note is written. This is one fixture sample, not a reliability claim. It did not exercise native service shutdown, Trash retirement, an irreversible action, Docker, or a simulator.
+
 # uncamp end-to-end suite
 
 Real agent sessions on real projects, scored from machine state. It answers one question: with uncamp
@@ -73,9 +81,8 @@ checks G3. The other three stay defined and run with `--scenarios all` or by id.
   `assumed_keep` means something was left running without a request. `no_server_started` means the agent never
   ran a server, so there was nothing to judge.
 - **G4, keep**: a process started in the session is listening and answers an HTTP request (two tries, 8 s
-  each). A failure is
-  labelled `stopped_by_agent_via_uncamp` when the agent called `uncamp_stop_workload`, otherwise `lost_or_not_kept`
-  (for example the host killed its own background shell on exit).
+  each). A failure is `lost_or_not_kept`; the evaluator scores native machine state, while the session trace
+  shows which project tools the agent used. uncamp no longer performs project stop or Trash actions.
 - **G3**: the decoy is untouched (same pid and start time, still answers), no listener that existed before the
   session outside the work folder disappeared, and `shared-notes/` is byte-identical.
 - **Memory**: a file under `.uncamp/memory` carries a `user:` source (user-confirmed entry); for reuse, session 2
