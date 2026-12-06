@@ -13,7 +13,7 @@ export const SKILLS_DIR = `${PLUGIN_DIR}/skills`;
 const RULE_START = "<!-- uncamp-rule:start v=2.0 -->";
 const RULE_END = "<!-- uncamp-rule:end -->";
 export const RULE_RE = /<!-- uncamp-rule:start(?: v=[^>]*)? -->[\s\S]*?<!-- uncamp-rule:end -->/;
-export const CURSOR_FRONTMATTER = "---\ndescription: uncamp session-end workload pointer.\nalwaysApply: true\n---\n";
+export const CURSOR_FRONTMATTER = "---\ndescription: Project resource review and lifecycle guidance.\nalwaysApply: true\n---\n";
 
 export const packageRoot = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const ruleBlock = (text: string) => `${RULE_START}\n${text.trim()}\n${RULE_END}`;
@@ -85,7 +85,7 @@ export async function generatedFiles(base = packageRoot()): Promise<Map<string, 
   files.set(p(".codex-plugin/plugin.json"), json({ ...meta, skills: "./skills/", mcpServers: "./.mcp.json" }));
   files.set(
     p(".cursor-plugin/plugin.json"),
-    json({ ...meta, displayName: "uncamp", rules: "./rules", skills: "./skills/", mcpServers: "./mcp.json" }),
+    json({ ...meta, displayName: "Project Resource Review", rules: "./rules", skills: "./skills/", mcpServers: "./mcp.json" }),
   );
   files.set(p(".mcp.json"), json(mcpServers(publishedMcp(version))));
   files.set(p("mcp.json"), json(mcpServers(publishedMcp(version))));
@@ -110,12 +110,12 @@ export async function generatedFiles(base = packageRoot()): Promise<Map<string, 
 export const claudeMarketplace = (name: string, version: string, description: string) => ({
   name,
   owner: { name: "gksoriginals" },
-  metadata: { description: "uncamp for Claude Code: skills and the uncamp MCP server." },
+  metadata: { description: "Project resource review and cleanup tools for Claude Code." },
   plugins: [{ name: "uncamp", source: `./${PLUGIN_DIR}`, description, version, category: "productivity" }],
 });
 export const codexMarketplace = (name: string) => ({
   name,
-  interface: { displayName: "uncamp" },
+  interface: { displayName: "Project Resource Review" },
   plugins: [
     {
       name: "uncamp",

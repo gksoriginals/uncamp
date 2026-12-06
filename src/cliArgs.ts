@@ -12,7 +12,7 @@ const DRY = { name: "--dry-run", summary: "print what would change and change no
 export const COMMANDS: Record<string, Command> = {
   install: {
     usage: "uncamp install [--host codex,claude,cursor] [--dry-run]",
-    summary: "install uncamp for your coding agents",
+    summary: "make project resource review available to your coding agents",
     positionals: [],
     flags: [HOST, DRY],
     details: [
@@ -23,14 +23,14 @@ export const COMMANDS: Record<string, Command> = {
   },
   uninstall: {
     usage: "uncamp uninstall [--host codex,claude,cursor] [--dry-run]",
-    summary: "remove what install added (project memory is kept)",
+    summary: "remove the agent integration (project records are kept)",
     positionals: [],
     flags: [HOST, DRY],
     details: ["Without --host, removes every host recorded in ~/.uncamp/install-manifest.json. Files go to the Trash."],
   },
   mcp: {
     usage: "uncamp mcp",
-    summary: "run the MCP server on stdio (your agent starts this; you rarely need to)",
+    summary: "run the agent's project resource tools",
     positionals: [],
     flags: [],
   },

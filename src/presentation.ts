@@ -13,7 +13,7 @@ export class TextDiagnostics {
       ...count,
       estimated_tokens: Math.ceil(count.characters / 4),
       trace_total_tokens: null,
-      footer: `uncamp · MCP text ≈${Math.ceil(count.characters / 4)} tokens (estimate, connection/task only); full trace unavailable.`,
+      footer: `Project resource tools · MCP text ≈${Math.ceil(count.characters / 4)} tokens (estimate, connection/task only); full trace unavailable.`,
     };
   }
 }

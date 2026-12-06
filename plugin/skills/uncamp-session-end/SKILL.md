@@ -5,6 +5,8 @@ description: At task completion in an uncamp project, or on a project analysis/c
 
 # Review, handle and remember project resources
 
+When the user asks for project cleanup/review, or asks to install uncamp for the current project, check for that project's `.uncamp/` directory. If absent, treat this as first use: consult relevant native harness memories when available, inspect current project evidence, and present candidate resources with proposed actions in an inline Markdown table. Wait for the user's action choices before acting; setup or a cleanup request alone does not approve individual actions. Continue to follow the approval requirements below.
+
 Two stores, never mixed. **Task state** (MCP session) holds this exact resource's decision and verified outcome for this task. **Resource memory** (`.uncamp/memory/<resource>.md`) holds reusable guidance for handling that resource in future tasks, whatever the outcome: keep, stop, remove or other handling.
 
 **During work.** The moment something you start or create outlives its command (server, container, image, cache, generated output, setup change, including side effects of your own inspection), call `uncamp_note_resource` with its exact identity (PID, listening port or exact native location) before running anything else, then continue. Reuse the returned session ID; after closure use next_session_id. Defer routine decisions to task end unless the task or safety needs them now.

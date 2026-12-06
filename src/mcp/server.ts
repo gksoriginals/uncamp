@@ -80,7 +80,7 @@ export function createServer() {
     { name: "uncamp", version: pkg.version },
     {
       instructions:
-        "The agent identifies resources and chooses native lifecycle actions. uncamp stores plain Markdown guidance and task state, verifies noted process identities, and moves explicitly approved exact paths to Trash. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Task state holds this resource's decision and verified outcome; resource memory holds reusable handling guidance for future tasks. Link every decided resource to its note, written or read and verified this task, or give a no_guidance_reason; resources you review and keep because a note says so are noted and decided too. Resources evidence shows are active for other work or owned by another project or checkout are left unnoted and named in the review; an idle leftover from this project is a candidate whoever started it, and uncertain candidates are noted as unresolved. Use these tools, never direct reads of .uncamp files. A keep needs the user's words asking to leave the resource after the task; a request to start, check or show it is not one. Deleting images, containers, volumes, build records, caches or simulator devices is irreversible even when created this task: record irreversible with the user's approval words. Finish with checked scope and coverage gaps; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding. Memory never grants retirement approval.",
+        "The agent identifies resources and chooses native lifecycle actions. The project resource tools store plain Markdown guidance and task state, verify noted process identities, and move explicitly approved exact paths to Trash. When a user asks to install the tools for a project or requests project analysis/cleanup, check whether the project has a .uncamp directory. If absent, treat it as first use: consult relevant native harness memories where available, research current project resources, show candidates with evidence and proposed actions in an inline table, and wait for the user's choices before acting. This does not waive exact-path or irreversible-action approvals. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Task state holds this resource's decision and verified outcome; resource memory holds reusable handling guidance for future tasks. Link every decided resource to its note, written or read and verified this task, or give a no_guidance_reason; resources you review and keep because a note says so are noted and decided too. Resources evidence shows are active for other work or owned by another project or checkout are left unnoted and named in the review; an idle leftover from this project is a candidate whoever started it, and uncertain candidates are noted as unresolved. Use these tools, never direct reads of .uncamp files. A keep needs the user's words asking to leave the resource after the task; a request to start, check or show it is not one. Deleting images, containers, volumes, build records, caches or simulator devices is irreversible even when created this task: record irreversible with the user's approval words. Finish with checked scope and coverage gaps; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding. Memory never grants retirement approval.",
     },
   );
   const diagnostics = new TextDiagnostics();
@@ -135,7 +135,24 @@ export function createServer() {
     return { value, error, diagnostics: diagnostics.read(key) };
   }
   function tool(name: string, description: string, schema: any, handler: (a: any) => Promise<any>) {
-    server.registerTool(name, { title: name.replace("uncamp_", "").replaceAll("_", " "), description, inputSchema: schema }, async (a: any, extra: any) => {
+    const titles: Record<string, string> = {
+      uncamp_setup_project: "Enable project resource tracking",
+      uncamp_remove_project: "Disable project resource tracking",
+      uncamp_get_status: "Review recorded project resources",
+      uncamp_set_protected_paths: "Update protected project paths",
+      uncamp_list_memory: "List resource guidance",
+      uncamp_read_memory: "Read resource guidance",
+      uncamp_write_memory: "Save resource guidance",
+      uncamp_note_resource: "Record a project resource",
+      uncamp_record_decision: "Choose a resource action",
+      uncamp_link_memory: "Link resource guidance",
+      uncamp_report_completion: "Record action verification",
+      uncamp_stop_workload: "Stop the verified workload",
+      uncamp_inspect_path: "Check a path before retirement",
+      uncamp_move_to_trash: "Move the approved path to Trash",
+      uncamp_finish_session: "Verify project review completion",
+    };
+    server.registerTool(name, { title: titles[name] ?? name.replace("uncamp_", "").replaceAll("_", " "), description, inputSchema: schema }, async (a: any, extra: any) => {
       try {
         const result = await invoke(name, a, handler, extra);
         const value = !result.error ? { ...result.value, diagnostics: result.diagnostics } : result.value;

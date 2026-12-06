@@ -4,13 +4,13 @@
     "name": "gksoriginals"
   },
   "metadata": {
-    "description": "uncamp for Claude Code: skills and the uncamp MCP server."
+    "description": "Project resource review and cleanup tools for Claude Code."
   },
   "plugins": [
     {
       "name": "uncamp",
       "source": "./plugin",
-      "description": "Remembers what your coding agents start, and makes sure they clean up after themselves.",
+      "description": "Project resource review and cleanup for coding agents.",
       "version": "0.9.1",
       "category": "productivity"
     }
