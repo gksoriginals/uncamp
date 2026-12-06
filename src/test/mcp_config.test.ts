@@ -69,6 +69,7 @@ test("a pre-existing custom Cursor uncamp server is preserved alongside the new 
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-conflict-"));
   const old = process.env.HOME;
   process.env.HOME = home;
+  useTestTrash(t, home);
   t.after(async () => {
     old === undefined ? delete process.env.HOME : (process.env.HOME = old);
     await rm(home, { recursive: true, force: true });
