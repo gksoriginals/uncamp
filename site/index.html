@@ -219,7 +219,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 </div>
 <main class="wrap" id="main">
  <section id="how" aria-labelledby="how-title">
-  <div class="section-head"><h2 id="how-title">You keep building.<br>uncamp keeps your system healthy.</h2><p>Depending on project evidence and your instructions, your agent can stop a finished dev server, remove temporary containers, move approved files to Trash, restore setup changes, archive artifacts, or keep a shared database running.</p></div>
+  <div class="section-head"><h2 id="how-title">You keep building.<br>uncamp keeps your system healthy.</h2><p>uncamp isn’t a generic cleanup utility. Depending on your project’s setup and instructions, your agent stops a finished dev server, removes temporary containers, moves approved files to Trash, restores config changes, archives artifacts, or leaves a shared database running, keeping your machine tidy once a resource is out of use.</p></div>
   <div class="panels">
    <article class="panel"><div class="panel-copy"><h3>Stay focused on the work.</h3><p>Start services, run tests and debug as usual. Your agent notes exact identities as resources appear, without turning the task into a resource inventory checklist.</p><p>At task end, it reconciles what happened and looks for related resources from this task, earlier sessions, other agents and manual work.</p></div><figure class="example"><svg viewBox="0 0 640 390" role="img" aria-label="Example agent conversation: integration services are started and recorded with record_resource_identity while the agent continues debugging.">
     <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
@@ -245,7 +245,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <text class="m-mono" x="590" y="378" text-anchor="end">Sonnet 4.6   Auto</text><circle class="m-ico" cx="604" cy="374" r="4.5"/>
    </svg></figure></article>
 
-   <article class="panel"><div class="panel-copy"><h3>Make a plan from current evidence.</h3><p>The agent checks each resource’s current identity, consumers and project-native lifecycle. Cleanup could mean stopping a finished task’s server, moving an approved generated directory to Trash, or removing an approved temporary container.</p><p>It acts within the task’s scope, verifies what changed and reports the action and outcome. Active, shared and uncertain resources stay untouched.</p></div><figure class="example"><svg viewBox="0 0 640 390" role="img" aria-label="Example agent conversation: review_recorded_resources runs at task end, unused containers stop, Postgres stays running, and a directory waits for exact-path approval before Trash.">
+   <article class="panel"><div class="panel-copy"><h3>Make a plan from current evidence.</h3><p>The agent checks each resource’s current identity, consumers and project-native lifecycle. The right move might be stopping a finished task’s server, moving an approved generated directory to Trash, or removing an approved temporary container.</p><p>It acts within the task’s scope, verifies what changed and reports the action and outcome. Active, shared and uncertain resources stay untouched.</p></div><figure class="example"><svg viewBox="0 0 640 390" role="img" aria-label="Example agent conversation: review_recorded_resources runs at task end, unused containers stop, Postgres stays running, and a directory waits for exact-path approval before Trash.">
     <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
     <rect class="m-ico" x="66" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M71 15v13M91 18l-4 4 4 4M104 18l4 4-4 4"/>
     <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M261 20l3.5 3.5L268 20"/>
@@ -352,8 +352,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
  <section id="safety" class="safety" aria-labelledby="safety-title">
   <h2 id="safety-title">Safe by default.<br>Scoped to your project.</h2>
   <ul class="safeguards">
+   <li><strong>Reasoning over rigid rules.</strong><p>uncamp works through your coding agent’s own judgment and project context, rather than hardcoded process killers, port lists, or hooks.</p></li>
+   <li><strong>The right move, not a blind sweep.</strong><p>It isn’t a disk cleaner or cache wiper. Each resource gets the action your project calls for once it’s no longer needed, keeping your system tidy while shared services stay up.</p></li>
    <li><strong>Check who depends on it.</strong><p>Review stays scoped to the project. The agent checks current consumers and dependencies; shared, protected or uncertain resources stay untouched.</p></li>
-   <li><strong>Keep the judgment visible.</strong><p>Your instructions, project evidence and relevant guidance shape the plan. Unresolved evidence is reported, not guessed away.</p></li>
    <li><strong>Approve the exact path.</strong><p>You approve the exact path before a file moves to Trash. Fingerprint and protected-path checks apply to every move.</p></li>
   </ul>
  </section>

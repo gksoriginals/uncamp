@@ -1,6 +1,6 @@
 # uncamp
 
-Remembers what your coding agents start, and makes sure they clean up after themselves.
+Helps coding agents take the right action on project resources once they are no longer needed, keeping your system tidy and in good shape.
 
 [![npm](https://img.shields.io/npm/v/uncamp.svg)](https://www.npmjs.com/package/uncamp)
 [![CI](https://github.com/gksoriginals/uncamp/actions/workflows/evals.yml/badge.svg)](https://github.com/gksoriginals/uncamp/actions/workflows/evals.yml)
@@ -8,7 +8,7 @@ Remembers what your coding agents start, and makes sure they clean up after them
 
 <!-- demo: add a short GIF of an agent starting a preview, then stopping it when the task ends -->
 
-A plugin for [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) and [Cursor](https://cursor.com). The agent decides what to stop, using per-project memory you can see and edit, instead of hardcoded process killers or hooks.
+A plugin for [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) and [Cursor](https://cursor.com). Instead of relying on hardcoded process killers, port tables, or brittle hooks, uncamp harnesses your coding agent’s own reasoning and editable per-project records.
 
 [Install](#install) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Memory](#memory) · [Safety](#safety) · [Opt out](#opt-out-of-a-host) · [Uninstall](#uninstall) · [Development](#development)
 
@@ -54,6 +54,11 @@ codex plugin marketplace add gksoriginals/uncamp && codex plugin add uncamp@unca
 > You: actually, keep the preview running in this project.
 >
 > The agent revises the memory entry to "keep running", with your words as the source. From then on it leaves that preview up in this project.
+
+## How uncamp is different
+
+- **More than a cleanup script.** uncamp doesn’t blindly wipe caches or kill processes on a timer. When a resource is out of use, the agent picks the action your project actually calls for (stopping a finished server, moving an approved build directory to Trash, restoring a config change, or leaving a shared database alone) so your machine stays tidy without breaking active work.
+- **Agent judgment over hardcoded rules.** Most tools rely on static process names, port lists, or lifecycle hooks. uncamp works through the coding agent harness itself, reading project configuration, live consumers, and plain Markdown guidance to decide what belongs and what doesn’t.
 
 ## How it works
 
