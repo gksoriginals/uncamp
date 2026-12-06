@@ -70,7 +70,7 @@
               "fill": "#78756E",
               "textGrowth": "fixed-width",
               "width": "fill_container",
-              "content": "Called uncamp_get_status  ›",
+              "content": "Called review_recorded_resources  ›",
               "fontFamily": "IBM Plex Sans",
               "fontSize": 12.5,
               "fontWeight": "normal"

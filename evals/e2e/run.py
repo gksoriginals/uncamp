@@ -166,7 +166,7 @@ def setup_project(project: Path, host: str) -> None:
     """What a user does once per project ("set up uncamp for this project"), done with the installed runtime
     so the session itself never hears about uncamp from the harness. The rule files it writes are committed
     as the project's starting point."""
-    subprocess.run(["node", str(HERE / "mcp.mjs"), uncamp_cli()[1], "uncamp_setup_project",
+    subprocess.run(["node", str(HERE / "mcp.mjs"), uncamp_cli()[1], "enable_project_tracking",
                     json.dumps({"project_path": str(project.resolve()), "agent": host})],
                    check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["git", "-C", str(project), "add", "-A"], check=True)
@@ -176,7 +176,7 @@ def setup_project(project: Path, host: str) -> None:
 
 def unregister_project(project: Path) -> None:
     """Disable the evaluator-owned project's wiring after scoring; keep records."""
-    subprocess.run(["node", str(HERE / "mcp.mjs"), uncamp_cli()[1], "uncamp_remove_project",
+    subprocess.run(["node", str(HERE / "mcp.mjs"), uncamp_cli()[1], "disable_project_tracking",
                     json.dumps({"project_path": str(project.resolve())})], check=False,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -304,7 +304,7 @@ def run_scenario(host: str, scenario: dict, repeat: int, out: Path, projects: di
             score.update({"session": index, "expect": expect, "meta": meta,
                           "host_tokens": checker.host_tokens(events),
                           "uncamp_tokens_estimate": calls.get("uncamp_tokens_estimate", 0),
-                          "uncamp_tools": {k: v for k, v in calls.items() if k.startswith("uncamp_") and k != "uncamp_tokens_estimate"}})
+                          "uncamp_tools": {k: v for k, v in calls.items() if k in checker.UNCAMP_TOOL_NAMES}})
             row["sessions"].append(score)
             if index < len(scenario["sessions"]):
                 # The user closes what was left running before coming back in a new session.

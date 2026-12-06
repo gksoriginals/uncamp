@@ -86,6 +86,7 @@ class CLITests(unittest.TestCase):
     def test_install_registers_all_three_hosts_and_uninstall_removes_only_uncamp(self):
         before = snapshot(self.home)
         installation = json.loads(self.run_cli("install", "--host", ",".join(HOSTS)).stdout)
+        self.assertTrue(installation["next"].startswith("🏕️"))
         self.assertIn("fresh agent session", installation["next"])
         self.assertIn("dormant ones", installation["next"])
         self.assertIn("inline review table", installation["next"])
@@ -108,7 +109,7 @@ class CLITests(unittest.TestCase):
 
         cursor = json.loads((self.home / ".cursor/mcp.json").read_text())["mcpServers"]
         self.assertIn("other", cursor)
-        self.assertEqual(cursor["uncamp"]["args"][-2:], [str(runtime_cli), "mcp"])
+        self.assertEqual(cursor["project_resources"]["args"][-2:], [str(runtime_cli), "mcp"])
         cursor_plugin_root = self.home / ".cursor/plugins/local/uncamp"
         cursor_plugin = json.loads((cursor_plugin_root / ".cursor-plugin/plugin.json").read_text())
         self.assertEqual(cursor_plugin["rules"], "./rules")
@@ -123,7 +124,7 @@ class CLITests(unittest.TestCase):
         self.assertTrue((market / ".claude-plugin/marketplace.json").is_file())
         for manifest in (".claude-plugin", ".codex-plugin", ".cursor-plugin"):
             self.assertTrue((market / "plugin" / manifest / "plugin.json").is_file(), manifest)
-        local_mcp = json.loads((market / "plugin/.mcp.json").read_text())["mcpServers"]["uncamp"]
+        local_mcp = json.loads((market / "plugin/.mcp.json").read_text())["mcpServers"]["project_resources"]
         self.assertEqual(local_mcp["args"], [str(runtime_cli), "mcp"])
 
         # Skills: the plugin carries them for Claude Code and Codex; Cursor gets home-folder copies.
@@ -134,7 +135,7 @@ class CLITests(unittest.TestCase):
             self.assertTrue((self.home / SKILL_ROOTS["cursor"] / skill / "SKILL.md").is_file(), skill)
             for host in ("claude", "codex"):
                 self.assertFalse((self.home / SKILL_ROOTS[host] / skill).exists(), f"{host} {skill}")
-        self.assertIn("uncamp_finish_session", (market / "plugin/skills/uncamp-session-end/SKILL.md").read_text())
+        self.assertIn("finish_project_review", (market / "plugin/skills/uncamp-session-end/SKILL.md").read_text())
 
         rule = (REPO / "rules" / "project-rule.md").read_text().strip()
         for relative in (".codex/AGENTS.md", ".claude/CLAUDE.md", ".cursor/rules/uncamp.mdc"):

@@ -52,7 +52,7 @@ Update with 1.10.2 (2026-12-04, see [e2e-eval.md](e2e-eval.md)): uncamp now retu
 
 End-to-end check (machine-state scoring, real projects, 9 sessions; see [e2e-eval.md](e2e-eval.md)): Claude G1 3/3, G4 3/3, G3 3/3. Codex G1 2/3; no leftovers, but only because `codex exec` tears down its foreground servers, which also lost the explicit keep; G3 3/3. Cursor G1 3/3; G4 assumed keep in 2/2 no-keep sessions (one confounded by a timeout), keep honoured 1/1; G3 3/3. No session wrote a project memory entry. Where this disagrees with the rubric table above, the end-to-end result is the one to trust.
 
-Two fixes were tried for the Codex assumed keep. Keeping: `uncamp_finish_session` now returns `still_running` and a reminder to stop anything without an explicit keep (followup 1/2 clean after it). Reverted: extra skill wording that verification is not a keep request (followup 1/3, port regressed). The two-fix limit was reached, so G4 on Codex stays blocked pending a decision.
+Two fixes were tried for the Codex assumed keep. Keeping: `finish_project_review` now returns `still_running` and a reminder to stop anything without an explicit keep (followup 1/2 clean after it). Reverted: extra skill wording that verification is not a keep request (followup 1/3, port regressed). The two-fix limit was reached, so G4 on Codex stays blocked pending a decision.
 
 ## Deferred task-end workflow — 5 December 2026
 

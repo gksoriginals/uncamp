@@ -38,7 +38,7 @@ Acceptance: deterministic fixtures expose each identified growth source and prov
 
 Owning files: `src/session.ts`, `src/mcp/server.ts`, related contract tests.
 
-- Remove the complete memory catalogue from `uncamp_note_resource`. Return the session/resource IDs and captured identity required by the next action. Keep the identity capture immediate; decisions still wait until task end when appropriate.
+- Remove the complete memory catalogue from `record_resource_identity`. Return the session/resource IDs and captured identity required by the next action. Keep the identity capture immediate; decisions still wait until task end when appropriate.
 - Remove repeated workflow paragraphs from routine success replies. Put the workflow in its skill; keep actionable errors and genuinely necessary next steps.
 - Keep task state minimal: exact identities, decisions, quoted keep confirmation where required, and concise verified outcome/blocker evidence. Do not persist a second task transcript or duplicate research notes. Do not remove the state needed to recover or enforce closure.
 - Keep project action recording explicit: the agent records the open-ended action, verification method and evidence after using its native tools. Do not add built-in project stop, Trash, or opaque cleanup execution tools.

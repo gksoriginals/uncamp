@@ -37,7 +37,7 @@ test("Cursor installation preserves other MCP servers and uninstall removes only
   await runInstall(["cursor"]);
   const installed = JSON.parse(await readFile(config, "utf8"));
   assert.deepEqual(installed.mcpServers.other, { url: "https://example.invalid/mcp" });
-  assert.deepEqual(installed.mcpServers.uncamp.args, [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"]);
+  assert.deepEqual(installed.mcpServers.project_resources.args, [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"]);
   await runUninstall(["cursor"]);
   const after = JSON.parse(await readFile(config, "utf8"));
   assert.deepEqual(after.mcpServers, { other: { url: "https://example.invalid/mcp" } });

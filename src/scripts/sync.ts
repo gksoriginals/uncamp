@@ -10,6 +10,7 @@ export const SKILLS = ["uncamp", "uncamp-session-end", "uncamp-memory-writer", "
 export const RULE_SOURCE = "rules/project-rule.md";
 export const PLUGIN_DIR = "plugin";
 export const SKILLS_DIR = `${PLUGIN_DIR}/skills`;
+export const MCP_SERVER_NAME = "project_resources";
 const RULE_START = "<!-- uncamp-rule:start v=2.0 -->";
 const RULE_END = "<!-- uncamp-rule:end -->";
 export const RULE_RE = /<!-- uncamp-rule:start(?: v=[^>]*)? -->[\s\S]*?<!-- uncamp-rule:end -->/;
@@ -56,7 +57,7 @@ export function normalizeManagedBlocks(text: string, block: string) {
 }
 
 /** The MCP entry a host runs. The committed plugin uses the published package; install pins the local runtime. */
-export const mcpServers = (entry: { command: string; args: string[] }) => ({ mcpServers: { uncamp: entry } });
+export const mcpServers = (entry: { command: string; args: string[] }) => ({ mcpServers: { [MCP_SERVER_NAME]: entry } });
 export const publishedMcp = (version: string) => ({ command: "npx", args: ["-y", `uncamp@${version}`, "mcp"] });
 
 async function listFiles(dir: string, prefix = ""): Promise<string[]> {

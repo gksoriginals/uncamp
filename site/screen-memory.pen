@@ -160,7 +160,7 @@
                   "fill": "#78756E",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Called uncamp_read_memory (for_edit)  ›",
+                  "content": "Called read_resource_guidance (for_edit)  ›",
                   "fontFamily": "IBM Plex Sans",
                   "fontSize": 11.5,
                   "fontWeight": "normal"

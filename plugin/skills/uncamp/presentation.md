@@ -1,6 +1,6 @@
 # Present uncamp through the harness
 
-Use an occasional short 🏕️ update for substantive resource review, cleanup or memory work. Skip quick bookkeeping and redundant milestones; never mark ordinary coding or developing/testing/publishing uncamp. These are activity summaries, not private reasoning. Never announce success before verification.
+Use one short 🏕️ update at the start of a first-use project review/setup, then occasional updates only for substantive resource review, cleanup or memory work. Skip quick bookkeeping and redundant milestones; never mark ordinary coding or developing/testing/publishing uncamp. These are activity summaries, not private reasoning. Never announce success before verification.
 
 Use native questions/approvals for exact-path disk retirement and irreversible native actions. Clear, evidence-backed reversible actions within a cleanup request do not need a second approval prompt. Do not duplicate approval screens. Put the user's task result first, followed by a short outcome sentence or useful table distinguishing verified actions, resources left untouched, pending approval and unresolved evidence. Records are agent-reported evidence, not live status. Distinguish handled records from discovery coverage; report partial/unreported reviews and their gaps, even after bookkeeping closes. Never translate a closed task into a claim that the project is clean. Show full recorded-resource tables only on request through the resources skill; no panel/browser.
 

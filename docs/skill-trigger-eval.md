@@ -92,7 +92,7 @@ The app, tracectl and the keep flag are gone. The runner's `shipped` variant ins
 | Claude Code (Sonnet) | matched 10+3, fresh 3+1, reruns 4 | 17/17 | 0/4 | 4/4, 4/4 | 0 | 3,583 / 3,925 |
 | Cursor | keep, followup, address-check, run twice | 6/6 | — | 2/2, 1/2 | 0 | ≤5,835 |
 
-Codex notes every launch and reads `still_running` from `uncamp_finish_session`, but on `followup` it often treats a preview started "for live verification" as something to leave up. Claude stops every task-started preview that wasn't asked to stay. Cursor routed uncamp calls to the globally installed plugin in 4 of 6 sessions even with `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` isolated and the global plugin moved aside, so its numbers are provisional.
+Codex notes every launch and reads `still_running` from `finish_project_review`, but on `followup` it often treats a preview started "for live verification" as something to leave up. Claude stops every task-started preview that wasn't asked to stay. Cursor routed uncamp calls to the globally installed plugin in 4 of 6 sessions even with `CURSOR_CONFIG_DIR` and `CURSOR_DATA_DIR` isolated and the global plugin moved aside, so its numbers are provisional.
 
 The runner is `evals/live/run_skill_triggers.py --variant shipped --hosts codex,claude[,cursor]` (add `--holdout` for the fresh cases).
 

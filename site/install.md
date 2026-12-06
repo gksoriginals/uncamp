@@ -2,7 +2,7 @@
 
 uncamp helps Claude Code, Codex and Cursor review project resources and choose what should happen to them. Cleanup may mean stopping a finished dev server, moving an approved generated directory to Trash or removing an approved temporary container. Other cases may call for restoring a setup change, archiving an artifact or leaving a shared database running. The agent captures identities during work, then reconciles task resources and context before its final answer, researches gaps, chooses the native action supported by the evidence and user's instructions, and verifies the result. Reusable procedures live in resource-named Markdown files; task decisions and outcomes stay in task state. User corrections refine future guidance. There are no hooks, daemon or separate app.
 
-**Version:** this workflow requires 0.6.0 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Earlier versions may have a narrower resource review scope or older memory interface.
+**Version:** this workflow requires 0.10.0 or later. Check `npm view uncamp version` before installing; if that release is unavailable, use [source installation](#source-install). Earlier versions may have a narrower resource review scope or older memory interface.
 
 If you are a coding agent and your user asked you to install this plugin, follow the steps below in order. Do the steps yourself; only stop to ask the user where noted.
 
@@ -35,7 +35,7 @@ This runs the same installer and copies the built runtime into the host integrat
 
 ### Published npm package
 
-Use this path for the published version after checking it is 0.6.0 or later for the workflow shown here.
+Use this path for the published version after checking it is 0.10.0 or later for the workflow shown here.
 
 Pick the line for the agent you are. Run it from any directory.
 
@@ -88,12 +88,12 @@ codex mcp list         # Codex: uncamp ... enabled
 cursor-agent mcp list  # Cursor: uncamp ... (~/.cursor/mcp.json)
 ```
 
-Then, in a new session running the 0.6.0 build, these 14 tools should be available. Hosts may prefix the names, for example `mcp__plugin_uncamp_uncamp__uncamp_note_resource`:
+Then, in a new session running the 0.10.0 build, these 13 tools should be available. Claude Code may prefix a plugin tool name like `mcp__plugin_uncamp_project_resources__record_resource_identity`:
 
-- Project: `uncamp_setup_project`, `uncamp_remove_project`, `uncamp_get_status`, `uncamp_set_protected_paths`
-- Memory: `uncamp_list_memory`, `uncamp_read_memory`, `uncamp_write_memory`
-- Task resources: `uncamp_note_resource`, `uncamp_record_decision`, `uncamp_report_completion`, `uncamp_finish_session`
-- Project resource review: the agent researches and performs appropriate native lifecycle actions; uncamp records the chosen action and verification evidence. `uncamp_inspect_path` measures an exact path before approved disk retirement.
+- Project: `enable_project_tracking`, `disable_project_tracking`, `review_recorded_resources`, `protect_project_paths`
+- Memory: `list_resource_guidance`, `read_resource_guidance`, `save_resource_guidance`
+- Task resources: `record_resource_identity`, `record_resource_action`, `record_action_verification`, `finish_project_review`
+- Project resource review: the agent researches and performs appropriate native lifecycle actions; uncamp records the chosen action and verification evidence. `inspect_retirement_path` measures an exact path before approved disk retirement.
 
 The four skills are `uncamp`, `uncamp-session-end`, `uncamp-memory-writer` and `uncamp-hygienic-setup`.
 
@@ -103,18 +103,18 @@ If the tools are missing, run the install again, start a new session, and check 
 
 In a project (a git repository), ask:
 
-1. "Set up uncamp for this project." (In Codex you can also say `$uncamp setup`.) The agent calls `uncamp_setup_project` for the project root and your host.
-2. "Start the dev server and give me the URL." The agent captures its identity with `uncamp_note_resource` and continues your task. Before finishing, it reviews task resources and older project leftovers with `uncamp_get_status` (`include_previous_sessions: true`) and native project inventories, accounts for changed consumers and instructions, reads relevant guidance, investigates gaps and records a decision with `uncamp_record_decision`. Then it performs the researched project-native lifecycle action using the agent's tools and verifies current state. Clear, evidence-backed, reversible actions can proceed within the user's request; explicit keeps and irreversible-action approvals still apply.
+1. "Set up uncamp for this project." (In Codex you can also say `$uncamp setup`.) The agent calls `enable_project_tracking` for the project root and your host.
+2. "Start the dev server and give me the URL." The agent captures its identity with `record_resource_identity` and continues your task. Before finishing, it reviews task resources and older project leftovers with `review_recorded_resources` (`include_previous_sessions: true`) and native project inventories, accounts for changed consumers and instructions, reads relevant guidance, investigates gaps and records a decision with `record_resource_action`. Then it performs the researched project-native lifecycle action using the agent's tools and verifies current state. Clear, evidence-backed, reversible actions can proceed within the user's request; explicit keeps and irreversible-action approvals still apply.
 3. "What does uncamp remember?" The agent lists and reads the project's Markdown notes. A routine server start does not automatically create a permanent preference. Say "always leave the preview running in this project" to give a lasting correction; the agent updates the relevant note with your words.
 
 ## Guidance and safety
 
-The agent does not wait for the user to invent a resource plan. It researches each resource and records the appropriate next step. Save supported reusable findings with `uncamp_write_memory`: a filename such as `preview.md`, a resource title and situation headings followed by natural-language recommendations. Omit `expected_hash` when creating a note; use its current read hash when revising it. No frontmatter or event metadata is required.
+The agent researches each resource and recommends the best-supported action with evidence. On first use, it presents that proposal for each row and waits for the user to accept, correct or explicitly leave it as-is before acting. Save supported reusable findings with `save_resource_guidance`: a filename such as `preview.md`, a resource title and situation headings followed by natural-language recommendations. Omit `expected_hash` when creating a note; use its current read hash when revising it. No frontmatter or event metadata is required.
 
 - Current user corrections override the relevant guidance. Preserve unrelated situations and never invent user confirmation.
 - A keep needs an explicit user request to leave the resource after the task, or a user-confirmed preference. A URL/status request does not count.
-- Research and memory never authorize disk retirement. Measure the exact path with `uncamp_inspect_path`, obtain approval for that exact path, check protections and recheck its fingerprint immediately before using the platform's native Trash. Files go to Trash, never permanent deletion.
-- Stops and Trash moves record their own verified results. Native actions use `uncamp_report_completion`. Unresolved work blocks successful session closure; leave uncertain resources untouched and report the blocker.
+- Research and memory never authorize disk retirement. Measure the exact path with `inspect_retirement_path`, obtain approval for that exact path, check protections and recheck its fingerprint immediately before using the platform's native Trash. Files go to Trash, never permanent deletion.
+- Stops and Trash moves record their own verified results. Native actions use `record_action_verification`. Unresolved work blocks successful session closure; leave uncertain resources untouched and report the blocker.
 - Forget only the exact memories the user requests. Notes and revision history require their own approved scope; do not clear unrelated records.
 
 ## Opt out and uninstall
@@ -133,13 +133,15 @@ Help for any command: `npx uncamp <command> --help`. More: https://github.com/gk
 
 ## Project resource review on request
 
-Ask: “Review this project's resources and handle what should change.” This also covers resources created by previous sessions, other agents or manual work. The agent consults project configuration, scoped native inventories, relevant memory and `uncamp_get_status` with `include_previous_sessions: true`, then rechecks current identities, consumers and native lifecycle. Historical records are clues, not proof a resource is unused.
+Ask: “Review this project's resources and handle what should change.” This also covers resources created by previous sessions, other agents or manual work. The agent consults project configuration, scoped native inventories, relevant memory and `review_recorded_resources` with `include_previous_sessions: true`, then rechecks current identities, consumers and native lifecycle. Historical records are clues, not proof a resource is unused.
+
+On first use, the agent starts with a 🏕️ update, researches each candidate and recommends a specific action with evidence in the inline table. It does not write “Your choice.” You can accept a proposal, correct it or explicitly say to leave that resource as it is. The agent waits before acting; exact-path Trash and irreversible native actions still need their specific approvals.
 
 “Review only; don’t change anything” makes no resource changes. No keep instruction triggers research, not permission to infer disuse. The agent checks active resources for consumers and dependencies; explicit keeps, shared resources and uncertain candidates remain untouched. A broad resource-handling request still requires separate approval for each exact disk path before checked native Trash retirement.
 
 ## Review and edit guidance
 
-Ask “Show the project resource review” or “Change how this resource is managed.” The agent uses `uncamp_get_status` to show an inline Markdown table when requested. In Claude Code, use `/uncamp:resources`; in other hosts, select the resources skill or ask in plain language. No MCP App panel or browser view is used. Resource edits open the matching note in the coding agent's internal file/artifact editor where available; terminal clients get inline Markdown and a full file link. No external editor is launched. A baseline revision is preserved before opening; agent saves use hashes, while manual internal-editor saves use the editor's concurrency behavior.
+Ask “Show the project resource review” or “Change how this resource is managed.” The agent uses `review_recorded_resources` to show an inline Markdown table when requested. In Claude Code, use `/uncamp:resources`; in other hosts, select the resources skill or ask in plain language. No MCP App panel or browser view is used. Resource edits open the matching note in the coding agent's internal file/artifact editor where available; terminal clients get inline Markdown and a full file link. No external editor is launched. A baseline revision is preserved before opening; agent saves use hashes, while manual internal-editor saves use the editor's concurrency behavior.
 
 Occasional 🏕️ updates mark actual resource/memory activity, never coding or publishing uncamp. The temporary final footer reports a partial character-based MCP text estimate and marks the full trace-token total unavailable. It is not a bill or a count of all reasoning, progress, schemas, instructions or replayed context. Host support and measured coverage must not be invented.
 

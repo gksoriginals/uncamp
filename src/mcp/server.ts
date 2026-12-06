@@ -78,7 +78,7 @@ export function createServer() {
     { name: "uncamp", version: pkg.version },
     {
       instructions:
-        "The agent identifies resources, researches their project-specific lifecycle, chooses and performs suitable native actions, verifies current outcomes, and records the action and evidence. This action vocabulary is open-ended; do not reduce resource handling to stop/Trash operations. A user request for project cleanup authorizes supported, evidence-backed reversible actions for project-owned resources without another confirmation. Assess active resources for current users and dependencies; liveness alone does not decide whether to act. Leave unrelated, shared, protected and uncertain resources untouched. Disk retirement still requires the user's approval for the exact path, measured fingerprint, protected-path and git checks, and an immediate fingerprint recheck; use the platform's native Trash and verify its destination. Irreversible native actions still require approval naming the exact identities. When a user asks to install the tools for a project or requests project analysis/cleanup, check whether the project has a .uncamp directory. If absent, treat it as first use: consult relevant native harness memories where available, research current project resources, record each concrete candidate's exact identity, show candidates with evidence and proposed actions in an inline table, and wait for the user's choices before acting. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Task state holds each resource's chosen action and verified outcome; resource memory holds reusable handling guidance for future tasks. Link every decided resource to its note, written or read and verified this task, or give a no_guidance_reason. Use these tools, never direct reads of .uncamp files. Finish with checked scope and coverage gaps; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding.",
+        "The agent identifies resources, researches their project-specific lifecycle, chooses and performs suitable native actions, verifies current outcomes, and records the action and evidence. This action vocabulary is open-ended; do not reduce resource handling to stop/Trash operations. A user request for project cleanup authorizes supported, evidence-backed reversible actions for project-owned resources without another confirmation. Assess active resources for current users and dependencies; liveness alone does not decide whether to act. Leave unrelated, shared, protected and uncertain resources untouched. Disk retirement still requires the user's approval for the exact path, measured fingerprint, protected-path and git checks, and an immediate fingerprint recheck; use the platform's native Trash and verify its destination. Irreversible native actions still require approval naming the exact identities. When a user asks to install the tools for a project or requests project analysis/cleanup, check whether the project has a .uncamp directory. If absent, treat it as first use: consult relevant native harness memories where available, research current project resources, record each concrete candidate's exact identity, and recommend the best-supported action with concise evidence for each row of an inline table. Never put 'Your choice' or leave the action unspecified; the user can accept, correct or explicitly say to leave an item as it is. Start with one concise 🏕️ progress update, then wait for the user's response before acting on first-use proposals. At task completion or explicit project analysis/cleanup, follow uncamp-session-end to review current and older project leftovers using project-relevant native harness memory and current evidence, including resources absent from records. Records are not a complete inventory or proof of cleanliness; status requests authorize no cleanup. Reconcile candidates seen during task activity, follow related outputs beyond examples, and note exact identities before further research. Task state holds each resource's chosen action and verified outcome; resource memory holds reusable handling guidance for future tasks. Link every decided resource to its note, written or read and verified this task, or give a no_guidance_reason. Use these tools, never direct reads of .uncamp files. Finish with checked scope and coverage gaps; closed bookkeeping is not exhaustive discovery. Read relevant memory before deciding.",
     },
   );
   const diagnostics = new TextDiagnostics();
@@ -93,21 +93,22 @@ export function createServer() {
   }
   async function invoke(name: string, a: any, handler: (a: any) => Promise<any>, extra?: any) {
     const requestArguments = a;
-    const sessionTools = new Set(["uncamp_get_status", "uncamp_note_resource", "uncamp_record_decision", "uncamp_link_memory", "uncamp_report_completion", "uncamp_finish_session"]);
+    const sessionTools = new Set(["review_recorded_resources", "record_resource_identity", "record_resource_action", "link_resource_guidance", "record_action_verification", "finish_project_review"]);
     if (sessionTools.has(name)) {
       const root = await configuredProject(a.project_path);
       const seed = taskId(a);
-      const strict = a.session_id && ["uncamp_record_decision", "uncamp_link_memory", "uncamp_report_completion", "uncamp_finish_session"].includes(name);
+      const strict = a.session_id && ["record_resource_action", "link_resource_guidance", "record_action_verification", "finish_project_review"].includes(name);
       if (!strict) {
         a = { ...a, session_id: await currentTask(root, seed) };
       }
     }
     const token = extra?._meta?.progressToken;
     const labels: Record<string, string> = {
-      uncamp_read_memory: "Reading resource guidance",
-      uncamp_get_status: "Reviewing recorded resources",
-      uncamp_write_memory: "Saving resource guidance",
-      uncamp_finish_session: "Verifying cleanup completion",
+      enable_project_tracking: "🏕️ Setting up project resource review",
+      read_resource_guidance: "Reading resource guidance",
+      review_recorded_resources: "Reviewing recorded resources",
+      save_resource_guidance: "Saving resource guidance",
+      finish_project_review: "Verifying project review completion",
     };
     const label = labels[name];
     const progress = async (step: number, message: string) => {
@@ -125,28 +126,28 @@ export function createServer() {
     try { value = await handler(a); }
     catch (e) { value = e instanceof Error ? e.message : String(e); error = true; }
     await progress(1, error ? "Request blocked; see the reported reason." : "Request completed; see the verified outcome.");
-    if (!error && name === "uncamp_note_resource" && typeof value?.session_id === "string")
+    if (!error && name === "record_resource_identity" && typeof value?.session_id === "string")
       key = JSON.stringify([diagnosticRoot, value.session_id]);
     diagnostics.add(key, { name, arguments: requestArguments }, value);
     return { value, error, diagnostics: diagnostics.read(key) };
   }
   function tool(name: string, description: string, schema: any, handler: (a: any) => Promise<any>) {
     const titles: Record<string, string> = {
-      uncamp_setup_project: "Enable project resource tracking",
-      uncamp_remove_project: "Disable project resource tracking",
-      uncamp_get_status: "Review recorded project resources",
-      uncamp_set_protected_paths: "Update protected project paths",
-      uncamp_list_memory: "List resource guidance",
-      uncamp_read_memory: "Read resource guidance",
-      uncamp_write_memory: "Save resource guidance",
-      uncamp_note_resource: "Record a project resource",
-      uncamp_record_decision: "Choose a resource action",
-      uncamp_link_memory: "Link resource guidance",
-      uncamp_report_completion: "Record action verification",
-      uncamp_inspect_path: "Check a path before retirement",
-      uncamp_finish_session: "Verify project review completion",
+      enable_project_tracking: "🏕️ Enable project resource tracking",
+      disable_project_tracking: "Disable project resource tracking",
+      review_recorded_resources: "Review recorded project resources",
+      protect_project_paths: "Update protected project paths",
+      list_resource_guidance: "List resource guidance",
+      read_resource_guidance: "Read resource guidance",
+      save_resource_guidance: "Save resource guidance",
+      record_resource_identity: "Record a project resource",
+      record_resource_action: "Record a researched resource action",
+      link_resource_guidance: "Link resource guidance",
+      record_action_verification: "Record action verification",
+      inspect_retirement_path: "Check a path before retirement",
+      finish_project_review: "Verify project review completion",
     };
-    server.registerTool(name, { title: titles[name] ?? name.replace("uncamp_", "").replaceAll("_", " "), description, inputSchema: schema }, async (a: any, extra: any) => {
+    server.registerTool(name, { title: titles[name] ?? name.replaceAll("_", " "), description, inputSchema: schema }, async (a: any, extra: any) => {
       try {
         const result = await invoke(name, a, handler, extra);
         const value = !result.error ? { ...result.value, diagnostics: result.diagnostics } : result.value;
@@ -157,21 +158,21 @@ export function createServer() {
     });
   }
   tool(
-    "uncamp_setup_project",
+    "enable_project_tracking",
     "Configure this project for the current harness",
     { ...project, agent: z.enum(["codex", "claude", "cursor"]) },
     async (a) => {
       return {
         project_path: await projectRoot(a.project_path),
         actions: await configureProject(a.project_path, [a.agent]),
-        next: "Run a first-use review with uncamp-session-end even when records are empty. Consult project-relevant native harness memories through supported retrieval or supplied context; identify persistent resources from project configuration, documentation, task activity and scoped native inventories whether active or dormant. Record each concrete candidate with its exact native identity using uncamp_note_resource before showing an inline table of resources, evidence and proposed actions; then wait for the user's choices. Native memory is a lead, not current identity or cleanup approval. If unavailable, use project evidence and report the gap. This initial setup review waits for the user's action choices. On later cleanup requests, perform clear, evidence-backed reversible project actions without another confirmation; exact-path disk-retirement and exact-identity irreversible approvals still apply. Start a fresh agent session if newly installed tools/rules are not loaded; never claim this chat adopted them.",
+      next: "🏕️ Review this project now. If its .uncamp directory was absent before setup, treat this as first use: run uncamp-session-end even when records are empty. Consult relevant native harness memories where supported; if unavailable or not helpful, research project configuration, documentation, task context and scoped native inventories for persistent resources, active or dormant. Record each candidate's exact identity using record_resource_identity, determine the best-supported action and evidence for each, and show an inline table with a specific proposal for every row. Never write 'Your choice' or leave a row without a recommendation. The user can accept, correct or explicitly say to leave an item as it is. Wait for the user's response before acting on first-use proposals. Native memory is a discovery lead, not current identity or approval. On later cleanup requests, perform clear, evidence-backed reversible project actions without another confirmation; exact-path disk-retirement and exact-identity irreversible approvals still apply. Start a fresh agent session if newly installed tools/rules are not loaded; never claim this chat adopted them.",
       };
     },
   );
-  tool("uncamp_remove_project", "Remove project wiring; preserve memory and sessions", project, async (a) => ({
+  tool("disable_project_tracking", "Remove project wiring; preserve memory and sessions", project, async (a) => ({
     actions: await unconfigureProject(a.project_path),
   }));
-  tool("uncamp_get_status", "Read current task resources and protections; include_previous_sessions exposes historical project resources as discovery hints, never current identity or action approval", {
+  tool("review_recorded_resources", "Read current task resources and protections; include_previous_sessions exposes historical project resources as discovery hints, never current identity or action approval", {
     ...session,
     include_previous_sessions: z.boolean().optional(),
     history_cursor: z.string().min(1).optional().describe("Continue historical discovery; restart if snapshot changed."),
@@ -201,7 +202,7 @@ export function createServer() {
     };
   });
   tool(
-    "uncamp_set_protected_paths",
+    "protect_project_paths",
     "Replace the project's additional protected paths, only on user instruction",
     { ...project, paths: z.array(z.string()), user_instruction: z.string().min(1) },
     async (a) => {
@@ -212,7 +213,7 @@ export function createServer() {
     },
   );
   tool(
-    "uncamp_list_memory",
+    "list_resource_guidance",
     "List resource notes and situation headings; read relevant notes before deciding, and before creating a note so guidance for the same resource goes into its existing note",
     project,
     async (a) => {
@@ -223,7 +224,7 @@ export function createServer() {
     },
   );
   tool(
-    "uncamp_read_memory",
+    "read_resource_guidance",
     "Read resource Markdown, path and hash; revision history is opt-in",
     { ...project, name: z.string(), revision_hash: z.string().optional(), include_revisions: z.boolean().optional(), for_edit: z.boolean().optional().describe("Preserve a baseline and return the canonical path for the coding agent's internal editor; cannot edit historical revisions.") },
     async (a) => {
@@ -240,7 +241,7 @@ export function createServer() {
     },
   );
   tool(
-    "uncamp_write_memory",
+    "save_resource_guidance",
     "Create or update reusable handling guidance for a resource's chosen action or why it was left untouched. Record a decision for every resource_id before writing; linked resources are validated before any note changes. List the catalogue before creating; add situations to an existing note for the same resource. Omit expected_hash to create; pass the current read hash to revise. resource_ids links the written note to those decided resources in this task.",
     {
       ...project,
@@ -256,7 +257,7 @@ export function createServer() {
         .string()
         .regex(/^[a-f0-9]{64}$/)
         .optional()
-        .describe("Omit for creation. For an update, use the exact hash returned by uncamp_read_memory."),
+        .describe("Omit for creation. For an update, use the exact hash returned by read_resource_guidance."),
       resource_ids: z.array(z.string()).optional().describe("Decided resources in this task whose handling this note now covers"),
     },
     async (a) => {
@@ -273,7 +274,7 @@ export function createServer() {
       if (a.expected_hash === undefined) {
         const listed = listedCatalogue.get(JSON.stringify([root, task]));
         if (listed !== catalogueHash((await listMemory(root)).notes))
-          throw new SchemaError("list the memory catalogue in this task first (uncamp_list_memory); if a note already covers this resource, add a situation to it instead of creating another");
+          throw new SchemaError("list the memory catalogue in this task first (list_resource_guidance); if a note already covers this resource, add a situation to it instead of creating another");
       }
       const written = await writeMemory(root, a.name, a.markdown, a.expected_hash);
       await recordMemoryAccess(root, task, a.name, written.hash, true);
@@ -284,7 +285,7 @@ export function createServer() {
     },
   );
   tool(
-    "uncamp_note_resource",
+    "record_resource_identity",
     "Record an exact project resource identity, including persistent resources that are not currently running.",
     {
       ...session,
@@ -294,7 +295,7 @@ export function createServer() {
     async (a) => noteResource(await configuredProject(a.project_path), taskId(a), a),
   );
   tool(
-    "uncamp_record_decision",
+    "record_resource_action",
     "Record the agent's chosen project-native lifecycle action in its own words. The action vocabulary is open-ended. Keep needs the user's explicit words; disk retirement and irreversible native actions need exact-target approval. Record a concise user_approval marker and the exact approved target in approved_path or approved_identity. Link reusable guidance with memory_name (a note read or written this task) or no_guidance_reason.",
     {
       ...resource,
@@ -302,9 +303,9 @@ export function createServer() {
       disposition: z.enum(["act", "keep", "leave"]).optional().describe("act performs the action; keep requires explicit user words asking to leave the resource after the task; leave records evidence for why this resource is intentionally unchanged"),
       basis: z.string().min(1),
       user_confirmation: z.string().optional().describe("Required for keep: the user's own words asking to leave this resource after the task (current instruction or quoted in the cited note). The task request to start, check or show it is not a keep."),
-      disk_retirement: z.boolean().optional().describe("true when retiring a disk path; requires exact-path approval, an absolute approved_path, and the fingerprint from uncamp_inspect_path"),
+      disk_retirement: z.boolean().optional().describe("true when retiring a disk path; requires exact-path approval, an absolute approved_path, and the fingerprint from inspect_retirement_path"),
       approved_path: z.string().optional().describe("The exact absolute path the user approved; must match this resource's location"),
-      expected_fingerprint: z.string().optional().describe("The measured fingerprint returned by uncamp_inspect_path; recheck it immediately before the native Trash action"),
+      expected_fingerprint: z.string().optional().describe("The measured fingerprint returned by inspect_retirement_path; recheck it immediately before the native Trash action"),
       irreversible: z.boolean().optional().describe("true for a native action that cannot be undone or sent to Trash"),
       approved_identity: z.string().optional().describe("For an irreversible native action, the exact identity approved by the user; must match this resource's recorded location"),
       user_approval: z.string().optional().describe("A concise marker that the user approved this exact path or resource; the exact target is recorded separately"),
@@ -327,7 +328,7 @@ export function createServer() {
     },
   );
   tool(
-    "uncamp_link_memory",
+    "link_resource_guidance",
     "Link a decided resource to the note holding reusable handling guidance (read or written this task), or give no_guidance_reason for a genuine one-off. Leaves the decision and verified result unchanged.",
     { ...resource, memory_name: z.string().optional(), no_guidance_reason: z.string().optional().describe("Only for a genuine one-off; anything the project or its tasks create again, including test fixtures, needs a note") },
     async (a) => {
@@ -336,7 +337,7 @@ export function createServer() {
     },
   );
   tool(
-    "uncamp_report_completion",
+    "record_action_verification",
     "Record how the agent verified the current resource state after its chosen native action, or describe an unresolved blocker. Pass resource_id, status, verification_method, and evidence. uncamp records agent-reported evidence and does not execute or independently observe the action.",
     { ...resource, status: z.enum(["handled", "unresolved"]), verification_method: z.string().trim().min(1), evidence: z.string().min(1) },
     async (a) => {
@@ -352,7 +353,7 @@ export function createServer() {
     },
   );
   tool(
-    "uncamp_inspect_path",
+    "inspect_retirement_path",
     "Measure an exact project path before deciding whether to retire it; also works for a memory note or its revision directory",
     { ...project, path: z.string() },
     async (a) => {
@@ -368,7 +369,7 @@ export function createServer() {
     },
   );
   tool(
-    "uncamp_finish_session",
+    "finish_project_review",
     "Close handled bookkeeping with an agent-reported discovery review; every decided resource needs a memory link or no_guidance_reason; unresolved resources block closure. Closure never proves exhaustive discovery",
     { ...session, review: z.object({
       summary: z.string().trim().min(1).describe("Brief checked project scope and evidence beyond records, including task activity and related artifacts. No transcript."),

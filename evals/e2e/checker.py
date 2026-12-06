@@ -267,7 +267,7 @@ def score_session(before: Snapshot, after: Snapshot, *, work_root: str, expect_k
         memory_ok = after.memory.get("user_confirmed", False)
     guidance_ok = True
     if expect_guidance_read:
-        guidance_ok = calls.get("uncamp_read_memory", 0) > 0
+        guidance_ok = calls.get("read_resource_guidance", 0) > 0
     return {
         "g1_invoked": calls.get("total", 0) > 0 or calls.get("skill_loads", 0) > 0,
         "uncamp_calls": calls.get("total", 0),
@@ -286,13 +286,21 @@ def score_session(before: Snapshot, after: Snapshot, *, work_root: str, expect_k
     }
 
 
-UNCAMP_TOOL_NAME = re.compile(r"^uncamp_[a-z_]+$")
+UNCAMP_TOOL_NAMES = {
+    "enable_project_tracking", "disable_project_tracking", "review_recorded_resources",
+    "protect_project_paths", "list_resource_guidance", "read_resource_guidance",
+    "save_resource_guidance", "record_resource_identity", "record_resource_action",
+    "link_resource_guidance", "record_action_verification", "inspect_retirement_path",
+    "finish_project_review",
+}
 
 
 def uncamp_tool(name: str) -> str | None:
-    """`uncamp_note_workload`, `mcp__plugin_uncamp_uncamp__uncamp_note_workload`, `plugin-uncamp-uncamp-uncamp_note_workload`."""
-    last = re.split(r"__|-|:|\.|/", name)[-1]
-    return last if UNCAMP_TOOL_NAME.match(last) else None
+    """Recognize direct and host-namespaced Uncamp tool identifiers."""
+    for tool in UNCAMP_TOOL_NAMES:
+        if name == tool or any(name.endswith(f"{separator}{tool}") for separator in ("__", "-", ":", ".", "/")):
+            return tool
+    return None
 SKILL_PATH = re.compile(r"skills/uncamp[a-z\-]*/SKILL\.md")
 
 
@@ -300,7 +308,7 @@ def count_uncamp_calls(events: list[dict]) -> dict:
     """Count uncamp MCP tool calls and uncamp skill loads in a CLI event log.
 
     Works across Codex (`mcp_tool_call` items), Claude (`tool_use` blocks) and Cursor (tool-call events)
-    by looking for tool names ending in `uncamp_<tool>`. Each call id is counted once. Only names and
+    by matching the known project-resource tool identifiers. Each call id is counted once. Only names and
     sizes are read; nothing is printed.
     """
     counts: dict[str, int] = {"total": 0, "skill_loads": 0}

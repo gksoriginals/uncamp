@@ -2,9 +2,9 @@
 
 Operational results live with noted resources in `.uncamp/sessions/<session-id>.json`. There are no separate cleanup event schemas or outcome logs.
 
-The agent performs project-native actions and calls `uncamp_report_completion` with the resource ID, handled/unresolved status, verification method and current evidence. The MCP server records this report; it does not perform or independently observe project actions.
+The agent performs project-native actions and calls `record_action_verification` with the resource ID, handled/unresolved status, verification method and current evidence. The MCP server records this report; it does not perform or independently observe project actions.
 
-`uncamp_finish_session` refuses missing decisions, unresolved results and missing verification evidence. The agent reports blockers without inventing success or a keep. A reviewed closure also requires every decided resource to link the note holding its reusable handling guidance, read or written in this task (the decision stores the note hash), or a `no_guidance_reason`. Irreversible native actions store the user's approval.
+`finish_project_review` refuses missing decisions, unresolved results and missing verification evidence. The agent reports blockers without inventing success or a keep. A reviewed closure also requires every decided resource to link the note holding its reusable handling guidance, read or written in this task (the decision stores the note hash), or a `no_guidance_reason`. Irreversible native actions store the user's approval.
 
 Reusable procedures belong in [plain project memory](item-memory.md); approval for the exact disk action is still required. See [MCP interface](mcp-interface.md).
 

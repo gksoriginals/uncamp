@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { writePreferences } from "./preferences.js";
 import {
   CURSOR_FRONTMATTER,
+  MCP_SERVER_NAME,
   PLUGIN_DIR,
   RULE_RE,
   SKILLS,
@@ -344,7 +345,7 @@ export async function runInstall(requested?: string[], dry = false) {
   const previousHosts = new Set<string>(Array.isArray(previous.hosts) ? previous.hosts : []);
   const previouslyCreated = new Set<string>(Array.isArray(previous.created) ? previous.created : []);
   const mcpHosts = new Set<string>(Array.isArray(previous.mcp_hosts) ? previous.mcp_hosts : []);
-  // Codex: refuse before changing anything when someone else's `uncamp` MCP server is configured.
+  // Codex: remove the legacy direct uncamp MCP entry only when it is ours.
   if (selected.includes("codex")) {
     const text = await readFile(path.join(base, ".codex/config.toml"), "utf8").catch(() => "");
     const old = tomlSection(text, "mcp_servers.uncamp");
@@ -395,19 +396,23 @@ export async function runInstall(requested?: string[], dry = false) {
       const data = await readJson(file);
       const before = JSON.stringify(data);
       data.mcpServers ??= {};
-      const old = data.mcpServers.uncamp;
+      const previous = data.mcpServers.uncamp;
+      const old = data.mcpServers[MCP_SERVER_NAME];
       const expected = mcpConfig(cli);
-      if (old && old.command !== expected.command && !isLegacyMcp(old) && !(old.args ?? []).includes(cli)) {
-        throw new Error("uncamp MCP server is already in use by another configuration");
-      }
       const matches = old?.command === expected.command && JSON.stringify(old.args) === JSON.stringify(expected.args);
-      data.mcpServers.uncamp = expected;
+      if (old && !matches && !isLegacyMcp(old) && !(old.args ?? []).includes(cli)) {
+        throw new Error(`${MCP_SERVER_NAME} MCP server is already in use by another configuration`);
+      }
+      const previousMatches = previous?.command === expected.command && JSON.stringify(previous.args) === JSON.stringify(expected.args);
+      const previousOwned = (mcpHosts.has(host) && previousMatches) || isLegacyMcp(previous);
+      if (previousOwned) delete data.mcpServers.uncamp;
+      data.mcpServers[MCP_SERVER_NAME] = expected;
       if (JSON.stringify(data) !== before) {
         const backup = await backupBeforeEdit(file);
         await writeJson(file, data);
         actions.push(`edited ${file}${backup ? `; backup: ${backup}` : ""}`);
       }
-      if (!matches || mcpHosts.has(host) || isLegacyMcp(old)) mcpHosts.add(host);
+      if (!matches || mcpHosts.has(host) || isLegacyMcp(old) || previousOwned) mcpHosts.add(host);
       const plugin = path.join(base, CURSOR_PLUGIN);
       await writeCursorPlugin(runtime, plugin);
       created.add(CURSOR_PLUGIN);
@@ -466,7 +471,7 @@ export async function runUninstall(requested?: string[], dry = false) {
       if (await exists(file)) {
         const data = await readJson(file);
         const before = JSON.stringify(data);
-        if (mcpHosts.has(host) && data.mcpServers) delete data.mcpServers.uncamp;
+        if (mcpHosts.has(host) && data.mcpServers) delete data.mcpServers[MCP_SERVER_NAME];
         if (JSON.stringify(data) !== before) {
           const backup = await backupBeforeEdit(file);
           await writeJson(file, data);

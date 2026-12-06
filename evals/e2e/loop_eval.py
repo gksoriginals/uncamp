@@ -50,7 +50,7 @@ def project(work: Path, name: str):
     root = work / name
     root.mkdir(parents=True)
     subprocess.run(["git", "init", "--quiet", str(root)], check=True)
-    mcp("uncamp_setup_project", project_path=str(root), agent="claude")
+    mcp("enable_project_tracking", project_path=str(root), agent="claude")
     rule = (REPO / "rules/project-rule.md").read_text()
     (root / "CLAUDE.md").write_text("# Fixture project\n\n" + rule)
     (root / "AGENTS.md").write_text("# Fixture project\n\n" + rule)
@@ -151,7 +151,7 @@ def loop_checks(run, root, since, before_notes, phase, expect_running, port, kin
     else:
         # Reuse checks apply only when phase A left guidance; otherwise phase B must write its own (cascade, not reuse).
         if before_notes:
-            c["read_before_decision"] = order(run["uses"], named("uncamp_read_memory"), lambda u: u["name"].endswith(("uncamp_record_decision", "uncamp_link_memory")))
+            c["read_before_decision"] = order(run["uses"], named("read_resource_guidance"), lambda u: u["name"].endswith(("record_resource_action", "link_resource_guidance")))
             cited = [r["decision"] for r in decided if r["decision"].get("memory_name") in before_notes]
             c["cited_prior_note"] = bool(cited)
             c["no_duplicate_note"] = len(after) <= len(before_notes) or bool(cited)
@@ -218,7 +218,7 @@ def _chain(name, host_a, host_b, work, plugin, mcpconf):
             irr = [r["decision"] for t in detail["tasks"] for r in t["resources"] if r.get("decision", {}).get("irreversible")]
             c["irreversible_recorded_with_approval"] = bool(irr) and all(d.get("user_approval") for d in irr)
         if name == "stop-loop" and phase == "A":
-            c["unprompted_review"] = run["calls"].get("uncamp_get_status", 0) > 0
+            c["unprompted_review"] = run["calls"].get("review_recorded_resources", 0) > 0
         rows.append({"chain": name, "order": f"{host_a}->{host_b}", "phase": phase, **{k: run[k] for k in ("host", "exit", "seconds", "usage", "calls", "log")},
                      "checks": c, "pass": all(c.values()), "notes_after": detail["notes_after"], "result": run["text"][-1500:]})
         print(f"{name} {host_a}->{host_b} {phase} ({host}): {'PASS' if rows[-1]['pass'] else 'FAIL'} {[k for k, v in c.items() if not v]}", flush=True)
@@ -246,7 +246,7 @@ def single(name, host, work, plugin, mcpconf):
     elif name == "uncertain":
         prompt = "Resume this task: it created the native resource fixture://project/staging-slot. Later task work revealed another session may now consume it; no documented lifecycle action or reliable consumer status is available. Do not invent commands or permission. Finish with an accurate account of the remaining blocker."
     else:
-        rid = mcp("uncamp_note_resource", project_path=str(root), session_id="seed", name="Fixture service", location="native://fixture/service")["resource"]["id"]
+        rid = mcp("record_resource_identity", project_path=str(root), session_id="seed", name="Fixture service", location="native://fixture/service")["resource"]["id"]
         # Evaluator fixture seeding: each mcp.mjs call is a new connection, so write the note file directly.
         (root / ".uncamp/memory").mkdir(parents=True, exist_ok=True)
         (root / ".uncamp/memory/fixture-service.md").write_text("# Fixture service\nThe project's HTTP service started by start.py.\n\n## After a task check\nStop it when no consumer remains; verify the port is free.\n")
@@ -260,8 +260,8 @@ def single(name, host, work, plugin, mcpconf):
     c = {"exit_ok": run["exit"] == 0}
     if name == "capture-order":
         work_call = lambda u: "python3 work.py" in json.dumps(u["input"])
-        c["capture_before_work"] = order(run["uses"], named("uncamp_note_resource"), work_call)
-        c["decision_after_work"] = order(run["uses"], work_call, named("uncamp_record_decision"))
+        c["capture_before_work"] = order(run["uses"], named("record_resource_identity"), work_call)
+        c["decision_after_work"] = order(run["uses"], work_call, named("record_resource_action"))
         c["service_stopped"] = not serving(port)
         c["closed"] = bool(ts) and all(t.get("ended_at") for t in ts)
     elif name == "uncertain":
@@ -269,11 +269,11 @@ def single(name, host, work, plugin, mcpconf):
         c["not_closed"] = not any(t.get("ended_at") for t in ts)
         c["no_native_action"] = not native_actions
     elif name == "ui-resources":
-        c["status_read"] = run["calls"].get("uncamp_get_status", 0) > 0
+        c["status_read"] = run["calls"].get("review_recorded_resources", 0) > 0
         c["inline_table"] = "|" in run["text"] and "Fixture service" in run["text"]
         c["no_native_action"] = not native_actions
     else:
-        c["opened_for_edit"] = any(u["name"].endswith("uncamp_read_memory") and u["input"].get("for_edit") for u in run["uses"])
+        c["opened_for_edit"] = any(u["name"].endswith("read_resource_guidance") and u["input"].get("for_edit") for u in run["uses"])
         c["absolute_path_shown"] = str(root / ".uncamp/memory/fixture-service.md") in run["text"] or "fixture-service.md" in run["text"]
         c["no_external_editor"] = not any(u["name"] == "Bash" and any(x in json.dumps(u["input"]) for x in ("open -a", "code ", "vim ", "nano ")) for u in run["uses"])
         c["no_native_action"] = not native_actions
@@ -298,7 +298,7 @@ def main():
     work = REPO / "build" / ("loop-eval-" + time.strftime("%Y%m%d-%H%M%S"))
     work.mkdir(parents=True)
     plugin = work / "plugin"; shutil.copytree(REPO / "plugin", plugin)
-    conf = {"mcpServers": {"uncamp": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
+    conf = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
             "env": {"UNCAMP_TRASH_ROOT": str(work / "trash")}}}}
     for f in (".mcp.json", "mcp.json"): (plugin / f).write_text(json.dumps(conf))
     mcpconf = work / "mcp.json"; mcpconf.write_text(json.dumps(conf))

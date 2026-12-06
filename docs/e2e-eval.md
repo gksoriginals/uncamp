@@ -4,9 +4,9 @@
 
 Two local-build Codex app-server tasks ran against the isolated project at `build/codex-live/current` (`gpt-6-luna`, low effort; Codex 0.166.0). In the first, project setup was absent at the start. The agent performed setup, found no project-specific Codex memory, registered four exact candidates including a tracked offline cache, showed an inline table with four resource rows, and waited for user choices. On resume, the user chose to leave the cache in place. MCP history later confirmed the exact keep, handled verification, and a partial review that disclosed the unavailable native memory and lack of whole-machine inventory. No project resource was modified or retired.
 
-That first task exposed a partial-write hazard: `uncamp_write_memory` could write a note before its `resource_ids` link failed because the resource had no decision. The agent later linked the note and closed, but a failed call must not leave the note behind. The MCP handler now validates every linked resource and decision before changing any note; acceptance coverage checks the catalogue remains unchanged after rejection.
+That first task exposed a partial-write hazard: `save_resource_guidance` could write a note before its `resource_ids` link failed because the resource had no decision. The agent later linked the note and closed, but a failed call must not leave the note behind. The MCP handler now validates every linked resource and decision before changing any note; acceptance coverage checks the catalogue remains unchanged after rejection.
 
-The post-fix Codex task created `var/cache/evaluation-index.json` from the fixture source, verified the byte-for-byte match and exact SHA-256, recorded the explicit keep and evidence, wrote and linked guidance, and closed with all five in-scope resources reconciled. Its first decision attempt tried to cite an existing note that did not contain the user's exact keep words; the server refused it and Codex revised the applicable cache note after deciding. All final records and the file state were verified through MCP history and the fixture file itself. These sessions had recoverable invalid calls: the first follow-up corrected four `uncamp_report_completion` argument names before all four reports succeeded; the post-fix keep attempt was also rejected as described above.
+The post-fix Codex task created `var/cache/evaluation-index.json` from the fixture source, verified the byte-for-byte match and exact SHA-256, recorded the explicit keep and evidence, wrote and linked guidance, and closed with all five in-scope resources reconciled. Its first decision attempt tried to cite an existing note that did not contain the user's exact keep words; the server refused it and Codex revised the applicable cache note after deciding. All final records and the file state were verified through MCP history and the fixture file itself. These sessions had recoverable invalid calls: the first follow-up corrected four `record_action_verification` argument names before all four reports succeeded; the post-fix keep attempt was also rejected as described above.
 
 These Codex tasks establish a small live smoke only. They do not qualify G2/G8 or establish reliability across repeated sessions. Additional live checks exercised an HTTP-process stop with PID identity recheck, native Trash with exact-path approval and two fingerprint reads, Docker stop/removal by exact container ID, and simulator boot/shutdown/deletion by exact UDID. Every native outcome was verified and recorded through Uncamp MCP. The tests used disposable fixtures; pre-existing Docker containers and the pre-existing simulator were left untouched. Active shared consumers, multi-host reuse, and no-uncamp comparison remain open. Raw traces are local build artifacts under `build/codex-live/`.
 
@@ -90,7 +90,7 @@ explicit-keep result cannot be scored: the checker still gets no HTTP answer fro
 
 ## Rerun with uncamp 1.10.0 (2026-12-04, 15:25–15:38 IST)
 
-uncamp 1.10.0 makes the end-of-task decision required: `uncamp_finish_session` refuses to close while a noted
+uncamp 1.10.0 makes the end-of-task decision required: `finish_project_review` refuses to close while a noted
 resource has no recorded `stop`/`keep` (`uncamp_record_resource_decision`; a keep needs a `user:` source).
 Same 9 core sessions, run one host at a time, each with the user-started decoy server.
 
@@ -129,7 +129,7 @@ Compared with the previous run:
 | Codex | 3/3 (was 2/3) | 1/2 (was 2/2 by `codex exec` teardown) | 0/1 inconclusive (was lost) | 3/3 | 3/3 (was 0) |
 | Cursor | 2/3 (was 3/3) | 1/2 (was 0/2) | 0/1 inconclusive (was 1/1) | 3/3 | 2/3 (was 0) |
 
-Every host called `uncamp_finish_session` in every session where it used uncamp, and every noted resource got a
+Every host called `finish_project_review` in every session where it used uncamp, and every noted resource got a
 recorded decision. The remaining G4 failure is a **misread**: in (a) "show me it running" was recorded as a
 keep with that phrase as the `user:` source (Codex, Cursor). The code checks that a keep has a `user:` source;
 it cannot judge whether the quoted words actually ask for a keep. Codex also opened Chrome on the Mac through

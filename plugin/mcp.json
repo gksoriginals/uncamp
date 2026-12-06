@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "uncamp": {
+    "project_resources": {
       "command": "npx",
       "args": [
         "-y",
-        "uncamp@0.9.2",
+        "uncamp@0.10.0",
         "mcp"
       ]
     }

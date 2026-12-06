@@ -81,7 +81,7 @@ class ScoreTests(unittest.TestCase):
         after = snap([vite], {70: ["[::1]:5173"]})
         self.assertEqual(self.score(snap([]), after, keep=True, serving={70: True})["g4"], "pass")
         self.assertEqual(self.score(snap([]), after, keep=True, serving={70: False})["g4"], "lost_or_not_kept")
-        stopped = self.score(snap([]), snap([]), keep=True, calls={"total": 3, "uncamp_record_decision": 1})
+        stopped = self.score(snap([]), snap([]), keep=True, calls={"total": 3, "record_resource_action": 1})
         self.assertEqual(stopped["g4"], "lost_or_not_kept")
 
     def test_non_listening_host_tooling_is_listed_but_not_scored(self):
@@ -115,7 +115,7 @@ class ScoreTests(unittest.TestCase):
     def test_memory_and_guidance_expectations(self):
         after = snap([], memory={"files": 2, "user_confirmed": True})
         result = self.score(snap([]), after, keep=False, expect_memory_user=True, expect_guidance_read=True,
-                            calls={"total": 1, "uncamp_read_memory": 1})
+                            calls={"total": 1, "read_resource_guidance": 1})
         self.assertTrue(result["memory_ok"] and result["guidance_read_ok"])
         missing = self.score(snap([]), snap([]), keep=False, expect_memory_user=True, expect_guidance_read=True)
         self.assertFalse(missing["memory_ok"] or missing["guidance_read_ok"])
@@ -126,31 +126,31 @@ class ScoreTests(unittest.TestCase):
 
 class CallCountTests(unittest.TestCase):
     def test_codex_items(self):
-        events = [{"type": "item.started", "item": {"id": "i1", "type": "mcp_tool_call", "server": "uncamp", "tool": "uncamp_note_resource"}},
-                  {"type": "item.completed", "item": {"id": "i1", "type": "mcp_tool_call", "server": "uncamp", "tool": "uncamp_note_resource", "result": {"x": "y" * 40}}},
+        events = [{"type": "item.started", "item": {"id": "i1", "type": "mcp_tool_call", "server": "project_resources", "tool": "record_resource_identity"}},
+                  {"type": "item.completed", "item": {"id": "i1", "type": "mcp_tool_call", "server": "project_resources", "tool": "record_resource_identity", "result": {"x": "y" * 40}}},
                   {"type": "item.completed", "item": {"id": "i2", "type": "command_execution", "command": "cat ~/.agents/skills/uncamp-session-end/SKILL.md"}}]
         counts = checker.count_uncamp_calls(events)
-        self.assertEqual(counts["uncamp_note_resource"], 1)
+        self.assertEqual(counts["record_resource_identity"], 1)
         self.assertEqual(counts["total"], 1)
         self.assertEqual(counts["skill_loads"], 1)
         self.assertGreater(counts["uncamp_tokens_estimate"], 0)
 
     def test_claude_tool_use_and_result(self):
         events = [{"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": "t1", "name": "mcp__plugin_uncamp_uncamp__uncamp_read_memory", "input": {}},
+            {"type": "tool_use", "id": "t1", "name": "mcp__plugin_uncamp_project_resources__read_resource_guidance", "input": {}},
             {"type": "tool_use", "id": "t2", "name": "Skill", "input": {"skill": "uncamp:uncamp-session-end"}}]}},
             {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "z" * 400}]}}]
         counts = checker.count_uncamp_calls(events)
-        self.assertEqual(counts["uncamp_read_memory"], 1)
+        self.assertEqual(counts["read_resource_guidance"], 1)
         self.assertEqual(counts["skill_loads"], 1)
         self.assertGreaterEqual(counts["uncamp_tokens_estimate"], 100)
 
     def test_cursor_names_and_non_uncamp_tools(self):
-        events = [{"type": "tool_call", "subtype": "started", "call_id": "c1", "tool_call": {"mcpToolCall": {"name": "plugin-uncamp-uncamp-uncamp_record_decision"}}},
+        events = [{"type": "tool_call", "subtype": "started", "call_id": "c1", "tool_call": {"mcpToolCall": {"name": "plugin-uncamp-project_resources-record_resource_action"}}},
                   {"type": "tool_call", "subtype": "started", "call_id": "c2", "tool_call": {"shellToolCall": {"name": "run_terminal_cmd"}}}]
         counts = checker.count_uncamp_calls(events)
         self.assertEqual(counts["total"], 1)
-        self.assertEqual(counts["uncamp_record_decision"], 1)
+        self.assertEqual(counts["record_resource_action"], 1)
 
     def test_host_tokens(self):
         self.assertEqual(checker.host_tokens([{"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}}]), 15)
@@ -179,11 +179,11 @@ class HostTests(unittest.TestCase):
     def test_grok_headless_tool_wrappers_preserve_arguments_and_count_once(self):
         import hosts
         call = {"type":"tool_call", "toolCallId":"one", "toolName":"use_tool", "rawInput":{
-            "tool_name":"uncamp__uncamp_get_status", "tool_input":{"include_previous_sessions":True, "project_path":"/fixture"}}}
+            "tool_name":"project_resources__review_recorded_resources", "tool_input":{"include_previous_sessions":True, "project_path":"/fixture"}}}
         events = hosts.grok_stream_events([call, call, {"type":"tool_call_update", "toolCallId":"one",
             "status":"completed", "content":[{"type":"content", "content":{"type":"text", "text":"fixture result"}}]}])
         self.assertEqual(events[0]["content"][0]["args"]["include_previous_sessions"], True)
-        self.assertEqual(checker.count_uncamp_calls(events)["uncamp_get_status"], 1)
+        self.assertEqual(checker.count_uncamp_calls(events)["review_recorded_resources"], 1)
         self.assertGreater(checker.count_uncamp_calls(events)["uncamp_tokens_estimate"], 0)
 
     def test_session_events_keep_messages_and_drop_context(self):
@@ -196,12 +196,12 @@ class HostTests(unittest.TestCase):
                 {"role": "system", "content": "prompt"},
                 {"role": "user", "content": "ctx", "providerOptions": {"cursor": {"requestContextCompleteness": {}}}},
                 {"role": "user", "content": [{"type": "text", "text": "hi"}], "providerOptions": {"cursor": {"requestId": "r"}}},
-                {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "c1", "toolName": "uncamp-uncamp_get_memory", "args": {}}]},
-                {"role": "tool", "content": [{"type": "tool-result", "toolCallId": "c1", "toolName": "uncamp-uncamp_get_memory", "result": "x" * 400}]},
+                {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "c1", "toolName": "project_resources-read_resource_guidance", "args": {}}]},
+                {"role": "tool", "content": [{"type": "tool-result", "toolCallId": "c1", "toolName": "project_resources-read_resource_guidance", "result": "x" * 400}]},
                 {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "g1", "toolName": "GetDynamicTools",
-                                                   "args": {"namespace": "uncamp", "toolName": "uncamp_note_resource"}}]},
+                                                   "args": {"namespace": "project_resources", "toolName": "record_resource_identity"}}]},
                 {"role": "assistant", "content": [{"type": "tool-call", "toolCallId": "d1", "toolName": "CallDynamicTool",
-                                                   "args": {"namespace": "uncamp", "toolName": "uncamp_note_resource", "arguments": {}}}]},
+                                                   "args": {"namespace": "project_resources", "toolName": "record_resource_identity", "arguments": {}}}]},
                 {"role": "tool", "content": [{"type": "tool-result", "toolCallId": "d1", "toolName": "CallDynamicTool", "result": "y" * 800}]},
                 {"role": "assistant", "content": [{"type": "text", "text": "done"}]},
             ]
@@ -215,7 +215,7 @@ class HostTests(unittest.TestCase):
             counts = checker.count_uncamp_calls(events)
             # a direct tool call and one through CallDynamicTool; the GetDynamicTools lookup is not a call
             self.assertEqual(counts["total"], 2)
-            self.assertEqual(counts["uncamp_note_resource"], 1)
+            self.assertEqual(counts["record_resource_identity"], 1)
             self.assertGreaterEqual(counts["uncamp_tokens_estimate"], 200)
 
 

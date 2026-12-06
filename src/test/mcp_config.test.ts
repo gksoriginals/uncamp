@@ -40,7 +40,7 @@ test("Codex, Claude, and Cursor use the shared Node runtime and preserve other M
   await runInstall(["codex", "claude", "cursor"]);
   const cursor = JSON.parse(await readFile(cursorConfig, "utf8"));
   assert.deepEqual(cursor.mcpServers.other, { url: "https://example.invalid/mcp" });
-  assert.deepEqual(cursor.mcpServers.uncamp, {
+  assert.deepEqual(cursor.mcpServers.project_resources, {
     command: stableNodePath(),
     args: [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"],
   });
@@ -49,7 +49,7 @@ test("Codex, Claude, and Cursor use the shared Node runtime and preserve other M
   assert.doesNotMatch(toml, /\[mcp_servers\.uncamp\]/);
   assert.match(toml, /\[mcp_servers\.other\][\s\S]*url = "https:\/\/example\.invalid\/mcp"/);
   const claude = JSON.parse(await readFile(path.join(home, ".uncamp-plugins/marketplace/plugin/.mcp.json"), "utf8"));
-  assert.deepEqual(claude.mcpServers.uncamp, {
+  assert.deepEqual(claude.mcpServers.project_resources, {
     command: stableNodePath(),
     args: [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"],
   });
@@ -65,7 +65,7 @@ test("Codex, Claude, and Cursor use the shared Node runtime and preserve other M
   assert.equal(await readFile(codexConfig, "utf8"), originalToml);
 });
 
-test("a pre-existing custom Cursor uncamp server is not overwritten", async (t) => {
+test("a pre-existing custom Cursor uncamp server is preserved alongside the new resource server", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-conflict-"));
   const old = process.env.HOME;
   process.env.HOME = home;
@@ -77,8 +77,12 @@ test("a pre-existing custom Cursor uncamp server is not overwritten", async (t) 
   await mkdir(path.dirname(file), { recursive: true });
   const original = { mcpServers: { uncamp: { url: "https://custom.invalid/mcp" } } };
   await writeFile(file, JSON.stringify(original));
-  await assert.rejects(runInstall(["cursor"]), /already in use/);
-  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), original);
+  await runInstall(["cursor"]);
+  const installed = JSON.parse(await readFile(file, "utf8"));
+  assert.deepEqual(installed.mcpServers.uncamp, original.mcpServers.uncamp);
+  assert.deepEqual(installed.mcpServers.project_resources.args, [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"]);
+  await runUninstall(["cursor"]);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")).mcpServers, original.mcpServers);
 });
 
 test("Codex replaces an old uncamp MCP table with nested env settings", async (t) => {
@@ -124,7 +128,7 @@ test("Codex refuses to replace someone else's uncamp MCP server", async (t) => {
   await assert.rejects(readFile(path.join(home, ".uncamp/install-manifest.json"), "utf8"));
 });
 
-test("Cursor upgrades the old Python uncamp MCP entry", async (t) => {
+test("Cursor migrates the old Python uncamp MCP entry to project_resources", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-cursor-"));
   const oldHome = process.env.HOME;
   process.env.HOME = home;
@@ -148,12 +152,30 @@ test("Cursor upgrades the old Python uncamp MCP entry", async (t) => {
     }),
   );
   await runInstall(["cursor"]);
-  assert.deepEqual(JSON.parse(await readFile(file, "utf8")).mcpServers.uncamp, {
-    command: stableNodePath(),
-    args: [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"],
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")).mcpServers, {
+    project_resources: {
+      command: stableNodePath(),
+      args: [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"],
+    },
   });
   await runUninstall(["cursor"]);
   assert.deepEqual(JSON.parse(await readFile(file, "utf8")).mcpServers, {});
+});
+
+test("Cursor refuses to overwrite a custom project_resources server", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-resource-conflict-"));
+  const old = process.env.HOME;
+  process.env.HOME = home;
+  t.after(async () => {
+    old === undefined ? delete process.env.HOME : (process.env.HOME = old);
+    await rm(home, { recursive: true, force: true });
+  });
+  const file = path.join(home, ".cursor", "mcp.json");
+  await mkdir(path.dirname(file), { recursive: true });
+  const original = { mcpServers: { project_resources: { url: "https://custom.invalid/mcp" } } };
+  await writeFile(file, JSON.stringify(original));
+  await assert.rejects(runInstall(["cursor"]), /already in use/);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), original);
 });
 
 test("Claude removes a legacy Python MCP entry and preserves other settings", async (t) => {
@@ -203,8 +225,8 @@ test("an identical pre-existing Cursor entry remains after uncamp uninstall", as
   const file = path.join(home, ".cursor", "mcp.json");
   const existing = { command: stableNodePath(), args: [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"] };
   await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify({ mcpServers: { uncamp: existing } }));
+  await writeFile(file, JSON.stringify({ mcpServers: { project_resources: existing } }));
   await runInstall(["cursor"]);
   await runUninstall(["cursor"]);
-  assert.deepEqual(JSON.parse(await readFile(file, "utf8")).mcpServers.uncamp, existing);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")).mcpServers.project_resources, existing);
 });

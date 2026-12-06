@@ -602,7 +602,7 @@ def _install_roundtrip(workspace: Path) -> Check:
     problems = []
     for _ in range(2):
         for host in rules:
-            result = uncamp("uncamp_setup_project", agent=host)
+            result = uncamp("enable_project_tracking", agent=host)
             if result.returncode:
                 problems.append(f"setup {host} failed: {result.stderr.strip()[-200:]}")
     for host, relative in rules.items():
@@ -612,7 +612,7 @@ def _install_roundtrip(workspace: Path) -> Check:
     for relative in (".cursor/hooks.json", ".codex/hooks.json", ".claude/settings.json", ".uncamp/hooks"):
         if (project / relative).exists():
             problems.append(f"unexpected registration or adapter: {relative}")
-    removed = uncamp("uncamp_remove_project")
+    removed = uncamp("disable_project_tracking")
     if removed.returncode:
         problems.append(f"remove failed: {removed.stderr.strip()[-300:]}")
     for relative in rules.values():
@@ -621,7 +621,7 @@ def _install_roundtrip(workspace: Path) -> Check:
             problems.append(f"remove left the rule in {relative}")
     (project / ".uncamp").mkdir(exist_ok=True)
     (project / ".uncamp" / "opt-out").write_text("", encoding="utf-8")
-    if uncamp("uncamp_setup_project", agent="cursor").returncode == 0:
+    if uncamp("enable_project_tracking", agent="cursor").returncode == 0:
         problems.append("setup ignored the project opt-out")
     if (project / ".cursor" / "rules" / "uncamp.mdc").exists():
         problems.append("opt-out installed Cursor instructions")

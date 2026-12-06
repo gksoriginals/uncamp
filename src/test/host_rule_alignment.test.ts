@@ -44,7 +44,7 @@ test("plugin manifests carry the package version and point at the shared folders
   assert.equal(cursor.rules, "./rules");
   assert.equal(cursor.mcpServers, "./mcp.json");
   for (const rel of ["plugin/.mcp.json", "plugin/mcp.json"])
-    assert.deepEqual(JSON.parse(await read(rel)).mcpServers.uncamp, {
+    assert.deepEqual(JSON.parse(await read(rel)).mcpServers.project_resources, {
       command: "npx",
       args: ["-y", `uncamp@${version}`, "mcp"],
     });
@@ -69,7 +69,10 @@ test("generated project surfaces and session-end skill retain safety boundaries"
   assert.match(canonical, /whether active or dormant/);
   const skill = await read("plugin/skills/uncamp-session-end/SKILL.md");
   for (const phrase of [
-    "Wait for the user's choices before acting on this first review",
+    "recommend the best-supported action with concise evidence in an inline Markdown table",
+    "Never use “Your choice” or leave an action unspecified",
+    "The user can accept, correct or explicitly say to leave an item as it is",
+    "Wait for the user's response before acting on first-use proposals",
     "irreversible native actions require approval naming exact identities",
     "Disk retirement still requires exact-path approval",
     "currently stopped",

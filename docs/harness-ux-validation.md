@@ -8,7 +8,7 @@ The resources skill shows status records as an inline Markdown table on explicit
 
 Tool titles carry 🏕️. Hosts supplying a progress token receive short 🏕️ progress notifications around substantive requests. These describe request progress, not a claim that a resource was handled. The agent is separately instructed to emit visible narrative milestones; that instruction can still be missed. No private thinking is exposed or controlled.
 
-`uncamp_read_memory` with `for_edit: true` preserves a current baseline revision and returns the canonical path/hash plus internal-editor guidance. Historical revisions cannot be prepared for editing. Agent saves retain current-hash/revision checks; direct file saves from a host's internal editor have that editor's concurrency semantics. There is no watcher. Status/finish responses provide temporary in-memory argument/handler-result text estimates, with explicit exclusions and `trace_total_tokens: null`.
+`read_resource_guidance` with `for_edit: true` preserves a current baseline revision and returns the canonical path/hash plus internal-editor guidance. Historical revisions cannot be prepared for editing. Agent saves retain current-hash/revision checks; direct file saves from a host's internal editor have that editor's concurrency semantics. There is no watcher. Status/finish responses provide temporary in-memory argument/handler-result text estimates, with explicit exclusions and `trace_total_tokens: null`.
 
 ## Local checks
 

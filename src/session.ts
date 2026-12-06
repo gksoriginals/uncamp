@@ -51,7 +51,7 @@ export function missingGuidance(session: Session) {
 }
 export function memoryPrompt(missing: string[]) {
   return missing.length
-    ? `Remember reusable handling before closure: for ${missing.join("; ")}, write or update the resource's note (situation, researched recommendation, conditions, how to verify) through the memory-writer skill (uncamp_write_memory with resource_ids writes and links in one call), or link a note you read with uncamp_link_memory, or give no_guidance_reason only for a genuine one-off (anything the project or its tasks create again, including images and fixtures, needs a note). Applies to every chosen action and resources left untouched.`
+    ? `Remember reusable handling before closure: for ${missing.join("; ")}, write or update the resource's note (situation, researched recommendation, conditions, how to verify) through the memory-writer skill (save_resource_guidance with resource_ids writes and links in one call), or link a note you read with link_resource_guidance, or give no_guidance_reason only for a genuine one-off (anything the project or its tasks create again, including images and fixtures, needs a note). Applies to every chosen action and resources left untouched.`
     : "Every decided resource links reusable guidance or a reason; finish with the review.";
 }
 export function sessionId(id?: string) {
@@ -220,7 +220,7 @@ export async function recordDecision(
   if (name) {
     try { note = await readMemory(root, name); }
     catch (e: any) {
-      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
+      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with save_resource_guidance first`);
       throw e;
     }
     if (disposition === "keep" && !note.markdown.includes(decision.user_confirmation!))
@@ -240,7 +240,7 @@ export async function recordDecision(
     if (decision.irreversible && decision.approved_identity !== row.location)
       throw new SchemaError("irreversible-action approval must bind to this resource's exact identity");
     if (name && !(session.memory_access ?? []).some((m) => m.name === name && m.hash === note!.hash))
-      throw new SchemaError(`read ${name} in this task (uncamp_read_memory) and verify its conditions still apply before citing it`);
+      throw new SchemaError(`read ${name} in this task (read_resource_guidance) and verify its conditions still apply before citing it`);
     const next: Decision = {
       action: redactText(decision.action.trim()),
       disposition,
@@ -275,7 +275,7 @@ export async function linkMemory(root: string, id: string, resourceId: string, l
   if (name) {
     try { hash = (await readMemory(root, name)).hash; }
     catch (e: any) {
-      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
+      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with save_resource_guidance first`);
       throw e;
     }
   }
@@ -283,7 +283,7 @@ export async function linkMemory(root: string, id: string, resourceId: string, l
     const row = resource(session, resourceId);
     if (!row.decision) throw new SchemaError("record the decision first");
     if (name && !(session.memory_access ?? []).some((m) => m.name === name && m.hash === hash))
-      throw new SchemaError(`read ${name} in this task (uncamp_read_memory) and verify its conditions still apply before citing it`);
+      throw new SchemaError(`read ${name} in this task (read_resource_guidance) and verify its conditions still apply before citing it`);
     delete row.decision.memory_name; delete row.decision.memory_hash; delete row.decision.no_guidance_reason;
     if (name) Object.assign(row.decision, { memory_name: name, memory_hash: hash });
     else row.decision.no_guidance_reason = redactText(reason!);
@@ -342,7 +342,7 @@ export async function finishSession(root: string, id: string, review?: Review, m
   for (const name of memoryNotes ?? []) {
     try { await readMemory(root, name); }
     catch (e: any) {
-      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with uncamp_write_memory first`);
+      if (e.code === "ENOENT") throw new SchemaError(`memory note ${name} does not exist; write it with save_resource_guidance first`);
       throw e;
     }
   }

@@ -56,15 +56,15 @@ def profile(note_count, history_count):
         try:
             schema = client.request('tools/list', {})
             for i in range(10):
-                call('uncamp_note_resource', name=f'Task resource {i}', location=f'native://task/{i}')
-            call('uncamp_list_memory')
-            call('uncamp_read_memory', name='sample.md')
-            history = call('uncamp_get_status', include_previous_sessions=True)
+                call('record_resource_identity', name=f'Task resource {i}', location=f'native://task/{i}')
+            call('list_resource_guidance')
+            call('read_resource_guidance', name='sample.md')
+            history = call('review_recorded_resources', include_previous_sessions=True)
             first_page_characters = samples[-1]['emitted_result_characters']
             first_page_has_more = history.get('previous_sessions', {}).get('has_more')
             discovered = sum(len(s['resources']) for s in history['previous_sessions']['sessions'])
             while history.get('previous_sessions', {}).get('has_more'):
-                history = call('uncamp_get_status', include_previous_sessions=True,
+                history = call('review_recorded_resources', include_previous_sessions=True,
                                history_cursor=history['previous_sessions']['next_cursor'])
                 discovered += sum(len(s['resources']) for s in history['previous_sessions']['sessions'])
             assert discovered == history_count*3, (discovered, history_count)

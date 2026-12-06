@@ -55,9 +55,9 @@ There is no global project index, persistent standing approval store, heuristic 
 
 ## Task flow
 
-1. Capture each persistent task-created resource's identity through `uncamp_note_resource` and continue the task. Routine decisions may remain pending.
-2. Before the final answer, reconcile task context and project leftovers with `uncamp_get_status` (`include_previous_sessions: true`), project configuration and scoped native inventories. Include earlier sessions, other agents and manual work. Note current identities, never replay history; leave unrelated resources alone.
-3. Use the whole task's context, including changed consumers and user instructions. Refresh `uncamp_list_memory`, read relevant situations, investigate gaps and record or revise decisions. Investigate earlier only when the task or safety requires it.
+1. Capture each persistent task-created resource's identity through `record_resource_identity` and continue the task. Routine decisions may remain pending.
+2. Before the final answer, reconcile task context and project leftovers with `review_recorded_resources` (`include_previous_sessions: true`), project configuration and scoped native inventories. Include earlier sessions, other agents and manual work. Note current identities, never replay history; leave unrelated resources alone.
+3. Use the whole task's context, including changed consumers and user instructions. Refresh `list_resource_guidance`, read relevant situations, investigate gaps and record or revise decisions. Investigate earlier only when the task or safety requires it.
 4. Perform researched native lifecycle actions with the agent's own tools and report the open-ended action, verification method and current evidence. uncamp records the report but does not independently perform or observe project actions. An unresolved report needs no invented decision.
 5. Finish only after resources are resolved; missing evidence or contradictory live state blocks successful closure. Save reusable findings and lasting preferences as Markdown, not routine task decisions. Closure covers noted resources, not proof of exhaustive discovery; abrupt termination can prevent reconciliation.
 
@@ -97,7 +97,7 @@ For CI-only verification, run `gh workflow run publish.yml --ref main`. Manual d
 
 ## Harness UI
 
-There is no custom frontend, MCP App, HTML resource or UI dependency. The `resources` skill requests an inline recorded-resource table through `uncamp_get_status`. The coding agent renders Markdown in its own response; ordinary coding does not automatically open or dump a table. `presentation.ts` handles temporary text counters, while the existing MCP server emits plain tool titles and opt-in 🏕️ progress notifications.
+There is no custom frontend, MCP App, HTML resource or UI dependency. The `resources` skill requests an inline recorded-resource table through `review_recorded_resources`. The coding agent renders Markdown in its own response; ordinary coding does not automatically open or dump a table. `presentation.ts` handles temporary text counters, while the existing MCP server emits plain tool titles and opt-in 🏕️ progress notifications.
 
 Presentation instructions live at `plugin/skills/uncamp/presentation.md`. Memory editing uses the harness's own internal file/artifact editor. `prepareMemoryEdit` snapshots a baseline through the existing memory lock/history paths before opening. It does not watch or intercept direct editor saves; agent writes still use the existing hash and revision checks. No external editor, permanent telemetry or token cap is added.
 

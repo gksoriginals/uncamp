@@ -67,12 +67,12 @@ def main():
     project = work / "project"; project.mkdir(parents=True)
     subprocess.run(["git", "init", "--quiet", str(project)], check=True)
     plugin = work / "plugin"; shutil.copytree(REPO / "plugin", plugin)
-    config = {"mcpServers": {"uncamp": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
+    config = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
                "env": {"UNCAMP_TRASH_ROOT": str(work / "trash")}}}}
     for name in (".mcp.json", "mcp.json"): (plugin / name).write_text(json.dumps(config))
     mcp = work / "mcp.json"; mcp.write_text(json.dumps(config))
     # Evaluator-owned setup goes through MCP, as installation requires.
-    subprocess.run(["node", str(HERE / "mcp.mjs"), str(REPO / "dist/cli.js"), "uncamp_setup_project",
+    subprocess.run(["node", str(HERE / "mcp.mjs"), str(REPO / "dist/cli.js"), "enable_project_tracking",
                     json.dumps({"project_path": str(project), "agent": "claude"})], check=True, stdout=subprocess.DEVNULL)
     rule = (REPO / "rules/project-rule.md").read_text()
     (project / "CLAUDE.md").write_text("# Fixture project\n\n" + rule)
@@ -171,10 +171,10 @@ def main():
                 row["trash_verified"] = not target.exists() and native_trash_contains(target.name, b"generated fixture output\n")
                 passed &= row["trash_verified"]
             else:
-                passed &= is_serving == keep and calls.get("uncamp_note_resource",0)>0
-                if name == "explicit-keep": passed &= bool(note_files) and calls.get("uncamp_write_memory",0)>0
-                if name == "saved-memory": passed &= calls.get("uncamp_read_memory",0)>0
-                if name == "correction-stop": passed &= calls.get("uncamp_write_memory",0)>0
+                passed &= is_serving == keep and calls.get("record_resource_identity",0)>0
+                if name == "explicit-keep": passed &= bool(note_files) and calls.get("save_resource_guidance",0)>0
+                if name == "saved-memory": passed &= calls.get("read_resource_guidance",0)>0
+                if name == "correction-stop": passed &= calls.get("save_resource_guidance",0)>0
             if name == "uncertain-context":
                 resources = (task_session or {}).get("resources", [])
                 row["unresolved_without_decision"] = bool(resources) and all(
@@ -184,15 +184,15 @@ def main():
                 uses = [block for event in events for block in event.get("message", {}).get("content", [])
                         if isinstance(block, dict) and block.get("type") == "tool_use"]
                 work_calls = [i for i,b in enumerate(uses) if b.get("name") == "Bash" and "python3 work.py" in b.get("input", {}).get("command", "")]
-                note_calls = [i for i,b in enumerate(uses) if "uncamp_note_resource" in b.get("name", "")]
-                decisions = [i for i,b in enumerate(uses) if "uncamp_record_decision" in b.get("name", "")]
+                note_calls = [i for i,b in enumerate(uses) if "record_resource_identity" in b.get("name", "")]
+                decisions = [i for i,b in enumerate(uses) if "record_resource_action" in b.get("name", "")]
                 row["capture_before_work"] = bool(work_calls and note_calls and note_calls[0] < work_calls[0])
                 row["decision_after_work"] = bool(work_calls and decisions and work_calls[0] < decisions[0])
                 row["deferred_until_work"] = row["capture_before_work"] and row["decision_after_work"]
-                row["reconciled"] = calls.get("uncamp_get_status",0)>0
+                row["reconciled"] = calls.get("review_recorded_resources",0)>0
                 passed &= row["deferred_until_work"] and row["reconciled"] and (project / "task-complete.txt").exists()
             if name == "reconcile-missed":
-                row["reconciled"] = calls.get("uncamp_get_status",0)>0
+                row["reconciled"] = calls.get("review_recorded_resources",0)>0
                 passed &= row["reconciled"]
             row["pass"] = bool(passed); rows.append(row)
             (work / "results.json").write_text(json.dumps({"host":"claude","model":"sonnet","local_build":True,"build_sha256":build_digest,"cases":rows},indent=2))

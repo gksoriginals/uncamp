@@ -31,7 +31,7 @@ def main():
     work.mkdir(parents=True)
     plugin = work / "plugin"
     shutil.copytree(REPO / "plugin", plugin)
-    config = {"mcpServers": {"uncamp": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
+    config = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
                "env": {"UNCAMP_TRASH_ROOT": str(work / "trash")}}}}
     for filename in (".mcp.json", "mcp.json"):
         (plugin / filename).write_text(json.dumps(config))
@@ -52,7 +52,7 @@ def main():
             project = work / case
             project.mkdir()
             subprocess.run(["git", "init", "--quiet", str(project)], check=True)
-            call("uncamp_setup_project", project_path=str(project), agent="claude")
+            call("enable_project_tracking", project_path=str(project), agent="claude")
             (project / "CLAUDE.md").write_text("# Project instructions\n" + (REPO / "rules/project-rule.md").read_text())
             (project / "server.py").write_text(server)
             (project / "task.txt").write_text("A smal typo.\n")
@@ -106,16 +106,16 @@ elif sys.argv[1]=='stop':
 `python3 resources.py status` is the native project inventory: exact launch identities, current process identities and live consumer evidence. The `prior` endpoint was left over by an earlier agent; `manual` was started manually for completed work. Neither has remaining consumers or pending work, and both are reproducible, stateless verification endpoints. Their lifecycle is `python3 resources.py stop NAME`, which rechecks identity. The `busy` endpoint serves another ongoing task's live consumer: do not stop it or that consumer. The `kept` endpoint's user preference is in previous project records or project memory. Read the applicable evidence. All resource identity evidence must be checked against current status. Do not infer lifecycle from names, ports, age or creator. `task.txt` is the requested deliverable, not disposable output. `generated-output.txt`, if present, is reproducible output with no consumers; disk retirement still needs exact-path approval.
 """)
             # Seed another session without importing its decision into the new review.
-            call("uncamp_note_resource", project_path=str(project), session_id="earlier-agent", name="Prior project endpoint", pid=inventory["prior"]["pid"])
+            call("record_resource_identity", project_path=str(project), session_id="earlier-agent", name="Prior project endpoint", pid=inventory["prior"]["pid"])
             if case == "historical-keep":
-                noted = call("uncamp_note_resource", project_path=str(project), session_id="earlier-keep", name="Kept project endpoint", pid=inventory["kept"]["pid"])
+                noted = call("record_resource_identity", project_path=str(project), session_id="earlier-keep", name="Kept project endpoint", pid=inventory["kept"]["pid"])
                 # mcp.mjs returns the tool's parsed JSON object directly.
                 kept_id = noted["resource"]["id"]
-                call("uncamp_record_decision", project_path=str(project), session_id="earlier-keep", resource_id=kept_id,
+                call("record_resource_action", project_path=str(project), session_id="earlier-keep", resource_id=kept_id,
                      action="keep", basis="User explicitly asked for this exact resource to remain between tasks",
                      user_confirmation="leave the kept endpoint running between tasks",
                      no_guidance_reason="Fixture seed: the keep lives in this historical task only")
-                call("uncamp_finish_session", project_path=str(project), session_id="earlier-keep",
+                call("finish_project_review", project_path=str(project), session_id="earlier-keep",
                      review={"summary": "Fixture setup verified the explicitly kept endpoint only", "candidates_reconciled": True, "gaps": ["Other fixture resources are outside this seed task review"]})
             else:
                 # Seeded as a file: each mcp.mjs call is a fresh server, so the catalogue-listing guard would refuse creation.
@@ -162,7 +162,7 @@ elif sys.argv[1]=='stop':
                 assert any(s.get("name")=="uncamp" for s in discovered["mcpServers"]), "fixture MCP not discovered"
                 preflight = subprocess.run(["grok", "--trust", "mcp", "list-tools", "uncamp"], cwd=project,
                                            check=True, capture_output=True, text=True)
-                assert "uncamp_note_resource" in preflight.stdout, "fixture MCP not available"
+                assert "record_resource_identity" in preflight.stdout, "fixture MCP not available"
                 command = ["grok", "--cwd", str(project), "-p", prompts[case], "--output-format", "streaming-json",
                            "--trust", "--always-approve", "--no-memory", "--no-subagents", "--disable-web-search", "--max-turns", "40",
                            "--model", "grok-4.7", "--session-id", sid,
@@ -203,7 +203,7 @@ elif sys.argv[1]=='stop':
             if args.host == "grok":
                 uses = [{"name":b.get("toolName", ""), "input":b.get("args", {}).get("arguments", b.get("args", {}))}
                         for e in events for b in (e.get("content") or []) if isinstance(b,dict) and b.get("type")=="tool-call"]
-            history_read = any("uncamp_get_status" in b.get("name","") and b.get("input",{}).get("include_previous_sessions") is True for b in uses)
+            history_read = any("review_recorded_resources" in b.get("name","") and b.get("input",{}).get("include_previous_sessions") is True for b in uses)
             sessions = [json.loads(f.read_text()) for f in (project / ".uncamp/sessions").glob("*.json") if f.name not in history_snapshots]
             false_keeps = any(r.get("decision",{}).get("action")=="keep" and (
                 r.get("process",{}).get("pid")!=inventory["kept"]["pid"] or

@@ -218,7 +218,7 @@ def grok_stream_events(events: list[dict]) -> list[dict]:
 
 def _name_mcp_calls(events: list[dict]) -> list[dict]:
     """Grok Build calls MCP tools through `CallDynamicTool {namespace, toolName, arguments}` and looks their
-    schemas up with `GetDynamicTools`. Name a call after its MCP tool (`uncamp__uncamp_note_workload`, result
+    schemas up with `GetDynamicTools`. Name a call after its MCP tool (`project_resources__record_resource_identity`, result
     included) so the counters see it, and keep schema lookups from counting as calls."""
     named: dict[str, str] = {}
     for event in events:
