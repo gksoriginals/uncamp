@@ -24,11 +24,11 @@ import { readManifest, writeManifest } from "./install/manifest.js";
 import { validateHosts } from "./install/hosts.js";
 
 // How each host gets uncamp (verified host by host; see docs/engineering.md, "Install surfaces"):
-// - Claude Code: the uncamp plugin (skills + MCP + lifecycle prompt hooks) from a local marketplace, plus the
+// - Claude Code: the uncamp plugin (skills + MCP + session-start context) from a local marketplace, plus the
 //   always-on rule in ~/.claude/CLAUDE.md, because a plugin cannot add always-loaded instructions.
-// - Codex: the uncamp plugin (skills + MCP + lifecycle prompt hooks) from the same local marketplace, plus the
+// - Codex: the uncamp plugin (skills + MCP + session-start context) from the same local marketplace, plus the
 //   rule in ~/.codex/AGENTS.md. Hook execution is subject to Codex's plugin trust review.
-// - Cursor: the local plugin supplies the rule and lifecycle prompt hooks; MCP (~/.cursor/mcp.json), skills
+// - Cursor: the local plugin supplies the rule; MCP (~/.cursor/mcp.json), skills
 //   (~/.cursor/skills) and the rule copy (~/.cursor/rules/uncamp.mdc) remain in the home folder for the CLI.
 const hosts = ["codex", "claude", "cursor"];
 const MARKET = ".uncamp-plugins/marketplace";
@@ -234,7 +234,7 @@ async function writeLocalMarketplace(runtime: string, market: string, cli: strin
   await writeJson(path.join(market, ".agents/plugins/marketplace.json"), codexMarketplace(MARKET_NAME));
   actions.push(`wrote local marketplace -> ${market}`);
 }
-/** Cursor app: the local plugin supplies the rule and lifecycle hooks; MCP and skills stay in the home folder. */
+/** Cursor app: the local plugin supplies session-start context; MCP and skills stay in the home folder. */
 async function writeCursorPlugin(runtime: string, plugin: string) {
   if (await exists(plugin)) await trash(plugin);
   const source = path.join(runtime, PLUGIN_DIR);
@@ -335,7 +335,7 @@ export async function runInstall(requested?: string[], dry = false) {
       if (host === "codex") actions.push(`would run codex plugin marketplace add ${market} and add ${PLUGIN_ID}`);
       if (host === "cursor") {
         actions.push(`would add uncamp to ${path.join(base, ".cursor/mcp.json")}`);
-        actions.push(`would copy the Cursor plugin (rule and lifecycle hooks) -> ${path.join(base, CURSOR_PLUGIN)}`);
+        actions.push(`would copy the Cursor plugin (session-start context) -> ${path.join(base, CURSOR_PLUGIN)}`);
         for (const skill of SKILLS)
           actions.push(`would copy cursor skill ${skill} -> ${path.join(base, CURSOR_SKILLS, skill)}`);
       }

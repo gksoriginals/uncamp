@@ -18,7 +18,7 @@ npx uncamp uninstall                    # keeps project records
 npx uncamp install --dry-run
 ```
 
-Install sets up the uncamp plugin (skills, MCP server and lifecycle prompt hooks) for Claude Code and Codex, the local plugin hooks plus skills, MCP registration and rule for Cursor, and the one-line agent rule for every host (see [Install surfaces](engineering.md#install-surfaces)), copies the shared runtime to `~/.uncamp/runtime`, backs up host configs it edits, and moves only installer-owned replaced files to the Trash. Stop hooks prompt the agent to finish review and never perform project lifecycle actions. There is no app. Project setup happens inside the agent through the `uncamp` skill.
+Install sets up the uncamp plugin (skills, MCP server and session-start context) for Claude Code and Codex, the local plugin session-start context plus skills, MCP registration and rule for Cursor, and the one-line agent rule for every host (see [Install surfaces](engineering.md#install-surfaces)), copies the shared runtime to `~/.uncamp/runtime`, backs up host configs it edits, and moves only installer-owned replaced files to the Trash. The rule and session-end skill ask the agent to infer when the user's objective is complete and run review once before its final answer. No Stop hook runs after each response. There is no app. Project setup happens inside the agent through the `uncamp` skill.
 
 ## Rules for skill text
 

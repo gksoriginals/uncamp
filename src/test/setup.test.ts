@@ -16,7 +16,7 @@ test("dry run leaves the home unchanged and rejects removed hosts", async (t) =>
   const before = await import("node:fs/promises").then(({ readdir }) => readdir(home));
   const preview = await runInstall(["cursor"], true);
   assert.ok(preview.some((action) => action.includes("would install cursor")));
-  assert.ok(preview.some((action) => action.includes("rule and lifecycle hooks")));
+  assert.ok(preview.some((action) => action.includes("session-start context")));
   assert.deepEqual(await import("node:fs/promises").then(({ readdir }) => readdir(home)), before);
   await assert.rejects(runInstall(["gemini"]), /unsupported host/);
 });

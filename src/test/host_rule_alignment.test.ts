@@ -64,7 +64,7 @@ test("managed rule normalization collapses duplicates and preserves surrounding 
 
 test("generated project surfaces and session-end skill retain safety boundaries", async () => {
   const canonical = (await read("rules/project-rule.md")).trim();
-  assert.match(canonical, /before your final answer/);
+  assert.match(canonical, /before the final answer/i);
   assert.match(canonical, /uncamp-session-end/);
   assert.match(canonical, /whether active or dormant/);
   const skill = await read("plugin/skills/uncamp-session-end/SKILL.md");

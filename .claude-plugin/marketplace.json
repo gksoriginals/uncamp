@@ -11,7 +11,7 @@
       "name": "uncamp",
       "source": "./plugin",
       "description": "Project resource review and cleanup for coding agents.",
-      "version": "0.10.3",
+      "version": "0.10.4",
       "category": "productivity"
     }
   ]

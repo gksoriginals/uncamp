@@ -8,7 +8,7 @@ Helps coding agents take the right action on project resources once they are no 
 
 <!-- demo: add a short GIF of an agent starting a preview, then stopping it when the task ends -->
 
-A plugin for [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) and [Cursor](https://cursor.com). Lightweight lifecycle hooks can prompt the agent to finish its review; the agent still researches resources and decides what to do using project evidence and editable per-project records.
+A plugin for [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) and [Cursor](https://cursor.com). Session-start context supplies the host conversation ID; the agent judges when the user's objective is complete and runs the review once before its final answer.
 
 [Install](#install) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Memory](#memory) · [Safety](#safety) · [Opt out](#opt-out-of-a-host) · [Uninstall](#uninstall) · [Development](#development)
 
@@ -30,11 +30,11 @@ npx uncamp install --dry-run
 
 Run `npx uncamp --help`, or `npx uncamp <command> --help`, for every option. Unknown commands and flags are rejected before anything runs.
 
-Install copies the runtime to `~/.uncamp/runtime`, installs the uncamp plugin (skills, MCP server and lifecycle prompt hooks) in Claude Code and Codex, registers the local plugin hooks plus MCP server and skills for Cursor, adds a one-line rule to each host's instructions file, and backs up every host config file it edits (`*.uncamp-backup-<time>`).
+Install copies the runtime to `~/.uncamp/runtime`, installs the uncamp plugin (skills, MCP server and session-start context) in Claude Code and Codex, registers the local plugin session-start context plus MCP server and skills for Cursor, adds a one-line rule to each host's instructions file, and backs up every host config file it edits (`*.uncamp-backup-<time>`).
 
 ### From the plugin marketplace
 
-The repo is also a plugin marketplace for Claude Code and Codex. This gives you the skills, MCP server (run with `npx`) and lifecycle prompt hooks, but not the always-on rule, so `npx uncamp install` is the recommended path:
+The repo is also a plugin marketplace for Claude Code and Codex. This gives you the skills, MCP server (run with `npx`) and session-start context, but not the always-on rule, so `npx uncamp install` is the recommended path:
 
 ```sh
 claude plugin marketplace add gksoriginals/uncamp && claude plugin install uncamp@uncamp
@@ -58,11 +58,11 @@ codex plugin marketplace add gksoriginals/uncamp && codex plugin add uncamp@unca
 ## How uncamp is different
 
 - **More than a cleanup script.** uncamp doesn’t blindly wipe caches or kill processes on a timer. When a resource is out of use, the agent picks the action your project actually calls for (stopping a finished server, moving an approved build directory to Trash, restoring a config change, or leaving a shared database alone) so your machine stays tidy without breaking active work.
-- **Agent judgment over hardcoded rules.** uncamp reads project configuration, live consumers, and plain Markdown guidance. Its lifecycle hooks only prompt the agent to finish a review; they do not classify or operate on resources.
+- **Agent judgment over hardcoded rules.** uncamp reads project configuration, live consumers, and plain Markdown guidance. The agent uses conversation context to identify task completion; no per-response Stop hook repeats a review prompt or acts on resources.
 
 ## How it works
 
-uncamp is only a plugin: skills, a one-line agent rule, lifecycle prompt hooks, and a small MCP server, shown through the coding agent's own interface. There is no background process or separate app. Hooks may not run on interrupts or abrupt exits, and missing transcript data limits their reminder.
+uncamp is only a plugin: skills, a one-line agent rule, session-start context, and a small MCP server, shown through the coding agent's own interface. There is no background process or separate app. Task-end review relies on the agent following its instructions; an abrupt exit can bypass it.
 
 - **The agent decides.** During work, the agent records resource identities and continues your task. Before its final answer, it reviews task resources and older project leftovers from previous sessions, other agents or manual work using project configuration, scoped native inventories, historical hints and current context, reads relevant memory, investigates gaps, then decides, acts and verifies. Routine cleanup waits until task end; changing consumers or user instructions can change the decision.
 - **Memory carries the decision forward.** The agent saves lasting preferences and reusable procedures as plain Markdown; routine task decisions stay in the session. Next time it reads relevant notes and checks whether they still apply.
