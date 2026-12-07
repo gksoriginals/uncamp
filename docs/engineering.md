@@ -93,7 +93,7 @@ The workflow must already exist on GitHub. npm requires an authenticated package
 2. Publish a GitHub release tagged `v<version>` targeting that commit on `main`. The workflow runs the release checks and publishes automatically. Creating a draft does nothing.
 3. Check the workflow and `npm view uncamp version`. npm versions are immutable; a repeated publish of an existing version fails rather than replacing it.
 
-For CI-only verification, run `gh workflow run publish.yml --ref main`. Manual dispatch **always uses `npm publish --dry-run`** and cannot publish a version. It checks packaging/workflow execution, not the real npm OIDC authorization exchange. Do not describe a dry run as a successful publication.
+For CI-only verification, run `gh workflow run publish.yml --ref main` with the default `publish: false`; manual dispatch uses `npm publish --dry-run`. To recover a missed release event, explicitly set `publish: true` and provide the exact release tag. The workflow checks GitHub for that existing release and requires it to be published, stable, and tagged exactly for the package version; its tagged commit must also be reachable from `main`. Both paths run the same validation jobs and publish from the same tarball using npm trusted publishing. Do not describe a dry run as a successful publication.
 
 ## Harness UI
 

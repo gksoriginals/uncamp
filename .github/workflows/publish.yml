@@ -4,6 +4,16 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm after validating the existing stable GitHub release
+        type: boolean
+        required: true
+        default: false
+      release_tag:
+        description: Exact release tag to validate (for example v0.10.5)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -34,12 +44,18 @@ jobs:
       - name: Check release identity
         id: release
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
           RELEASE_DRAFT: ${{ github.event.release.draft }}
+          RELEASE_PUBLISH: ${{ inputs.publish }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           node scripts/check-release.mjs
           git merge-base --is-ancestor HEAD origin/main
+          if [ "$RELEASE_PUBLISH" = "true" ]; then
+            git merge-base --is-ancestor "$(git rev-parse "${RELEASE_TAG}^{commit}")" origin/main
+          fi
       - run: npm ci
       - run: npm run check:sync
       - name: Build the publishable tarball
