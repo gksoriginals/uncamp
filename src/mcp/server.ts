@@ -204,7 +204,7 @@ export function createServer() {
   });
   tool(
     "link_historical_reassessment",
-    "Link a newly recorded current-task resource to the closed historical resource it reassesses; the historical receipt stays immutable and this link grants no action approval",
+    "Link a newly recorded current-task resource to the earlier task resource it reassesses, including an interrupted task; the earlier receipt stays immutable and this link grants no action approval",
     { ...resource, historical_session_id: z.string(), historical_resource_id: z.string() },
     async (a) => linkHistoricalReassessment(await configuredProject(a.project_path), taskId(a), a.resource_id, a.historical_session_id, a.historical_resource_id),
   );

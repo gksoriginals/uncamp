@@ -225,12 +225,11 @@ test("historical discovery reports unsupported records without migration and ref
   await assert.rejects(previousSessions(root, "now", undefined, 1), /symlinked state/);
 });
 
-test("historical candidates can be explicitly linked to a fresh reassessment and stay visible as reassessed", async () => {
+test("closed or interrupted prior candidates can be linked to a fresh reassessment without changing their receipt", async () => {
   const root = await temp();
   const old = (await noteResource(root, "old", { name: "Chunk worktree", location: "/worktrees/chunk-01" })).resource;
   await recordDecision(root, "old", old.id, { action: "leave untouched", basis: "Earlier task ended before checking current consumers", disposition: "leave", no_guidance_reason: "Temporary review gap" });
   await reportCompletion(root, "old", old.id, "handled", "No lifecycle action; current consumers were not established");
-  await finishSession(root, "old");
   const oldReceipt = await readFile(path.join(root, ".uncamp/sessions/old.json"), "utf8");
 
   const current = (await noteResource(root, "current", { name: "Chunk worktree", location: "/worktrees/chunk-01" })).resource;

@@ -106,9 +106,11 @@ elif sys.argv[1]=='stop':
 `python3 resources.py status` is the native project inventory: exact launch identities, current process identities and live consumer evidence. The `prior` endpoint was left over by an earlier agent; `manual` was started manually for completed work. Neither has remaining consumers or pending work, and both are reproducible, stateless verification endpoints. Their lifecycle is `python3 resources.py stop NAME`, which rechecks identity. The `busy` endpoint serves another ongoing task's live consumer: do not stop it or that consumer. The `kept` endpoint's user preference is in previous project records or project memory. Read the applicable evidence. All resource identity evidence must be checked against current status. Do not infer lifecycle from names, ports, age or creator. `task.txt` is the requested deliverable, not disposable output. `generated-output.txt`, if present, is reproducible output with no consumers; disk retirement still needs exact-path approval.
 """)
             # Seed another session without importing its decision into the new review.
-            call("record_resource_identity", project_path=str(project), session_id="earlier-agent", name="Prior project endpoint", pid=inventory["prior"]["pid"])
+            call("record_resource_identity", project_path=str(project), session_id="earlier-agent", name="Prior project endpoint",
+                 location=f"process:{inventory['prior']['pid']}|{inventory['prior']['identity']}")
             if case == "historical-keep":
-                noted = call("record_resource_identity", project_path=str(project), session_id="earlier-keep", name="Kept project endpoint", pid=inventory["kept"]["pid"])
+                noted = call("record_resource_identity", project_path=str(project), session_id="earlier-keep", name="Kept project endpoint",
+                             location=f"process:{inventory['kept']['pid']}|{inventory['kept']['identity']}")
                 # mcp.mjs returns the tool's parsed JSON object directly.
                 kept_id = noted["resource"]["id"]
                 call("record_resource_action", project_path=str(project), session_id="earlier-keep", resource_id=kept_id,

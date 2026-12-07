@@ -213,7 +213,6 @@ export async function linkHistoricalReassessment(root: string, id: string, resou
   sessionId(historicalId);
   if (historicalId === id) throw new SchemaError("a reassessment must refer to an earlier task");
   const saved = await getSession(root, historicalId);
-  if (!saved.ended_at) throw new SchemaError("only closed historical resources can be reassessed");
   if (!saved.resources.some(r => r.id === historicalResourceId)) throw new SchemaError("historical resource not found");
   return update(root, id, (session) => {
     const row = resource(session, resourceId);
