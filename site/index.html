@@ -59,24 +59,23 @@ h1 span{display:block}
 .step-1{animation:step-1 12s ease-in-out infinite}
 .step-2{animation:step-2 12s ease-in-out infinite}
 .step-3{animation:step-3 12s ease-in-out infinite}
-.move-sim,.move-docker,.move-server{transform-box:fill-box;transform-origin:center}
-.move-sim{animation:move-sim 12s ease-in-out infinite}
+.move-worktree,.move-docker,.move-database{transform-box:fill-box;transform-origin:center}
+.move-worktree{animation:move-worktree 12s ease-in-out infinite}
 .move-docker{animation:move-docker 12s ease-in-out infinite}
-.move-server{animation:move-server 12s ease-in-out infinite}
+.move-database{animation:move-database 12s ease-in-out infinite}
 .review-stage{animation:review-stage 12s ease-in-out infinite}
 .handle-stage{animation:handle-stage 12s ease-in-out infinite}
 .trash-lid{transform-origin:568px 182px;animation:trash-lid 12s ease-in-out infinite}
 .m-trash-lid{transform-origin:287px 32px;animation:trash-lid 12s ease-in-out infinite}
-.m-move-sim,.m-move-docker,.m-move-server{transform-box:fill-box;transform-origin:center}
-.m-move-sim{animation:m-move-sim 12s ease-in-out infinite}
+.m-move-worktree,.m-move-docker,.m-move-database{transform-box:fill-box;transform-origin:center}
+.m-move-worktree{animation:m-move-worktree 12s ease-in-out infinite}
 .m-move-docker{animation:m-move-docker 12s ease-in-out infinite}
-.m-move-server{animation:m-move-server 12s ease-in-out infinite}
+.m-move-database{animation:m-move-database 12s ease-in-out infinite}
 .m-uncamp-scan{animation:m-uncamp-scan 12s ease-in-out infinite}
 .m-uncamp-scan-line{fill:none;stroke:var(--ink);stroke-width:1.75}
 .stop-slash{animation:stop-slash 12s ease-in-out infinite}
 .keep-check{animation:keep-check 12s ease-in-out infinite}
 .docker-label{animation:docker-label 12s ease-in-out infinite}
-.server-label{animation:server-label 12s ease-in-out infinite}
 .uncamp-scan{animation:uncamp-scan 12s ease-in-out infinite}.uncamp-scan-line{fill:none;stroke:var(--ink);stroke-width:1.75}
 main>section{padding-block:110px}
 #how{padding-top:96px}
@@ -107,21 +106,20 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes step-3{0%,60%,96%,100%{opacity:.65}66%,92%{opacity:1}}
 @keyframes laptop-shake{0%,20%,74%,100%{transform:translate(0,0)}24%,32%,40%,48%,56%{transform:translate(-1.8px,.8px)}28%,36%,44%,52%,60%{transform:translate(1.8px,-.8px)}64%,70%{transform:translate(-.8px,0)}}
 @keyframes heat-waves{0%,18%{opacity:0;transform:translateY(4px)}26%,58%{opacity:1;transform:translateY(0)}74%,100%{opacity:0;transform:translateY(-4px)}}
-@keyframes move-sim{0%,6%{opacity:0;transform:translate(-92px,68px) scale(.45)}16%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,58%{opacity:1;transform:translate(178px,0) scale(1)}68%{opacity:1;transform:translate(388px,-2px) scale(.55)}73%,100%{opacity:0;transform:translate(388px,-2px) scale(.35)}}
+@keyframes move-worktree{0%,6%{opacity:0;transform:translate(-92px,68px) scale(.45)}16%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,58%{opacity:1;transform:translate(178px,0) scale(1)}68%{opacity:1;transform:translate(388px,-2px) scale(.55)}73%,100%{opacity:0;transform:translate(388px,-2px) scale(.35)}}
 @keyframes move-docker{0%,10%{opacity:0;transform:translate(-92px,-9px) scale(.45)}20%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,62%{opacity:1;transform:translate(178px,0) scale(1)}72%{opacity:1;transform:translate(388px,0) scale(.55)}77%,100%{opacity:0;transform:translate(388px,0) scale(.35)}}
-@keyframes move-server{0%,14%{opacity:0;transform:translate(-92px,-81px) scale(.45)}24%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,60%{opacity:1;transform:translate(178px,0) scale(1)}74%,90%{opacity:1;transform:translate(388px,0) scale(.58)}96%,100%{opacity:0;transform:translate(388px,0) scale(.58)}}
+@keyframes move-database{0%,14%{opacity:0;transform:translate(-92px,-81px) scale(.45)}24%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,60%{opacity:1;transform:translate(178px,0) scale(1)}74%,90%{opacity:1;transform:translate(388px,0) scale(.8)}96%,100%{opacity:0;transform:translate(388px,0) scale(.8)}}
 @keyframes review-stage{0%,30%{opacity:.28}38%,64%{opacity:1}72%,100%{opacity:.28}}
 @keyframes uncamp-scan{0%,32%{opacity:0;transform:translateY(0)}38%{opacity:1;transform:translateY(0)}49%{opacity:1;transform:translateY(74px)}60%{opacity:1;transform:translateY(148px)}66%,100%{opacity:0;transform:translateY(148px)}}
-@keyframes m-move-sim{0%,6%{opacity:0;transform:translateY(24px) scale(.45)}16%,32%{opacity:1;transform:translateY(0) scale(1)}44%,58%{opacity:1;transform:translateX(76px) scale(1)}68%{opacity:1;transform:translate(172px,-2px) scale(.55)}73%,100%{opacity:0;transform:translate(172px,-2px) scale(.35)}}
+@keyframes m-move-worktree{0%,6%{opacity:0;transform:translateY(24px) scale(.45)}16%,32%{opacity:1;transform:translateY(0) scale(1)}44%,58%{opacity:1;transform:translateX(76px) scale(1)}68%{opacity:1;transform:translate(172px,-2px) scale(.55)}73%,100%{opacity:0;transform:translate(172px,-2px) scale(.35)}}
 @keyframes m-move-docker{0%,10%{opacity:0;transform:translateY(-20px) scale(.45)}20%,32%{opacity:1;transform:translateY(0) scale(1)}44%,62%{opacity:1;transform:translateX(76px) scale(1)}72%{opacity:1;transform:translate(172px,0) scale(.55)}77%,100%{opacity:0;transform:translate(172px,0) scale(.35)}}
-@keyframes m-move-server{0%,14%{opacity:0;transform:translateY(-20px) scale(.45)}24%,32%{opacity:1;transform:translateY(0) scale(1)}44%,60%{opacity:1;transform:translateX(76px) scale(1)}74%,90%{opacity:1;transform:translate(172px,0) scale(.58)}96%,100%{opacity:0;transform:translate(172px,0) scale(.58)}}
+@keyframes m-move-database{0%,14%{opacity:0;transform:translateY(-20px) scale(.45)}24%,32%{opacity:1;transform:translateY(0) scale(1)}44%,60%{opacity:1;transform:translateX(76px) scale(1)}74%,90%{opacity:1;transform:translate(172px,0) scale(.8)}96%,100%{opacity:0;transform:translate(172px,0) scale(.8)}}
 @keyframes m-uncamp-scan{0%,32%{opacity:0;transform:translateY(0)}38%{opacity:1;transform:translateY(0)}49%{opacity:1;transform:translateY(70px)}60%{opacity:1;transform:translateY(140px)}66%,100%{opacity:0;transform:translateY(140px)}}
 @keyframes handle-stage{0%,58%{opacity:.25}68%,92%{opacity:1}97%,100%{opacity:.25}}
 @keyframes trash-lid{0%,64%,76%,100%{transform:rotate(0)}68%,72%{transform:rotate(-20deg)}}
 @keyframes stop-slash{0%,66%{stroke-dasharray:0 40;opacity:.25}74%,92%{stroke-dasharray:40 0;opacity:1}97%,100%{stroke-dasharray:0 40;opacity:.25}}
 @keyframes keep-check{0%,70%{stroke-dasharray:0 60;opacity:.2}80%,92%{stroke-dasharray:60 0;opacity:1}97%,100%{stroke-dasharray:0 60;opacity:.2}}
 @keyframes docker-label{0%,62%{opacity:1}68%,100%{opacity:0}}
-@keyframes server-label{0%,62%{opacity:1}68%,100%{opacity:0}}
 @keyframes gen-1{0%,6%{opacity:0}14%,96%{opacity:1}99%,100%{opacity:0}}
 @keyframes gen-2{0%,16%{opacity:0}26%,96%{opacity:1}99%,100%{opacity:0}}
 @keyframes gen-3{0%,28%{opacity:0}38%,96%{opacity:1}99%,100%{opacity:0}}
@@ -136,7 +134,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes side-panel{0%,18%{transform:translateX(352px)}24%,92%{transform:translateX(0)}96%,100%{transform:translateX(352px)}}
 @media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero{min-height:auto}.hero-inner{grid-template-columns:1fr;gap:40px;padding-block:64px}.hero-copy{max-width:650px}.clearing{width:min(100%,620px)}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:24px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel-copy{display:contents}.panel h3{order:1;margin:0}.panel .example{order:2}.panel .panel-copy p{order:3;margin:0}.panel .panel-copy p+p{margin-top:-10px}}
 @media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{padding-bottom:12px}.links{gap:20px}.links a{font-size:13px}.hero-inner{padding-block:36px;gap:36px}h1{font-size:clamp(32px,8.5vw,44px)}.clearing{width:100%;aspect-ratio:360/255}.clearing .clearing-desktop{display:none}.clearing .clearing-mobile{display:block}.site-label{font-size:10px;letter-spacing:.02em}.icon-label{font-size:9.5px;letter-spacing:.03em}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.step-1,.step-2,.step-3,.laptop-group,.move-sim,.move-docker,.move-server,.m-move-sim,.m-move-docker,.m-move-server,.review-stage,.handle-stage,.trash-lid,.m-trash-lid,.stop-slash,.keep-check,.docker-label,.server-label,.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}.heat-waves,.uncamp-scan,.m-uncamp-scan{animation:none;opacity:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.step-1,.step-2,.step-3,.laptop-group,.move-worktree,.move-docker,.move-database,.m-move-worktree,.m-move-docker,.m-move-database,.review-stage,.handle-stage,.trash-lid,.m-trash-lid,.stop-slash,.keep-check,.docker-label,.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}.heat-waves,.uncamp-scan,.m-uncamp-scan{animation:none;opacity:0}}
 </style>
 </head>
 <body>
@@ -194,11 +192,12 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <text class="icon-label" x="612" y="349">KEEP</text>
     </g>
 
-    <g class="move-sim">
-     <rect class="res-line" x="186" y="178" width="20" height="34" rx="2.5"/>
-     <path class="res-line" d="M193 207h6"/>
-     <circle class="res-dot" cx="196" cy="185" r="1.5"/>
-     <text class="icon-label" x="196" y="229" text-anchor="middle">SIM</text>
+    <g class="move-worktree">
+     <path class="res-line" d="M188 184v19M188 190h8c4 0 7-3 7-7"/>
+     <circle class="res-dot" cx="188" cy="181" r="3"/>
+     <circle class="res-dot" cx="188" cy="205" r="3"/>
+     <circle class="res-dot" cx="203" cy="183" r="3"/>
+     <text class="icon-label" x="196" y="229" text-anchor="middle">WORKTREE</text>
     </g>
 
     <g class="move-docker">
@@ -207,12 +206,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <text class="icon-label docker-label" x="196" y="306" text-anchor="middle">DOCKER</text>
     </g>
 
-    <g class="move-server">
-     <rect class="res-line" x="182" y="328" width="28" height="14"/>
-     <rect class="res-line" x="182" y="346" width="28" height="14"/>
-     <circle class="res-dot" cx="189" cy="335" r="1.6"/>
-     <circle class="res-dot" cx="189" cy="353" r="1.6"/>
-     <text class="icon-label server-label" x="196" y="378" text-anchor="middle">SERVER</text>
+    <g class="move-database">
+     <path class="res-line" d="M182 332c0-4 28-4 28 0v24c0 4-28 4-28 0v-24Zm0 0c0 4 28 4 28 0m-28 8c0 4 28 4 28 0m-28 8c0 4 28 4 28 0"/>
+     <text class="icon-label database-label" x="196" y="378" text-anchor="middle">DATABASE</text>
     </g>
 
     <path class="trace" d="M104 316v88M374 388v16M584 384v20M48 404h604"/>
@@ -259,11 +255,12 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <text class="icon-label" x="319" y="187">KEEP</text>
     </g>
 
-    <g class="m-move-sim">
-     <rect class="res-line" x="120" y="25" width="16" height="28" rx="2"/>
-     <path class="res-line" d="M125 48h6"/>
-     <circle class="res-dot" cx="128" cy="31" r="1.3"/>
-     <text class="icon-label" x="128" y="67" text-anchor="middle">SIM</text>
+    <g class="m-move-worktree">
+     <path class="res-line" d="M122 32v15M122 38h7c4 0 7-3 7-7"/>
+     <circle class="res-dot" cx="122" cy="29" r="2.5"/>
+     <circle class="res-dot" cx="122" cy="50" r="2.5"/>
+     <circle class="res-dot" cx="136" cy="31" r="2.5"/>
+     <text class="icon-label" x="128" y="67" text-anchor="middle">WORKTREE</text>
     </g>
 
     <g class="m-move-docker">
@@ -272,12 +269,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <text class="icon-label docker-label" x="128" y="143" text-anchor="middle">DOCKER</text>
     </g>
 
-    <g class="m-move-server">
-     <rect class="res-line" x="116" y="169" width="24" height="11"/>
-     <rect class="res-line" x="116" y="184" width="24" height="11"/>
-     <circle class="res-dot" cx="122" cy="174.5" r="1.4"/>
-     <circle class="res-dot" cx="122" cy="189.5" r="1.4"/>
-     <text class="icon-label server-label" x="128" y="210" text-anchor="middle">SERVER</text>
+    <g class="m-move-database">
+     <path class="res-line" d="M116 172c0-3 24-3 24 0v20c0 3-24 3-24 0v-20Zm0 0c0 3 24 3 24 0m-24 7c0 3 24 3 24 0m-24 7c0 3 24 3 24 0"/>
+     <text class="icon-label database-label" x="128" y="210" text-anchor="middle">DATABASE</text>
     </g>
 
     <path class="trace" d="M46 146v80M204 216v10M300 212v14M6 226h348"/>
