@@ -54,7 +54,6 @@ h1 span{display:block}
 .trace{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 7}
 .site-label{fill:var(--ink);font:600 12px var(--sans);letter-spacing:.04em}
 .icon-label{fill:var(--muted);font:600 10px var(--sans);letter-spacing:.06em}
-.laptop-group{transform-box:fill-box;transform-origin:center;animation:laptop-shake 12s ease-in-out infinite}
 .heat-waves{fill:none;stroke:var(--muted);stroke-width:1.75;stroke-linecap:round;animation:heat-waves 12s ease-in-out infinite}
 .step-1{animation:step-1 12s ease-in-out infinite}
 .step-2{animation:step-2 12s ease-in-out infinite}
@@ -104,7 +103,6 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes step-1{0%,34%,96%,100%{opacity:1}38%,92%{opacity:.65}}
 @keyframes step-2{0%,30%,66%,100%{opacity:.65}36%,62%{opacity:1}}
 @keyframes step-3{0%,60%,96%,100%{opacity:.65}66%,92%{opacity:1}}
-@keyframes laptop-shake{0%,20%,74%,100%{transform:translate(0,0)}24%,32%,40%,48%,56%{transform:translate(-1.8px,.8px)}28%,36%,44%,52%,60%{transform:translate(1.8px,-.8px)}64%,70%{transform:translate(-.8px,0)}}
 @keyframes heat-waves{0%,18%{opacity:0;transform:translateY(4px)}26%,58%{opacity:1;transform:translateY(0)}74%,100%{opacity:0;transform:translateY(-4px)}}
 @keyframes move-worktree{0%,6%{opacity:0;transform:translate(-92px,68px) scale(.45)}16%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,58%{opacity:1;transform:translate(178px,0) scale(1)}68%{opacity:1;transform:translate(388px,-2px) scale(.55)}73%,100%{opacity:0;transform:translate(388px,-2px) scale(.35)}}
 @keyframes move-docker{0%,10%{opacity:0;transform:translate(-92px,-9px) scale(.45)}20%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,62%{opacity:1;transform:translate(178px,0) scale(1)}72%{opacity:1;transform:translate(388px,0) scale(.55)}77%,100%{opacity:0;transform:translate(388px,0) scale(.35)}}
@@ -134,7 +132,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes side-panel{0%,18%{transform:translateX(352px)}24%,92%{transform:translateX(0)}96%,100%{transform:translateX(352px)}}
 @media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero{min-height:auto}.hero-inner{grid-template-columns:1fr;gap:40px;padding-block:64px}.hero-copy{max-width:650px}.clearing{width:min(100%,620px)}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:24px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel-copy{display:contents}.panel h3{order:1;margin:0}.panel .example{order:2}.panel .panel-copy p{order:3;margin:0}.panel .panel-copy p+p{margin-top:-10px}}
 @media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{padding-bottom:12px}.links{gap:20px}.links a{font-size:13px}.hero-inner{padding-block:36px;gap:36px}h1{font-size:clamp(32px,8.5vw,44px)}.clearing{width:100%;aspect-ratio:360/255}.clearing .clearing-desktop{display:none}.clearing .clearing-mobile{display:block}.site-label{font-size:10px;letter-spacing:.02em}.icon-label{font-size:9.5px;letter-spacing:.03em}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.step-1,.step-2,.step-3,.laptop-group,.move-worktree,.move-docker,.move-database,.m-move-worktree,.m-move-docker,.m-move-database,.review-stage,.handle-stage,.trash-lid,.m-trash-lid,.stop-slash,.keep-check,.docker-label,.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}.heat-waves,.uncamp-scan,.m-uncamp-scan{animation:none;opacity:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.step-1,.step-2,.step-3,.move-worktree,.move-docker,.move-database,.m-move-worktree,.m-move-docker,.m-move-database,.review-stage,.handle-stage,.trash-lid,.m-trash-lid,.stop-slash,.keep-check,.docker-label,.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}.heat-waves,.uncamp-scan,.m-uncamp-scan{animation:none;opacity:0}}
 </style>
 </head>
 <body>
