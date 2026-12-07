@@ -31,27 +31,25 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset
 .links a,.repository{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
 .repository{font:13px/1 var(--sans);text-transform:uppercase;letter-spacing:.06em}
 .hero{min-height:calc(100vh - 82px);display:grid;align-items:center}
-.hero-inner{display:grid;grid-template-columns:minmax(0,.88fr) minmax(500px,1.12fr);gap:7vw;align-items:center;padding-block:72px}
+.hero-inner{display:grid;grid-template-columns:minmax(0,.88fr) minmax(500px,1.12fr);gap:7vw;align-items:end;padding-block:72px}
 .hero-copy{max-width:580px}
-h1{margin:0;font:600 clamp(34px,4.05vw,52px)/1.1 var(--sans);letter-spacing:-.02em;text-wrap:balance}
-h1 span{display:block;color:var(--accent)}
-.intro{max-width:560px;margin:30px 0 28px;font-size:18px;line-height:1.55;letter-spacing:-.015em}
+h1{margin:0;font:600 clamp(26px,3.1vw,40px)/1.12 var(--sans);letter-spacing:-.02em;text-wrap:balance}
+h1 span{display:block}
+.hero-install{margin-top:28px}
 .command{display:flex;align-items:center;width:fit-content;max-width:100%;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink)}
 .command code{min-width:0;padding:14px 20px 14px 0;white-space:nowrap;overflow-x:auto;background:transparent;color:var(--accent);font:15px/1.4 var(--mono)}
 .prompt{color:var(--accent);margin-right:12px;user-select:none}
 .copy{display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-left:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
 .copy:hover{background:var(--ink);color:var(--canvas-light)}
 .requirements{max-width:44ch;margin:13px 0 0;color:var(--muted);font:13px/1.5 var(--sans);letter-spacing:.01em;overflow-wrap:anywhere}
-.clearing{position:relative;aspect-ratio:1.17/1}
-.clearing:after{content:"";position:absolute;left:0;right:0;bottom:0;border-bottom:1px solid var(--ink)}
+.clearing{position:relative;aspect-ratio:2.18/1}
 .clearing svg{display:block;width:100%;height:100%;overflow:visible}
-.clearing-note{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:space-between;margin:0;font:13px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.08em}
-.res-line,.ground,.res-keep,.res-pack{fill:none;stroke:var(--ink);stroke-linecap:square;stroke-linejoin:miter}
-.res-line{stroke-width:1.75}.ground{stroke-width:1}.res-keep{stroke-width:1.75}.res-pack{stroke:var(--ink);stroke-width:2.25}
+.res-line,.res-keep,.res-pack{fill:none;stroke:var(--ink);stroke-linecap:square;stroke-linejoin:miter}
+.res-line{stroke-width:1.75}.res-keep{stroke-width:1.75}.res-pack{stroke:var(--ink);stroke-width:2.25}
 .res-dot{fill:var(--ink)}
 .trace{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 7}
-.site-label{fill:var(--ink);font:600 13px var(--sans);letter-spacing:.04em}
-.icon-label{fill:var(--muted);font:600 13px var(--sans);letter-spacing:.04em}
+.site-label{fill:var(--ink);font:600 12px var(--sans);letter-spacing:.04em}
+.icon-label{fill:var(--muted);font:600 10px var(--sans);letter-spacing:.06em}
 .laptop-group{transform-box:fill-box;transform-origin:center;animation:laptop-shake 12s ease-in-out infinite}
 .heat-waves{fill:none;stroke:var(--muted);stroke-width:1.75;stroke-linecap:round;animation:heat-waves 12s ease-in-out infinite}
 .step-1{animation:step-1 12s ease-in-out infinite}
@@ -68,7 +66,7 @@ h1 span{display:block;color:var(--accent)}
 .keep-check{animation:keep-check 12s ease-in-out infinite}
 .docker-label{animation:docker-label 12s ease-in-out infinite}
 .server-label{animation:server-label 12s ease-in-out infinite}
-.uncamp-scan{fill:none;stroke:var(--ink);stroke-width:1.75;animation:uncamp-scan 12s ease-in-out infinite}
+.uncamp-scan{animation:uncamp-scan 12s ease-in-out infinite}.uncamp-scan-line{fill:none;stroke:var(--ink);stroke-width:1.75}
 main>section{padding-block:110px}
 #how{padding-top:0}
 .section-head{display:grid;grid-template-columns:1fr 2fr;gap:48px;margin-bottom:64px}
@@ -91,9 +89,6 @@ code{padding:1px 4px;background:var(--canvas-light);font:.86em/1.5 var(--mono);o
 .safeguards{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
 .safeguards li{display:grid;grid-template-columns:180px 1fr;gap:28px;padding:26px 0;border-bottom:1px solid var(--line)}
 .safeguards strong{font-size:15px}.safeguards p{margin:0;color:var(--muted);font-size:16px}
-.closing{display:grid;grid-template-columns:1.1fr .9fr;gap:7vw;align-items:end;padding-block:90px;border-bottom:1px solid var(--line)}
-.closing p{max-width:610px;margin:0;font:600 clamp(30px,4.7vw,66px)/1.08 var(--sans);letter-spacing:-.02em}.closing p em{font-style:normal}
-.closing .install-again{justify-self:end}.install-again>span{display:block;margin-bottom:14px;font:13px/1.3 var(--sans);letter-spacing:.04em;color:var(--muted)}
 footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);font:13px/1.45 var(--sans)}footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px}footer nav{display:flex;gap:24px}footer a{min-height:44px;display:inline-flex;align-items:center}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @keyframes step-1{0%,34%,96%,100%{opacity:1}38%,92%{opacity:.65}}
@@ -124,8 +119,8 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes p4-full{0%,18%{opacity:1}19%,94%{opacity:0}95%,100%{opacity:1}}
 @keyframes p4-split{0%,18%{opacity:0}19%,94%{opacity:1}95%,100%{opacity:0}}
 @keyframes side-panel{0%,18%{transform:translateX(352px)}24%,92%{transform:translateX(0)}96%,100%{transform:translateX(352px)}}
-@media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero{min-height:auto}.hero-inner{grid-template-columns:1fr;gap:56px;padding-block:64px}.hero-copy{max-width:650px}.clearing{width:min(100%,620px)}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:36px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel:nth-child(even) .panel-copy{order:0}.panel:nth-child(even) .example{order:1}.closing{grid-template-columns:1fr;gap:40px}.closing .install-again{justify-self:start}}
-@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{grid-template-columns:1fr auto;min-height:68px}.links{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}.links a{font-size:13px}.repository{justify-self:end}.hero-inner{padding-block:48px;gap:40px}h1{font-size:clamp(32px,8.5vw,44px)}.intro{font-size:16px;margin-top:24px}.clearing-note{bottom:10px;font-size:13px;letter-spacing:.04em;gap:8px}.site-label{font-size:22px;letter-spacing:0}.icon-label{font-size:22px;letter-spacing:0}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}.closing{padding-block:70px}.closing p{font-size:40px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
+@media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero{min-height:auto}.hero-inner{grid-template-columns:1fr;gap:40px;padding-block:64px}.hero-copy{max-width:650px}.clearing{width:min(100%,620px)}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:36px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel:nth-child(even) .panel-copy{order:0}.panel:nth-child(even) .example{order:1}}
+@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{grid-template-columns:1fr auto;min-height:68px}.links{grid-column:1/-1;grid-row:2;justify-self:stretch;justify-content:space-between;gap:12px;border-top:1px solid var(--line)}.links a{font-size:13px}.repository{justify-self:end}.hero-inner{padding-block:48px;gap:40px}h1{font-size:clamp(32px,8.5vw,44px)}.site-label{font-size:14px;letter-spacing:0}.icon-label{font-size:12px;letter-spacing:.02em}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.step-1,.step-2,.step-3,.laptop-group,.move-sim,.move-docker,.move-server,.review-stage,.handle-stage,.trash-lid,.stop-slash,.keep-check,.docker-label,.server-label,.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}.heat-waves,.uncamp-scan{animation:none;opacity:0}}
 </style>
 </head>
@@ -139,17 +134,14 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 <div class="hero">
  <div class="wrap hero-inner">
   <div class="hero-copy">
-   <h1>You keep building. <span>uncamp keeps your system tidy.</span></h1>
-   <p class="intro">Uncamp is a coding agent plugin that keeps your machine tidy by helping your agent handle project resources when they’re no longer needed.<br>It stops finished services, restores setup, archives artifacts, moves approved files to Trash, and leaves shared resources running.</p>
-   <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
-   <p class="requirements">Or ask your coding agent to install and set up uncamp by sharing this page’s URL.</p>
+   <h1>Coding agent plugin to handle project resources when they’re no longer needed.</h1>
+   <div class="hero-install">
+    <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
+    <p class="requirements">Or ask your coding agent to install and set up uncamp by sharing this page’s URL.</p>
+   </div>
   </div>
   <div class="clearing" aria-hidden="true">
-   <svg viewBox="0 0 600 510">
-    <path class="trace" d="M48 116h504"/>
-    <g class="step-1"><text class="site-label" x="48" y="92">CODING AGENT</text></g>
-    <g class="step-2"><text class="site-label" x="256" y="92">UNCAMP CHECKS</text></g>
-    <g class="step-3"><text class="site-label" x="470" y="92">HANDLED</text></g>
+   <svg viewBox="0 155 600 275">
 
     <g class="laptop-group">
      <path class="heat-waves" d="M84 226c-3-5 3-10 0-15M104 226c-3-5 3-10 0-15M124 226c-3-5 3-10 0-15"/>
@@ -162,16 +154,14 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <path class="trace" d="M174 210h272M174 268h272M174 326h272"/>
 
     <g class="review-stage">
-     <path class="res-line" d="M254 180h-10v14M358 180h10v14M254 350h-10v-14M358 350h10v-14"/>
-     <path class="trace" d="M244 198v134M368 198v134"/>
-     <g transform="translate(338 184) scale(.62)">
-      <path class="res-line" d="M1 25.5h34M5 25 18 2l13 23M18 2v23"/>
-      <path class="res-pack" d="M25 25.5h10"/>
+     <path class="trace" d="M244 180v176M368 180v176"/>
+     <g class="uncamp-scan">
+      <path class="uncamp-scan-line" d="M266 210h74"/>
+      <g transform="translate(344 196) scale(.55)">
+       <path class="res-line" d="M1 25.5h34M5 25 18 2l13 23M18 2v23"/>
+       <path class="res-pack" d="M25 25.5h10"/>
+      </g>
      </g>
-     <path class="uncamp-scan" d="M256 210h86"/>
-     <circle class="res-dot" cx="354" cy="210" r="2.8"/>
-     <circle class="res-dot" cx="354" cy="268" r="2.8"/>
-     <circle class="res-dot" cx="354" cy="326" r="2.8"/>
     </g>
 
     <g class="handle-stage">
@@ -179,28 +169,28 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
       <path class="res-line" d="M462 194h32M472 194v-5h12v5"/>
      </g>
      <path class="res-line" d="M466 194l3 28h18l3-28M474 201v14M482 201v14"/>
-     <text class="icon-label" x="478" y="235" text-anchor="middle">TRASH</text>
+     <text class="icon-label" x="506" y="213">TRASH</text>
 
      <circle class="res-line" cx="478" cy="268" r="16"/>
      <path class="res-pack stop-slash" d="M467 257l22 22"/>
-     <text class="icon-label" x="478" y="297" text-anchor="middle">STOP</text>
+     <text class="icon-label" x="506" y="271">STOP</text>
 
      <rect class="res-keep" x="462" y="310" width="32" height="32"/>
      <path class="res-pack keep-check" d="M470 326l6 6 11-12"/>
-     <text class="icon-label" x="478" y="355" text-anchor="middle">KEEP</text>
+     <text class="icon-label" x="506" y="329">KEEP</text>
     </g>
 
     <g class="move-sim">
      <rect class="res-line" x="186" y="190" width="20" height="34" rx="2.5"/>
      <path class="res-line" d="M193 219h6"/>
      <circle class="res-dot" cx="196" cy="197" r="1.5"/>
-     <text class="icon-label" x="196" y="236" text-anchor="middle">SIM</text>
+     <text class="icon-label" x="196" y="239" text-anchor="middle">SIM</text>
     </g>
 
     <g class="move-docker">
      <path class="res-line" d="M176 272c0 9 7 13 18 13s16-4 18-13h-36Zm35 0c2-4 4-6 6-5-1 3-3 5-6 5Z"/>
      <path class="res-line" d="M182 263h7v7h-7Zm9 0h7v7h-7Zm9 0h7v7h-7Zm-9-8h7v7h-7Z"/>
-     <text class="icon-label docker-label" x="196" y="297" text-anchor="middle">DOCKER</text>
+     <text class="icon-label docker-label" x="196" y="299" text-anchor="middle">DOCKER</text>
     </g>
 
     <g class="move-server">
@@ -208,12 +198,14 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <rect class="res-line" x="182" y="326" width="28" height="14"/>
      <circle class="res-dot" cx="189" cy="315" r="1.6"/>
      <circle class="res-dot" cx="189" cy="333" r="1.6"/>
-     <text class="icon-label server-label" x="196" y="353" text-anchor="middle">SERVER</text>
+     <text class="icon-label server-label" x="196" y="356" text-anchor="middle">SERVER</text>
     </g>
 
-    <path class="ground" d="M34 433h532"/>
+    <path class="trace" d="M104 316v66M306 358v24M478 368v14M48 382h504"/>
+    <g class="step-1"><text class="site-label" x="104" y="408" text-anchor="middle">CODING AGENT</text></g>
+    <g class="step-2"><text class="site-label" x="306" y="408" text-anchor="middle">UNCAMP CHECKS</text></g>
+    <g class="step-3"><text class="site-label" x="478" y="408" text-anchor="middle">HANDLED</text></g>
    </svg>
-   <p class="clearing-note"><span>evidence-based</span><span>per-project records</span><span>local only</span></p>
   </div>
  </div>
 </div>
@@ -415,7 +407,6 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    <li><strong>Approve the exact path.</strong><p>You approve the exact path before a file moves to Trash. Fingerprint and protected-path checks apply to every move.</p></li>
   </ul>
  </section>
- <div class="closing"><p>Every action verified.<br><em>Every record stays local.</em></p><div class="install-again"><span>Install for your coding agents</span><div class="command" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div></div></div>
 </main>
 <footer><div class="wrap"><span>uncamp · MIT licensed</span><nav aria-label="Footer"><a href="https://github.com/gksoriginals/uncamp">Source</a><a href="install.md">Agent guide</a></nav></div></footer>
 <p class="sr-only" role="status" aria-live="polite" id="copy-status"></p>
