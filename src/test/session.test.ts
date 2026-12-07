@@ -332,6 +332,25 @@ test("closure requires each decided resource to link guidance; linking after act
   assert.equal(changed.decision?.no_guidance_reason, "One-off fixture");
 });
 
+test("related resource identities are validated and remain visible in historical discovery", async () => {
+  const root = await temp();
+  const job = (await noteResource(root, "watch-task", { name: "Release job", location: "github-run:42" })).resource;
+  const watcher = (await noteResource(root, "watch-task", {
+    name: "Release watcher", location: "process:1234", related_resource_ids: [job.id, job.id],
+  })).resource;
+  assert.deepEqual(watcher.related_resource_ids, [job.id]);
+  await assert.rejects(
+    noteResource(root, "watch-task", { name: "Unknown link", location: "process:1235", related_resource_ids: ["missing"] }),
+    /already noted in this task/,
+  );
+  await assert.rejects(
+    noteResource(root, "watch-task", { name: "Self link", location: watcher.location, related_resource_ids: [watcher.id] }),
+    /cannot be related to itself/,
+  );
+  const history = await previousSessions(root, "next-task");
+  assert.deepEqual(history.sessions.find((session) => session.session_id === "watch-task")?.resources[1]?.related_resource_ids, [job.id]);
+});
+
 test("guidance applies to every outcome, a later session reuses a note only after reading it, and stale reads do not count", async () => {
   const root = await temp();
   const review = { summary: "Checked fixture", candidates_reconciled: true as const, gaps: [] };

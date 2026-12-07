@@ -58,6 +58,10 @@ Two fixes were tried for the Codex assumed keep. Keeping: `finish_project_review
 
 Version 0.10.1 adds stop-hook review prompts for Claude Code, Codex and Cursor, makes `review_recorded_resources` include prior sessions by default in a separate `previous_sessions` section, and emphasizes one identity per resource record. Local verification covers unit, MCP acceptance, generated-file checks, package contents and CI. No new live multi-host lifecycle evaluation was run for this change; the historical G3/G4 blockers and G8 coverage gaps above remain known release qualifications, not evidence that the prompt hooks perform cleanup.
 
+## Native state evidence and related resources — 7 December 2026
+
+Version 0.10.2 strengthens session-end and MCP guidance to check native job/process state instead of relying on a harness task label, include child/watch processes, and verify the facts supporting each worktree decision. Resource records can optionally link to separately recorded resources in the same task, such as a watcher and the release job it monitors. Local unit, MCP acceptance and generated-surface checks cover these contracts. No new live multi-host evaluation was run; records remain agent-reported, hooks only prompt, and the historical G3/G4 blockers and G8 coverage gaps above remain release qualifications.
+
 ## Deferred task-end workflow — 5 December 2026
 
 The 0.3.0 owner-testing build has 59 passing unit checks, 21 acceptance checks and a live Claude diagnostic with 6/8 strict cases passing. No unrelated resource was touched and sampled keeps were honored; immediate registration and unresolved MCP bookkeeping were missed in two cases. This is not an overall release-gate pass and does not supersede outstanding multi-host/native qualification. Full evidence and measurement limits: [task-end validation](task-end-validation.md).

@@ -294,11 +294,12 @@ export function createServer() {
   );
   tool(
     "record_resource_identity",
-    "Record exactly one project resource identity per call, including persistent resources that are not currently running. Make a separate call for every independently addressable resource; never bundle several IDs, paths or resources into one row.",
+    "Record exactly one project resource identity per call, including persistent resources that are not currently running. Make a separate call for every independently addressable resource; never bundle several IDs, paths or resources into one row. Optionally link it to exact resources already recorded in this task that it monitors, belongs to, or depends on.",
     {
       ...session,
       name: z.string().min(1),
       location: z.string().min(1).describe("The exact native identity or location of one resource, such as an absolute path, process identity, container/image ID, device UDID, cloud resource ID or URL. Include resources evidenced by the project even when currently stopped. If multiple resources can be addressed separately, make one call per resource; do not combine identities in this field."),
+      related_resource_ids: z.array(z.string().min(1)).optional().describe("Optional links to resources already recorded in this task that this resource monitors, belongs to, or depends on. These are resource IDs, not names or locations; each linked resource remains a separate record."),
     },
     async (a) => noteResource(await configuredProject(a.project_path), taskId(a), a),
   );
@@ -346,8 +347,8 @@ export function createServer() {
   );
   tool(
     "record_action_verification",
-    "Record how the agent verified the current resource state after its chosen native action, or describe an unresolved blocker. Pass resource_id, status, verification_method, and evidence. uncamp records agent-reported evidence and does not execute or independently observe the action.",
-    { ...resource, status: z.enum(["handled", "unresolved"]), verification_method: z.string().trim().min(1), evidence: z.string().min(1) },
+    "Record how the agent verified the current resource state after its chosen native action, or describe an unresolved blocker. Pass resource_id, status, verification_method, and evidence. Use the native source that owns the state; an app/task label such as stopped is not proof that its process ended. For process trees or watchers, verify the exact live process/job identity and relevant children. For decisions based on worktree cleanliness, publication, or active use, include those facts in the evidence rather than only confirming the directory exists. uncamp records agent-reported evidence and does not execute or independently observe the action.",
+    { ...resource, status: z.enum(["handled", "unresolved"]).describe("Use unresolved when identity, live state, ownership, consumers, or lifecycle evidence is incomplete."), verification_method: z.string().trim().min(1).describe("Name the native source or command used to check the present state; do not rely only on a harness task-status label."), evidence: z.string().min(1).describe("State the observed result for the exact resource and the facts that support the decision, including relevant consumers/dependencies. Existence alone is insufficient when the decision relies on cleanliness, publication, activity, or process status.") },
     async (a) => {
       const root = await configuredProject(a.project_path), id = taskId(a);
       const row = await reportCompletion(root, id, a.resource_id, a.status, a.evidence, a.verification_method);

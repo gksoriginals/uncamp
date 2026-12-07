@@ -78,6 +78,10 @@ test("generated project surfaces and session-end skill retain safety boundaries"
     "currently stopped",
     "A keep after the task needs the user's own words",
     "with `resource_id`, `status`, `verification_method` and `evidence`",
+    "an agent/task manager saying a task is stopped does not establish that its process exited",
+    "link them to their monitored job with `related_resource_ids`",
+    "verify the facts that support it",
+    "not merely that the directory exists",
   ])
     assert.match(skill, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });

@@ -265,6 +265,25 @@ class MCPServerTests(unittest.TestCase):
         self.assertNotIn("previous_sessions", current_only)
         self.assertIn("current_task", current_only)
 
+    def test_related_resources_remain_separate_and_link_a_watcher_to_its_job(self):
+        job = self.ok("record_resource_identity", name="Release job", location="github-run:47819435978")
+        watcher = self.ok(
+            "record_resource_identity", name="Release watcher", location="process:94852",
+            related_resource_ids=[job["resource"]["id"]],
+        )
+        resources = self.ok("review_recorded_resources")["current_task"]["resources"]
+        self.assertEqual(len(resources), 2)
+        self.assertEqual(resources[1]["related_resource_ids"], [job["resource"]["id"]])
+        self.assertNotEqual(resources[0]["id"], watcher["resource"]["id"])
+        self.refuses(
+            "record_resource_identity", name="Self-linked watcher", location="process:94852",
+            related_resource_ids=[watcher["resource"]["id"]],
+        )
+        self.refuses(
+            "record_resource_identity", name="Unlinked watcher", location="process:94853",
+            related_resource_ids=["not-a-resource-id"],
+        )
+
     def test_unresolved_without_decision_is_visible_and_cannot_close(self):
         row = self.ok("record_resource_identity", name="Uncertain", location="native://uncertain")["resource"]["id"]
         self.ok("record_action_verification", resource_id=row, status="unresolved", evidence="Another consumer found during the task; lifecycle not established")
@@ -273,6 +292,13 @@ class MCPServerTests(unittest.TestCase):
         self.assertEqual(state["current_task"]["resources"][0]["result"]["status"], "unresolved")
         self.refuses("finish_project_review", review=REVIEW)
         self.refuses("record_action_verification", resource_id=row, status="handled", verification_method="Inspected current state", evidence="No decision")
+
+    def test_verification_tool_teaches_native_live_evidence_and_basis_specific_state(self):
+        tools = self.client.request("tools/list", {})["tools"]
+        verification = next(tool for tool in tools if tool["name"] == "record_action_verification")
+        description = verification["description"]
+        for phrase in ("native source", "app/task label", "live process/job identity", "directory exists"):
+            self.assertIn(phrase, description)
 
     def test_compact_registration_history_details_and_diagnostics_without_extra_calls(self):
         for i in range(25):

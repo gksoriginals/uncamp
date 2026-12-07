@@ -34,6 +34,8 @@ export type Resource = {
   id: string;
   name: string;
   location: string;
+  /** Other exact resources in this task that this resource monitors, belongs to, or depends on. */
+  related_resource_ids?: string[];
   reassesses?: { session_id: string; resource_id: string }[];
   decision?: Decision;
   result?: { status: "handled" | "unresolved"; verification_method: string; evidence: string; at: string };
@@ -154,6 +156,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
 }
 function historicalSummary(r: Resource) {
   return { id: r.id, name: r.name, location: r.location,
+    ...(r.related_resource_ids?.length ? { related_resource_ids: r.related_resource_ids } : {}),
     ...(r.decision ? { decision: { action: r.decision.action, disposition: r.decision.disposition, ...(r.decision.user_confirmation ? { user_confirmation: r.decision.user_confirmation } : {}) } } : {}),
     ...(r.result ? { result: { status: r.result.status } } : {}), ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}) };
 }
@@ -185,7 +188,7 @@ function resource(session: Session, id: string) {
 export async function noteResource(
   root: string,
   id: string,
-  a: { name: string; location: string },
+  a: { name: string; location: string; related_resource_ids?: string[] },
 ) {
   if (!a.name.trim()) throw new SchemaError("name is required");
   if (!a.location.trim()) throw new SchemaError("location is required: give the exact native identity of the resource");
@@ -196,11 +199,19 @@ export async function noteResource(
       // Nothing has been registered or acted on yet: advance without rewriting history.
       if (session.ended_at) return undefined;
       const existing = session.resources.find((r) => r.location === a.location);
-      if (existing) return existing;
+      const relatedIds = [...new Set(a.related_resource_ids ?? [])];
+      if (existing && relatedIds.includes(existing.id)) throw new SchemaError("a resource cannot be related to itself");
+      if (relatedIds.length && relatedIds.some((relatedId) => !session.resources.some((resource) => resource.id === relatedId)))
+        throw new SchemaError("every related_resource_id must identify a resource already noted in this task");
+      if (existing) {
+        if (relatedIds.length) existing.related_resource_ids = [...new Set([...(existing.related_resource_ids ?? []), ...relatedIds])];
+        return existing;
+      }
       const next: Resource = {
         id: randomUUID(),
         name: redactText(a.name.trim()),
         location: a.location,
+        ...(relatedIds.length ? { related_resource_ids: relatedIds } : {}),
       };
       session.resources.push(next);
       return next;
