@@ -1,6 +1,6 @@
 # uncamp skills
 
-Five portable Agent Skills share plain Markdown guidance and one set of safety rules. They guide the coding agent; the agent investigates and decides, and uncamp MCP stores the decisions and does the mechanics.
+Five portable Agent Skills share plain Markdown guidance and one set of safety rules. They guide the coding agent; the agent investigates, decides, and performs project-native actions. Uncamp MCP stores resource identities, decisions, and agent-reported verification, and provides memory and path-safety mechanics.
 
 | Skill | What it does |
 | --- | --- |

@@ -58,7 +58,7 @@ codex plugin marketplace add gksoriginals/uncamp && codex plugin add uncamp@unca
 ## How uncamp is different
 
 - **More than a cleanup script.** uncamp doesn’t blindly wipe caches or kill processes on a timer. When a resource is out of use, the agent picks the action your project actually calls for (stopping a finished server, moving an approved build directory to Trash, restoring a config change, or leaving a shared database alone) so your machine stays tidy without breaking active work.
-- **Agent judgment over hardcoded rules.** uncamp reads project configuration, live consumers, and plain Markdown guidance. The agent uses conversation context to identify task completion; no per-response Stop hook repeats a review prompt or acts on resources.
+- **Agent judgment over hardcoded rules.** The agent uses project configuration, live consumers, task context and plain Markdown guidance to choose a resource's lifecycle. It uses conversation context to identify task completion; Uncamp has no per-response Stop hook that repeats a review prompt or acts on resources.
 
 ## How it works
 
@@ -68,7 +68,7 @@ uncamp is only a plugin: skills, a one-line agent rule, session-start context, a
 - **Memory carries the decision forward.** The agent saves lasting preferences and reusable procedures as plain Markdown; routine task decisions stay in the session. Next time it reads relevant notes and checks whether they still apply.
 - **You correct by talking.** If you say "keep that running" or "don't leave it up next time", the agent revises the memory entry and records your words as its source.
 - **Never assume a keep.** A resource stays after the task only when you explicitly asked for it, or a memory entry you confirmed says so. Asking for a URL or a port is not a keep request.
-- **uncamp does the mechanics.** Stopping a noted process with an identity check, moving a file to the Trash after safety checks, and reading and writing memory. uncamp never deletes permanently and never empties the Trash.
+- **The agent performs project actions.** It uses native host tools to stop a project process or move an approved file to Trash, then verifies the result. Uncamp records the chosen action and verification, manages reusable memory, and supplies fingerprint and installer-owned Trash mechanics. It never permanently deletes files or empties the Trash.
 
 ## Memory
 
@@ -92,7 +92,7 @@ This is a breaking memory/API redesign. Old event files are left untouched and r
 
 - uncamp works inside configured projects. It is not a Mac cleaner and does not scan the whole Mac.
 - A keep needs your words: either you asked for it, or they are recorded as the source of a memory entry.
-- Stopping a noted process requires an identity check, so the wrong process is not killed.
+- Before stopping a project process, the agent verifies its identity; Uncamp records the chosen action and verification.
 - Removing anything on disk needs your explicit yes for that exact path. Files go to the Trash after protected-path and fingerprint checks.
 
 ## Opt out of a host

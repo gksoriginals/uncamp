@@ -51,7 +51,7 @@ Only install for another agent if the user asks. `npx uncamp install` with no `-
 
 The command prints one line of JSON: `{"status":"installed","actions":[...]}`. Success means `status` is `installed` and the actions include `installed <host>` for each host you asked for. Errors go to stderr with exit code 2.
 
-What it does: copies the runtime to `~/.uncamp/runtime`, registers the MCP server named `uncamp`, installs the plugin and four skills for the host, adds a short rule to the host's instructions file, and backs up every host config file it edits next to it as `*.uncamp-backup-<time>`. Re-running it is safe.
+What it does: copies the runtime to `~/.uncamp/runtime`, registers the MCP server named `uncamp`, installs the plugin and five skills for the host, adds a short rule to the host's instructions file, and backs up every host config file it edits next to it as `*.uncamp-backup-<time>`. Re-running it is safe.
 
 Per host:
 
@@ -88,14 +88,14 @@ codex mcp list         # Codex: uncamp ... enabled
 cursor-agent mcp list  # Cursor: uncamp ... (~/.cursor/mcp.json)
 ```
 
-Then, in a new session running the 0.10.0 build, these 13 tools should be available. Claude Code may prefix a plugin tool name like `mcp__plugin_uncamp_project_resources__record_resource_identity`:
+Then, in a new session running the current build, these 14 tools should be available. Claude Code may prefix a plugin tool name like `mcp__plugin_uncamp_project_resources__record_resource_identity`:
 
 - Project: `enable_project_tracking`, `disable_project_tracking`, `review_recorded_resources`, `protect_project_paths`
 - Memory: `list_resource_guidance`, `read_resource_guidance`, `save_resource_guidance`
-- Task resources: `record_resource_identity`, `record_resource_action`, `record_action_verification`, `finish_project_review`
+- Task resources: `record_resource_identity`, `record_resource_action`, `link_resource_guidance`, `link_historical_reassessment`, `record_action_verification`, `finish_project_review`
 - Project resource review: the agent researches and performs appropriate native lifecycle actions; uncamp records the chosen action and verification evidence. `inspect_retirement_path` measures an exact path before approved disk retirement.
 
-The four skills are `uncamp`, `uncamp-session-end`, `uncamp-memory-writer` and `uncamp-hygienic-setup`.
+The five skills are `uncamp`, `uncamp-session-end`, `uncamp-memory-writer`, `uncamp-hygienic-setup` and `resources`.
 
 If the tools are missing, run the install again, start a new session, and check the list commands above. If they are still missing, report the integration failure to the user instead of working around it.
 

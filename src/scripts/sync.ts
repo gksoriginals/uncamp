@@ -140,7 +140,7 @@ export const codexMarketplace = (name: string) => ({
   ],
 });
 
-/** Check the canonical skills in `plugin/skills/`: the four folders, each with a SKILL.md and valid frontmatter. */
+/** Check the canonical skills in `plugin/skills/`: each folder has a SKILL.md and valid frontmatter. */
 export async function validateSkills(base = packageRoot()): Promise<string[]> {
   const errors: string[] = [];
   const root = path.join(base, SKILLS_DIR);

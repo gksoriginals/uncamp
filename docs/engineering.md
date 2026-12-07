@@ -4,7 +4,7 @@ uncamp is a plugin for coding-agent harnesses. It has four parts:
 
 1. **Skills** (`plugin/skills/`): when to use uncamp and how to reason. They describe principles, never resource-type lists. Edit them in place.
 2. **Agent rule** (`rules/project-rule.md`): one always-on line that points the agent at the skills. Install writes it into each host's instructions file; `npm run sync` writes it into `plugin/rules/uncamp.mdc` and this repo's own `AGENTS.md`, `CLAUDE.md` and `.cursor/rules/uncamp.mdc`.
-3. **MCP server** (`src/mcp/server.ts`, run as `uncamp mcp`): project memory, workload notes, preferences, and two mechanics. See [MCP interface](mcp-interface.md).
+3. **MCP server** (`src/mcp/server.ts`, run as `uncamp mcp`): project configuration and protections, reusable guidance, exact task resource identities, agent-selected actions and verification, historical review, and path fingerprinting. It records project-native actions but does not execute them. See [MCP interface](mcp-interface.md).
 4. **Harness-native UI and session-start context**: the agent shows everything in its own chat. Session-start context can pass the host conversation ID; no Stop hook is registered because host Stop events mark response boundaries, not completion of the user's objective. The always-on rule and session-end skill ask the agent to judge completion and review once before its final answer. The `uncamp` CLI installs, uninstalls and runs the MCP server.
 
 Principle: the coding agent decides; uncamp's code only does mechanics. [The abstraction audit](abstraction-audit.md) lists every module and why it stays.
@@ -13,7 +13,7 @@ Principle: the coding agent decides; uncamp's code only does mechanics. [The abs
 
 ```
 rules/project-rule.md        the one-line agent rule (canonical)
-plugin/skills/               the four skills (canonical; edit in place)
+plugin/skills/               the five skills (canonical; edit in place)
 src/                         CLI, MCP server, install mechanics; src/scripts/sync.ts generates the files below
 plugin/                      plugin package for all three hosts: skills/ (canonical) plus generated
                              .claude-plugin/, .codex-plugin/, .cursor-plugin/ manifests, .mcp.json,
@@ -61,7 +61,7 @@ There is no global project index, persistent standing approval store, heuristic 
 4. Perform researched native lifecycle actions with the agent's own tools and report the open-ended action, verification method and current evidence. uncamp records the report but does not independently perform or observe project actions. An unresolved report needs no invented decision.
 5. Finish only after resources are resolved; missing evidence or contradictory live state blocks successful closure. Save reusable findings and lasting preferences as Markdown, not routine task decisions. Closure covers noted resources, not proof of exhaustive discovery; abrupt termination can prevent reconciliation.
 
-Safety mechanics remain in `trash.ts` and `workloads.ts`; atomic writes, locks, state-path checks and redaction are in `core.ts`. See [MCP](mcp-interface.md), [memory](item-memory.md) and [completion](cleanup-records.md).
+Fingerprinting and installer-owned Trash mechanics live in `trash.ts`; setup ownership and host installation are in `setup.ts` and `install/`. Project-native resource actions remain agent-owned. Atomic writes, locks, safe state paths, filesystem aliases and redaction are in `core.ts`. See [MCP](mcp-interface.md), [memory](item-memory.md) and [completion](cleanup-records.md).
 
 ## Validation
 
