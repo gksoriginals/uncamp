@@ -16,6 +16,7 @@ import {
   discoveryCoverage,
   previousSessions,
   historicalResource,
+  linkHistoricalReassessment,
   noteResource,
   recordDecision,
   reportCompletion,
@@ -93,11 +94,11 @@ export function createServer() {
   }
   async function invoke(name: string, a: any, handler: (a: any) => Promise<any>, extra?: any) {
     const requestArguments = a;
-    const sessionTools = new Set(["review_recorded_resources", "record_resource_identity", "record_resource_action", "link_resource_guidance", "record_action_verification", "finish_project_review"]);
+    const sessionTools = new Set(["review_recorded_resources", "record_resource_identity", "record_resource_action", "link_resource_guidance", "link_historical_reassessment", "record_action_verification", "finish_project_review"]);
     if (sessionTools.has(name)) {
       const root = await configuredProject(a.project_path);
       const seed = taskId(a);
-      const strict = a.session_id && ["record_resource_action", "link_resource_guidance", "record_action_verification", "finish_project_review"].includes(name);
+      const strict = a.session_id && ["record_resource_action", "link_resource_guidance", "link_historical_reassessment", "record_action_verification", "finish_project_review"].includes(name);
       if (!strict) {
         a = { ...a, session_id: await currentTask(root, seed) };
       }
@@ -172,7 +173,7 @@ export function createServer() {
   tool("disable_project_tracking", "Remove project wiring; preserve memory and sessions", project, async (a) => ({
     actions: await unconfigureProject(a.project_path),
   }));
-  tool("review_recorded_resources", "Read current task resources and protections; include_previous_sessions exposes historical project resources as discovery hints, never current identity or action approval", {
+  tool("review_recorded_resources", "Read current task resources and protections; include_previous_sessions exposes historical project resources as discovery hints and marks each resource reassessed: true or false based on whether a later task linked a fresh review. Historical records never establish current identity or action approval", {
     ...session,
     include_previous_sessions: z.boolean().optional(),
     history_cursor: z.string().min(1).optional().describe("Continue historical discovery; restart if snapshot changed."),
@@ -201,6 +202,12 @@ export function createServer() {
       ...(a.include_previous_sessions ? { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) } : {}),
     };
   });
+  tool(
+    "link_historical_reassessment",
+    "Link a newly recorded current-task resource to the closed historical resource it reassesses; the historical receipt stays immutable and this link grants no action approval",
+    { ...resource, historical_session_id: z.string(), historical_resource_id: z.string() },
+    async (a) => linkHistoricalReassessment(await configuredProject(a.project_path), taskId(a), a.resource_id, a.historical_session_id, a.historical_resource_id),
+  );
   tool(
     "protect_project_paths",
     "Replace the project's additional protected paths, only on user instruction",
@@ -375,7 +382,7 @@ export function createServer() {
       summary: z.string().trim().min(1).describe("Brief checked project scope and evidence beyond records, including task activity and related artifacts. No transcript."),
       candidates_reconciled: z.literal(true).describe("All concrete candidates identified during the review were noted and reconciled; unknown identities are reported in gaps. Never affirm while candidates are omitted."),
       gaps: z.array(z.string().trim().min(1)).describe("Unchecked sources, uncertain attribution/identity and incomplete coverage; empty only when no known gaps. Not a claim of exhaustive discovery."),
-    }), memory_notes: z.array(z.string()).optional().describe("Notes holding reusable guidance about reviewed resources that were not noted or acted on, such as shared resources left untouched") },
+    }), memory_notes: z.array(z.string()).optional().describe("Resource note filenames holding reusable guidance about reviewed resources not noted or acted on (for example, postgres.md). Use filenames, not headings or resource descriptions; the note must already exist." ) },
     async (a) => finishSession(await configuredProject(a.project_path), taskId(a), a.review, a.memory_notes),
   );
   return server;

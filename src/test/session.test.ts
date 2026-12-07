@@ -11,6 +11,7 @@ import {
   activeSession,
   previousSessions,
   historicalResource,
+  linkHistoricalReassessment,
   finishSession,
   sessionId,
   recordMemoryAccess,
@@ -200,6 +201,7 @@ test("previous project sessions are read-only discovery hints, including closed 
   const history = await previousSessions(root, "now");
   assert.deepEqual(history.sessions.map(s => s.session_id), ["interrupted", "older"]);
   assert.equal(history.sessions[1].resources[0].decision?.user_confirmation, "leave this resource up between tasks");
+  assert.equal(history.sessions[1].resources[0].reassessed, false);
   assert.equal(history.sessions[0].resources[0].result?.status, "unresolved");
   assert.equal((await getSession(root, "now")).resources[0].id, current.id);
   assert.equal((await getSession(root, "now")).resources.length, 1);
@@ -221,6 +223,24 @@ test("historical discovery reports unsupported records without migration and ref
   await writeFile(outside, '{"resources":[]}');
   await symlink(outside, path.join(dir, "redirected.json"));
   await assert.rejects(previousSessions(root, "now", undefined, 1), /symlinked state/);
+});
+
+test("historical candidates can be explicitly linked to a fresh reassessment and stay visible as reassessed", async () => {
+  const root = await temp();
+  const old = (await noteResource(root, "old", { name: "Chunk worktree", location: "/worktrees/chunk-01" })).resource;
+  await recordDecision(root, "old", old.id, { action: "leave untouched", basis: "Earlier task ended before checking current consumers", disposition: "leave", no_guidance_reason: "Temporary review gap" });
+  await reportCompletion(root, "old", old.id, "handled", "No lifecycle action; current consumers were not established");
+  await finishSession(root, "old");
+  const oldReceipt = await readFile(path.join(root, ".uncamp/sessions/old.json"), "utf8");
+
+  const current = (await noteResource(root, "current", { name: "Chunk worktree", location: "/worktrees/chunk-01" })).resource;
+  await linkHistoricalReassessment(root, "current", current.id, "old", old.id);
+  await recordDecision(root, "current", current.id, { action: "retain during active follow-up", basis: "Verified the worktree is still the source of an open follow-up", disposition: "leave", no_guidance_reason: "Fresh check recorded" });
+  await reportCompletion(root, "current", current.id, "handled", "Branch still has pending work");
+  await finishSession(root, "current");
+  const history = await previousSessions(root, "future");
+  assert.equal(history.sessions.find(s => s.session_id === "old")?.resources[0]?.reassessed, true);
+  assert.equal(await readFile(path.join(root, ".uncamp/sessions/old.json"), "utf8"), oldReceipt, "historical receipt is unchanged");
 });
 
 test("history pages bound resource exposure, preserve all keeps and fetch exact full evidence read-only", async () => {

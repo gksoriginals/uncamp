@@ -34,6 +34,7 @@ export type Resource = {
   id: string;
   name: string;
   location: string;
+  reassesses?: { session_id: string; resource_id: string }[];
   decision?: Decision;
   result?: { status: "handled" | "unresolved"; verification_method: string; evidence: string; at: string };
 };
@@ -94,8 +95,20 @@ export async function previousSessions(root: string, currentId: string, cursor?:
   let entries: Dirent[];
   try { entries = await readdir(dir, { withFileTypes: true }); }
   catch (e: any) { if (e.code === "ENOENT") entries = []; else throw e; }
-  type Entry = { discovery?: Discovery; review?: Review; session_id: string; resource?: Resource; ended_at?: string; unsupported_file?: string };
+  type Entry = { discovery?: Discovery; review?: Review; session_id: string; resource?: Resource; reassessed?: boolean; ended_at?: string; unsupported_file?: string };
   const records: Entry[] = [];
+  const reassessed = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.name.endsWith(".json") || entry.name === currentId + ".json" || !entry.isFile()) continue;
+    const id = entry.name.slice(0, -5);
+    if (!/^[a-zA-Z0-9_-]{1,120}$/.test(id)) continue;
+    try {
+      const prior = await getSession(root, id);
+      for (const link of prior.resources.flatMap(r => r.reassesses ?? [])) reassessed.add(`${link.session_id}/${link.resource_id}`);
+    } catch { /* unsupported files are reported below */ }
+  }
+  const current = await getSession(root, currentId);
+  for (const link of current.resources.flatMap(r => r.reassesses ?? [])) reassessed.add(`${link.session_id}/${link.resource_id}`);
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.name.endsWith(".json") || entry.name === currentId + ".json") continue;
     await statePath(root, "sessions", entry.name); // Redirected state fails closed even off-page.
@@ -109,7 +122,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
       // Memory-access-only bookkeeping (no resources, review or closure) is not task history.
       if (!saved.resources.length && !saved.review && !saved.ended_at) continue;
       if (!saved.resources.length) records.push(base);
-      for (const r of saved.resources) records.push({ ...base, resource: r });
+      for (const r of saved.resources) records.push({ ...base, resource: r, reassessed: reassessed.has(`${id}/${r.id}`) });
     } catch (e) {
       if (e instanceof SyntaxError || (e instanceof SchemaError && e.message.startsWith("unsupported session file")))
         records.push({ session_id: id, unsupported_file: entry.name });
@@ -127,13 +140,13 @@ export async function previousSessions(root: string, currentId: string, cursor?:
     } catch { throw new SchemaError("history changed or invalid cursor; restart discovery"); }
   }
   const page = records.slice(offset, offset + limit);
-  const sessions: { discovery?: Discovery; review?: Review; session_id: string; ended_at?: string; resources: ReturnType<typeof historicalSummary>[] }[] = [];
+  const sessions: { discovery?: Discovery; review?: Review; session_id: string; ended_at?: string; resources: (ReturnType<typeof historicalSummary> & { reassessed?: boolean })[] }[] = [];
   const unsupported_files: string[] = [];
   for (const row of page) {
     if (row.unsupported_file) { unsupported_files.push(row.unsupported_file); continue; }
     let saved = sessions.find(s => s.session_id === row.session_id);
     if (!saved) { saved = { session_id: row.session_id, discovery: row.discovery, ...(row.review ? { review: row.review } : {}), ...(row.ended_at ? { ended_at: row.ended_at } : {}), resources: [] }; sessions.push(saved); }
-    if (row.resource) saved.resources.push(historicalSummary(row.resource));
+    if (row.resource) saved.resources.push({ ...historicalSummary(row.resource), reassessed: row.reassessed === true });
   }
   const has_more = offset + page.length < records.length;
   return { sessions, unsupported_files, has_more,
@@ -142,7 +155,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
 function historicalSummary(r: Resource) {
   return { id: r.id, name: r.name, location: r.location,
     ...(r.decision ? { decision: { action: r.decision.action, disposition: r.decision.disposition, ...(r.decision.user_confirmation ? { user_confirmation: r.decision.user_confirmation } : {}) } } : {}),
-    ...(r.result ? { result: { status: r.result.status } } : {}) };
+    ...(r.result ? { result: { status: r.result.status } } : {}), ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}) };
 }
 export async function historicalResource(root: string, currentId: string, historicalId: string, resourceId: string) {
   sessionId(historicalId);
@@ -194,6 +207,21 @@ export async function noteResource(
     });
     if (row) return { session_id: id, resource: row };
   }
+}
+/** Link a current-task resource to the immutable historical record it reassesses. */
+export async function linkHistoricalReassessment(root: string, id: string, resourceId: string, historicalId: string, historicalResourceId: string) {
+  sessionId(historicalId);
+  if (historicalId === id) throw new SchemaError("a reassessment must refer to an earlier task");
+  const saved = await getSession(root, historicalId);
+  if (!saved.ended_at) throw new SchemaError("only closed historical resources can be reassessed");
+  if (!saved.resources.some(r => r.id === historicalResourceId)) throw new SchemaError("historical resource not found");
+  return update(root, id, (session) => {
+    const row = resource(session, resourceId);
+    const link = { session_id: historicalId, resource_id: historicalResourceId };
+    row.reassesses ??= [];
+    if (!row.reassesses.some(r => r.session_id === historicalId && r.resource_id === historicalResourceId)) row.reassesses.push(link);
+    return row;
+  });
 }
 export async function recordDecision(
   root: string,
@@ -332,6 +360,7 @@ function closedSummary(session: Session, id: string) {
       decision: r.decision?.action,
       ...(r.decision?.memory_name ? { memory_name: r.decision.memory_name } : {}),
       ...(r.decision?.no_guidance_reason ? { no_guidance_reason: r.decision.no_guidance_reason } : {}),
+      ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}),
       result: r.result,
     })),
   };
