@@ -21,7 +21,11 @@ import {
   recordDecision,
   reportCompletion,
   finishSession,
+  lastReviewedAt,
+  readTaskActivity,
   recordMemoryAccess,
+  recordPriorActivitySeen,
+  unclosedTaskActivity,
   linkMemory,
   missingGuidance,
   memoryPrompt,
@@ -191,16 +195,28 @@ export function createServer() {
     const includeHistory = a.include_previous_sessions !== false;
     if (!includeHistory && (a.history_cursor !== undefined || a.history_limit !== undefined))
       throw new SchemaError("history options require include_previous_sessions");
-    if (a.history_cursor !== undefined)
-      return { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) };
+    if (a.history_cursor !== undefined) {
+      const { last_reviewed_at: _lr, acknowledged_activity: _ack, ...page } = await previousSessions(root, id, a.history_cursor, a.history_limit);
+      return { previous_sessions: page };
+    }
     const saved = await getSession(root, id);
+    const { prior_activity_seen: _seen, acknowledged_prior_activity: _ackSelf, ...visibleSaved } = saved;
+    const activity = await readTaskActivity(root, id);
+    const historyResult = includeHistory ? await previousSessions(root, id, a.history_cursor, a.history_limit) : undefined;
+    const lastReviewed = historyResult ? historyResult.last_reviewed_at : await lastReviewedAt(root);
+    const prior = includeHistory ? await unclosedTaskActivity(root, id, historyResult?.acknowledged_activity) : { sessions: [], seen: [] };
+    if (prior.seen.length) await recordPriorActivitySeen(root, id, prior.seen);
+    const { seen: _priorSeen, ...priorPublic } = prior;
+    const previous = historyResult ? (({ last_reviewed_at: _lr, acknowledged_activity: _ack, ...rest }) => rest)(historyResult) : undefined;
     const enclosing = enclosingProject(root);
     return {
       project_path: root, uncamp_version: pkg.version, preferences: await loadPreferences(root),
+      last_reviewed_at: lastReviewed,
       ...(enclosing ? { enclosing_project: enclosing, nesting: "Another configured uncamp project encloses this one. Record resources and guidance in the project that owns each resource; resolve ownership by passing the resource's path as project_path." } : {}),
-      current_task: { session_id: id, ...saved, discovery: discoveryCoverage(saved) },
-      coverage: "Records are not a complete project inventory or live check; empty records do not prove cleanliness. For project analysis/cleanup follow uncamp-session-end using native project memory/current evidence beyond records; report inaccessible sources. A status request authorizes no cleanup.",
-      ...(includeHistory ? { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) } : {}),
+      current_task: { session_id: id, ...visibleSaved, discovery: discoveryCoverage(saved), ...(activity ? { task_activity: activity } : {}) },
+      coverage: "Records are not a complete project inventory or live check; empty records do not prove cleanliness. last_reviewed_at is a scoped discovery hint, never proof older resources are unchanged. For project analysis/cleanup follow uncamp-session-end using native project memory/current evidence beyond records; report inaccessible sources. A status request authorizes no cleanup.",
+      ...(previous ? { previous_sessions: previous } : {}),
+      ...(priorPublic.sessions.length ? { prior_task_activity: priorPublic } : {}),
     };
   });
   tool(

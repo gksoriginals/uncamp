@@ -1,25 +1,159 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 type HookHost = "claude" | "codex" | "cursor" | "portable";
+type HookEvent = "session-start" | "post-tool" | "after-shell";
+
+const SESSION_ID_RE = /^[a-zA-Z0-9_-]{1,120}$/;
+const MAX_ACTIVITY_BYTES = 65_536;
+const SKIP_TOOLS = new Set(["Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch", "read_file", "grep_search", "find_by_name", "list_dir"]);
+const EXEC_TOOLS = new Set(["Bash", "Monitor", "Agent", "Task", "shell", "run_shell_command", "Terminal"]);
+
+function commandHead(raw: string): string | undefined {
+  const line = raw.split(/[\r\n]/, 1)[0]?.trim();
+  if (!line) return undefined;
+  for (const tok of line.split(/\s+/)) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) continue;
+    const base = path.basename(tok.replace(/^['"]|['"]$/g, ""));
+    return /^[a-zA-Z0-9_.-]{1,40}$/.test(base) && !base.startsWith("-") ? base : undefined;
+  }
+  return undefined;
+}
+
+function notSymlink(target: string): boolean {
+  try { return !lstatSync(target).isSymbolicLink(); }
+  catch (e: any) { return e.code === "ENOENT"; }
+}
+
+function resolveConfiguredRoot(cwdInput: unknown): string | undefined {
+  if (typeof cwdInput !== "string" || !cwdInput.trim()) return undefined;
+  let start: string;
+  try { start = realpathSync(path.resolve(cwdInput)); } catch { return undefined; }
+  let root = start;
+  let cur = start;
+  let gitDir: string | undefined;
+  for (;;) {
+    if (existsSync(path.join(cur, ".uncamp", "preferences.json")) || existsSync(path.join(cur, ".uncamp", "opt-out"))) {
+      root = cur;
+      break;
+    }
+    const dotGit = path.join(cur, ".git");
+    if (!gitDir && existsSync(dotGit)) gitDir = dotGit;
+    if (cur === path.dirname(cur)) break;
+    cur = path.dirname(cur);
+  }
+  // Only spawn git for linked worktrees (.git is a file) when .uncamp wasn't already found locally.
+  if (!existsSync(path.join(root, ".uncamp")) && gitDir) {
+    try {
+      const st = lstatSync(gitDir);
+      if (st.isFile()) {
+        const out = execFileSync("git", ["-C", start, "worktree", "list", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+        const first = out.split("\n").find((x) => x.startsWith("worktree "));
+        if (first) root = realpathSync(first.slice(9));
+      }
+    } catch { /* fallback to start */ }
+  }
+  const uncampDir = path.join(root, ".uncamp");
+  if (!notSymlink(uncampDir) || !notSymlink(path.join(uncampDir, "opt-out")) || !notSymlink(path.join(uncampDir, "preferences.json"))) return undefined;
+  if (existsSync(path.join(uncampDir, "opt-out"))) return undefined;
+  try {
+    const prefs = JSON.parse(readFileSync(path.join(uncampDir, "preferences.json"), "utf8"));
+    return prefs?.configured === true ? root : undefined;
+  } catch { return undefined; }
+}
+
+function resolveActiveSessionId(root: string, seed: string): string | undefined {
+  let id = seed;
+  const visited = new Set<string>();
+  const sessionsDir = path.join(root, ".uncamp", "sessions");
+  if (!notSymlink(sessionsDir)) return undefined;
+  for (;;) {
+    if (!SESSION_ID_RE.test(id) || visited.has(id)) return undefined;
+    visited.add(id);
+    const file = path.join(sessionsDir, `${id}.json`);
+    if (!notSymlink(file)) return undefined;
+    try {
+      const saved = JSON.parse(readFileSync(file, "utf8"));
+      if (!saved?.ended_at) return id;
+      id = typeof saved.next_session_id === "string"
+        ? saved.next_session_id
+        : createHash("sha256").update(JSON.stringify([root, id, saved.ended_at])).digest("hex").slice(0, 32);
+    } catch (e: any) {
+      return e.code === "ENOENT" ? id : undefined;
+    }
+  }
+}
 
 /** Give the agent a stable seed for its Uncamp task without guessing task boundaries. */
 export function runSessionStartHook(host: HookHost, input: Record<string, unknown>): object {
   const sessionId = input.session_id ?? input.conversation_id ?? input.thread_id;
-  if (typeof sessionId !== "string" || !/^[a-zA-Z0-9_-]{1,120}$/.test(sessionId)) return {};
-  const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work. Record each independently addressable resource with its own record_resource_identity call; never bundle multiple identities into one resource row.`;
+  if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return {};
+  const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work. You may note long-running or external resources with record_resource_identity during work; always reconcile and record project resources at task end (one call per independently addressable resource).`;
   if (host === "cursor") return { additional_context: text };
   return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } };
 }
 
-export function runLifecycleHook(host: HookHost, input: Record<string, unknown>) {
+/** Passively log structural execution breadcrumbs for task-end reconciliation; never classifies or acts. */
+export function runPostToolHook(_host: HookHost, input: Record<string, unknown>, event: "post-tool" | "after-shell" = "post-tool"): object {
+  const seed = input.session_id ?? input.conversation_id ?? input.thread_id;
+  if (typeof seed !== "string" || !SESSION_ID_RE.test(seed)) return {};
+  const toolName = String(input.tool_name ?? input.toolName ?? (event === "after-shell" ? "shell" : ""));
+  if (!toolName || SKIP_TOOLS.has(toolName) || toolName.includes("project_resources") || toolName.includes("uncamp")) return {};
+  const toolInput = (input.tool_input && typeof input.tool_input === "object" ? input.tool_input : {}) as Record<string, unknown>;
+  const rawCommand = typeof toolInput.command === "string" ? toolInput.command : typeof input.command === "string" ? input.command : undefined;
+  const background = Boolean(toolInput.run_in_background === true || toolName === "Monitor");
+  if (event !== "after-shell" && !background && rawCommand === undefined && !EXEC_TOOLS.has(toolName)) return {};
+
+  const root = resolveConfiguredRoot(input.cwd ?? process.cwd());
+  if (!root) return {};
+  const activeId = resolveActiveSessionId(root, seed);
+  if (!activeId) return {};
+  const sessionsDir = path.join(root, ".uncamp", "sessions");
+  const activityFile = path.join(sessionsDir, `${activeId}.activity.jsonl`);
+  if (!notSymlink(activityFile)) return {};
+  try {
+    const size = statSync(activityFile).size;
+    if (size >= MAX_ACTIVITY_BYTES) {
+      if (size < MAX_ACTIVITY_BYTES + 32) appendFileSync(activityFile, "{\"_truncated\":true}\n", { mode: 0o600 });
+      return {};
+    }
+  } catch (e: any) {
+    if (e.code !== "ENOENT") return {};
+  }
+
+  const resp = (input.tool_response ?? input.tool_output) as Record<string, unknown> | undefined;
+  const jobId = resp && typeof resp === "object"
+    ? [resp.task_id, resp.backgroundTaskId, resp.shellId, resp.job_id].find((v): v is string => typeof v === "string" && v.length > 0)
+    : undefined;
+  const exitCode = typeof input.exit_code === "number" ? input.exit_code : typeof resp?.exit_code === "number" ? resp.exit_code : undefined;
+  const head = rawCommand ? commandHead(rawCommand) : undefined;
+  const entry = {
+    at: new Date().toISOString(),
+    tool: toolName,
+    background,
+    ...(head ? { command_head: head } : {}),
+    ...(jobId ? { job_id: jobId } : {}),
+    ...(typeof exitCode === "number" && Number.isInteger(exitCode) ? { exit_code: exitCode } : {}),
+  };
+  try {
+    mkdirSync(sessionsDir, { recursive: true });
+    appendFileSync(activityFile, JSON.stringify(entry) + "\n", { mode: 0o600 });
+  } catch { /* passive breadcrumb failures never block the host */ }
+  return {};
+}
+
+export function runLifecycleHook(host: HookHost, input: Record<string, unknown>, event: HookEvent = "session-start") {
+  if (event === "post-tool" || event === "after-shell") return runPostToolHook(host, input, event);
   return runSessionStartHook(host, input);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const host = process.argv[2] as HookHost;
-  const event = process.argv[3];
-  if (!["claude", "codex", "cursor", "portable"].includes(host) || event !== "session-start") process.exit(0);
+  const event = process.argv[3] as HookEvent;
+  if (!["claude", "codex", "cursor", "portable"].includes(host) || !["session-start", "post-tool", "after-shell"].includes(event)) process.exit(0);
   let input: Record<string, unknown> = {};
   try { input = JSON.parse(await new Promise<string>((resolve, reject) => {
     let data = "";
@@ -28,6 +162,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     process.stdin.on("end", () => resolve(data));
     process.stdin.on("error", reject);
   })); } catch { process.exit(0); }
-  try { process.stdout.write(JSON.stringify(runLifecycleHook(host, input)) + "\n"); }
+  try { process.stdout.write(JSON.stringify(runLifecycleHook(host, input, event)) + "\n"); }
   catch { process.stdout.write("{}\n"); }
 }

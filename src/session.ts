@@ -1,5 +1,5 @@
 import type { Dirent } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat, unlink } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { atomicWriteText, SchemaError, statePath, withFileLock, redactText } from "./core.js";
@@ -47,7 +47,8 @@ export function discoveryCoverage(session: { review?: Review }): Discovery {
 }
 /** Memory notes this task read or wrote, with the hash seen: evidence that cited guidance was checked. */
 type MemoryAccess = { name: string; hash: string; written?: true };
-export type Session = { review?: Review; memory_notes?: string[]; memory_access?: MemoryAccess[]; resources: Resource[]; ended_at?: string; next_session_id?: string };
+export type PriorActivityAck = { id: string; mtime_ms: number };
+export type Session = { review?: Review; memory_notes?: string[]; memory_access?: MemoryAccess[]; prior_activity_seen?: PriorActivityAck[]; acknowledged_prior_activity?: PriorActivityAck[]; resources: Resource[]; ended_at?: string; next_session_id?: string };
 /** Resources still missing a memory link or a reason nothing is reusable. */
 export function missingGuidance(session: Session) {
   return session.resources.filter((r) => r.decision && !r.decision.memory_name && !r.decision.no_guidance_reason).map((r) => r.name);
@@ -100,17 +101,16 @@ export async function previousSessions(root: string, currentId: string, cursor?:
   type Entry = { discovery?: Discovery; review?: Review; session_id: string; resource?: Resource; reassessed?: boolean; ended_at?: string; unsupported_file?: string };
   const records: Entry[] = [];
   const reassessed = new Set<string>();
-  for (const entry of entries) {
-    if (!entry.name.endsWith(".json") || entry.name === currentId + ".json" || !entry.isFile()) continue;
-    const id = entry.name.slice(0, -5);
-    if (!/^[a-zA-Z0-9_-]{1,120}$/.test(id)) continue;
-    try {
-      const prior = await getSession(root, id);
-      for (const link of prior.resources.flatMap(r => r.reassesses ?? [])) reassessed.add(`${link.session_id}/${link.resource_id}`);
-    } catch { /* unsupported files are reported below */ }
-  }
+  const acknowledged = new Map<string, number>();
   const current = await getSession(root, currentId);
   for (const link of current.resources.flatMap(r => r.reassesses ?? [])) reassessed.add(`${link.session_id}/${link.resource_id}`);
+  let latestMs = -Infinity;
+  let latestIso: string | null = null;
+  if (current.ended_at && current.review) {
+    const ms = Date.parse(current.ended_at);
+    if (Number.isFinite(ms)) { latestMs = ms; latestIso = current.ended_at; }
+  }
+  const parsedSessions: ({ id: string; saved: Session } | { id: string; unsupported_file: string })[] = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.name.endsWith(".json") || entry.name === currentId + ".json") continue;
     await statePath(root, "sessions", entry.name); // Redirected state fails closed even off-page.
@@ -120,16 +120,31 @@ export async function previousSessions(root: string, currentId: string, cursor?:
       const saved = await getSession(root, id);
       if (!saved.resources.every(r => r && typeof r.id === "string" && typeof r.name === "string" && typeof r.location === "string"))
         throw new SchemaError("unsupported session file");
-      const base = { session_id: id, discovery: discoveryCoverage(saved), ...(saved.review ? { review: saved.review } : {}), ...(saved.ended_at ? { ended_at: saved.ended_at } : {}) };
-      // Memory-access-only bookkeeping (no resources, review or closure) is not task history.
-      if (!saved.resources.length && !saved.review && !saved.ended_at) continue;
-      if (!saved.resources.length) records.push(base);
-      for (const r of saved.resources) records.push({ ...base, resource: r, reassessed: reassessed.has(`${id}/${r.id}`) });
+      for (const link of saved.resources.flatMap(r => r.reassesses ?? [])) reassessed.add(`${link.session_id}/${link.resource_id}`);
+      if (saved.ended_at && saved.review) {
+        const ms = Date.parse(saved.ended_at);
+        if (Number.isFinite(ms) && ms > latestMs) { latestMs = ms; latestIso = saved.ended_at; }
+        for (const ack of saved.acknowledged_prior_activity ?? []) {
+          if (ack && typeof ack.id === "string" && typeof ack.mtime_ms === "number" && Number.isFinite(ack.mtime_ms)) {
+            acknowledged.set(ack.id, Math.max(acknowledged.get(ack.id) ?? -Infinity, ack.mtime_ms));
+          }
+        }
+      }
+      parsedSessions.push({ id, saved });
     } catch (e) {
       if (e instanceof SyntaxError || (e instanceof SchemaError && e.message.startsWith("unsupported session file")))
-        records.push({ session_id: id, unsupported_file: entry.name });
+        parsedSessions.push({ id, unsupported_file: entry.name });
       else throw e;
     }
+  }
+  for (const item of parsedSessions) {
+    if ("unsupported_file" in item) { records.push({ session_id: item.id, unsupported_file: item.unsupported_file }); continue; }
+    const { id, saved } = item;
+    const base = { session_id: id, discovery: discoveryCoverage(saved), ...(saved.review ? { review: saved.review } : {}), ...(saved.ended_at ? { ended_at: saved.ended_at } : {}) };
+    // Memory-access-only bookkeeping (no resources, review or closure) is not task history.
+    if (!saved.resources.length && !saved.review && !saved.ended_at) continue;
+    if (!saved.resources.length) records.push(base);
+    for (const r of saved.resources) records.push({ ...base, resource: r, reassessed: reassessed.has(`${id}/${r.id}`) });
   }
   const snapshot = createHash("sha256").update(JSON.stringify([root, currentId, records])).digest("hex");
   let offset = 0;
@@ -151,7 +166,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
     if (row.resource) saved.resources.push({ ...historicalSummary(row.resource), reassessed: row.reassessed === true });
   }
   const has_more = offset + page.length < records.length;
-  return { sessions, unsupported_files, has_more,
+  return { sessions, unsupported_files, has_more, last_reviewed_at: latestIso, acknowledged_activity: acknowledged,
     ...(has_more ? { next_cursor: Buffer.from(JSON.stringify({ snapshot, offset: offset + page.length })).toString("base64url") } : {}) };
 }
 function historicalSummary(r: Resource) {
@@ -385,9 +400,9 @@ export async function finishSession(root: string, id: string, review?: Review, m
       throw e;
     }
   }
-  return update(root, id, (session) => {
+  const summary = await update(root, id, (session) => {
     if (session.ended_at) return closedSummary(session, id);
-    if (!session.resources.length && !review) return { session_id: id, status: "idle", discovery: "not_reported", resources: [] };
+    if (!session.resources.length && !review) return { session_id: id, status: "idle", discovery: "not_reported" as const, resources: [] };
     const pending: string[] = [];
     for (const row of session.resources) {
       if (row.result?.status === "unresolved") {
@@ -408,9 +423,190 @@ export async function finishSession(root: string, id: string, review?: Review, m
     const missing = missingGuidance(session);
     if (review && missing.length) throw new SchemaError(`Session not closed: memory link missing. ${memoryPrompt(missing)}`);
     if (memoryNotes?.length) session.memory_notes = [...new Set(memoryNotes)];
-    if (review) session.review = { summary: redactText(review.summary), candidates_reconciled: true, gaps: review.gaps.map(gap => redactText(gap)) };
+    if (review) {
+      session.review = { summary: redactText(review.summary), candidates_reconciled: true, gaps: review.gaps.map(gap => redactText(gap)) };
+      if (session.prior_activity_seen?.length) session.acknowledged_prior_activity = session.prior_activity_seen;
+    }
+    delete session.prior_activity_seen;
     session.ended_at = new Date().toISOString();
     session.next_session_id = randomUUID();
     return closedSummary(session, id);
+  });
+  if (summary.status === "closed") {
+    try { await unlink(await statePath(root, "sessions", sessionId(id) + ".activity.jsonl")); } catch { /* scratch file is optional */ }
+    const dir = await statePath(root, "sessions");
+    try {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        if (!entry.name.endsWith(".activity.jsonl") || !entry.isFile()) continue;
+        const otherId = entry.name.slice(0, -".activity.jsonl".length);
+        if (!/^[a-zA-Z0-9_-]{1,120}$/.test(otherId)) continue;
+        try {
+          const other = await getSession(root, otherId);
+          // Only delete activity files whose owning session is explicitly closed; never delete an unclosed session's breadcrumbs.
+          if (other.ended_at) await unlink(await statePath(root, "sessions", entry.name));
+        } catch { /* ignore unsupported or vanished session files */ }
+      }
+    } catch { /* best-effort cleanup */ }
+  }
+  return summary;
+}
+
+/** Latest closed review timestamp for this project, used strictly as a discovery hint. */
+export async function lastReviewedAt(root: string): Promise<string | null> {
+  const dir = await statePath(root, "sessions");
+  let entries: Dirent[];
+  try { entries = await readdir(dir, { withFileTypes: true }); }
+  catch (e: any) { if (e.code === "ENOENT") return null; throw e; }
+  let latestMs = -Infinity;
+  let latestIso: string | null = null;
+  for (const entry of entries) {
+    if (!entry.name.endsWith(".json")) continue;
+    await statePath(root, "sessions", entry.name);
+    const id = entry.name.slice(0, -5);
+    if (!entry.isFile() || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) continue;
+    try {
+      const saved = await getSession(root, id);
+      if (!saved.ended_at || !saved.review) continue;
+      const ms = Date.parse(saved.ended_at);
+      if (Number.isFinite(ms) && ms > latestMs) {
+        latestMs = ms;
+        latestIso = saved.ended_at;
+      }
+    } catch { /* ignore unsupported or malformed session files */ }
+  }
+  return latestIso;
+}
+
+export type TaskActivitySummary = {
+  total_events: number;
+  truncated?: true;
+  omitted_items?: number;
+  items: {
+    tool: string;
+    background: boolean;
+    command_head?: string;
+    count: number;
+    last_at: string;
+    job_ids?: string[];
+    exit_codes?: number[];
+  }[];
+};
+
+function sanitizeCommandHead(raw: string): string | undefined {
+  const line = raw.split(/[\r\n]/, 1)[0]?.trim();
+  if (!line) return undefined;
+  for (const tok of line.split(/\s+/)) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) continue;
+    const base = path.basename(tok.replace(/^['"]|['"]$/g, ""));
+    return /^[a-zA-Z0-9_.-]{1,40}$/.test(base) && !base.startsWith("-") ? base : undefined;
+  }
+  return undefined;
+}
+
+/** Read and deduplicate optional PostToolUse activity breadcrumbs for the active task. */
+export async function readTaskActivity(root: string, id: string): Promise<TaskActivitySummary | undefined> {
+  const file = await statePath(root, "sessions", sessionId(id) + ".activity.jsonl");
+  let raw: string;
+  try { raw = await readFile(file, "utf8"); }
+  catch (e: any) { if (e.code === "ENOENT") return undefined; throw e; }
+  type Agg = TaskActivitySummary["items"][number] & { _jobs: Set<string>; _codes: Set<number> };
+  const map = new Map<string, Agg>();
+  let total = 0;
+  let truncated = false;
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let parsed: any;
+    try { parsed = JSON.parse(trimmed); } catch { continue; }
+    if (parsed?._truncated === true) { truncated = true; continue; }
+    if (!parsed || typeof parsed.tool !== "string" || typeof parsed.at !== "string") continue;
+    total++;
+    const background = Boolean(parsed.background);
+    const rawHead = typeof parsed.command_head === "string" ? parsed.command_head : typeof parsed.command === "string" ? parsed.command : undefined;
+    const head = rawHead ? sanitizeCommandHead(rawHead) : undefined;
+    const key = JSON.stringify([parsed.tool, background, head ?? ""]);
+    let agg = map.get(key);
+    if (!agg) {
+      agg = { tool: parsed.tool, background, ...(head ? { command_head: head } : {}), count: 0, last_at: parsed.at, _jobs: new Set(), _codes: new Set() };
+      map.set(key, agg);
+    }
+    agg.count++;
+    if (parsed.at > agg.last_at) agg.last_at = parsed.at;
+    if (typeof parsed.job_id === "string" && parsed.job_id) agg._jobs.add(parsed.job_id);
+    if (typeof parsed.exit_code === "number" && Number.isInteger(parsed.exit_code)) agg._codes.add(parsed.exit_code);
+  }
+  if (!total && !truncated) return undefined;
+  const all = [...map.values()];
+  const omitted = Math.max(0, all.length - 30);
+  if (omitted > 0) truncated = true;
+  const items = all
+    .slice(-30)
+    .map(({ _jobs, _codes, ...rest }) => {
+      if (_jobs.size > 10) truncated = true;
+      return {
+        ...rest,
+        ...(_jobs.size ? { job_ids: [..._jobs].slice(-10) } : {}),
+        ...(_codes.size ? { exit_codes: [..._codes] } : {}),
+      };
+    });
+  return {
+    total_events: total,
+    ...(truncated ? { truncated: true as const } : {}),
+    ...(omitted > 0 ? { omitted_items: omitted } : {}),
+    items,
+  };
+}
+
+const MAX_PRIOR_ACTIVITY_SESSIONS = 5;
+
+/** Surface unclosed prior breadcrumbs not yet acknowledged at their current mtime (bounded to 5 most recent) without deleting unclosed files. */
+export async function unclosedTaskActivity(root: string, currentId: string, acknowledged = new Map<string, number>()): Promise<{
+  sessions: (TaskActivitySummary & { session_id: string })[];
+  seen: PriorActivityAck[];
+  truncated?: true;
+  omitted_sessions?: number;
+}> {
+  const dir = await statePath(root, "sessions");
+  let entries: Dirent[];
+  try { entries = await readdir(dir, { withFileTypes: true }); }
+  catch (e: any) { if (e.code === "ENOENT") return { sessions: [], seen: [] }; throw e; }
+  const candidates: { id: string; mtime_ms: number }[] = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.name.endsWith(".activity.jsonl")) continue;
+    const filePath = await statePath(root, "sessions", entry.name);
+    const id = entry.name.slice(0, -".activity.jsonl".length);
+    if (id === currentId || !entry.isFile() || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) continue;
+    try {
+      const saved = await getSession(root, id);
+      if (saved.ended_at) continue;
+    } catch { /* unclosed or missing session json */ }
+    try {
+      const st = await stat(filePath);
+      if (st.size > 0 && (acknowledged.get(id) ?? -Infinity) < st.mtimeMs) candidates.push({ id, mtime_ms: st.mtimeMs });
+    } catch { /* vanished */ }
+  }
+  candidates.sort((a, b) => a.mtime_ms - b.mtime_ms || a.id.localeCompare(b.id));
+  const omitted = Math.max(0, candidates.length - MAX_PRIOR_ACTIVITY_SESSIONS);
+  const top = candidates.slice(-MAX_PRIOR_ACTIVITY_SESSIONS);
+  const sessions: (TaskActivitySummary & { session_id: string })[] = [];
+  const seen: PriorActivityAck[] = [];
+  for (const c of top) {
+    const summary = await readTaskActivity(root, c.id);
+    if (summary) {
+      sessions.push({ session_id: c.id, ...summary });
+      seen.push({ id: c.id, mtime_ms: c.mtime_ms });
+    }
+  }
+  return { sessions, seen, ...(omitted > 0 ? { truncated: true as const, omitted_sessions: omitted } : {}) };
+}
+
+/** Remember which unclosed prior activity files were surfaced to this review so closure can acknowledge only those IDs. */
+export async function recordPriorActivitySeen(root: string, id: string, seen: PriorActivityAck[]) {
+  if (!seen.length) return;
+  await update(root, id, (session) => {
+    if (session.ended_at) return;
+    const merged = new Map((session.prior_activity_seen ?? []).map((s) => [s.id, s.mtime_ms]));
+    for (const s of seen) merged.set(s.id, Math.max(merged.get(s.id) ?? -Infinity, s.mtime_ms));
+    session.prior_activity_seen = [...merged.entries()].map(([sid, mtime_ms]) => ({ id: sid, mtime_ms }));
   });
 }

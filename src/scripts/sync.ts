@@ -95,12 +95,14 @@ export async function generatedFiles(base = packageRoot()): Promise<Map<string, 
   files.set(p("hooks/hooks.json"), json({
     hooks: {
       SessionStart: [{ hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" portable session-start', timeout: 10 }] }],
+      PostToolUse: [{ matcher: "Bash|Agent|Monitor|Task", hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" portable post-tool', timeout: 5 }] }],
     },
   }));
   files.set(p("hooks/cursor-hooks.json"), json({
     version: 1,
     hooks: {
       sessionStart: [{ command: 'node "${CURSOR_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" cursor session-start' }],
+      afterShellExecution: [{ command: 'node "${CURSOR_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" cursor after-shell' }],
     },
   }));
   files.set(p("rules/uncamp.mdc"), cursorRule(block));

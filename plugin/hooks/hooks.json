@@ -10,6 +10,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|Agent|Monitor|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs\" portable post-tool",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

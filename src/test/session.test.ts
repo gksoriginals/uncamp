@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, mkdir, symlink } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, mkdir, symlink, utimes } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -13,7 +13,11 @@ import {
   historicalResource,
   linkHistoricalReassessment,
   finishSession,
+  lastReviewedAt,
+  readTaskActivity,
+  recordPriorActivitySeen,
   sessionId,
+  unclosedTaskActivity,
   recordMemoryAccess,
   missingGuidance,
 } from "../session.js";
@@ -434,4 +438,72 @@ test("disk retirement records exact path approval and a current fingerprint befo
   assert.equal(recorded.decision?.approved_path, file);
   assert.equal(recorded.decision?.disk_retirement, true);
   assert.equal(recorded.decision?.user_approval, "Approved exact-path Trash");
+});
+
+test("lastReviewedAt tracks latest closed review only and ignores unclosed or malformed sessions", async () => {
+  const root = await temp();
+  assert.equal(await lastReviewedAt(root), null);
+  await noteResource(root, "open-task", { name: "Open", location: "native://open" });
+  assert.equal(await lastReviewedAt(root), null);
+  await mkdir(path.join(root, ".uncamp", "sessions"), { recursive: true });
+  await writeFile(path.join(root, ".uncamp", "sessions", "broken.json"), "{not-json");
+  await finishSession(root, "internal-only");
+  assert.equal(await lastReviewedAt(root), null);
+  const review = { summary: "Checked project resources", candidates_reconciled: true as const, gaps: [] };
+  await finishSession(root, "first-review", review);
+  const firstAt = await lastReviewedAt(root);
+  assert.ok(firstAt);
+  await new Promise((r) => setTimeout(r, 15));
+  await finishSession(root, "second-review", review);
+  const secondAt = await lastReviewedAt(root);
+  assert.ok(secondAt && Date.parse(secondAt) >= Date.parse(firstAt));
+});
+
+test("readTaskActivity deduplicates, sanitizes, reports truncation, and unclosedTaskActivity surfaces interrupted breadcrumbs", async () => {
+  const root = await temp();
+  const sessionsDir = path.join(root, ".uncamp", "sessions");
+  await mkdir(sessionsDir, { recursive: true });
+  const activityFile = path.join(sessionsDir, "act-task.activity.jsonl");
+  const extraLines = Array.from({ length: 32 }, (_, i) =>
+    JSON.stringify({ at: `2026-12-07T10:00:${String(i).padStart(2, "0")}Z`, tool: "Bash", background: false, command_head: `cmd-${i}` }),
+  );
+  await writeFile(activityFile, [
+    JSON.stringify({ at: "2026-12-07T09:59:00Z", tool: "Bash", background: true, command: "TOKEN=sk-secret123456 npm run dev --password p", job_id: "b1" }),
+    JSON.stringify({ at: "2026-12-07T09:59:05Z", tool: "Bash", background: true, command: "TOKEN=sk-secret123456 npm run dev --password p", job_id: "b2", exit_code: 0 }),
+    ...extraLines,
+    "{malformed-line",
+  ].join("\n") + "\n");
+  const summary = await readTaskActivity(root, "act-task");
+  assert.ok(summary);
+  assert.equal(summary.total_events, 34);
+  assert.equal(summary.truncated, true);
+  assert.equal(summary.omitted_items, 3);
+  assert.equal(summary.items.length, 30);
+
+  // Unclosed prior activity is bounded to 5 most recent files; closing a review acknowledges only those 5 so omitted sessions remain visible next time.
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  await utimes(activityFile, twoHoursAgo, twoHoursAgo);
+  for (let i = 0; i < 6; i++) {
+    const f = path.join(sessionsDir, `orphan-${i}.activity.jsonl`);
+    await writeFile(f, JSON.stringify({ at: `2026-12-07T08:0${i}:00Z`, tool: "Bash", background: true, command_head: "npm" }) + "\n");
+    const t = new Date(Date.now() - (i === 0 ? 3 * 60 * 60 * 1000 : (10 - i) * 1000));
+    await utimes(f, t, t);
+  }
+  const prior = await unclosedTaskActivity(root, "next-task");
+  assert.equal(prior.sessions.length, 5);
+  assert.equal(prior.truncated, true);
+  assert.equal(prior.omitted_sessions, 2);
+  await recordPriorActivitySeen(root, "next-task", prior.seen);
+  await finishSession(root, "next-task", { summary: "Checked task", candidates_reconciled: true, gaps: [] });
+  // Closing another session must never delete an unclosed session's activity.
+  assert.ok(await readTaskActivity(root, "act-task"), "closing another session must never delete an unclosed session's activity");
+  // Next review skips the 5 acknowledged sessions, while the 2 previously omitted sessions remain eligible.
+  const history = await previousSessions(root, "third-task");
+  const after = await unclosedTaskActivity(root, "third-task", history.acknowledged_activity);
+  assert.equal(after.sessions.length, 2);
+  assert.equal(after.truncated, undefined);
+  assert.deepEqual(after.sessions.map((s) => s.session_id).sort(), ["act-task", "orphan-0"]);
+  // Closing act-task itself removes its own scratch file.
+  await finishSession(root, "act-task", { summary: "Checked act-task", candidates_reconciled: true, gaps: [] });
+  assert.equal(await readTaskActivity(root, "act-task"), undefined);
 });
