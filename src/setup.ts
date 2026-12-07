@@ -24,11 +24,12 @@ import { readManifest, writeManifest } from "./install/manifest.js";
 import { validateHosts } from "./install/hosts.js";
 
 // How each host gets uncamp (verified host by host; see docs/engineering.md, "Install surfaces"):
-// - Claude Code: the uncamp plugin (skills + MCP) from a local marketplace, plus the always-on rule in
-//   ~/.claude/CLAUDE.md, because a plugin cannot add always-loaded instructions.
-// - Codex: the uncamp plugin (skills + MCP) from the same local marketplace, plus the rule in ~/.codex/AGENTS.md.
-// - Cursor: the Cursor CLI does not load local plugins, so MCP (~/.cursor/mcp.json), skills (~/.cursor/skills) and
-//   the rule (~/.cursor/rules/uncamp.mdc) go in the home folder; a rule-only local plugin covers the Cursor app.
+// - Claude Code: the uncamp plugin (skills + MCP + lifecycle prompt hooks) from a local marketplace, plus the
+//   always-on rule in ~/.claude/CLAUDE.md, because a plugin cannot add always-loaded instructions.
+// - Codex: the uncamp plugin (skills + MCP + lifecycle prompt hooks) from the same local marketplace, plus the
+//   rule in ~/.codex/AGENTS.md. Hook execution is subject to Codex's plugin trust review.
+// - Cursor: the local plugin supplies the rule and lifecycle prompt hooks; MCP (~/.cursor/mcp.json), skills
+//   (~/.cursor/skills) and the rule copy (~/.cursor/rules/uncamp.mdc) remain in the home folder for the CLI.
 const hosts = ["codex", "claude", "cursor"];
 const MARKET = ".uncamp-plugins/marketplace";
 const MARKET_NAME = "uncamp-local";
@@ -233,12 +234,13 @@ async function writeLocalMarketplace(runtime: string, market: string, cli: strin
   await writeJson(path.join(market, ".agents/plugins/marketplace.json"), codexMarketplace(MARKET_NAME));
   actions.push(`wrote local marketplace -> ${market}`);
 }
-/** Cursor app: a rule-only local plugin. MCP and skills come from the home folder, which the Cursor CLI reads. */
+/** Cursor app: the local plugin supplies the rule and lifecycle hooks; MCP and skills stay in the home folder. */
 async function writeCursorPlugin(runtime: string, plugin: string) {
   if (await exists(plugin)) await trash(plugin);
   const source = path.join(runtime, PLUGIN_DIR);
   await mkdir(plugin, { recursive: true });
   await cp(path.join(source, "rules"), path.join(plugin, "rules"), { recursive: true });
+  await cp(path.join(source, "hooks"), path.join(plugin, "hooks"), { recursive: true });
   const manifest = JSON.parse(await readFile(path.join(source, ".cursor-plugin/plugin.json"), "utf8"));
   delete manifest.skills;
   delete manifest.mcpServers;

@@ -9,7 +9,7 @@ One folder serves three hosts: `.claude-plugin/` (Claude Code), `.codex-plugin/`
 `mcp.json` (Cursor). The committed MCP entry runs the published package with `npx`; `npx uncamp install` copies
 this folder into a local marketplace and pins the entry to the installed runtime instead.
 
-Install from the repo marketplace (skills and MCP server only; `npx uncamp install` also adds the always-on rule):
+Install from the repo marketplace (skills, MCP server and lifecycle prompt hooks; `npx uncamp install` also adds the always-on rule):
 
 ```
 /plugin install uncamp --marketplace gksoriginals/uncamp

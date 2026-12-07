@@ -30,7 +30,7 @@ One folder serves three hosts: \`.claude-plugin/\` (Claude Code), \`.codex-plugi
 \`mcp.json\` (Cursor). The committed MCP entry runs the published package with \`npx\`; \`npx uncamp install\` copies
 this folder into a local marketplace and pins the entry to the installed runtime instead.
 
-Install from the repo marketplace (skills and MCP server only; \`npx uncamp install\` also adds the always-on rule):
+Install from the repo marketplace (skills, MCP server and lifecycle prompt hooks; \`npx uncamp install\` also adds the always-on rule):
 
 \`\`\`
 /plugin install uncamp --marketplace gksoriginals/uncamp
@@ -86,10 +86,25 @@ export async function generatedFiles(base = packageRoot()): Promise<Map<string, 
   files.set(p(".codex-plugin/plugin.json"), json({ ...meta, skills: "./skills/", mcpServers: "./.mcp.json" }));
   files.set(
     p(".cursor-plugin/plugin.json"),
-    json({ ...meta, displayName: "Project Resource Review", rules: "./rules", skills: "./skills/", mcpServers: "./mcp.json" }),
+    json({ ...meta, displayName: "Project Resource Review", rules: "./rules", skills: "./skills/", mcpServers: "./mcp.json", hooks: "./hooks/cursor-hooks.json" }),
   );
   files.set(p(".mcp.json"), json(mcpServers(publishedMcp(version))));
   files.set(p("mcp.json"), json(mcpServers(publishedMcp(version))));
+  const lifecycle = await readFile(path.join(base, "dist/lifecycleHooks.js"), "utf8");
+  files.set(p("hooks/uncamp-lifecycle.mjs"), lifecycle);
+  files.set(p("hooks/hooks.json"), json({
+    hooks: {
+      SessionStart: [{ hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" portable session-start', timeout: 10 }] }],
+      Stop: [{ hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" portable stop', timeout: 10 }] }],
+    },
+  }));
+  files.set(p("hooks/cursor-hooks.json"), json({
+    version: 1,
+    hooks: {
+      sessionStart: [{ command: 'node "${CURSOR_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" cursor session-start' }],
+      stop: [{ command: 'node "${CURSOR_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" cursor stop' }],
+    },
+  }));
   files.set(p("rules/uncamp.mdc"), cursorRule(block));
   files.set(p("README.md"), PLUGIN_README);
 

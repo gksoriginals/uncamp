@@ -18,7 +18,7 @@ npx uncamp uninstall                    # keeps project records
 npx uncamp install --dry-run
 ```
 
-Install sets up the uncamp plugin (skills and MCP server) for Claude Code and Codex, the skills, MCP registration and rule for Cursor, and the one-line agent rule for every host (see [Install surfaces](engineering.md#install-surfaces)), copies the shared runtime to `~/.uncamp/runtime`, backs up host configs it edits, and moves only installer-owned replaced files to the Trash. There are no hooks or app lifecycle operations. Project setup happens inside the agent through the `uncamp` skill.
+Install sets up the uncamp plugin (skills, MCP server and lifecycle prompt hooks) for Claude Code and Codex, the local plugin hooks plus skills, MCP registration and rule for Cursor, and the one-line agent rule for every host (see [Install surfaces](engineering.md#install-surfaces)), copies the shared runtime to `~/.uncamp/runtime`, backs up host configs it edits, and moves only installer-owned replaced files to the Trash. Stop hooks prompt the agent to finish review and never perform project lifecycle actions. There is no app. Project setup happens inside the agent through the `uncamp` skill.
 
 ## Rules for skill text
 
@@ -28,6 +28,6 @@ Install sets up the uncamp plugin (skills and MCP server) for Claude Code and Co
 
 Project memory format: [item-memory contract](item-memory.md). Outcome records: [cleanup records](cleanup-records.md).
 
-Project review covers older leftovers as well as the current task. Explicit project analysis/cleanup requests route through `uncamp` and `uncamp-session-end`, including tasks that start nothing. Historical records are optional discovery hints; native inventories cover unrecorded resources. Assessment scope, explicit keeps, active consumers and exact-path Trash approval still govern actions.
+Project review covers older leftovers as well as the current task. Explicit project analysis/cleanup requests route through `uncamp` and `uncamp-session-end`, including tasks that start nothing. `review_recorded_resources` separates `current_task` from `previous_sessions` and includes history by default; historical records are discovery hints, while native inventories cover unrecorded resources. Assessment scope, explicit keeps, active consumers and exact-path Trash approval still govern actions.
 
 Reuse task context and applicable guidance already available; refresh missing/changed information rather than duplicating research. Unchanged explanatory follow-ups need no new sweep. Complete historical discovery follows every summary page, with focused detail reads where needed. Shared Markdown stays authoritative for resource guidance; native memories supplied by the harness are optional discovery hints. Editing instructions are in a separate reference loaded for edits.

@@ -76,10 +76,10 @@ class MCPServerTests(unittest.TestCase):
         client = client or self.client
         success, status = client.call("review_recorded_resources", **{**self.args, **args})
         self.assertTrue(success, status)
-        for row in status["resources"]:
+        for row in status["current_task"]["resources"]:
             d = row.get("decision") or {}
             if d and not d.get("memory_name") and not d.get("no_guidance_reason"):
-                success, data = client.call("link_resource_guidance", **{**self.args, **args, "session_id": status["session_id"]}, resource_id=row["id"], no_guidance_reason="Fixture one-off")
+                success, data = client.call("link_resource_guidance", **{**self.args, **args, "session_id": status["current_task"]["session_id"]}, resource_id=row["id"], no_guidance_reason="Fixture one-off")
                 self.assertTrue(success, data)
     def close(self, /, **args):
         self.link_unlinked(**{k: v for k, v in args.items() if k == "session_id"})
@@ -166,7 +166,7 @@ class MCPServerTests(unittest.TestCase):
         success, error = self.client.call("finish_project_review", **self.args,
             review={**REVIEW, "candidates_reconciled": False})
         self.assertFalse(success, error)
-        self.assertNotIn("ended_at", self.ok("review_recorded_resources"))
+        self.assertNotIn("ended_at", self.ok("review_recorded_resources")["current_task"])
         review = {**REVIEW, "gaps": ["Builder socket unavailable; related images and cache not inspected"]}
         closed = self.close(review=review)
         self.assertEqual(closed["discovery"], "partial")
@@ -189,6 +189,12 @@ class MCPServerTests(unittest.TestCase):
             "list_resource_guidance", "read_resource_guidance", "save_resource_guidance", "record_resource_identity",
             "record_resource_action", "record_action_verification", "inspect_retirement_path",
             "finish_project_review", "link_resource_guidance", "link_historical_reassessment"})
+        review_tool = next(t for t in tools if t["name"] == "review_recorded_resources")
+        self.assertIn("by default", review_tool["description"])
+        self.assertIn("current_task", review_tool["description"])
+        identity_tool = next(t for t in tools if t["name"] == "record_resource_identity")
+        self.assertIn("exactly one", identity_tool["description"])
+        self.assertIn("never bundle", identity_tool["description"])
         self.assertEqual(self.ok("list_resource_guidance")["notes"], [])
         text = "# Database\n\n## After a task\nLeave it running. User said: keep it between sessions.\n"
         self.ok("list_resource_guidance")
@@ -244,25 +250,27 @@ class MCPServerTests(unittest.TestCase):
         self.assertIsNone(self.ok("review_recorded_resources")["diagnostics"]["trace_total_tokens"])
         self.refuses("read_resource_guidance", name="../outside.md", for_edit=True)
 
-    def test_status_history_is_opt_in_read_only_and_does_not_adopt_old_decisions(self):
+    def test_status_history_is_default_read_only_and_does_not_adopt_old_decisions(self):
         old = self.ok("record_resource_identity", session_id="old-project-task", name="Project leftover", location="native://project/old")["resource"]["id"]
         self.ok("record_resource_action", session_id="old-project-task", resource_id=old, action="keep", basis="User instruction", user_confirmation="leave this resource running")
         self.ok("record_action_verification", session_id="old-project-task", resource_id=old, status="handled", evidence="Verified native status")
         self.close(review=REVIEW, session_id="old-project-task")
         saved = (self.root / ".uncamp/sessions/old-project-task.json").read_bytes()
-        self.assertNotIn("previous_sessions", self.ok("review_recorded_resources"))
-        status = self.ok("review_recorded_resources", include_previous_sessions=True)
-        self.assertEqual(status["resources"], [])
+        status = self.ok("review_recorded_resources")
+        self.assertEqual(status["current_task"]["resources"], [])
         self.assertEqual(status["previous_sessions"]["sessions"][0]["session_id"], "old-project-task")
         self.assertEqual(status["previous_sessions"]["sessions"][0]["resources"][0]["decision"]["action"], "keep")
         self.assertEqual((self.root / ".uncamp/sessions/old-project-task.json").read_bytes(), saved)
+        current_only = self.ok("review_recorded_resources", include_previous_sessions=False)
+        self.assertNotIn("previous_sessions", current_only)
+        self.assertIn("current_task", current_only)
 
     def test_unresolved_without_decision_is_visible_and_cannot_close(self):
         row = self.ok("record_resource_identity", name="Uncertain", location="native://uncertain")["resource"]["id"]
         self.ok("record_action_verification", resource_id=row, status="unresolved", evidence="Another consumer found during the task; lifecycle not established")
         state = self.ok("review_recorded_resources")
-        self.assertNotIn("decision", state["resources"][0])
-        self.assertEqual(state["resources"][0]["result"]["status"], "unresolved")
+        self.assertNotIn("decision", state["current_task"]["resources"][0])
+        self.assertEqual(state["current_task"]["resources"][0]["result"]["status"], "unresolved")
         self.refuses("finish_project_review", review=REVIEW)
         self.refuses("record_action_verification", resource_id=row, status="handled", verification_method="Inspected current state", evidence="No decision")
 
@@ -281,7 +289,7 @@ class MCPServerTests(unittest.TestCase):
         self.ok("record_resource_action", session_id="old", resource_id=old, action="keep", basis="Detailed research", user_confirmation="leave this resource running")
         self.ok("record_action_verification", session_id="old", resource_id=old, status="handled", evidence="Detailed historical verification")
         self.ok("record_resource_identity", session_id="old", name="Pending", location="native://pending")
-        history = self.ok("review_recorded_resources", include_previous_sessions=True, history_limit=1)["previous_sessions"]
+        history = self.ok("review_recorded_resources", history_limit=1)["previous_sessions"]
         self.assertTrue(history["has_more"])
         summary = history["sessions"][0]["resources"][0]
         self.assertEqual(summary["decision"]["user_confirmation"], "leave this resource running")
@@ -291,10 +299,9 @@ class MCPServerTests(unittest.TestCase):
         self.assertTrue(detail["historical"])
         self.assertNotIn("resources", detail)
         self.assertEqual(detail["resource"]["result"]["evidence"], "Detailed historical verification")
-        last = self.ok("review_recorded_resources", include_previous_sessions=True, history_limit=1, history_cursor=history["next_cursor"])["previous_sessions"]
+        last = self.ok("review_recorded_resources", history_limit=1, history_cursor=history["next_cursor"])["previous_sessions"]
         self.assertFalse(last["has_more"])
         self.assertEqual(last["sessions"][0]["resources"][0]["location"], "native://pending")
-        self.refuses("review_recorded_resources", history_limit=1)
         self.refuses("review_recorded_resources", historical_session_id="old")
         self.refuses("review_recorded_resources", include_previous_sessions=True, historical_session_id="old", historical_resource_id=old)
         self.refuses("review_recorded_resources", include_previous_sessions=True, history_cursor="invalid")
@@ -318,8 +325,8 @@ class MCPServerTests(unittest.TestCase):
         self.assertTrue(note["session_id"])
         success, status = self.client.call("review_recorded_resources", project_path=str(self.root))
         self.assertTrue(success, status)
-        self.assertEqual(status["session_id"], note["session_id"])
-        self.assertEqual(len(status["resources"]), 1)
+        self.assertEqual(status["current_task"]["session_id"], note["session_id"])
+        self.assertEqual(len(status["current_task"]["resources"]), 1)
 
     def test_same_chat_successor_history_and_reconnect_preserve_unfinished_work(self):
         env = {**self.env, "CODEX_THREAD_ID":"same-chat"}
@@ -334,9 +341,9 @@ class MCPServerTests(unittest.TestCase):
         ok("link_resource_guidance", session_id=first_id, resource_id=resource_id, no_guidance_reason="Fixture one-off")
         closed = ok("finish_project_review", review=REVIEW, session_id=first_id)
         saved = (self.root / f".uncamp/sessions/{first_id}.json").read_bytes()
-        status = ok("review_recorded_resources", include_previous_sessions=True)
-        self.assertEqual(status["session_id"], closed["next_session_id"])
-        self.assertEqual(status["resources"], [])
+        status = ok("review_recorded_resources")
+        self.assertEqual(status["current_task"]["session_id"], closed["next_session_id"])
+        self.assertEqual(status["current_task"]["resources"], [])
         self.assertEqual(status["previous_sessions"]["sessions"][0]["resources"][0]["decision"]["user_confirmation"], "leave this running between tasks")
         second = ok("record_resource_identity", name="Second task", location="native://second")
         self.assertNotEqual(second["session_id"], first_id)
@@ -344,8 +351,8 @@ class MCPServerTests(unittest.TestCase):
         reconnected = MCP(env); self.addCleanup(reconnected.close)
         success, resumed = reconnected.call("review_recorded_resources", project_path=str(self.root))
         self.assertTrue(success, resumed)
-        self.assertEqual(resumed["session_id"], second["session_id"])
-        self.assertEqual(resumed["resources"][0]["id"], second["resource"]["id"])
+        self.assertEqual(resumed["current_task"]["session_id"], second["session_id"])
+        self.assertEqual(resumed["current_task"]["resources"][0]["id"], second["resource"]["id"])
         success, _ = reconnected.call("record_resource_action", project_path=str(self.root), session_id=first_id, resource_id=resource_id, action="handle", basis="Stale closed task")
         self.assertFalse(success)
         self.assertEqual((self.root / f".uncamp/sessions/{first_id}.json").read_bytes(), saved)
@@ -353,8 +360,8 @@ class MCPServerTests(unittest.TestCase):
     def test_empty_status_is_read_only_and_setup_hands_off_to_native_memory_assessment(self):
         sessions = self.root / ".uncamp/sessions"
         self.assertFalse(sessions.exists())
-        status = self.ok("review_recorded_resources", include_previous_sessions=True)
-        self.assertEqual(status["resources"], [])
+        status = self.ok("review_recorded_resources")
+        self.assertEqual(status["current_task"]["resources"], [])
         self.assertIn("empty records do not prove cleanliness", status["coverage"])
         self.assertIn("authorizes no cleanup", status["coverage"])
         self.assertFalse(sessions.exists())

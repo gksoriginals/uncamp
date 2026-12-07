@@ -4,7 +4,7 @@ Status: implemented in 0.5.0, with measurements and limits in [validation](token
 
 ## Outcome and boundaries
 
-Reduce unnecessary context, repeated retrieval and bookkeeping while preserving the product goal: review and handle current task resources and older project leftovers at task completion or on explicit request. Cleanup remains agent-directed and evidence-based. No hooks, app, monitor, resource-kind dispatcher, token cap, automatic history pruning or additional memory index.
+Reduce unnecessary context, repeated retrieval and bookkeeping while preserving the product goal: review and handle current task resources and older project leftovers at task completion or on explicit request. Cleanup remains agent-directed and evidence-based. Lifecycle prompt hooks only request a continuation when the host transcript shows unreviewed task activity; they do not inspect resources or decide actions. No app, monitor, resource-kind dispatcher, token cap, automatic history pruning or additional memory index.
 
 Keep exact identities, user-confirmed keeps, project/worktree boundaries, assessment-only scope, unresolved outcomes, native-action verification, protected paths, exact-path retirement approval, fresh fingerprints and Trash-only retirement. Reducing verbosity must not remove evidence needed to make or verify a decision. History and memory are discovery aids, never present identity or reusable retirement permission.
 

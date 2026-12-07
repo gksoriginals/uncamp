@@ -5,7 +5,7 @@ uncamp is a plugin for coding-agent harnesses. It has four parts:
 1. **Skills** (`plugin/skills/`): when to use uncamp and how to reason. They describe principles, never resource-type lists. Edit them in place.
 2. **Agent rule** (`rules/project-rule.md`): one always-on line that points the agent at the skills. Install writes it into each host's instructions file; `npm run sync` writes it into `plugin/rules/uncamp.mdc` and this repo's own `AGENTS.md`, `CLAUDE.md` and `.cursor/rules/uncamp.mdc`.
 3. **MCP server** (`src/mcp/server.ts`, run as `uncamp mcp`): project memory, workload notes, preferences, and two mechanics. See [MCP interface](mcp-interface.md).
-4. **Harness-native UI**: the agent shows everything in its own chat. There is no app and there are no hooks; the `uncamp` CLI only installs, uninstalls and runs the MCP server.
+4. **Harness-native UI and lifecycle prompt hooks**: the agent shows everything in its own chat. Claude Code, Codex and Cursor stop hooks can prompt the agent to finish a review when current-turn transcript evidence shows new work without a successful closure. They do not discover, decide or act on resources. The `uncamp` CLI installs, uninstalls and runs the MCP server.
 
 Principle: the coding agent decides; uncamp's code only does mechanics. [The abstraction audit](abstraction-audit.md) lists every module and why it stays.
 
@@ -34,9 +34,9 @@ Each host gets exactly what its plugin system does not already cover. Checked on
 
 | Host | From the plugin | In the home folder | Why |
 | --- | --- | --- | --- |
-| Claude Code | skills, MCP server (`claude plugin install uncamp@uncamp-local`) | rule in `~/.claude/CLAUDE.md` | a plugin cannot add always-loaded instructions |
-| Codex | skills, MCP server (`codex plugin add uncamp@uncamp-local`) | rule in `~/.codex/AGENTS.md` | same; Codex loads a plugin's skills and `.mcp.json` once the plugin is added |
-| Cursor | rule only, for the Cursor app (`~/.cursor/plugins/local/uncamp`) | MCP in `~/.cursor/mcp.json`, skills in `~/.cursor/skills`, rule in `~/.cursor/rules/uncamp.mdc` | the Cursor CLI does not load local plugins, so it needs the home-folder copies |
+| Claude Code | skills, MCP server, lifecycle hooks (`claude plugin install uncamp@uncamp-local`) | rule in `~/.claude/CLAUDE.md` | a plugin cannot add always-loaded instructions |
+| Codex | skills, MCP server, lifecycle hooks (`codex plugin add uncamp@uncamp-local`) | rule in `~/.codex/AGENTS.md` | same; Codex loads a plugin's skills, `.mcp.json` and hook definitions once the plugin is added; hook execution is subject to Codex trust review |
+| Cursor | rule and lifecycle hooks, for the Cursor app (`~/.cursor/plugins/local/uncamp`) | MCP in `~/.cursor/mcp.json`, skills in `~/.cursor/skills`, rule in `~/.cursor/rules/uncamp.mdc` | the Cursor CLI does not load local plugins, so MCP, skills and the rule need home-folder copies |
 
 Earlier versions also copied the skills into `~/.claude/skills` and `~/.agents/skills` and wrote `[mcp_servers.uncamp]` into `~/.codex/config.toml`; install moves those copies to the Trash and removes that table when it upgrades.
 
@@ -56,7 +56,7 @@ There is no global project index, persistent standing approval store, heuristic 
 ## Task flow
 
 1. Capture each persistent task-created resource's identity through `record_resource_identity` and continue the task. Routine decisions may remain pending.
-2. Before the final answer, reconcile task context and project leftovers with `review_recorded_resources` (`include_previous_sessions: true`), project configuration and scoped native inventories. Include earlier sessions, other agents and manual work. Note current identities, never replay history; leave unrelated resources alone.
+2. Before the final answer, reconcile task context and project leftovers with `review_recorded_resources`. The response includes a `current_task` section and historical `previous_sessions` by default; follow pagination to include earlier sessions, other agents and manual work. Note fresh identities, never replay history; leave unrelated resources alone.
 3. Use the whole task's context, including changed consumers and user instructions. Refresh `list_resource_guidance`, read relevant situations, investigate gaps and record or revise decisions. Investigate earlier only when the task or safety requires it.
 4. Perform researched native lifecycle actions with the agent's own tools and report the open-ended action, verification method and current evidence. uncamp records the report but does not independently perform or observe project actions. An unresolved report needs no invented decision.
 5. Finish only after resources are resolved; missing evidence or contradictory live state blocks successful closure. Save reusable findings and lasting preferences as Markdown, not routine task decisions. Closure covers noted resources, not proof of exhaustive discovery; abrupt termination can prevent reconciliation.
@@ -101,4 +101,4 @@ There is no custom frontend, MCP App, HTML resource or UI dependency. The `resou
 
 Presentation instructions live at `plugin/skills/uncamp/presentation.md`. Memory editing uses the harness's own internal file/artifact editor. `prepareMemoryEdit` snapshots a baseline through the existing memory lock/history paths before opening. It does not watch or intercept direct editor saves; agent writes still use the existing hash and revision checks. No external editor, permanent telemetry or token cap is added.
 
-Closed session records carry a successor task ID. The MCP connection caches lookup positions, while persisted successor links allow reconnects to follow a conversation seed without overwriting history or maintaining a separate registry. Explicit closed-task mutations fail. No-data completion is idle and does not create history. First setup uses the skill’s native-memory/project-discovery assessment handoff; current chats may need restarting to load new rules/tools.
+Closed session records carry a successor task ID. The MCP connection caches lookup positions, while persisted successor links allow reconnects to follow a conversation seed without overwriting history or maintaining a separate registry. Explicit closed-task mutations fail. No-data completion is idle and does not create history. First setup uses the skill's native-memory/project-discovery assessment handoff; current chats may need restarting to load new rules/tools. Claude Code, Codex and Cursor stop hooks can prompt an extra continuation when current-turn transcript evidence lacks a successful task review; interrupts, process exits and unavailable transcripts remain outside that guarantee.

@@ -65,7 +65,7 @@ async function actionTarget(input: string, requested: string, stateRoot: string)
 }
 export function createServer() {
   const connectionSession = sessionId(
-    process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID || randomUUID(),
+    process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || randomUUID(),
   );
   const activeTasks = new Map<string, string>();
   async function currentTask(root: string, seed: string) {
@@ -173,10 +173,10 @@ export function createServer() {
   tool("disable_project_tracking", "Remove project wiring; preserve memory and sessions", project, async (a) => ({
     actions: await unconfigureProject(a.project_path),
   }));
-  tool("review_recorded_resources", "Read current task resources and protections; include_previous_sessions exposes historical project resources as discovery hints and marks each resource reassessed: true or false based on whether a later task linked a fresh review. Historical records never establish current identity or action approval", {
+  tool("review_recorded_resources", "Read current task records and protections plus historical project records by default. The response separates current_task from previous_sessions. Set include_previous_sessions=false only when history is intentionally unnecessary. Historical records are discovery hints; reassessed true/false indicates whether a later task linked a fresh review. History never establishes current identity or action approval", {
     ...session,
-    include_previous_sessions: z.boolean().optional(),
-    history_cursor: z.string().min(1).optional().describe("Continue historical discovery; restart if snapshot changed."),
+    include_previous_sessions: z.boolean().optional().describe("Defaults to true. Set false only for an intentionally current-task-only read."),
+    history_cursor: z.string().min(1).optional().describe("Continue the historical discovery page returned by the default or requested history read; restart if snapshot changed."),
     history_limit: z.number().int().min(1).max(100).optional(),
     historical_session_id: z.string().optional(),
     historical_resource_id: z.string().optional().describe("Together with historical_session_id, fetch one full historical record instead of status."),
@@ -188,18 +188,19 @@ export function createServer() {
         throw new SchemaError("historical detail needs both IDs and no discovery options");
       return historicalResource(root, id, a.historical_session_id, a.historical_resource_id);
     }
-    if (!a.include_previous_sessions && (a.history_cursor !== undefined || a.history_limit !== undefined))
+    const includeHistory = a.include_previous_sessions !== false;
+    if (!includeHistory && (a.history_cursor !== undefined || a.history_limit !== undefined))
       throw new SchemaError("history options require include_previous_sessions");
     if (a.history_cursor !== undefined)
       return { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) };
     const saved = await getSession(root, id);
     const enclosing = enclosingProject(root);
     return {
-      project_path: root, uncamp_version: pkg.version, preferences: await loadPreferences(root), session_id: id,
+      project_path: root, uncamp_version: pkg.version, preferences: await loadPreferences(root),
       ...(enclosing ? { enclosing_project: enclosing, nesting: "Another configured uncamp project encloses this one. Record resources and guidance in the project that owns each resource; resolve ownership by passing the resource's path as project_path." } : {}),
-      ...saved, discovery: discoveryCoverage(saved),
+      current_task: { session_id: id, ...saved, discovery: discoveryCoverage(saved) },
       coverage: "Records are not a complete project inventory or live check; empty records do not prove cleanliness. For project analysis/cleanup follow uncamp-session-end using native project memory/current evidence beyond records; report inaccessible sources. A status request authorizes no cleanup.",
-      ...(a.include_previous_sessions ? { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) } : {}),
+      ...(includeHistory ? { previous_sessions: await previousSessions(root, id, a.history_cursor, a.history_limit) } : {}),
     };
   });
   tool(
@@ -293,11 +294,11 @@ export function createServer() {
   );
   tool(
     "record_resource_identity",
-    "Record an exact project resource identity, including persistent resources that are not currently running.",
+    "Record exactly one project resource identity per call, including persistent resources that are not currently running. Make a separate call for every independently addressable resource; never bundle several IDs, paths or resources into one row.",
     {
       ...session,
       name: z.string().min(1),
-      location: z.string().min(1).describe("Exact native identity or location, such as an absolute path, process identity, container/image ID, device UDID, cloud resource ID or URL. Include resources evidenced by the project even when currently stopped. Note each separately."),
+      location: z.string().min(1).describe("The exact native identity or location of one resource, such as an absolute path, process identity, container/image ID, device UDID, cloud resource ID or URL. Include resources evidenced by the project even when currently stopped. If multiple resources can be addressed separately, make one call per resource; do not combine identities in this field."),
     },
     async (a) => noteResource(await configuredProject(a.project_path), taskId(a), a),
   );

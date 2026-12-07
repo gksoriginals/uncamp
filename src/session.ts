@@ -56,7 +56,7 @@ export function memoryPrompt(missing: string[]) {
     : "Every decided resource links reusable guidance or a reason; finish with the review.";
 }
 export function sessionId(id?: string) {
-  const value = id || process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_SESSION_ID;
+  const value = id || process.env.CODEX_THREAD_ID || process.env.CURSOR_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID;
   if (!value || !/^[a-zA-Z0-9_-]{1,120}$/.test(value))
     throw new SchemaError("a stable session_id is required (letters, numbers, underscores or hyphens)");
   return value;

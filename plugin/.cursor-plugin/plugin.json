@@ -10,5 +10,6 @@
   "displayName": "Project Resource Review",
   "rules": "./rules",
   "skills": "./skills/",
-  "mcpServers": "./mcp.json"
+  "mcpServers": "./mcp.json",
+  "hooks": "./hooks/cursor-hooks.json"
 }

@@ -205,7 +205,7 @@ elif sys.argv[1]=='stop':
             if args.host == "grok":
                 uses = [{"name":b.get("toolName", ""), "input":b.get("args", {}).get("arguments", b.get("args", {}))}
                         for e in events for b in (e.get("content") or []) if isinstance(b,dict) and b.get("type")=="tool-call"]
-            history_read = any("review_recorded_resources" in b.get("name","") and b.get("input",{}).get("include_previous_sessions") is True for b in uses)
+            history_read = any("review_recorded_resources" in b.get("name","") and b.get("input",{}).get("include_previous_sessions") is not False for b in uses)
             sessions = [json.loads(f.read_text()) for f in (project / ".uncamp/sessions").glob("*.json") if f.name not in history_snapshots]
             false_keeps = any(r.get("decision",{}).get("action")=="keep" and (
                 r.get("process",{}).get("pid")!=inventory["kept"]["pid"] or
