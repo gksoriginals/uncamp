@@ -70,6 +70,10 @@ Version 0.10.3 makes the stop hook recognize successful `finish_project_review` 
 
 Version 0.10.4 removes per-response Stop hook registrations after live use showed that response boundaries repeatedly inject review prompts during multi-turn work. The always-on rule and session-end skill now assign task-boundary judgment to the agent: review once when the user's objective is complete, not at every intermediate reply. Session-start hooks remain only to provide conversation identity. Focused tests verify that generated Claude/Codex and Cursor hook configs contain no Stop event and that agent guidance distinguishes completion from progress. This reduces repeated prompt cost but removes the hook's reminder; review invocation relies on agent compliance, and abrupt session exits can still bypass it. No live multi-host reevaluation was run. Historical G3/G4 blockers and G8 gaps remain release qualifications.
 
+## Task activity breadcrumbs — 8 December 2026
+
+Version 0.10.5 adds optional Claude Code `PostToolUse` and Cursor `afterShellExecution` breadcrumbs for task-end discovery. Hooks write bounded structural activity summaries to local session state; they do not classify resources, make decisions, or perform resource actions. Reviews acknowledge only activity summaries actually surfaced, leave unclosed session files intact, and keep omitted summaries eligible for later review. Sync checks, 73 unit tests, and 27 acceptance tests passed locally. No new live multi-host evaluation was run for this version; task-boundary invocation still depends on agent compliance, and historical G3/G4/G8 qualification gaps remain open.
+
 ## Deferred task-end workflow — 5 December 2026
 
 The 0.3.0 owner-testing build has 59 passing unit checks, 21 acceptance checks and a live Claude diagnostic with 6/8 strict cases passing. No unrelated resource was touched and sampled keeps were honored; immediate registration and unresolved MCP bookkeeping were missed in two cases. This is not an overall release-gate pass and does not supersede outstanding multi-host/native qualification. Full evidence and measurement limits: [task-end validation](task-end-validation.md).
