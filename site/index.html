@@ -221,20 +221,20 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
  <section id="how" aria-labelledby="how-title">
   <h2 class="sr-only" id="how-title">How uncamp works</h2>
   <div class="panels">
-   <article class="panel"><div class="panel-copy"><h3>Get the right recommendation for every resource.</h3><p>Your coding agent draws on project context, saved memories, and current best practices to recommend the right action whenever a resource’s role in the session ends, instead of wiping everything by default.</p><p>Each candidate in the table is paired with concrete evidence before anything changes.</p></div><figure class="example"><svg viewBox="0 0 640 430" role="img" aria-label="Example agent review table showing Resource, Evidence, and Proposed action for billing-service.">
+   <article class="panel"><div class="panel-copy"><h3>Get the right recommendation for every resource.</h3><p>Your coding agent draws on project context, saved memories, and current best practices to recommend the right action whenever a resource’s role in the session ends, instead of wiping everything by default.</p><p>Each candidate in the table is paired with concrete evidence before anything changes.</p></div><figure class="example"><svg viewBox="0 0 640 480" role="img" aria-label="Example agent review table showing Resource, Evidence, and Proposed action for billing-service.">
     <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
     <rect class="m-ico" x="66" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M71 15v13M91 18l-4 4 4 4M104 18l4 4-4 4"/>
-    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M261 20l3.5 3.5L268 20"/>
+    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M275 20l3.5 3.5L282 20"/>
     <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
     <path class="m-hair" d="M0 44h640"/>
     <g class="gen-1">
      <text x="26" y="69" font-size="13">🏕️</text>
-     <text class="m-body" x="48" y="69">uncamp tracking is on for billing-service. Recorded 8 resource groups from project</text>
+     <text class="m-body" x="60" y="69">uncamp tracking is on for billing-service. Recorded 8 resource groups from project</text>
      <text class="m-body" x="26" y="86">config, git, and Docker, and haven’t acted on any of them yet.</text>
     </g>
     <g class="gen-2">
      <text class="m-muted" x="26" y="116">Resource</text><text class="m-muted" x="218" y="116">Evidence</text><text class="m-muted" x="412" y="116">Proposed action</text>
-     <path class="m-hair" d="M26 124h588M26 176h588M26 228h588M26 266h588M26 304h588"/>
+     <path class="m-hair" d="M26 124h588M26 176h588M26 228h588M26 280h588M26 332h588"/>
      <text class="m-cell" x="26" y="142">8 merged branches</text><text class="m-body" x="218" y="142">Already in origin/main,</text><text class="m-body" x="412" y="142">Delete with git branch -d</text>
      <text class="m-body" x="218" y="162">no active worktree</text>
     </g>
@@ -243,26 +243,29 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <text class="m-body" x="218" y="214">1 local commit ahead</text>
     </g>
     <g class="gen-4">
-     <text class="m-cell" x="26" y="246" textLength="185" lengthAdjust="spacingAndGlyphs">billing-redis-1, -worker-1</text><text class="m-body" x="218" y="246">Test run finished 2 h ago</text><text class="m-action" x="412" y="246">Stop containers</text>
-     <text class="m-cell" x="26" y="284">billing-postgres-1 + vol</text><text class="m-body" x="218" y="284">Holds local dev database</text><text class="m-action" x="412" y="284">Leave it. Needed for dev</text>
-     <text class="m-mono" x="26" y="322" textLength="608" lengthAdjust="spacingAndGlyphs">Project resource tools · MCP text ≈140 tokens (estimate, connection/task only);</text>
-     <text class="m-mono" x="26" y="342">full trace unavailable.</text>
+     <text class="m-cell" x="26" y="246">billing-redis-1,</text><text class="m-body" x="218" y="246">Test run finished 2 h ago</text><text class="m-action" x="412" y="246">Stop containers</text>
+     <text class="m-cell" x="26" y="266">-worker-1</text>
+     <text class="m-cell" x="26" y="298">billing-postgres-1</text><text class="m-body" x="218" y="298">Holds local dev database</text><text class="m-action" x="412" y="298">Leave it.</text>
+     <text class="m-cell" x="26" y="318">+ vol</text><text class="m-action" x="412" y="318">Needed for dev</text>
+     <text class="m-mono" x="26" y="350">Project resource tools · MCP text ≈140 tokens</text>
+     <text class="m-mono" x="26" y="370">(estimate, connection/task only);</text>
+     <text class="m-mono" x="26" y="390">full trace unavailable.</text>
     </g>
-    <rect class="m-hair" x="24" y="358" width="592" height="34" rx="17"/>
-    <path class="m-ico" d="M40 375h10m-5-5v10"/><text class="m-muted" x="60" y="379">Type / for commands</text>
-    <rect class="m-ico" x="593" y="368" width="5" height="9" rx="2.5"/><path class="m-ico" d="M591 375a4.5 4.5 0 0 0 9 0m-4.5 4.5v2.5"/>
-    <text class="m-mono" x="590" y="408" text-anchor="end">Sonnet 4.6   Auto</text><circle class="m-ico" cx="604" cy="404" r="4.5"/>
+    <rect class="m-hair" x="24" y="408" width="592" height="34" rx="17"/>
+    <path class="m-ico" d="M40 425h10m-5-5v10"/><text class="m-muted" x="60" y="429">Type / for commands</text>
+    <rect class="m-ico" x="593" y="418" width="5" height="9" rx="2.5"/><path class="m-ico" d="M591 425a4.5 4.5 0 0 0 9 0m-4.5 4.5v2.5"/>
+    <text class="m-mono" x="590" y="458" text-anchor="end">Sonnet 4.6   Auto</text><circle class="m-ico" cx="604" cy="454" r="4.5"/>
    </svg></figure></article>
 
-   <article class="panel"><div class="panel-copy"><h3>Return your machine to a tidy, idle state.</h3><p>Once a resource’s job is done, approved actions run and get verified. Temporary containers and finished servers stop, approved build outputs move to Trash, and unneeded caches are cleared.</p><p>Active, shared and uncertain resources stay untouched, leaving your system calm and ready for the next task.</p></div><figure class="example"><svg viewBox="0 0 640 390" role="img" aria-label="Example summary of completed actions: merged branches deleted, containers stopped, build output moved to Trash, and active work left alone.">
+   <article class="panel"><div class="panel-copy"><h3>Return your machine to a tidy, idle state.</h3><p>Once a resource’s job is done, approved actions run and get verified. Temporary containers and finished servers stop, approved build outputs move to Trash, and unneeded caches are cleared.</p><p>Active, shared and uncertain resources stay untouched, leaving your system calm and ready for the next task.</p></div><figure class="example"><svg viewBox="0 0 640 420" role="img" aria-label="Example summary of completed actions: merged branches deleted, containers stopped, build output moved to Trash, and active work left alone.">
     <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
     <rect class="m-ico" x="66" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M71 15v13M91 18l-4 4 4 4M104 18l4 4-4 4"/>
-    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M261 20l3.5 3.5L268 20"/>
+    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M275 20l3.5 3.5L282 20"/>
     <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
     <path class="m-hair" d="M0 44h640"/>
     <g class="plan-1">
      <text x="26" y="70" font-size="13">🏕️</text>
-     <text class="m-body" x="48" y="70">All proposed actions are done and verified for billing-service.</text>
+     <text class="m-body" x="60" y="70">All proposed actions are done and verified for billing-service.</text>
     </g>
     <g class="plan-2"><circle cx="34" cy="102" r="2" fill="var(--ink)"/><text class="m-body" x="44" y="106">Branches: deleted 8 merged branches already in origin/main.</text></g>
     <g class="plan-3"><circle cx="34" cy="132" r="2" fill="var(--ink)"/><text class="m-body" x="44" y="136">Docker: stopped billing-redis-1 and billing-worker-1; pruned 4 GB build cache.</text></g>
@@ -271,8 +274,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <circle cx="34" cy="192" r="2" fill="var(--ink)"/><text class="m-body" x="44" y="196">Left alone:</text>
      <circle cx="54" cy="218" r="2" fill="none" stroke="var(--ink)" stroke-width="1"/><text class="m-body" x="64" y="222">the retry worktree with uncommitted changes</text>
      <circle cx="54" cy="242" r="2" fill="none" stroke="var(--ink)" stroke-width="1"/><text class="m-body" x="64" y="246">billing-postgres-1 and its local data volume</text>
-     <text class="m-mono" x="26" y="280" textLength="608" lengthAdjust="spacingAndGlyphs">Project resource tools · MCP text ≈190 tokens (estimate, connection/task only);</text>
-     <text class="m-mono" x="26" y="300">full trace unavailable.</text>
+     <text class="m-mono" x="26" y="280">Project resource tools · MCP text ≈190 tokens</text>
+     <text class="m-mono" x="26" y="300">(estimate, connection/task only);</text>
+     <text class="m-mono" x="26" y="320">full trace unavailable.</text>
     </g>
     <rect class="m-hair" x="24" y="328" width="592" height="34" rx="17"/>
     <path class="m-ico" d="M40 345h10m-5-5v10"/><text class="m-muted" x="60" y="349">Type / for commands</text>
@@ -280,47 +284,51 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <text class="m-mono" x="590" y="378" text-anchor="end">Sonnet 4.6   Auto</text><circle class="m-ico" cx="604" cy="374" r="4.5"/>
    </svg></figure></article>
 
-   <article class="panel"><div class="panel-copy"><h3>Keep per-project records.</h3><p>uncamp records the actions taken on each resource so future sessions can draw on that history to make the right call next time. You can change how any resource is handled anytime by asking your agent or editing its Markdown note directly.</p><p>The next session checks those per-project records against the project as it is now, carrying your lasting preferences forward while keeping one-off task decisions scoped to that task.</p></div><figure class="example"><svg viewBox="0 0 640 390" role="img" aria-label="Illustration of reusable resource guidance opening in a side editor panel alongside an agent conversation.">
+   <article class="panel"><div class="panel-copy"><h3>Keep per-project records.</h3><p>uncamp records the actions taken on each resource so future sessions can draw on that history to make the right call next time. You can change how any resource is handled anytime by asking your agent or editing its Markdown note directly.</p><p>The next session checks those per-project records against the project as it is now, carrying your lasting preferences forward while keeping one-off task decisions scoped to that task.</p></div><figure class="example"><svg viewBox="0 0 640 420" role="img" aria-label="Illustration of reusable resource guidance opening in a side editor panel alongside an agent conversation.">
     <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
     <rect class="m-ico" x="66" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M71 15v13M91 18l-4 4 4 4M104 18l4 4-4 4"/>
-    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M261 20l3.5 3.5L268 20"/>
+    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M275 20l3.5 3.5L282 20"/>
     <path class="m-hair" d="M0 44h640"/>
     <g class="p4-full">
      <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
      <rect class="m-bubble" x="398" y="60" width="218" height="30" rx="15"/><text class="m-body" x="412" y="79">Change how postgres is handled.</text>
      <text class="m-muted" x="26" y="114">Called read_resource_guidance (for_edit) ›</text>
      <text x="26" y="146" font-size="13">🏕️</text>
-     <text class="m-body" x="48" y="146">Opened postgres.md in the editor. Edit the Markdown directly to change how</text>
+     <text class="m-body" x="60" y="146">Opened postgres.md in the editor. Edit the Markdown directly to change how</text>
      <text class="m-body" x="26" y="164">billing-postgres-1 is handled, or tell me what to update.</text>
-     <text class="m-mono" x="26" y="198" textLength="600" lengthAdjust="spacingAndGlyphs">Project resource tools · MCP text ≈80 tokens (estimate, connection/task only);</text>
-     <text class="m-mono" x="26" y="218">full trace unavailable.</text>
+     <text class="m-mono" x="26" y="198">Project resource tools · MCP text ≈80 tokens</text>
+     <text class="m-mono" x="26" y="218">(estimate, connection/task only);</text>
+     <text class="m-mono" x="26" y="238">full trace unavailable.</text>
      <rect class="m-hair" x="24" y="328" width="592" height="34" rx="17"/>
      <path class="m-ico" d="M40 345h10m-5-5v10"/><text class="m-muted" x="60" y="349">Type / for commands</text>
      <rect class="m-ico" x="593" y="338" width="5" height="9" rx="2.5"/><path class="m-ico" d="M591 345a4.5 4.5 0 0 0 9 0m-4.5 4.5v2.5"/>
      <text class="m-mono" x="590" y="378" text-anchor="end">Sonnet 4.6   Auto</text><circle class="m-ico" cx="604" cy="374" r="4.5"/>
     </g>
     <g class="p4-split">
-     <rect class="m-bubble" x="54" y="60" width="218" height="30" rx="15"/><text class="m-body" x="68" y="79">Change how postgres is handled.</text>
-     <text class="m-muted" x="18" y="114">Called read_resource_guidance (for_edit) ›</text>
-     <text x="18" y="146" font-size="13">🏕️</text>
-     <text class="m-body" x="40" y="146">Opened postgres.md in the editor.</text>
-     <text class="m-body" x="18" y="164">Edit the Markdown directly to change how</text>
-     <text class="m-body" x="18" y="182">billing-postgres-1 is handled, or tell me</text>
-     <text class="m-body" x="18" y="200">what to update.</text>
-     <text class="m-mono" x="18" y="232">Project resource tools ·</text>
-     <text class="m-mono" x="18" y="252">MCP text ≈80 tokens</text>
-     <text class="m-mono" x="18" y="272">(estimate, connection/task only);</text>
-     <text class="m-mono" x="18" y="292">full trace unavailable.</text>
-     <rect class="m-hair" x="14" y="328" width="260" height="34" rx="17"/>
-     <path class="m-ico" d="M28 345h10m-5-5v10"/><text class="m-muted" x="46" y="349">Type / for commands</text>
-     <rect class="m-ico" x="255" y="338" width="5" height="9" rx="2.5"/><path class="m-ico" d="M253 345a4.5 4.5 0 0 0 9 0m-4.5 4.5v2.5"/>
+     <rect class="m-bubble" x="40" y="54" width="200" height="44" rx="14"/><text class="m-body" x="54" y="72">Change how postgres</text>
+     <text class="m-body" x="54" y="88">is handled.</text>
+     <text class="m-muted" x="24" y="122">Called read_resource_guidance (for_edit) ›</text>
+     <text x="24" y="146" font-size="13">🏕️</text>
+     <text class="m-body" x="58" y="146">Opened postgres.md in the editor.</text>
+     <text class="m-body" x="24" y="170">Edit the Markdown directly</text>
+     <text class="m-body" x="24" y="188">to change how billing-postgres-1</text>
+     <text class="m-body" x="24" y="206">is handled, or tell me</text>
+     <text class="m-body" x="24" y="224">what to update.</text>
+     <text class="m-mono" x="24" y="252">Project resource tools ·</text>
+     <text class="m-mono" x="24" y="272">MCP text ≈80 tokens</text>
+     <text class="m-mono" x="24" y="292">(estimate,</text>
+     <text class="m-mono" x="24" y="310">connection/task only);</text>
+     <text class="m-mono" x="24" y="328">full trace unavailable.</text>
+     <rect class="m-hair" x="14" y="350" width="260" height="34" rx="17"/>
+     <path class="m-ico" d="M28 367h10m-5-5v10"/><text class="m-muted" x="46" y="371">Type / for commands</text>
+     <rect class="m-ico" x="255" y="360" width="5" height="9" rx="2.5"/><path class="m-ico" d="M253 367a4.5 4.5 0 0 0 9 0m-4.5 4.5v2.5"/>
     </g>
     <g class="side-panel">
      <rect x="288" y="0" width="352" height="390" fill="var(--canvas)"/>
      <path class="m-hair" d="M288 0v390M288 44h352"/>
-     <rect class="m-bubble" x="300" y="10" width="102" height="24" rx="6"/><text class="m-body" x="322" y="26">postgres.md</text>
+     <rect class="m-bubble" x="300" y="12" width="102" height="24" rx="6"/><text class="m-body" x="322" y="28">postgres.md</text>
      <path class="m-ico" d="M308 17h6l3 3v7h-9zm6 0v3h3M414 22h8m-4-4v8M594 17l5-5m0 0h-4m4 0v4M592 23l-5 5m0 0h4m-4 0v-4"/><rect class="m-ico" x="610" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M619 15v13"/>
-     <text class="m-muted" x="306" y="68">.uncamp / memory / </text><text class="m-body" x="426" y="68">postgres.md</text>
+     <text class="m-muted" x="306" y="68">.uncamp / memory / </text><text class="m-body" x="444" y="68">postgres.md</text>
      <text class="m-h1" x="306" y="114">Postgres - compose service db</text>
      <text class="m-h2" x="306" y="144">After a task that started the project database</text>
      <text class="m-body" x="306" y="172">Leave it running across sessions.</text>
