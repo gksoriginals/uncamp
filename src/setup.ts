@@ -335,7 +335,7 @@ export async function runInstall(requested?: string[], dry = false) {
       if (host === "codex") actions.push(`would run codex plugin marketplace add ${market} and add ${PLUGIN_ID}`);
       if (host === "cursor") {
         actions.push(`would add uncamp to ${path.join(base, ".cursor/mcp.json")}`);
-        actions.push(`would copy the rule-only Cursor plugin -> ${path.join(base, CURSOR_PLUGIN)}`);
+        actions.push(`would copy the Cursor plugin (rule and lifecycle hooks) -> ${path.join(base, CURSOR_PLUGIN)}`);
         for (const skill of SKILLS)
           actions.push(`would copy cursor skill ${skill} -> ${path.join(base, CURSOR_SKILLS, skill)}`);
       }

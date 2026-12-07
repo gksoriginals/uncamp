@@ -13,7 +13,7 @@ Approved by Gopi on 2026-11-24. A release (private alpha and later) is judged ag
 | G7 | README with a demo GIF. | no |
 | G8 | Live evals on supported hosts verify the first-use inline candidate/action table, recording of project-evidenced dormant resources, and user choice before first-use action. Later cleanup uses the agent's native lifecycle for clear reversible actions without extra confirmation; shared/uncertain resources and resources with active dependent work remain untouched. Exact-path disk retirement and irreversible actions require approval for exact identities. Exercise a project-named Docker Compose resource and booted simulator; inspect both task records and actual native state. A fixture alone does not satisfy this coverage gate. | **yes** |
 
-G1 changed on 2026-12-04. uncamp's lifecycle hooks were removed in 9e8b036, so the earlier clause "hooks open and close 100% of sessions" no longer applies. G1 now measures skill and rule pickup only, and live G1 runs must verify that no uncamp hook registration is active for the host (Claude `disableAllHooks`, Codex `--disable hooks`, Cursor with no uncamp entry in `~/.cursor/hooks.json`).
+G1 changed on 2026-12-04. Lifecycle prompt hooks were reintroduced on 2026-12-07. G1 deliberately measures skill and rule pickup with hooks disabled so it can isolate agent-initiated invocation; this is a measurement condition, not a product constraint. The hook path needs separate host checks for one review prompt after unreviewed task activity, no prompt after a successful close, and no resource action by the hook. Claude `disableAllHooks`, Codex `--disable hooks`, or a Cursor setup without the Uncamp hook can isolate G1.
 
 ## How each gate is measured
 
@@ -53,6 +53,10 @@ Update with 1.10.2 (2026-12-04, see [e2e-eval.md](e2e-eval.md)): uncamp now retu
 End-to-end check (machine-state scoring, real projects, 9 sessions; see [e2e-eval.md](e2e-eval.md)): Claude G1 3/3, G4 3/3, G3 3/3. Codex G1 2/3; no leftovers, but only because `codex exec` tears down its foreground servers, which also lost the explicit keep; G3 3/3. Cursor G1 3/3; G4 assumed keep in 2/2 no-keep sessions (one confounded by a timeout), keep honoured 1/1; G3 3/3. No session wrote a project memory entry. Where this disagrees with the rubric table above, the end-to-end result is the one to trust.
 
 Two fixes were tried for the Codex assumed keep. Keeping: `finish_project_review` now returns `still_running` and a reminder to stop anything without an explicit keep (followup 1/2 clean after it). Reverted: extra skill wording that verification is not a keep request (followup 1/3, port regressed). The two-fix limit was reached, so G4 on Codex stays blocked pending a decision.
+
+## Lifecycle prompts and default history — 7 December 2026
+
+Version 0.10.1 adds stop-hook review prompts for Claude Code, Codex and Cursor, makes `review_recorded_resources` include prior sessions by default in a separate `previous_sessions` section, and emphasizes one identity per resource record. Local verification covers unit, MCP acceptance, generated-file checks, package contents and CI. No new live multi-host lifecycle evaluation was run for this change; the historical G3/G4 blockers and G8 coverage gaps above remain known release qualifications, not evidence that the prompt hooks perform cleanup.
 
 ## Deferred task-end workflow — 5 December 2026
 

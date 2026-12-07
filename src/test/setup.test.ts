@@ -14,7 +14,9 @@ test("dry run leaves the home unchanged and rejects removed hosts", async (t) =>
     await rm(home, { recursive: true, force: true });
   });
   const before = await import("node:fs/promises").then(({ readdir }) => readdir(home));
-  assert.ok((await runInstall(["cursor"], true)).some((action) => action.includes("would install cursor")));
+  const preview = await runInstall(["cursor"], true);
+  assert.ok(preview.some((action) => action.includes("would install cursor")));
+  assert.ok(preview.some((action) => action.includes("rule and lifecycle hooks")));
   assert.deepEqual(await import("node:fs/promises").then(({ readdir }) => readdir(home)), before);
   await assert.rejects(runInstall(["gemini"]), /unsupported host/);
 });
@@ -35,6 +37,9 @@ test("Cursor installation preserves other MCP servers and uninstall removes only
   await writeFile(config, JSON.stringify({ mcpServers: { other: { url: "https://example.invalid/mcp" } } }));
   await runInstall(["cursor"]);
   await runInstall(["cursor"]);
+  await access(path.join(home, ".cursor/plugins/local/uncamp/hooks/uncamp-lifecycle.mjs"));
+  const cursorPlugin = JSON.parse(await readFile(path.join(home, ".cursor/plugins/local/uncamp/.cursor-plugin/plugin.json"), "utf8"));
+  assert.equal(cursorPlugin.hooks, "./hooks/cursor-hooks.json");
   const installed = JSON.parse(await readFile(config, "utf8"));
   assert.deepEqual(installed.mcpServers.other, { url: "https://example.invalid/mcp" });
   assert.deepEqual(installed.mcpServers.project_resources.args, [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"]);
