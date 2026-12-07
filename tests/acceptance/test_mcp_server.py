@@ -188,7 +188,7 @@ class MCPServerTests(unittest.TestCase):
             "enable_project_tracking", "disable_project_tracking", "review_recorded_resources", "protect_project_paths",
             "list_resource_guidance", "read_resource_guidance", "save_resource_guidance", "record_resource_identity",
             "record_resource_action", "record_action_verification", "inspect_retirement_path",
-            "finish_project_review", "link_resource_guidance"})
+            "finish_project_review", "link_resource_guidance", "link_historical_reassessment"})
         self.assertEqual(self.ok("list_resource_guidance")["notes"], [])
         text = "# Database\n\n## After a task\nLeave it running. User said: keep it between sessions.\n"
         self.ok("list_resource_guidance")
