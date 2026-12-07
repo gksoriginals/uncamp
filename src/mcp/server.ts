@@ -379,7 +379,7 @@ export function createServer() {
   );
   tool(
     "finish_project_review",
-    "Close handled bookkeeping with an agent-reported discovery review; every decided resource needs a memory link or no_guidance_reason; unresolved resources block closure. Closure never proves exhaustive discovery",
+    "Close handled bookkeeping with an agent-reported discovery review; every decided resource needs a memory link or no_guidance_reason; unresolved resources block closure. Success explicitly returns status 'closed'; a tool error or refusal means the review remains pending. Closure never proves exhaustive discovery",
     { ...session, review: z.object({
       summary: z.string().trim().min(1).describe("Brief checked project scope and evidence beyond records, including task activity and related artifacts. No transcript."),
       candidates_reconciled: z.literal(true).describe("All concrete candidates identified during the review were noted and reconciled; unknown identities are reported in gaps. Never affirm while candidates are omitted."),

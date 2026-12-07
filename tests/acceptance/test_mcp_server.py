@@ -161,6 +161,10 @@ class MCPServerTests(unittest.TestCase):
         self.assertIn("list the memory catalogue", self.refuses("save_resource_guidance", name="volumes-2.md", markdown="# Volumes\n\n## Orphaned\nAsk.\n"))
     def test_finish_requires_reconciled_review_and_preserves_empty_partial_coverage(self):
         # Approved review contract: no review or unreconciled candidates cannot close.
+        tools = self.client.request("tools/list", {})["tools"]
+        finish_tool = next(tool for tool in tools if tool["name"] == "finish_project_review")
+        self.assertIn("Success explicitly returns status 'closed'", finish_tool["description"])
+        self.assertIn("a tool error or refusal means the review remains pending", finish_tool["description"])
         success, error = self.client.call("finish_project_review", **self.args)
         self.assertFalse(success, error)
         success, error = self.client.call("finish_project_review", **self.args,
@@ -169,6 +173,7 @@ class MCPServerTests(unittest.TestCase):
         self.assertNotIn("ended_at", self.ok("review_recorded_resources")["current_task"])
         review = {**REVIEW, "gaps": ["Builder socket unavailable; related images and cache not inspected"]}
         closed = self.close(review=review)
+        self.assertEqual(closed["status"], "closed")
         self.assertEqual(closed["discovery"], "partial")
         self.assertEqual(closed["resources"], [])
         self.assertEqual(closed["review"], review)

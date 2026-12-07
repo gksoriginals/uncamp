@@ -61,6 +61,33 @@ function toolCalls(event) {
     visit(event);
     return candidates;
 }
+function toolResultText(value) {
+    if (typeof value === "string")
+        return value;
+    if (Array.isArray(value))
+        return value.map(toolResultText).filter(Boolean).join("\n");
+    if (!value || typeof value !== "object")
+        return String(value ?? "");
+    if (typeof value.text === "string")
+        return value.text;
+    for (const key of ["content", "result", "output", "structuredContent", "structured_content"]) {
+        if (value[key] !== undefined) {
+            const text = toolResultText(value[key]);
+            if (text)
+                return text;
+        }
+    }
+    return JSON.stringify(value);
+}
+function reportsClosed(text) {
+    try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === "object" && parsed.status === "closed")
+            return true;
+    }
+    catch { /* Some hosts wrap the JSON result in explanatory text. */ }
+    return /"status"\s*:\s*"closed"/.test(text);
+}
 function toolResults(event) {
     const candidates = [];
     const visit = (value, depth = 0) => {
@@ -74,10 +101,10 @@ function toolResults(event) {
         const kind = String(value.type ?? value.kind ?? "").toLowerCase();
         if (kind === "tool_result" || kind === "tool-result" || kind === "function_call_output") {
             const raw = value.content ?? value.result ?? value.output ?? value;
-            const text = typeof raw === "string" ? raw : JSON.stringify(raw);
+            const text = toolResultText(raw);
             candidates.push({
                 id: value.tool_use_id ?? value.toolCallId ?? value.call_id ?? value.id,
-                failed: value.is_error === true || value.isError === true || /"(?:error|status)"\s*:\s*"(?:true|failed|unresolved)"/i.test(text),
+                failed: value.is_error === true || value.isError === true || /"(?:error|status)"\s*:\s*"(?:true|failed|unresolved|blocked)"/i.test(text),
                 text,
             });
         }
@@ -101,12 +128,14 @@ function toolResults(event) {
 /** Analyze only the current user turn. Prior closed reviews never satisfy a later turn. */
 export function needsCurrentTurnReview(events) {
     let taskActivity = false;
-    let pendingFinish = new Set();
+    let activityRevision = 0;
+    const pendingFinish = new Map();
     let needsReview = false;
     for (const event of events) {
         if (userPromptEvent(event)) {
             taskActivity = false;
-            pendingFinish = new Set();
+            activityRevision = 0;
+            pendingFinish.clear();
             needsReview = false;
             continue;
         }
@@ -117,9 +146,10 @@ export function needsCurrentTurnReview(events) {
                 if (isUncampTool(call.name) && readOnlyUncampTools.has(name))
                     continue;
                 taskActivity = true;
+                activityRevision += 1;
                 needsReview = true;
                 if (name === "finish_project_review" && call.id) {
-                    pendingFinish.add(call.id);
+                    pendingFinish.set(call.id, activityRevision);
                 }
             }
             continue;
@@ -128,9 +158,12 @@ export function needsCurrentTurnReview(events) {
         if (results.length) {
             for (const result of results) {
                 if (result.id && pendingFinish.has(result.id)) {
+                    const finishRevision = pendingFinish.get(result.id);
                     pendingFinish.delete(result.id);
-                    const closed = !result.failed && /"status"\s*:\s*"closed"/.test(result.text);
-                    needsReview = !closed;
+                    const closed = !result.failed && reportsClosed(result.text);
+                    // A later task action in the same turn still needs review even if an earlier close succeeded.
+                    if (closed && activityRevision === finishRevision)
+                        needsReview = false;
                 }
             }
         }
@@ -200,21 +233,27 @@ async function stop(host, input) {
     const file = transcriptPath(input, host);
     const cwd = input.cwd ?? process.env.CURSOR_PROJECT_DIR ?? process.cwd();
     if (!file || !existsSync(file))
-        return host === "cursor" ? {} : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: "Uncamp stop review could not inspect a transcript; follow the session-end skill when applicable." } };
+        return host === "cursor" ? {} : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: "Uncamp review status is unverified: the stop hook could not inspect this task's transcript. If task work occurred, review it before finishing; if MCP or evidence is unavailable, tell the user the review is pending and why. Do not claim closure or cleanup." } };
     const events = await readTranscript(file);
     if (!needsCurrentTurnReview(events))
         return {};
     const hasUncampCall = currentTurnHasUncampCall(events);
     if (!(await hasProjectState(cwd)) && !hasUncampCall)
         return {};
-    const reason = "Before finishing, follow uncamp-session-end for the current task: review recorded and older project resources, reconcile candidates from this task, record one exact identity per independently addressable resource, perform only evidence-backed authorized actions, verify outcomes, and close with finish_project_review. The hook performs no project action.";
+    const reason = [
+        "Before ending, complete this task's Uncamp review; this prompt is not authorization to clean up.",
+        "1. Read review_recorded_resources and reconcile current_task with resources and persistent outputs created or changed in this task; use relevant previous_sessions only as leads and recheck current state.",
+        "2. For each exact resource, check its native state, consumers/dependencies and pending work. Record separate identities, choose only an action supported by the user's existing request and current evidence, then verify and record the outcome. Leave shared or uncertain resources untouched.",
+        "3. Disk retirement still needs approval for the exact path, fingerprint and protected-path/git checks before native Trash; irreversible native actions need approval for the exact identity. This prompt grants neither approval.",
+        "4. Call finish_project_review only when every noted resource has a decision, verification, and reusable-guidance link or one-off reason; include the checked scope and gaps. Treat only its matched status 'closed' result as success. If MCP or evidence prevents closure, stop and report what is pending and why; do not claim closure or cleanup.",
+    ].join(" ");
     if (host === "cursor") {
         if (input.status !== "completed" || (input.loop_count ?? 0) > 0)
             return {};
         return { followup_message: reason };
     }
     if (input.stop_hook_active)
-        return { systemMessage: "Uncamp review remains unclosed after a stop-hook continuation. State clearly that review/cleanup is pending; do not imply it happened." };
+        return { systemMessage: "Uncamp review is pending: this continuation has no successful finish_project_review result with status 'closed'. Stop here; do not make another closure call just to clear the hook, and do not claim the review or cleanup happened. Tell the user what remains pending and why, using any failed MCP result or missing evidence." };
     return { decision: "block", reason };
 }
 export async function runLifecycleHook(host, event, input) {

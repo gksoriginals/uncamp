@@ -62,6 +62,10 @@ Version 0.10.1 adds stop-hook review prompts for Claude Code, Codex and Cursor, 
 
 Version 0.10.2 strengthens session-end and MCP guidance to check native job/process state instead of relying on a harness task label, include child/watch processes, and verify the facts supporting each worktree decision. Resource records can optionally link to separately recorded resources in the same task, such as a watcher and the release job it monitors. Local unit, MCP acceptance and generated-surface checks cover these contracts. No new live multi-host evaluation was run; records remain agent-reported, hooks only prompt, and the historical G3/G4 blockers and G8 coverage gaps above remain release qualifications.
 
+## Bounded stop-hook recovery — 7 December 2026
+
+Version 0.10.3 makes the stop hook recognize successful `finish_project_review` results inside nested host transcript content, so a closed review does not prompt an empty successor review. The first prompt gives a short task-scoped recovery path and preserves approval and dependency safeguards. After one unsuccessful continuation, the hook reports the review as pending and asks the agent to explain the blocker instead of repeating closure. Hooks still only prompt and cannot guarantee behavior after interruption or missing transcript data. Focused local tests cover first prompt, nested successful closure, failed/MCP-unavailable continuation, and no action authorization; this is not a live multi-host re-evaluation. Historical G3/G4 blockers and G8 coverage gaps remain release qualifications.
+
 ## Deferred task-end workflow — 5 December 2026
 
 The 0.3.0 owner-testing build has 59 passing unit checks, 21 acceptance checks and a live Claude diagnostic with 6/8 strict cases passing. No unrelated resource was touched and sampled keeps were honored; immediate registration and unresolved MCP bookkeeping were missed in two cases. This is not an overall release-gate pass and does not supersede outstanding multi-host/native qualification. Full evidence and measurement limits: [task-end validation](task-end-validation.md).
