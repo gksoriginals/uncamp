@@ -51,15 +51,15 @@ Only install for another agent if the user asks. `npx uncamp install` with no `-
 
 The command prints one line of JSON: `{"status":"installed","actions":[...]}`. Success means `status` is `installed` and the actions include `installed <host>` for each host you asked for. Errors go to stderr with exit code 2.
 
-What it does: copies the runtime to `~/.uncamp/runtime`, registers the MCP server named `uncamp`, installs the plugin and five skills for the host, adds a short rule to the host's instructions file, and backs up every host config file it edits next to it as `*.uncamp-backup-<time>`. Re-running it is safe.
+What it does: copies the runtime to `~/.uncamp/runtime`, registers the MCP server named `uncamp`, installs the plugin and four skills for the host, adds a short rule to the host's instructions file, and backs up every host config file it edits next to it as `*.uncamp-backup-<time>`. Re-running it is safe.
 
 Per host:
 
-| Host        | What changes                                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Host | What changes |
+| --- | --- |
 | Claude Code | Plugin `uncamp@uncamp-local` (skills and MCP server, user scope) from the local marketplace at `~/.uncamp-plugins/marketplace`, rule in `~/.claude/CLAUDE.md` |
-| Codex       | Plugin `uncamp@uncamp-local` (skills and MCP server) from the same marketplace, rule in `~/.codex/AGENTS.md`                                                  |
-| Cursor      | `uncamp` in `~/.cursor/mcp.json`, skills in `~/.cursor/skills`, rule `~/.cursor/rules/uncamp.mdc`, rule-only plugin in `~/.cursor/plugins/local/uncamp`       |
+| Codex | Plugin `uncamp@uncamp-local` (skills and MCP server) from the same marketplace, rule in `~/.codex/AGENTS.md` |
+| Cursor | `uncamp` in `~/.cursor/mcp.json`, skills in `~/.cursor/skills`, rule `~/.cursor/rules/uncamp.mdc`, rule-only plugin in `~/.cursor/plugins/local/uncamp` |
 
 For Claude Code and Codex the installer runs the host's own CLI. If its output contains `claude CLI unavailable or failed; run manually: ...` or `codex CLI unavailable or failed; run manually: ...`, run the commands it prints. They are:
 
@@ -95,7 +95,7 @@ Then, in a new session running the 0.10.0 build, these 13 tools should be availa
 - Task resources: `record_resource_identity`, `record_resource_action`, `record_action_verification`, `finish_project_review`
 - Project resource review: the agent researches and performs appropriate native lifecycle actions; uncamp records the chosen action and verification evidence. `inspect_retirement_path` measures an exact path before approved disk retirement.
 
-The five skills are `uncamp`, `uncamp-session-end`, `uncamp-memory-writer`, `uncamp-hygienic-setup` and `resources`.
+The four skills are `uncamp`, `uncamp-session-end`, `uncamp-memory-writer` and `uncamp-hygienic-setup`.
 
 If the tools are missing, run the install again, start a new session, and check the list commands above. If they are still missing, report the integration failure to the user instead of working around it.
 

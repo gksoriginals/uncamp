@@ -1,8 +1,8 @@
 # Task-end workflow validation
 
-## 0.9.1 — note quality from client dogfood, 5 December 2026
+## 0.9.1 — note quality from Ally dogfood, 5 December 2026
 
-A real 0.9.0 sweep of the client workspace wrote 4 notes without prompting, and every handled resource was linked. Three quality issues showed up:
+A real 0.9.0 sweep of the Ally workspace wrote 4 notes without prompting, and every handled resource was linked. Three quality issues showed up:
 - a note explained what uncamp's Trash tool refuses;
 - notes recorded this run's date, cache size and an anonymous volume ID instead of how to find them;
 - one output was recorded both as a combined resource and as its separate paths.
