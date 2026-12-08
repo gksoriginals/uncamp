@@ -33,7 +33,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset
 .repository{font:13px/1 var(--sans);text-transform:uppercase;letter-spacing:.06em}
 .mobile-repo{display:none}
 .hero{min-height:calc(100vh - 60px);display:grid;grid-template-rows:1fr auto;border-bottom:1px solid var(--line)}
-.hero-inner{display:grid;grid-template-columns:minmax(0,.82fr) minmax(520px,1.18fr);gap:5vw;align-items:end;align-self:center;padding-block:36px}
+.hero-inner{display:grid;grid-template-columns:minmax(0,.82fr) minmax(460px,1.18fr);gap:5vw;align-items:center;align-self:center;padding-block:36px}
 .hero-nav{display:flex;justify-content:space-between;align-items:center;gap:24px;padding-bottom:16px}
 .hero-copy{max-width:580px}
 h1{margin:0;font:600 clamp(26px,3.1vw,40px)/1.12 var(--sans);letter-spacing:-.02em;text-wrap:balance}
@@ -45,37 +45,7 @@ h1 span{display:block}
 .copy{display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-left:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
 .copy:hover{background:var(--ink);color:var(--canvas-light)}
 .requirements{max-width:44ch;margin:13px 0 0;color:var(--muted);font:13px/1.5 var(--sans);letter-spacing:.01em;overflow-wrap:anywhere}
-.clearing{position:relative;aspect-ratio:2.36/1}
-.clearing svg{display:block;width:100%;height:100%;overflow:visible}
-.clearing .clearing-mobile{display:none}
-.res-line,.res-keep,.res-pack{fill:none;stroke:var(--ink);stroke-linecap:square;stroke-linejoin:miter}
-.res-line{stroke-width:1.75}.res-keep{stroke-width:1.75}.res-pack{stroke:var(--ink);stroke-width:2.25}
-.res-dot{fill:var(--ink)}
-.trace{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 7}
-.site-label{fill:var(--ink);font:600 12px var(--sans);letter-spacing:.04em}
-.icon-label{fill:var(--muted);font:600 10px var(--sans);letter-spacing:.06em}
-.heat-waves{fill:none;stroke:var(--muted);stroke-width:1.75;stroke-linecap:round;animation:heat-waves 12s ease-in-out infinite}
-.step-1{animation:step-1 12s ease-in-out infinite}
-.step-2{animation:step-2 12s ease-in-out infinite}
-.step-3{animation:step-3 12s ease-in-out infinite}
-.move-worktree,.move-docker,.move-database{transform-box:fill-box;transform-origin:center}
-.move-worktree{animation:move-worktree 12s ease-in-out infinite}
-.move-docker{animation:move-docker 12s ease-in-out infinite}
-.move-database{animation:move-database 12s ease-in-out infinite}
-.review-stage{animation:review-stage 12s ease-in-out infinite}
-.handle-stage{animation:handle-stage 12s ease-in-out infinite}
-.trash-lid{transform-origin:568px 182px;animation:trash-lid 12s ease-in-out infinite}
-.m-trash-lid{transform-origin:287px 32px;animation:trash-lid 12s ease-in-out infinite}
-.m-move-worktree,.m-move-docker,.m-move-database{transform-box:fill-box;transform-origin:center}
-.m-move-worktree{animation:m-move-worktree 12s ease-in-out infinite}
-.m-move-docker{animation:m-move-docker 12s ease-in-out infinite}
-.m-move-database{animation:m-move-database 12s ease-in-out infinite}
-.m-uncamp-scan{animation:m-uncamp-scan 12s ease-in-out infinite}
-.m-uncamp-scan-line{fill:none;stroke:var(--ink);stroke-width:1.75}
-.stop-slash{animation:stop-slash 12s ease-in-out infinite}
-.keep-check{animation:keep-check 12s ease-in-out infinite}
-.docker-label{animation:docker-label 12s ease-in-out infinite}
-.uncamp-scan{animation:uncamp-scan 12s ease-in-out infinite}.uncamp-scan-line{fill:none;stroke:var(--ink);stroke-width:1.75}
+.hero-h1{animation:h-1 12s ease-in-out infinite}.hero-h2{animation:h-2 12s ease-in-out infinite}.hero-h3{animation:h-3 12s ease-in-out infinite}.hero-h4{animation:h-4 12s ease-in-out infinite}.hero-h5{animation:h-5 12s ease-in-out infinite}
 main>section{padding-block:110px}
 #how{padding-top:96px}
 .section-head{display:grid;grid-template-columns:1fr 2fr;gap:48px;margin-bottom:64px}
@@ -100,24 +70,11 @@ code{padding:1px 4px;background:var(--canvas-light);font:.86em/1.5 var(--mono);o
 .safeguards strong{font-size:15px}.safeguards p{margin:0;color:var(--muted);font-size:16px}
 footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);font:13px/1.45 var(--sans)}footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px}footer nav{display:flex;gap:24px}footer a{min-height:44px;display:inline-flex;align-items:center}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-@keyframes step-1{0%,34%,96%,100%{opacity:1}38%,92%{opacity:.65}}
-@keyframes step-2{0%,30%,66%,100%{opacity:.65}36%,62%{opacity:1}}
-@keyframes step-3{0%,60%,96%,100%{opacity:.65}66%,92%{opacity:1}}
-@keyframes heat-waves{0%,18%{opacity:0;transform:translateY(4px)}26%,58%{opacity:1;transform:translateY(0)}74%,100%{opacity:0;transform:translateY(-4px)}}
-@keyframes move-worktree{0%,6%{opacity:0;transform:translate(-92px,68px) scale(.45)}16%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,58%{opacity:1;transform:translate(178px,0) scale(1)}68%{opacity:1;transform:translate(388px,-2px) scale(.55)}73%,100%{opacity:0;transform:translate(388px,-2px) scale(.35)}}
-@keyframes move-docker{0%,10%{opacity:0;transform:translate(-92px,-9px) scale(.45)}20%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,62%{opacity:1;transform:translate(178px,0) scale(1)}72%{opacity:1;transform:translate(388px,0) scale(.55)}77%,100%{opacity:0;transform:translate(388px,0) scale(.35)}}
-@keyframes move-database{0%,14%{opacity:0;transform:translate(-92px,-81px) scale(.45)}24%,32%{opacity:1;transform:translate(0,0) scale(1)}44%,60%{opacity:1;transform:translate(178px,0) scale(1)}74%,90%{opacity:1;transform:translate(388px,0) scale(.8)}96%,100%{opacity:0;transform:translate(388px,0) scale(.8)}}
-@keyframes review-stage{0%,30%{opacity:.28}38%,64%{opacity:1}72%,100%{opacity:.28}}
-@keyframes uncamp-scan{0%,32%{opacity:0;transform:translateY(0)}38%{opacity:1;transform:translateY(0)}49%{opacity:1;transform:translateY(74px)}60%{opacity:1;transform:translateY(148px)}66%,100%{opacity:0;transform:translateY(148px)}}
-@keyframes m-move-worktree{0%,6%{opacity:0;transform:translateY(24px) scale(.45)}16%,32%{opacity:1;transform:translateY(0) scale(1)}44%,58%{opacity:1;transform:translateX(76px) scale(1)}68%{opacity:1;transform:translate(172px,-2px) scale(.55)}73%,100%{opacity:0;transform:translate(172px,-2px) scale(.35)}}
-@keyframes m-move-docker{0%,10%{opacity:0;transform:translateY(-20px) scale(.45)}20%,32%{opacity:1;transform:translateY(0) scale(1)}44%,62%{opacity:1;transform:translateX(76px) scale(1)}72%{opacity:1;transform:translate(172px,0) scale(.55)}77%,100%{opacity:0;transform:translate(172px,0) scale(.35)}}
-@keyframes m-move-database{0%,14%{opacity:0;transform:translateY(-20px) scale(.45)}24%,32%{opacity:1;transform:translateY(0) scale(1)}44%,60%{opacity:1;transform:translateX(76px) scale(1)}74%,90%{opacity:1;transform:translate(172px,0) scale(.8)}96%,100%{opacity:0;transform:translate(172px,0) scale(.8)}}
-@keyframes m-uncamp-scan{0%,32%{opacity:0;transform:translateY(0)}38%{opacity:1;transform:translateY(0)}49%{opacity:1;transform:translateY(70px)}60%{opacity:1;transform:translateY(140px)}66%,100%{opacity:0;transform:translateY(140px)}}
-@keyframes handle-stage{0%,58%{opacity:.25}68%,92%{opacity:1}97%,100%{opacity:.25}}
-@keyframes trash-lid{0%,64%,76%,100%{transform:rotate(0)}68%,72%{transform:rotate(-20deg)}}
-@keyframes stop-slash{0%,66%{stroke-dasharray:0 40;opacity:.25}74%,92%{stroke-dasharray:40 0;opacity:1}97%,100%{stroke-dasharray:0 40;opacity:.25}}
-@keyframes keep-check{0%,70%{stroke-dasharray:0 60;opacity:.2}80%,92%{stroke-dasharray:60 0;opacity:1}97%,100%{stroke-dasharray:0 60;opacity:.2}}
-@keyframes docker-label{0%,62%{opacity:1}68%,100%{opacity:0}}
+@keyframes h-1{0%,4%{opacity:0}10%,95%{opacity:1}99%,100%{opacity:0}}
+@keyframes h-2{0%,14%{opacity:0}22%,95%{opacity:1}99%,100%{opacity:0}}
+@keyframes h-3{0%,32%{opacity:0}40%,95%{opacity:1}99%,100%{opacity:0}}
+@keyframes h-4{0%,50%{opacity:0}58%,95%{opacity:1}99%,100%{opacity:0}}
+@keyframes h-5{0%,70%{opacity:0}78%,95%{opacity:1}99%,100%{opacity:0}}
 @keyframes gen-1{0%,6%{opacity:0}14%,96%{opacity:1}99%,100%{opacity:0}}
 @keyframes gen-2{0%,16%{opacity:0}26%,96%{opacity:1}99%,100%{opacity:0}}
 @keyframes gen-3{0%,28%{opacity:0}38%,96%{opacity:1}99%,100%{opacity:0}}
@@ -130,9 +87,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes p4-full{0%,18%{opacity:1}19%,94%{opacity:0}95%,100%{opacity:1}}
 @keyframes p4-split{0%,18%{opacity:0}19%,94%{opacity:1}95%,100%{opacity:0}}
 @keyframes side-panel{0%,18%{transform:translateX(352px)}24%,92%{transform:translateX(0)}96%,100%{transform:translateX(352px)}}
-@media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero{min-height:auto}.hero-inner{grid-template-columns:1fr;gap:40px;padding-block:64px}.hero-copy{max-width:650px}.clearing{width:min(100%,620px)}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:24px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel-copy{display:contents}.panel h3{order:1;margin:0}.panel .example{order:2}.panel .panel-copy p{order:3;margin:0}.panel .panel-copy p+p{margin-top:-10px}}
-@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{padding-bottom:12px}.links{gap:20px}.links a{font-size:13px}.hero-inner{padding-block:36px;gap:36px}h1{font-size:clamp(32px,8.5vw,44px)}.clearing{width:100%;aspect-ratio:360/255}.clearing .clearing-desktop{display:none}.clearing .clearing-mobile{display:block}.site-label{font-size:10px;letter-spacing:.02em}.icon-label{font-size:9.5px;letter-spacing:.03em}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.step-1,.step-2,.step-3,.move-worktree,.move-docker,.move-database,.m-move-worktree,.m-move-docker,.m-move-database,.review-stage,.handle-stage,.trash-lid,.m-trash-lid,.stop-slash,.keep-check,.docker-label,.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}.heat-waves,.uncamp-scan,.m-uncamp-scan{animation:none;opacity:0}}
+@media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero{min-height:auto}.hero-inner{grid-template-columns:1fr;gap:40px;padding-block:64px}.hero-copy{max-width:650px}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:24px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel-copy{display:contents}.panel h3{order:1;margin:0}.panel .example{order:2}.panel .panel-copy p{order:3;margin:0}.panel .panel-copy p+p{margin-top:-10px}}
+@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{padding-bottom:12px}.links{gap:20px}.links a{font-size:13px}.hero-inner{padding-block:36px;gap:32px}h1{font-size:clamp(32px,8.5vw,44px)}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hero-h1,.hero-h2,.hero-h3,.hero-h4,.hero-h5,.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}}
 </style>
 </head>
 <body>
@@ -150,134 +107,68 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <p class="requirements">Or ask your coding agent to install and set up uncamp by sharing this page’s URL.</p>
    </div>
   </div>
-  <div class="clearing" aria-hidden="true">
-   <svg class="clearing-desktop" viewBox="0 150 700 296">
-
-    <g class="laptop-group">
-     <path class="heat-waves" d="M84 226c-3-5 3-10 0-15M104 226c-3-5 3-10 0-15M124 226c-3-5 3-10 0-15"/>
-     <rect class="res-line" x="60" y="236" width="88" height="54" rx="2"/>
-     <path class="res-line" d="M72 252l7 5-7 5M83 262h12M72 272h38"/>
-     <circle class="res-dot" cx="134" cy="248" r="2.5"/>
-     <path class="res-line" d="M50 290h108l8 11H42l8-11Z"/>
-    </g>
-
-    <path class="trace" d="M174 198h378M174 272h378M174 346h378"/>
-
-    <g class="review-stage">
-     <path class="trace" d="M312 170v218M436 170v218"/>
-     <g class="uncamp-scan">
-      <path class="uncamp-scan-line" d="M334 198h74"/>
-      <g transform="translate(412 184) scale(.55)">
-       <path class="res-line" d="M1 25.5h34M5 25 18 2l13 23M18 2v23"/>
-       <path class="res-pack" d="M25 25.5h10"/>
-      </g>
-     </g>
-    </g>
-
-    <g class="handle-stage">
-     <g class="trash-lid">
-      <path class="res-line" d="M568 182h32M578 182v-5h12v5"/>
-     </g>
-     <path class="res-line" d="M572 182l3 28h18l3-28M580 189v14M588 189v14"/>
-     <text class="icon-label" x="612" y="201">TRASH</text>
-
-     <circle class="res-line" cx="584" cy="272" r="16"/>
-     <path class="res-pack stop-slash" d="M573 261l22 22"/>
-     <text class="icon-label" x="612" y="275">STOP</text>
-
-     <rect class="res-keep" x="568" y="330" width="32" height="32"/>
-     <path class="res-pack keep-check" d="M576 346l6 6 11-12"/>
-     <text class="icon-label" x="612" y="349">KEEP</text>
-    </g>
-
-    <g class="move-worktree">
-     <path class="res-line" d="M188 184v19M188 190h8c4 0 7-3 7-7"/>
-     <circle class="res-dot" cx="188" cy="181" r="3"/>
-     <circle class="res-dot" cx="188" cy="205" r="3"/>
-     <circle class="res-dot" cx="203" cy="183" r="3"/>
-     <text class="icon-label" x="196" y="229" text-anchor="middle">WORKTREE</text>
-    </g>
-
-    <g class="move-docker">
-     <path class="res-line" d="M176 276c0 9 7 13 18 13s16-4 18-13h-36Zm35 0c2-4 4-6 6-5-1 3-3 5-6 5Z"/>
-     <path class="res-line" d="M182 267h7v7h-7Zm9 0h7v7h-7Zm9 0h7v7h-7Zm-9-8h7v7h-7Z"/>
-     <text class="icon-label docker-label" x="196" y="306" text-anchor="middle">DOCKER</text>
-    </g>
-
-    <g class="move-database">
-     <path class="res-line" d="M182 332c0-4 28-4 28 0v24c0 4-28 4-28 0v-24Zm0 0c0 4 28 4 28 0m-28 8c0 4 28 4 28 0m-28 8c0 4 28 4 28 0"/>
-     <text class="icon-label database-label" x="196" y="378" text-anchor="middle">DATABASE</text>
-    </g>
-
-    <path class="trace" d="M104 316v88M374 388v16M584 384v20M48 404h604"/>
-    <g class="step-1"><text class="site-label" x="104" y="430" text-anchor="middle">CODING AGENT</text></g>
-    <g class="step-2"><text class="site-label" x="374" y="430" text-anchor="middle">UNCAMP CHECKS</text></g>
-    <g class="step-3"><text class="site-label" x="584" y="430" text-anchor="middle">HANDLED</text></g>
-   </svg>
-   <svg class="clearing-mobile" viewBox="0 0 360 255">
-
-    <g class="laptop-group">
-     <path class="heat-waves" d="M32 84c-2-4 2-8 0-12M46 84c-2-4 2-8 0-12M60 84c-2-4 2-8 0-12"/>
-     <rect class="res-line" x="14" y="92" width="64" height="40" rx="2"/>
-     <path class="res-line" d="M23 104l5 4-5 4M31 112h9M23 120h26"/>
-     <circle class="res-dot" cx="68" cy="101" r="2"/>
-     <path class="res-line" d="M6 132h80l6 9H0l6-9Z"/>
-    </g>
-
-    <path class="trace" d="M106 44h174M106 114h174M106 184h174"/>
-
-    <g class="review-stage">
-     <path class="trace" d="M168 20v196M240 20v196"/>
-     <g class="m-uncamp-scan">
-      <path class="m-uncamp-scan-line" d="M178 44h40"/>
-      <g transform="translate(222 33) scale(.42)">
-       <path class="res-line" d="M1 25.5h34M5 25 18 2l13 23M18 2v23"/>
-       <path class="res-pack" d="M25 25.5h10"/>
-      </g>
-     </g>
-    </g>
-
-    <g class="handle-stage">
-     <g class="m-trash-lid">
-      <path class="res-line" d="M287 32h26M295 32v-4h10v4"/>
-     </g>
-     <path class="res-line" d="M290 32l2.5 23h15l2.5-23M297 38v11M303 38v11"/>
-     <text class="icon-label" x="319" y="47">TRASH</text>
-
-     <circle class="res-line" cx="300" cy="114" r="13"/>
-     <path class="res-pack stop-slash" d="M291 105l18 18"/>
-     <text class="icon-label" x="319" y="117">STOP</text>
-
-     <rect class="res-keep" x="287" y="171" width="26" height="26"/>
-     <path class="res-pack keep-check" d="M293 184l5 5 9-10"/>
-     <text class="icon-label" x="319" y="187">KEEP</text>
-    </g>
-
-    <g class="m-move-worktree">
-     <path class="res-line" d="M122 32v15M122 38h7c4 0 7-3 7-7"/>
-     <circle class="res-dot" cx="122" cy="29" r="2.5"/>
-     <circle class="res-dot" cx="122" cy="50" r="2.5"/>
-     <circle class="res-dot" cx="136" cy="31" r="2.5"/>
-     <text class="icon-label" x="128" y="67" text-anchor="middle">WORKTREE</text>
-    </g>
-
-    <g class="m-move-docker">
-     <path class="res-line" d="M112 117c0 7 6 11 15 11s13-3 15-11h-30Zm29 0c2-3 3-5 5-4-1 2-2 4-5 4Z"/>
-     <path class="res-line" d="M117 110h6v6h-6Zm7 0h6v6h-6Zm7 0h6v6h-6Zm-7-7h6v6h-6Z"/>
-     <text class="icon-label docker-label" x="128" y="143" text-anchor="middle">DOCKER</text>
-    </g>
-
-    <g class="m-move-database">
-     <path class="res-line" d="M116 172c0-3 24-3 24 0v20c0 3-24 3-24 0v-20Zm0 0c0 3 24 3 24 0m-24 7c0 3 24 3 24 0m-24 7c0 3 24 3 24 0"/>
-     <text class="icon-label database-label" x="128" y="210" text-anchor="middle">DATABASE</text>
-    </g>
-
-    <path class="trace" d="M46 146v80M204 216v10M300 212v14M6 226h348"/>
-    <g class="step-1"><text class="site-label" x="46" y="247" text-anchor="middle">CODING AGENT</text></g>
-    <g class="step-2"><text class="site-label" x="204" y="247" text-anchor="middle">UNCAMP CHECKS</text></g>
-    <g class="step-3"><text class="site-label" x="300" y="247" text-anchor="middle">HANDLED</text></g>
-   </svg>
-  </div>
+  <figure class="example"><svg class="example-desktop" viewBox="0 0 640 420" role="img" aria-label="Coding agent chat showing the user ending the session, the agent checklist reaching Clean up and report, and uncamp reporting stopped, kept, and reviewable resources.">
+   <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
+   <rect class="m-ico" x="66" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M71 15v13M91 18l-4 4 4 4M104 18l4 4-4 4"/>
+   <text class="m-title" x="122" y="26">Fix OAuth callback tests</text><path class="m-ico" d="M294 20l3.5 3.5L301 20"/>
+   <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
+   <path class="m-hair" d="M0 44h640"/>
+   <g class="hero-h1">
+    <rect class="m-bubble" x="454" y="58" width="160" height="30" rx="15"/><text class="m-body" x="470" y="77">Let’s call it a day.</text>
+   </g>
+   <g class="hero-h2">
+    <path d="m28 108 3.5 3.5 6.5-7" fill="none" stroke="#35b856" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text class="m-muted" x="46" y="112">Fix OAuth callback tests</text>
+    <path d="m28 132 3.5 3.5 6.5-7" fill="none" stroke="#35b856" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text class="m-muted" x="46" y="136">Run 14 integration tests</text>
+    <path d="m28 156 3.5 3.5 6.5-7" fill="none" stroke="#35b856" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text class="m-body" x="46" y="160">Clean up &amp; report</text>
+    <path class="m-hair" d="M26 178h588"/>
+   </g>
+   <g class="hero-h3">
+    <text class="m-body" x="26" y="206">🏕️ Stopped preview server (:4173) and 2 exited test containers.</text>
+   </g>
+   <g class="hero-h4">
+    <text class="m-body" x="26" y="238">🏕️ The worktree and four scratch environments (about 660 MB) stay in place.</text>
+    <text class="m-body" x="26" y="256">The pre-commit hook needs them when you commit, and I’ve recorded them</text>
+    <text class="m-body" x="26" y="274">for cleanup once the PR merges.</text>
+   </g>
+   <g class="hero-h5">
+    <text class="m-body" x="26" y="306">🏕️ Move dist-old/ (840 MB) to Trash? Reply to approve or keep it.</text>
+   </g>
+   <rect class="m-hair" x="24" y="346" width="592" height="34" rx="17"/>
+   <path class="m-ico" d="M40 363h10m-5-5v10"/><text class="m-muted" x="60" y="367">Type / for commands</text>
+   <rect class="m-ico" x="593" y="356" width="5" height="9" rx="2.5"/><path class="m-ico" d="M591 363a4.5 4.5 0 0 0 9 0m-4.5 4.5v2.5"/>
+   <text class="m-mono" x="590" y="396" text-anchor="end">Sonnet 4.6   Auto</text><circle class="m-ico" cx="604" cy="392" r="4.5"/>
+  </svg>
+  <svg class="example-mobile" viewBox="0 0 360 410" role="img" aria-label="Coding agent chat showing the user ending the session, the agent checklist reaching Clean up and report, and uncamp reporting stopped, kept, and reviewable resources.">
+   <circle cx="18" cy="20" r="4" fill="#eb5757"/><circle cx="31" cy="20" r="4" fill="#f2b94b"/><circle cx="44" cy="20" r="4" fill="#35b856"/>
+   <text class="m-title" x="62" y="24">Fix OAuth callback tests</text><path class="m-ico" d="M234 18l3 3 3-3"/>
+   <path class="m-hair" d="M0 40h360"/>
+   <g class="hero-h1">
+    <rect class="m-bubble" x="188" y="52" width="154" height="28" rx="14"/><text class="m-body" x="202" y="70">Let’s call it a day.</text>
+   </g>
+   <g class="hero-h2">
+    <path d="m20 98 3 3 5.5-6" fill="none" stroke="#35b856" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><text class="m-muted" x="36" y="102">Fix OAuth callback tests</text>
+    <path d="m20 119 3 3 5.5-6" fill="none" stroke="#35b856" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><text class="m-muted" x="36" y="123">Run 14 integration tests</text>
+    <path d="m20 140 3 3 5.5-6" fill="none" stroke="#35b856" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><text class="m-body" x="36" y="144">Clean up &amp; report</text>
+    <path class="m-hair" d="M18 160h324"/>
+   </g>
+   <g class="hero-h3">
+    <text class="m-body" x="18" y="182">🏕️ Stopped preview server (:4173) and</text>
+    <text class="m-body" x="18" y="199">2 exited test containers.</text>
+   </g>
+   <g class="hero-h4">
+    <text class="m-body" x="18" y="224">🏕️ The worktree and four scratch envs</text>
+    <text class="m-body" x="18" y="241">(about 660 MB) stay in place. The pre-commit</text>
+    <text class="m-body" x="18" y="258">hook needs them when you commit, and</text>
+    <text class="m-body" x="18" y="275">I’ve recorded them until PR #48 merges.</text>
+   </g>
+   <g class="hero-h5">
+    <text class="m-body" x="18" y="300">🏕️ Move dist-old/ (840 MB) to Trash?</text>
+    <text class="m-body" x="18" y="317">Reply to approve or keep it.</text>
+   </g>
+   <rect class="m-hair" x="18" y="352" width="324" height="34" rx="17"/>
+   <path class="m-ico" d="M34 369h10m-5-5v10"/><text class="m-muted" x="54" y="373">Type / for commands</text>
+   <rect class="m-ico" x="321" y="362" width="5" height="9" rx="2.5"/><path class="m-ico" d="M319 369a4.5 4.5 0 0 0 9 0m-4.5 4.5v2.5"/>
+  </svg></figure>
  </div>
  <nav class="wrap hero-nav" aria-label="Site"><div class="links"><a href="#how">How it works ↓</a><a href="#safety">Safeguards ↓</a></div><a class="repository" href="https://github.com/gksoriginals/uncamp">GitHub ↗</a></nav>
 </div>
@@ -288,7 +179,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    <article class="panel"><div class="panel-copy"><h3>Get the right recommendation for every resource.</h3><p>Your coding agent draws on project context, saved memories, and current best practices to recommend the right action whenever a resource’s role in the session ends, instead of wiping everything by default.</p><p>Each candidate in the table is paired with concrete evidence before anything changes.</p></div><figure class="example"><svg class="example-desktop" viewBox="0 0 640 460" role="img" aria-label="Example agent review table showing Resource, Evidence, and Proposed action for billing-service.">
     <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
     <rect class="m-ico" x="66" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M71 15v13M91 18l-4 4 4 4M104 18l4 4-4 4"/>
-    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M275 20l3.5 3.5L282 20"/>
+    <text class="m-title" x="122" y="26">Fix OAuth callback tests</text><path class="m-ico" d="M294 20l3.5 3.5L301 20"/>
     <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
     <path class="m-hair" d="M0 44h640"/>
     <g class="gen-1">
@@ -354,7 +245,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    <article class="panel"><div class="panel-copy"><h3>Return your machine to a tidy, idle state.</h3><p>Once a resource’s job is done, approved actions run and get verified. Temporary containers and finished servers stop, approved build outputs move to Trash, and unneeded caches are cleared.</p></div><figure class="example"><svg class="example-desktop" viewBox="0 0 640 400" role="img" aria-label="Example summary of completed actions: merged branches deleted, containers stopped, build output moved to Trash, and active work left alone.">
     <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
     <rect class="m-ico" x="66" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M71 15v13M91 18l-4 4 4 4M104 18l4 4-4 4"/>
-    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M275 20l3.5 3.5L282 20"/>
+    <text class="m-title" x="122" y="26">Fix OAuth callback tests</text><path class="m-ico" d="M294 20l3.5 3.5L301 20"/>
     <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
     <path class="m-hair" d="M0 44h640"/>
     <g class="plan-1">
@@ -401,7 +292,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    <article class="panel"><div class="panel-copy"><h3>Keep per-project records.</h3><p>uncamp records the actions taken on each resource and checks them against the project in future sessions, carrying lasting preferences forward while keeping one-off task decisions scoped to that task. You can change how any resource is handled anytime by asking your agent or editing its Markdown note directly.</p></div><figure class="example"><svg class="example-desktop" viewBox="0 0 640 420" role="img" aria-label="Illustration of reusable resource guidance opening in a side editor panel alongside an agent conversation.">
     <circle cx="20" cy="22" r="4.5" fill="#eb5757"/><circle cx="35" cy="22" r="4.5" fill="#f2b94b"/><circle cx="50" cy="22" r="4.5" fill="#35b856"/>
     <rect class="m-ico" x="66" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M71 15v13M91 18l-4 4 4 4M104 18l4 4-4 4"/>
-    <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M275 20l3.5 3.5L282 20"/>
+    <text class="m-title" x="122" y="26">Fix OAuth callback tests</text><path class="m-ico" d="M294 20l3.5 3.5L301 20"/>
     <path class="m-hair" d="M0 44h640"/>
     <g class="p4-full">
      <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
