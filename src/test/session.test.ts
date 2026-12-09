@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, mkdir, symlink, utimes } from "node:fs/promises";
+import { rename, mkdtemp, readFile, writeFile, mkdir, symlink, utimes } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -438,6 +438,25 @@ test("disk retirement records exact path approval and a current fingerprint befo
   assert.equal(recorded.decision?.approved_path, file);
   assert.equal(recorded.decision?.disk_retirement, true);
   assert.equal(recorded.decision?.user_approval, "Approved exact-path Trash");
+
+  const session = "disk-retirement";
+  const destination = path.join(await temp(), "build-output");
+  const method = "Checked original and destination";
+  await writeFile(destination, "unrelated existing file");
+  await assert.rejects(reportCompletion(root, session, row.id, "handled", "Moved", method), /requires retired_to/);
+  await assert.rejects(reportCompletion(root, session, row.id, "handled", "Moved", method, destination), /still in place/);
+  assert.equal((await getSession(root, session)).resources[0]?.result, undefined);
+  const unresolved = await reportCompletion(root, session, row.id, "unresolved", "Move blocked");
+  assert.equal(unresolved.result?.status, "unresolved");
+  assert.equal(unresolved.result?.retired_to, undefined);
+
+  const moved = path.join(await temp(), "build-output");
+  await rename(file, moved);
+  await reportCompletion(root, session, row.id, "handled", "Original gone and destination exists", method, moved);
+  assert.equal((await getSession(root, session)).resources[0]?.result?.retired_to, moved);
+  await finishSession(root, session);
+  const history = await previousSessions(root, "other-task");
+  assert.equal(history.sessions.find(item => item.session_id === session)?.resources[0]?.result?.retired_to, moved);
 });
 
 test("lastReviewedAt tracks latest closed review only and ignores unclosed or malformed sessions", async () => {

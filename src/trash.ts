@@ -1,7 +1,7 @@
-import { lstat, readdir, readFile, rename, mkdir, readlink } from "node:fs/promises";
+/** Fingerprinting and retirement confirmation. This module never moves or deletes files. */
+import { lstat, readdir, readFile, readlink } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { SchemaError } from "./core.js";
 export class TrashError extends SchemaError {
   constructor(message: string) {
@@ -10,47 +10,22 @@ export class TrashError extends SchemaError {
   }
 }
 
-const SWIFT_TRASH_SCRIPT = `import Foundation
-let url = URL(fileURLWithPath: CommandLine.arguments[1])
-var result: NSURL?
-do {
-  try FileManager.default.trashItem(at: url, resultingItemURL: &result)
-  print(result?.path ?? "")
-} catch {
-  fputs("\\(error)\\n", stderr)
-  exit(1)
-}`;
-
-/** Move an installer-owned path to the user's Trash without deleting it. */
-export async function moveOwnedPathToTrash(target: string): Promise<string> {
-  const absolute = path.resolve(target);
-  return trashPath(absolute);
-}
-async function trashPath(absolute: string, expected?: string): Promise<string> {
-  const recheck = async () => {
-    if (expected !== undefined && (await fingerprint(absolute)) !== expected)
-      throw new TrashError("fingerprint-mismatch immediately before Trash move");
-  };
-  const trashRoot = process.env.UNCAMP_TRASH_ROOT;
-  let destination: string;
-  if (trashRoot) {
-    await mkdir(trashRoot, { recursive: true });
-    destination = path.join(trashRoot, path.basename(absolute));
-    let suffix = 0;
-    while ((await fingerprint(destination)) !== "missing")
-      destination = path.join(trashRoot, `${path.basename(absolute)}-${Date.now()}-${++suffix}`);
-    await recheck();
-    await rename(absolute, destination);
-  } else {
-    if (process.platform !== "darwin") throw new TrashError("UNCAMP_TRASH_ROOT is required outside macOS");
-    await recheck();
-    const result = spawnSync("swift", ["-", absolute], { input: SWIFT_TRASH_SCRIPT, encoding: "utf8" });
-    if (result.status !== 0 || !result.stdout.trim()) throw new TrashError(result.stderr || "Trash move failed");
-    destination = result.stdout.trim();
+export async function confirmRetired(original: string, destination: string): Promise<void> {
+  try {
+    const originalPath = path.resolve(original);
+    if ((await fingerprint(originalPath)) !== "missing")
+      throw new TrashError("The original path is still in place; leave it, report it and ask.");
+    if (!path.isAbsolute(destination))
+      throw new TrashError("The retirement destination must be an absolute path.");
+    const relative = path.relative(originalPath, destination);
+    if (!relative || (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep)))
+      throw new TrashError("The retirement destination must be different from and outside the original path.");
+    if ((await fingerprint(destination)) === "missing")
+      throw new TrashError("The retirement destination is missing.");
+  } catch (error) {
+    if (error instanceof TrashError) throw error;
+    throw new TrashError("The retirement paths could not be verified.");
   }
-  if ((await fingerprint(absolute)) !== "missing" || (await fingerprint(destination)) === "missing")
-    throw new TrashError("Trash result could not be verified");
-  return destination;
 }
 export async function fingerprint(target: string): Promise<string> {
   let s;

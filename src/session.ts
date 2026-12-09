@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { atomicWriteText, SchemaError, statePath, withFileLock, redactText } from "./core.js";
 import { readMemory, noteName } from "./memory.js";
-import { fingerprint } from "./trash.js";
+import { confirmRetired, fingerprint } from "./trash.js";
 
 /**
  * Task state: this exact resource's decision for this task. Reusable guidance lives in resource memory;
@@ -38,7 +38,7 @@ export type Resource = {
   related_resource_ids?: string[];
   reassesses?: { session_id: string; resource_id: string }[];
   decision?: Decision;
-  result?: { status: "handled" | "unresolved"; verification_method: string; evidence: string; at: string };
+  result?: { status: "handled" | "unresolved"; verification_method: string; evidence: string; at: string; retired_to?: string };
 };
 export type Review = { summary: string; candidates_reconciled: true; gaps: string[] };
 type Discovery = "partial" | "agent_reported" | "not_reported";
@@ -173,7 +173,7 @@ function historicalSummary(r: Resource) {
   return { id: r.id, name: r.name, location: r.location,
     ...(r.related_resource_ids?.length ? { related_resource_ids: r.related_resource_ids } : {}),
     ...(r.decision ? { decision: { action: r.decision.action, disposition: r.decision.disposition, ...(r.decision.user_confirmation ? { user_confirmation: r.decision.user_confirmation } : {}) } } : {}),
-    ...(r.result ? { result: { status: r.result.status } } : {}), ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}) };
+    ...(r.result ? { result: { status: r.result.status, ...(r.result.retired_to ? { retired_to: r.result.retired_to } : {}) } } : {}), ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}) };
 }
 export async function historicalResource(root: string, currentId: string, historicalId: string, resourceId: string) {
   sessionId(historicalId);
@@ -350,13 +350,25 @@ export async function reportCompletion(
   status: "handled" | "unresolved",
   evidence: string,
   verificationMethod = "Agent-reported native state verification",
+  retiredTo?: string,
 ) {
   if (!verificationMethod.trim()) throw new SchemaError("report how the current state was verified");
   if (!evidence.trim()) throw new SchemaError("report current verification evidence");
-  return update(root, id, (session) => {
+  return update(root, id, async (session) => {
     const row = resource(session, resourceId);
     if (status === "handled" && !row.decision) throw new SchemaError("record the decision first");
-    row.result = { status, verification_method: redactText(verificationMethod), evidence: redactText(evidence), at: new Date().toISOString() };
+    let destination: string | undefined;
+    if (status === "handled" && row.decision?.disk_retirement) {
+      if (!retiredTo) throw new SchemaError("handled disk retirement requires retired_to");
+      try {
+        await confirmRetired(row.decision.approved_path!, retiredTo);
+      } catch (error) {
+        throw new SchemaError(error instanceof Error ? error.message : "disk retirement could not be verified");
+      }
+      destination = redactText(retiredTo);
+    }
+    row.result = { status, verification_method: redactText(verificationMethod), evidence: redactText(evidence),
+      at: new Date().toISOString(), ...(destination ? { retired_to: destination } : {}) };
     return row;
   });
 }
