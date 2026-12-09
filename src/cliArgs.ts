@@ -26,7 +26,7 @@ export const COMMANDS: Record<string, Command> = {
     summary: "remove the agent integration (project records are kept)",
     positionals: [],
     flags: [HOST, DRY],
-    details: ["Without --host, removes every host recorded in ~/.uncamp/install-manifest.json. Files go to the Trash."],
+    details: ["Without --host, removes every host recorded in ~/.uncamp/install-manifest.json. Installer-owned files are listed and left in place; move them to the Trash yourself or ask your agent."],
   },
   mcp: {
     usage: "uncamp mcp",

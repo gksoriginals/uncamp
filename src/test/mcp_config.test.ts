@@ -5,19 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { runInstall, runUninstall, stableNodePath } from "../setup.js";
 
-function useTestTrash(t: import("node:test").TestContext, home: string) {
-  const old = process.env.UNCAMP_TRASH_ROOT;
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
-  t.after(() => {
-    old === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = old);
-  });
-}
-
 test("Codex, Claude, and Cursor use the shared Node runtime and preserve other MCP entries", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-config-"));
-  const old = { home: process.env.HOME, claude: process.env.UNCAMP_CLAUDE_CLI, trash: process.env.UNCAMP_TRASH_ROOT };
+  const old = { home: process.env.HOME, claude: process.env.UNCAMP_CLAUDE_CLI };
   process.env.HOME = home;
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
   const stub = path.join(home, "claude-stub");
   await writeFile(stub, "#!/bin/sh\nexit 0\n");
   await chmod(stub, 0o755);
@@ -25,7 +16,6 @@ test("Codex, Claude, and Cursor use the shared Node runtime and preserve other M
   t.after(async () => {
     old.home === undefined ? delete process.env.HOME : (process.env.HOME = old.home);
     old.claude === undefined ? delete process.env.UNCAMP_CLAUDE_CLI : (process.env.UNCAMP_CLAUDE_CLI = old.claude);
-    old.trash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = old.trash);
     await rm(home, { recursive: true, force: true });
   });
   const cursorConfig = path.join(home, ".cursor", "mcp.json");
@@ -69,7 +59,6 @@ test("a pre-existing custom Cursor uncamp server is preserved alongside the new 
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-conflict-"));
   const old = process.env.HOME;
   process.env.HOME = home;
-  useTestTrash(t, home);
   t.after(async () => {
     old === undefined ? delete process.env.HOME : (process.env.HOME = old);
     await rm(home, { recursive: true, force: true });
@@ -90,7 +79,6 @@ test("Codex replaces an old uncamp MCP table with nested env settings", async (t
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-codex-"));
   const oldHome = process.env.HOME;
   process.env.HOME = home;
-  useTestTrash(t, home);
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
     await rm(home, { recursive: true, force: true });
@@ -115,7 +103,6 @@ test("Codex refuses to replace someone else's uncamp MCP server", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-codex-conflict-"));
   const oldHome = process.env.HOME;
   process.env.HOME = home;
-  useTestTrash(t, home);
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
     await rm(home, { recursive: true, force: true });
@@ -133,7 +120,6 @@ test("Cursor migrates the old Python uncamp MCP entry to project_resources", asy
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-cursor-"));
   const oldHome = process.env.HOME;
   process.env.HOME = home;
-  useTestTrash(t, home);
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
     await rm(home, { recursive: true, force: true });
@@ -184,7 +170,6 @@ test("Claude removes a legacy Python MCP entry and preserves other settings", as
   const oldHome = process.env.HOME;
   const oldClaude = process.env.UNCAMP_CLAUDE_CLI;
   process.env.HOME = home;
-  useTestTrash(t, home);
   const stub = path.join(home, "claude-stub");
   await writeFile(stub, "#!/bin/sh\nexit 0\n");
   await chmod(stub, 0o755);
@@ -218,7 +203,6 @@ test("an identical pre-existing Cursor entry remains after uncamp uninstall", as
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-mcp-existing-"));
   const oldHome = process.env.HOME;
   process.env.HOME = home;
-  useTestTrash(t, home);
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
     await rm(home, { recursive: true, force: true });

@@ -62,7 +62,7 @@ class MCPServerTests(unittest.TestCase):
         (self.root / ".uncamp").mkdir()
         (self.root / ".uncamp/preferences.json").write_text('{"configured":true,"agents":[],"suppressed_items":[]}')
         self.env = {**os.environ, "HOME": str(self.base), "UNCAMP_HOME": str(self.base / "global"),
-                           "UNCAMP_TRASH_ROOT": str(self.base / "trash"), "UNCAMP_CLAUDE_CLI": "false", "UNCAMP_CODEX_CLI": "false"}
+                           "UNCAMP_CLAUDE_CLI": "false", "UNCAMP_CODEX_CLI": "false"}
         self.client = MCP(self.env)
         self.addCleanup(self.client.close)
         self.args = {"project_path": str(self.root), "session_id": "acceptance"}
@@ -419,20 +419,40 @@ class MCPServerTests(unittest.TestCase):
         self.refuses("inspect_retirement_path", project_path=str(linked), path=str(outside))
         self.assertEqual(outside.read_text(), "main source")
 
-    def test_evaluator_stdio_client_forwards_the_isolated_trash_destination(self):
+    def test_disable_project_tracking_reports_emptied_rule_files_and_leaves_them_in_place(self):
         def operation(tool, **extra):
             result = subprocess.run(["node", str(REPO / "evals/e2e/mcp.mjs"), str(REPO / "dist/cli.js"), tool,
                                      json.dumps({"project_path": str(self.root), **extra})], env=self.env,
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return json.loads(result.stdout)
         for host in ("codex", "claude", "cursor"):
             operation("enable_project_tracking", agent=host)
-        operation("disable_project_tracking")
-        for name in ("AGENTS.local.md", "CLAUDE.local.md", "uncamp.mdc"):
-            self.assertTrue((self.base / "trash" / name).is_file(), "MCP client dropped the evaluator's Trash destination: " + name)
-        self.assertFalse((self.root / "AGENTS.local.md").exists())
-        self.assertFalse((self.root / "CLAUDE.local.md").exists())
-        self.assertFalse((self.root / ".cursor/rules/uncamp.mdc").exists())
+        result = operation("disable_project_tracking")
+        for name in ("AGENTS.local.md", "CLAUDE.local.md", ".cursor/rules/uncamp.mdc"):
+            path = self.root / name
+            self.assertTrue(path.is_file(), name)
+            self.assertNotIn("uncamp-rule:start", path.read_text())
+            self.assertIn(f"left in place (empty rule file; move to Trash yourself or ask your agent): {path}", result["actions"])
+
+    def test_handled_disk_retirement_requires_a_verified_destination(self):
+        original = self.root / "generated.txt"
+        destination = self.base / "retired.txt"
+        original.write_text("artifact")
+        inspected = self.ok("inspect_retirement_path", path=str(original))
+        row = self.ok("record_resource_identity", name="Generated artifact", location=str(original))["resource"]
+        self.ok("record_resource_action", resource_id=row["id"], action="Move approved file to Trash",
+                basis="Reproducible", disk_retirement=True, approved_path=str(original),
+                expected_fingerprint=inspected["fingerprint"], user_approval="Approved this exact fixture")
+        verification = dict(resource_id=row["id"], status="handled", evidence="Checked retirement paths",
+                            verification_method="Compared original and destination")
+        self.refuses("record_action_verification", **verification)
+        self.refuses("record_action_verification", **verification, retired_to=str(destination))
+        self.ok("record_action_verification", resource_id=row["id"], status="unresolved", evidence="Move blocked")
+        original.rename(destination)
+        self.ok("record_action_verification", **verification, retired_to=str(destination))
+        saved = self.ok("review_recorded_resources")["current_task"]["resources"][0]
+        self.assertEqual(saved["result"]["retired_to"], str(destination))
 
     def test_opt_out_unconfigured_and_state_symlinks_fail_closed(self):
         (self.root / ".uncamp/opt-out").write_text("")

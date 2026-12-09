@@ -67,8 +67,7 @@ def main():
     project = work / "project"; project.mkdir(parents=True)
     subprocess.run(["git", "init", "--quiet", str(project)], check=True)
     plugin = work / "plugin"; shutil.copytree(REPO / "plugin", plugin)
-    config = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
-               "env": {"UNCAMP_TRASH_ROOT": str(work / "trash")}}}}
+    config = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"]}}}
     for name in (".mcp.json", "mcp.json"): (plugin / name).write_text(json.dumps(config))
     mcp = work / "mcp.json"; mcp.write_text(json.dumps(config))
     # Evaluator-owned setup goes through MCP, as installation requires.

@@ -48,5 +48,5 @@ jobs:
         run: npm ci
       - name: Build and unit tests
         run: HOME="$(mktemp -d)" npm test
-      - name: Trash, stop and install mechanics on macOS
+      - name: Install mechanics on macOS
         run: HOME="$(mktemp -d)" python3 -m unittest discover -s tests/acceptance -v

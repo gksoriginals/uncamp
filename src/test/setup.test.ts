@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile, access, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, access, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { runInstall, runUninstall, configureProject, unconfigureProject } from "../setup.js";
@@ -21,47 +21,64 @@ test("dry run leaves the home unchanged and rejects removed hosts", async (t) =>
   await assert.rejects(runInstall(["gemini"]), /unsupported host/);
 });
 
-test("Cursor installation preserves other MCP servers and uninstall removes only uncamp surfaces", async (t) => {
+test("Cursor installation preserves other MCP servers and uninstall removes wiring and reports retained files", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-setup-"));
   const oldHome = process.env.HOME;
-  const oldTrash = process.env.UNCAMP_TRASH_ROOT;
   process.env.HOME = home;
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
-    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
     await rm(home, { recursive: true, force: true });
   });
   const config = path.join(home, ".cursor", "mcp.json");
   await mkdir(path.dirname(config), { recursive: true });
   await writeFile(config, JSON.stringify({ mcpServers: { other: { url: "https://example.invalid/mcp" } } }));
   await runInstall(["cursor"]);
-  await runInstall(["cursor"]);
+  const runtime = path.join(home, ".uncamp/runtime");
+  const stale = path.join(runtime, "dist/obsolete");
+  await mkdir(stale);
+  await writeFile(path.join(stale, "nested.js"), "obsolete");
+  const currentFile = path.join(runtime, "dist/cli.js");
+  await writeFile(currentFile, "stale content");
+  const refreshed = await runInstall(["cursor"]);
+  assert.ok(refreshed.includes(`left in place (no longer part of this version): ${stale}`));
+  assert.equal(await readFile(currentFile, "utf8"), await readFile("dist/cli.js", "utf8"));
+  assert.equal(await readFile(path.join(stale, "nested.js"), "utf8"), "obsolete");
   await access(path.join(home, ".cursor/plugins/local/uncamp/hooks/uncamp-lifecycle.mjs"));
   const cursorPlugin = JSON.parse(await readFile(path.join(home, ".cursor/plugins/local/uncamp/.cursor-plugin/plugin.json"), "utf8"));
   assert.equal(cursorPlugin.hooks, "./hooks/cursor-hooks.json");
   const installed = JSON.parse(await readFile(config, "utf8"));
   assert.deepEqual(installed.mcpServers.other, { url: "https://example.invalid/mcp" });
   assert.deepEqual(installed.mcpServers.project_resources.args, [path.join(home, ".uncamp/runtime/dist/cli.js"), "mcp"]);
-  await runUninstall(["cursor"]);
+  const manifest = path.join(home, ".uncamp/install-manifest.json");
+  const owned = JSON.parse(await readFile(manifest, "utf8")).created as string[];
+  const preview = await runUninstall(["cursor"], true);
+  for (const rel of owned) assert.ok(preview.includes(`would leave in place: ${path.join(home, rel)}`));
+  assert.deepEqual(JSON.parse(await readFile(config, "utf8")), installed);
+
+  const actions = await runUninstall(["cursor"]);
   const after = JSON.parse(await readFile(config, "utf8"));
   assert.deepEqual(after.mcpServers, { other: { url: "https://example.invalid/mcp" } });
-  assert.equal(
-    await access(path.join(home, ".cursor/plugins/local/uncamp"))
-      .then(() => true)
-      .catch(() => false),
-    false,
-  );
+  for (const rel of owned) {
+    const target = path.join(home, rel);
+    await access(target);
+    assert.ok(actions.includes(`left in place (move to Trash yourself or ask your agent): ${target}`));
+  }
+  assert.ok(actions.includes(`left in place (move to Trash yourself or ask your agent): ${manifest} (now empty)`));
+  const removed = JSON.parse(await readFile(manifest, "utf8"));
+  assert.deepEqual(removed.hosts, []);
+  assert.deepEqual(removed.created, []);
+  const again = await runUninstall(["cursor"]);
+  assert.ok(again.includes("uninstalled cursor"));
+  assert.ok(!again.some((line) => line.includes("install-manifest.json")));
+  await runInstall(["cursor"]);
+  assert.deepEqual(JSON.parse(await readFile(manifest, "utf8")).hosts, ["cursor"]);
 });
 
 test("project configure and unconfigure retain user text and maintain opt-out", async (t) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-setup-project-"));
-  const oldTrash = process.env.UNCAMP_TRASH_ROOT;
   const oldUncampHome = process.env.UNCAMP_HOME;
-  process.env.UNCAMP_TRASH_ROOT = path.join(root, "trash");
   process.env.UNCAMP_HOME = path.join(root, "uncamp-home");
   t.after(() => {
-    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
     oldUncampHome === undefined ? delete process.env.UNCAMP_HOME : (process.env.UNCAMP_HOME = oldUncampHome);
   });
   const file = path.join(root, "AGENTS.local.md");
@@ -81,12 +98,9 @@ test("project configure and unconfigure retain user text and maintain opt-out", 
 test("install owns only its skill folders, refreshes rule blocks, and backs up changed configs only", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-owned-skills-"));
   const oldHome = process.env.HOME;
-  const oldTrash = process.env.UNCAMP_TRASH_ROOT;
   process.env.HOME = home;
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
-    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
     await rm(home, { recursive: true, force: true });
   });
   const otherSkill = path.join(home, ".agents/skills/my-skill/SKILL.md");
@@ -154,12 +168,9 @@ test("install owns only its skill folders, refreshes rule blocks, and backs up c
 test("installing one host later keeps the earlier hosts in the manifest", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-setup-"));
   const oldHome = process.env.HOME;
-  const oldTrash = process.env.UNCAMP_TRASH_ROOT;
   process.env.HOME = home;
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
-    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
     await rm(home, { recursive: true, force: true });
   });
   await runInstall(["codex", "cursor"]);
@@ -170,19 +181,16 @@ test("installing one host later keeps the earlier hosts in the manifest", async 
   await assert.rejects(access(path.join(home, ".agents", "skills", "uncamp")));
 });
 
-test("a project Cursor rule is always applied and is removed cleanly", async (t) => {
+test("a project Cursor rule is always applied and left in place when emptied", async (t) => {
   const project = await mkdtemp(path.join(os.tmpdir(), "uncamp-cursor-rule-"));
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-home-"));
   const oldHome = process.env.HOME;
   const oldUncamp = process.env.UNCAMP_HOME;
-  const oldTrash = process.env.UNCAMP_TRASH_ROOT;
   process.env.HOME = home;
   process.env.UNCAMP_HOME = path.join(home, ".uncamp");
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
     oldUncamp === undefined ? delete process.env.UNCAMP_HOME : (process.env.UNCAMP_HOME = oldUncamp);
-    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
     await rm(project, { recursive: true, force: true });
     await rm(home, { recursive: true, force: true });
   });
@@ -190,8 +198,10 @@ test("a project Cursor rule is always applied and is removed cleanly", async (t)
   const rule = await readFile(path.join(project, ".cursor/rules/uncamp.mdc"), "utf8");
   assert.match(rule, /^---\n[\s\S]*alwaysApply: true[\s\S]*\n---\n/);
   assert.equal(rule.match(/uncamp-rule:start/g)?.length, 1);
-  await unconfigureProject(project);
-  await assert.rejects(access(path.join(project, ".cursor/rules/uncamp.mdc")));
+  const file = path.join(await realpath(project), ".cursor/rules/uncamp.mdc");
+  const actions = await unconfigureProject(project);
+  assert.ok(actions.includes(`left in place (empty rule file; move to Trash yourself or ask your agent): ${file}`));
+  assert.doesNotMatch(await readFile(file, "utf8"), /uncamp-rule:start/);
 });
 
 test("host opt-outs skip installs from file and environment, and uninstall remains available", async (t) => {
@@ -200,11 +210,9 @@ test("host opt-outs skip installs from file and environment, and uninstall remai
     HOME: process.env.HOME,
     UNCAMP_HOME: process.env.UNCAMP_HOME,
     UNCAMP_DISABLED_HOSTS: process.env.UNCAMP_DISABLED_HOSTS,
-    UNCAMP_TRASH_ROOT: process.env.UNCAMP_TRASH_ROOT,
   };
   process.env.HOME = home;
   process.env.UNCAMP_HOME = path.join(home, ".uncamp");
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
   delete process.env.UNCAMP_DISABLED_HOSTS;
   t.after(async () => {
     for (const [key, value] of Object.entries(old))
@@ -231,34 +239,29 @@ test("host opt-outs skip installs from file and environment, and uninstall remai
   assert.ok((await runUninstall(["cursor"])).includes("uninstalled cursor"));
 });
 
-test("global Cursor uninstall trashes frontmatter-only rule files", async (t) => {
+test("global Cursor uninstall reports and preserves an emptied rule file", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-cursor-uninstall-"));
-  const oldHome = process.env.HOME,
-    oldTrash = process.env.UNCAMP_TRASH_ROOT;
+  const oldHome = process.env.HOME;
   process.env.HOME = home;
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
-    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
     await rm(home, { recursive: true, force: true });
   });
   const rule = path.join(home, ".cursor/rules/uncamp.mdc");
-  await mkdir(path.dirname(rule), { recursive: true });
-  await writeFile(rule, "---\nalwaysApply: true\n---\n");
-  await runUninstall(["cursor"]);
-  await assert.rejects(access(rule));
-  await access(path.join(home, "trash", "uncamp.mdc"));
+  await runInstall(["cursor"]);
+  const actions = await runUninstall(["cursor"]);
+  assert.ok(actions.includes(`left in place (move to Trash yourself or ask your agent): ${rule}`));
+  const content = await readFile(rule, "utf8");
+  assert.match(content, /alwaysApply: true/);
+  assert.doesNotMatch(content, /uncamp-rule:start/);
 });
 
-test("upgrading moves the skill copies older versions made for Claude Code and Codex to the Trash", async (t) => {
+test("upgrading reports and retains legacy skill copies until uninstall releases ownership", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-upgrade-"));
   const oldHome = process.env.HOME;
-  const oldTrash = process.env.UNCAMP_TRASH_ROOT;
   process.env.HOME = home;
-  process.env.UNCAMP_TRASH_ROOT = path.join(home, "trash");
   t.after(async () => {
     oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
-    oldTrash === undefined ? delete process.env.UNCAMP_TRASH_ROOT : (process.env.UNCAMP_TRASH_ROOT = oldTrash);
     await rm(home, { recursive: true, force: true });
   });
   const old = [".agents/skills/uncamp", ".claude/skills/uncamp-session-end"];
@@ -272,12 +275,21 @@ test("upgrading moves the skill copies older versions made for Claude Code and C
     path.join(home, ".uncamp/install-manifest.json"),
     JSON.stringify({ hosts: ["codex", "claude"], created: [...old, ".uncamp/runtime"] }),
   );
-  await runInstall(["codex", "claude"]);
-  for (const rel of old) await assert.rejects(access(path.join(home, rel)));
+  const upgraded = await runInstall(["codex", "claude"]);
+  for (const rel of old) {
+    const target = path.join(home, rel);
+    assert.equal(await readFile(path.join(target, "SKILL.md"), "utf8"), "old copy\n");
+    assert.ok(upgraded.includes(`left in place (the plugin now provides these skills; move to Trash yourself or ask your agent): ${target}`));
+  }
   await access(path.join(home, ".claude/skills/my-skill"));
-  const manifest = JSON.parse(await readFile(path.join(home, ".uncamp/install-manifest.json"), "utf8"));
-  for (const rel of old) assert.equal(manifest.created.includes(rel), false);
-  await runUninstall();
-  await assert.rejects(access(path.join(home, ".uncamp-plugins")));
-  await assert.rejects(access(path.join(home, ".uncamp/runtime")));
+  const file = path.join(home, ".uncamp/install-manifest.json");
+  const manifest = JSON.parse(await readFile(file, "utf8"));
+  for (const rel of old) assert.ok(manifest.created.includes(rel));
+  const removed = await runUninstall();
+  for (const rel of [...old, ".uncamp-plugins/marketplace", ".uncamp/runtime"]) {
+    const target = path.join(home, rel);
+    await access(target);
+    assert.ok(removed.includes(`left in place (move to Trash yourself or ask your agent): ${target}`));
+  }
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")).created, []);
 });

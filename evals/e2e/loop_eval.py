@@ -298,8 +298,7 @@ def main():
     work = REPO / "build" / ("loop-eval-" + time.strftime("%Y%m%d-%H%M%S"))
     work.mkdir(parents=True)
     plugin = work / "plugin"; shutil.copytree(REPO / "plugin", plugin)
-    conf = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
-            "env": {"UNCAMP_TRASH_ROOT": str(work / "trash")}}}}
+    conf = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"]}}}
     for f in (".mcp.json", "mcp.json"): (plugin / f).write_text(json.dumps(conf))
     mcpconf = work / "mcp.json"; mcpconf.write_text(json.dumps(conf))
     build = hashlib.sha256(b"".join(p.read_bytes() for p in sorted((REPO / "dist").rglob("*.js")) if "test" not in p.parts)

@@ -589,8 +589,7 @@ def _install_roundtrip(workspace: Path) -> Check:
     cli = _repo_root() / "dist" / "cli.js"
     if not cli.is_file():
         return Check("install_roundtrip", False, "build uncamp first (npm run build)")
-    env = {**os.environ, "HOME": str(workspace / "home"), "UNCAMP_HOME": str(workspace / "uncamp-home"),
-           "UNCAMP_TRASH_ROOT": str(workspace / "install-trash")}
+    env = {**os.environ, "HOME": str(workspace / "home"), "UNCAMP_HOME": str(workspace / "uncamp-home")}
 
     def uncamp(tool: str, **args) -> subprocess.CompletedProcess:
         client = _repo_root() / "evals" / "e2e" / "mcp.mjs"
@@ -617,13 +616,16 @@ def _install_roundtrip(workspace: Path) -> Check:
         problems.append(f"remove failed: {removed.stderr.strip()[-300:]}")
     for relative in rules.values():
         path = project / relative
-        if path.exists() and start in path.read_text(encoding="utf-8"):
-            problems.append(f"remove left the rule in {relative}")
+        if not path.is_file() or start in path.read_text(encoding="utf-8"):
+            problems.append(f"remove did not leave an emptied rule file at {relative}")
+        if f"left in place (empty rule file; move to Trash yourself or ask your agent): {path.resolve()}" not in removed.stdout:
+            problems.append(f"remove did not report the emptied rule file at {relative}")
     (project / ".uncamp").mkdir(exist_ok=True)
     (project / ".uncamp" / "opt-out").write_text("", encoding="utf-8")
     if uncamp("enable_project_tracking", agent="cursor").returncode == 0:
         problems.append("setup ignored the project opt-out")
-    if (project / ".cursor" / "rules" / "uncamp.mdc").exists():
+    cursor_rule = project / rules["cursor"]
+    if cursor_rule.is_file() and start in cursor_rule.read_text(encoding="utf-8"):
         problems.append("opt-out installed Cursor instructions")
     if (project / "keep.txt").read_text(encoding="utf-8") != "keep\n":
         problems.append("install changed project files")

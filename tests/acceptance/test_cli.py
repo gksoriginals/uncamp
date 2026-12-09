@@ -43,8 +43,7 @@ class CLITests(unittest.TestCase):
                               'print("codex-cli 0.0.0") if sys.argv[1:2] == ["--version"] else None\n')
         fake_codex.chmod(0o755)
         self.env = {**os.environ, "HOME": str(self.home), "UNCAMP_HOME": str(self.home / ".uncamp"),
-                    "UNCAMP_CLAUDE_CLI": str(fake_host_tools.BIN / "claude"), "UNCAMP_CODEX_CLI": str(fake_codex),
-                    "UNCAMP_TRASH_ROOT": str(Path(self.temp.name) / "trash")}
+                    "UNCAMP_CLAUDE_CLI": str(fake_host_tools.BIN / "claude"), "UNCAMP_CODEX_CLI": str(fake_codex)}
         self.env.pop("CODEX_HOME", None)
         # The user's own settings, which install and uninstall must leave alone.
         (self.home / ".codex").mkdir()
@@ -149,7 +148,26 @@ class CLITests(unittest.TestCase):
         self.assertNotEqual((self.home / ".uncamp/runtime/dist/cli.js").read_text(), "stale")
         self.assertEqual((self.home / ".codex/AGENTS.md").read_text().count("uncamp-rule:start"), 1)
 
-        self.run_cli("uninstall", "--host", ",".join(HOSTS))
+        caches = (".codex/plugins/cache/uncamp-local", ".claude/plugins/cache/uncamp-local")
+        for relative in caches:
+            (self.home / relative).mkdir(parents=True)
+            (self.home / relative / "cached.txt").write_text("retained")
+        paths = (".uncamp/runtime", ".uncamp-plugins/marketplace", ".cursor/rules/uncamp.mdc",
+                 ".cursor/plugins/local/uncamp", *caches, *(f"{SKILL_ROOTS['cursor']}/{skill}" for skill in SKILLS))
+        dry_run = self.run_cli("uninstall", "--dry-run")
+        for relative in paths:
+            self.assertIn(f"would leave in place: {self.home / relative}", dry_run.stdout)
+        result = self.run_cli("uninstall", "--host", ",".join(HOSTS))
+        for relative in paths:
+            self.assertTrue((self.home / relative).exists(), relative)
+            self.assertIn(f"left in place (move to Trash yourself or ask your agent): {self.home / relative}", result.stdout)
+        manifest = json.loads((self.home / ".uncamp/install-manifest.json").read_text())
+        self.assertEqual(manifest["hosts"], [])
+        self.assertEqual(manifest["created"], [])
+        self.assertIn("install-manifest.json (now empty)", result.stdout)
+        again = self.run_cli("uninstall", "--host", ",".join(HOSTS)).stdout
+        self.assertNotIn("install-manifest.json", again)
+        self.assertNotIn(".uncamp/runtime", again)
         calls = self.calls.read_text().splitlines()
         self.assertIn("plugin remove uncamp@uncamp-local", calls)
         self.assertIn("plugin marketplace remove uncamp-local", calls)
@@ -161,9 +179,6 @@ class CLITests(unittest.TestCase):
         claude = json.loads((self.home / ".claude/settings.json").read_text())
         self.assertNotIn("uncamp@uncamp-local", claude.get("enabledPlugins", {}))
         self.assertEqual(claude["theme"], "dark")
-        for relative in (".uncamp", ".uncamp-plugins",
-                         ".cursor/plugins/local/uncamp", *(f"{root}/{skill}" for root in SKILL_ROOTS.values() for skill in SKILLS)):
-            self.assertFalse((self.home / relative).exists(), relative)
         for relative in (".codex/AGENTS.md", ".claude/CLAUDE.md"):
             path = self.home / relative
             self.assertTrue(not path.exists() or "uncamp-rule:start" not in path.read_text(), relative)

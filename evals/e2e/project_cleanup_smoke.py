@@ -31,8 +31,7 @@ def main():
     work.mkdir(parents=True)
     plugin = work / "plugin"
     shutil.copytree(REPO / "plugin", plugin)
-    config = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"],
-               "env": {"UNCAMP_TRASH_ROOT": str(work / "trash")}}}}
+    config = {"mcpServers": {"project_resources": {"command": shutil.which("node"), "args": [str(REPO / "dist/cli.js"), "mcp"]}}}
     for filename in (".mcp.json", "mcp.json"):
         (plugin / filename).write_text(json.dumps(config))
     mcp = work / "mcp.json"
@@ -155,7 +154,7 @@ elif sys.argv[1]=='stop':
                 # Project-local wiring only: never install over the user's global configuration.
                 (project / "AGENTS.md").write_text((REPO / "rules/project-rule.md").read_text())
                 shutil.copytree(REPO / "plugin/skills", project / ".agents/skills")
-                subprocess.run(["grok", "mcp", "add", "--scope", "project", "-e", f"UNCAMP_TRASH_ROOT={work / 'trash'}", "uncamp", "--",
+                subprocess.run(["grok", "mcp", "add", "--scope", "project", "uncamp", "--",
                                 shutil.which("node"), str(REPO / "dist/cli.js"), "mcp"], cwd=project,
                                check=True, capture_output=True, text=True)
                 inspection = subprocess.run(["grok", "inspect", "--json"], cwd=project, check=True, capture_output=True, text=True)

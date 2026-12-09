@@ -18,7 +18,6 @@ import {
   ruleBlock,
 } from "./scripts/sync.js";
 import { projectRoot, uncampProjectRoot } from "./projectRoot.js";
-import { moveOwnedPathToTrash } from "./trash.js";
 import { backupBeforeEdit } from "./install/config.js";
 import { readManifest, writeManifest } from "./install/manifest.js";
 import { validateHosts } from "./install/hosts.js";
@@ -64,17 +63,10 @@ async function writeJson(file: string, data: any) {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(data, null, 2) + "\n");
 }
-async function trash(file: string) {
-  if (!(await exists(file))) return undefined;
-  return moveOwnedPathToTrash(file);
-}
-async function trashIfEmpty(dir: string) {
-  try {
-    if ((await readdir(dir)).length) return undefined;
-  } catch {
-    return undefined;
-  }
-  return trash(dir);
+async function reportLeftInPlace(file: string, actions: string[], dry: boolean, note = "") {
+  if (!(await exists(file))) return;
+  const label = dry ? "would leave in place" : "left in place (move to Trash yourself or ask your agent)";
+  actions.push(`${label}: ${file}${note}`);
 }
 
 /** True when a rule file holds nothing but optional frontmatter. */
@@ -189,7 +181,13 @@ async function configEdit(file: string, next: string, actions: string[]) {
 async function copyDependencies(source: string, destination: string) {
   const own = path.join(source, "node_modules");
   if (await exists(own)) {
-    await cp(own, destination, { recursive: true });
+    // The runtime imports packages directly and does not use npm's command links.
+    await cp(own, destination, {
+      recursive: true,
+      force: true,
+      verbatimSymlinks: true,
+      filter: item => item !== path.join(own, ".bin"),
+    });
     return;
   }
   const parent = path.dirname(source);
@@ -197,21 +195,60 @@ async function copyDependencies(source: string, destination: string) {
   const self = path.basename(source);
   await cp(parent, destination, {
     recursive: true,
+    force: true,
+    verbatimSymlinks: true,
     filter: (item) => {
       const first = path.relative(parent, item).split(path.sep)[0];
       return first !== self && first !== ".bin" && first !== ".package-lock.json";
     },
   });
 }
+/** Report only the outermost stale paths, without traversing dependency trees. */
+async function reportStaleEntries(
+  destination: string,
+  copiedTrees: Record<string, string>,
+  expectedFiles: string[],
+  actions: string[],
+) {
+  const stale: string[] = [];
+  async function visit(dir: string, relative: string, source?: string) {
+    const expected = source ? new Set(await readdir(source)) : undefined;
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name === "node_modules") continue;
+      const child = path.join(relative, entry.name);
+      const target = path.join(dir, entry.name);
+      if (expectedFiles.includes(child)) continue;
+      const copied = Object.hasOwn(copiedTrees, child) ? copiedTrees[child]
+        : expected?.has(entry.name) ? path.join(source!, entry.name) : undefined;
+      if (copied) {
+        if (entry.isDirectory()) await visit(target, child, copied);
+      } else if (entry.isDirectory() && expectedFiles.some(file => file.startsWith(child + path.sep))) {
+        await visit(target, child);
+      } else {
+        stale.push(target);
+      }
+    }
+  }
+  await visit(destination, "");
+  if (stale.length) {
+    const limit = 10;
+    const paths = stale.slice(0, limit).join(", ");
+    const more = stale.length > limit ? ` and ${stale.length - limit} more` : "";
+    actions.push(`left in place (no longer part of this version): ${paths}${more}`);
+  }
+}
+
+async function copyTrees(trees: Record<string, string>, destination: string, expectedFiles: string[], actions: string[]) {
+  await mkdir(destination, { recursive: true });
+  for (const [relative, source] of Object.entries(trees))
+    await cp(source, path.join(destination, relative), { recursive: true, force: true });
+  await reportStaleEntries(destination, trees, expectedFiles, actions);
+}
+
 async function installRuntime(source: string, runtime: string, actions: string[]) {
-  if (await exists(runtime)) {
-    const moved = await trash(runtime);
-    actions.push(`moved previous runtime to Trash: ${runtime} -> ${moved}`);
-  }
-  await mkdir(path.dirname(runtime), { recursive: true });
-  for (const folder of ["dist", "rules", PLUGIN_DIR]) {
-    await cp(path.join(source, folder), path.join(runtime, folder), { recursive: true });
-  }
+  const trees = Object.fromEntries(["dist", "rules", PLUGIN_DIR].map(folder => [folder, path.join(source, folder)]));
+  await copyTrees(trees, runtime, ["package.json"], actions);
   await copyFile(path.join(source, "package.json"), path.join(runtime, "package.json"));
   await copyDependencies(source, path.join(runtime, "node_modules"));
   actions.push(`refreshed runtime -> ${runtime}`);
@@ -220,31 +257,26 @@ async function installRuntime(source: string, runtime: string, actions: string[]
  * The local marketplace Claude Code and Codex install from: the committed plugin package, with its MCP entry pinned
  * to the installed runtime instead of `npx`, so sessions start without the network.
  */
-async function writeLocalMarketplace(runtime: string, market: string, cli: string, actions: string[]) {
-  if (await exists(market)) await trash(market);
-  const pkg = JSON.parse(await readFile(path.join(runtime, "package.json"), "utf8"));
-  await mkdir(market, { recursive: true });
-  await cp(path.join(runtime, PLUGIN_DIR), path.join(market, PLUGIN_DIR), { recursive: true });
+async function writeLocalMarketplace(source: string, market: string, cli: string, actions: string[]) {
+  const pkg = JSON.parse(await readFile(path.join(source, "package.json"), "utf8"));
+  const claudeManifest = path.join(".claude-plugin", "marketplace.json");
+  const codexManifest = path.join(".agents", "plugins", "marketplace.json");
+  await copyTrees({ [PLUGIN_DIR]: path.join(source, PLUGIN_DIR) }, market, [claudeManifest, codexManifest], actions);
   for (const file of [".mcp.json", "mcp.json"])
     await writeJson(path.join(market, PLUGIN_DIR, file), mcpServers(mcpConfig(cli)));
-  await writeJson(
-    path.join(market, ".claude-plugin/marketplace.json"),
-    claudeMarketplace(MARKET_NAME, pkg.version, pkg.description),
-  );
-  await writeJson(path.join(market, ".agents/plugins/marketplace.json"), codexMarketplace(MARKET_NAME));
+  await writeJson(path.join(market, claudeManifest), claudeMarketplace(MARKET_NAME, pkg.version, pkg.description));
+  await writeJson(path.join(market, codexManifest), codexMarketplace(MARKET_NAME));
   actions.push(`wrote local marketplace -> ${market}`);
 }
 /** Cursor app: the local plugin supplies session-start context; MCP and skills stay in the home folder. */
-async function writeCursorPlugin(runtime: string, plugin: string) {
-  if (await exists(plugin)) await trash(plugin);
-  const source = path.join(runtime, PLUGIN_DIR);
-  await mkdir(plugin, { recursive: true });
-  await cp(path.join(source, "rules"), path.join(plugin, "rules"), { recursive: true });
-  await cp(path.join(source, "hooks"), path.join(plugin, "hooks"), { recursive: true });
-  const manifest = JSON.parse(await readFile(path.join(source, ".cursor-plugin/plugin.json"), "utf8"));
+async function writeCursorPlugin(source: string, plugin: string, actions: string[]) {
+  const bundle = path.join(source, PLUGIN_DIR);
+  const manifestFile = path.join(".cursor-plugin", "plugin.json");
+  await copyTrees({ rules: path.join(bundle, "rules"), hooks: path.join(bundle, "hooks") }, plugin, [manifestFile], actions);
+  const manifest = JSON.parse(await readFile(path.join(bundle, manifestFile), "utf8"));
   delete manifest.skills;
   delete manifest.mcpServers;
-  await writeJson(path.join(plugin, ".cursor-plugin/plugin.json"), manifest);
+  await writeJson(path.join(plugin, manifestFile), manifest);
 }
 function runHostCli(env: string, fallback: string, args: string[]) {
   const command = process.env[env] || fallback;
@@ -361,7 +393,7 @@ export async function runInstall(requested?: string[], dry = false) {
   }
   await installRuntime(source, runtime, actions);
   if (selected.some((host) => host !== "cursor")) {
-    await writeLocalMarketplace(runtime, market, cli, actions);
+    await writeLocalMarketplace(source, market, cli, actions);
     created.add(MARKET);
   }
   for (const host of selected) {
@@ -370,9 +402,9 @@ export async function runInstall(requested?: string[], dry = false) {
       for (const skill of SKILLS) {
         const rel = path.join(legacyRoot, skill);
         if (!previouslyCreated.has(rel)) continue;
-        const moved = await trash(path.join(base, rel));
-        previouslyCreated.delete(rel);
-        if (moved) actions.push(`moved skill copy the plugin now provides to Trash: ${path.join(base, rel)}`);
+        const copy = path.join(base, rel);
+        if (await exists(copy))
+          actions.push(`left in place (the plugin now provides these skills; move to Trash yourself or ask your agent): ${copy}`);
       }
     if (host === "codex") {
       await cleanCodexConfig(base, cli, mcpHosts.has(host), actions);
@@ -416,7 +448,7 @@ export async function runInstall(requested?: string[], dry = false) {
       }
       if (!matches || mcpHosts.has(host) || isLegacyMcp(old) || previousOwned) mcpHosts.add(host);
       const plugin = path.join(base, CURSOR_PLUGIN);
-      await writeCursorPlugin(runtime, plugin);
+      await writeCursorPlugin(source, plugin, actions);
       created.add(CURSOR_PLUGIN);
       actions.push(`copied Cursor plugin -> ${plugin}`);
       await copySkills(source, path.join(base, CURSOR_SKILLS), created, previouslyCreated, actions, host);
@@ -439,89 +471,86 @@ export async function runInstall(requested?: string[], dry = false) {
 export async function runUninstall(requested?: string[], dry = false) {
   const base = home();
   const manifest: any = await readManifest(base);
-  const selected = validateHosts(requested ?? manifest.hosts ?? []);
+  const manifestFile = path.join(base, ".uncamp/install-manifest.json");
+  const installed: string[] = manifest.hosts ?? [];
+  const selected = validateHosts(requested ?? installed);
   const mcpHosts = new Set<string>(Array.isArray(manifest.mcp_hosts) ? manifest.mcp_hosts : []);
-  const remainingHosts: string[] = (manifest.hosts ?? []).filter(
-    (host: string) => !selected.includes(host as (typeof selected)[number]),
-  );
+  const remainingHosts = installed.filter(host => !selected.some(removed => removed === host));
   const actions: string[] = [];
-  if (dry) {
-    for (const host of selected) {
+  const created: string[] = manifest.created ?? [];
+  if (!selected.length && !created.length) return actions;
+
+  const skillRoots = selected.map(host => host === "cursor" ? CURSOR_SKILLS : LEGACY_SKILL_ROOTS[host]);
+  const released = new Set(skillRoots.flatMap(dir => SKILLS.map(skill => path.join(dir, skill))));
+  if (selected.includes("cursor")) released.add(CURSOR_PLUGIN);
+  if (!remainingHosts.some(host => host !== "cursor")) released.add(MARKET);
+
+  const left = new Set<string>();
+  for (const host of selected) {
+    const ruleFile = path.join(base, RULE_FILES[host]);
+    if (dry) {
       actions.push(`would uninstall ${host}`);
       if (host !== "cursor") actions.push(`would remove the ${host} plugin ${PLUGIN_ID}`);
       actions.push(`would remove ${host} rule block`);
-    }
-    for (const rel of manifest.created ?? []) actions.push(`would move ${path.join(base, rel)} to Trash`);
-    return actions;
-  }
-  for (const host of selected) {
-    if (host === "codex") {
-      pluginSteps("codex", undefined, actions);
-      const file = path.join(base, ".codex/config.toml");
-      if (await exists(file)) {
-        let text = await readFile(file, "utf8");
-        if (mcpHosts.has(host)) text = removeTomlSection(text, "mcp_servers.uncamp");
-        text = removeTomlSection(text, `marketplaces.${MARKET_NAME}`);
-        text = removeTomlSection(text, `plugins."${PLUGIN_ID}"`);
-        if (text.trim() !== (await readFile(file, "utf8")).trim()) await configEdit(file, text, actions);
-      }
-      const cache = path.join(base, ".codex/plugins/cache", MARKET_NAME);
-      const moved = await trash(cache);
-      if (moved) actions.push(`moved Codex plugin cache to Trash: ${cache} -> ${moved}`);
-    } else if (host === "cursor") {
-      const file = path.join(base, ".cursor/mcp.json");
-      if (await exists(file)) {
-        const data = await readJson(file);
-        const before = JSON.stringify(data);
-        if (mcpHosts.has(host) && data.mcpServers) delete data.mcpServers[MCP_SERVER_NAME];
-        if (JSON.stringify(data) !== before) {
-          const backup = await backupBeforeEdit(file);
-          await writeJson(file, data);
-          actions.push(`edited ${file}${backup ? `; backup: ${backup}` : ""}`);
-        }
+      if (host === "cursor" && await exists(ruleFile)) {
+        const content = await readFile(ruleFile, "utf8");
+        if (onlyFrontmatter(content.replace(RULE_RE, ""))) left.add(ruleFile);
       }
     } else {
-      pluginSteps("claude", undefined, actions);
-      const cache = path.join(base, ".claude/plugins/cache", MARKET_NAME);
-      const moved = await trash(cache);
-      if (moved) actions.push(`moved Claude Code plugin cache to Trash: ${cache} -> ${moved}`);
+      if (host === "codex") {
+        pluginSteps("codex", undefined, actions);
+        const file = path.join(base, ".codex/config.toml");
+        if (await exists(file)) {
+          let text = await readFile(file, "utf8");
+          if (mcpHosts.has(host)) text = removeTomlSection(text, "mcp_servers.uncamp");
+          text = removeTomlSection(text, `marketplaces.${MARKET_NAME}`);
+          text = removeTomlSection(text, `plugins."${PLUGIN_ID}"`);
+          if (text.trim() !== (await readFile(file, "utf8")).trim()) await configEdit(file, text, actions);
+        }
+      } else if (host === "cursor") {
+        const file = path.join(base, ".cursor/mcp.json");
+        if (await exists(file)) {
+          const data = await readJson(file);
+          const before = JSON.stringify(data);
+          if (mcpHosts.has(host) && data.mcpServers) delete data.mcpServers[MCP_SERVER_NAME];
+          if (JSON.stringify(data) !== before) {
+            const backup = await backupBeforeEdit(file);
+            await writeJson(file, data);
+            actions.push(`edited ${file}${backup ? `; backup: ${backup}` : ""}`);
+          }
+        }
+      } else {
+        pluginSteps("claude", undefined, actions);
+      }
+      await applyRule(ruleFile, actions, true);
+      if (host === "cursor" && await exists(ruleFile) && onlyFrontmatter(await readFile(ruleFile, "utf8")))
+        left.add(ruleFile);
+      actions.push(`uninstalled ${host}`);
     }
-    const ruleFile = path.join(base, RULE_FILES[host]);
-    await applyRule(ruleFile, actions, true);
-    if (ruleFile.endsWith(".mdc") && (await exists(ruleFile)) && onlyFrontmatter(await readFile(ruleFile, "utf8"))) {
-      const moved = await trash(ruleFile);
-      if (moved) actions.push(`moved empty Cursor rule to Trash: ${ruleFile} -> ${moved}`);
+    if (host !== "cursor") {
+      left.add(path.join(base, `.${host}/plugins/cache`, MARKET_NAME));
     }
-    actions.push(`uninstalled ${host}`);
+    mcpHosts.delete(host);
   }
-  const skillRoots = selected.map((host) => (host === "cursor" ? CURSOR_SKILLS : LEGACY_SKILL_ROOTS[host]));
-  const skillPaths = new Set<string>(
-    skillRoots.flatMap((rootDir) => SKILLS.map((skill) => path.join(base, rootDir, skill))),
-  );
-  const owned = new Set<string>((manifest.created ?? []).map((rel: string) => path.resolve(base, rel)));
-  const marketInUse = remainingHosts.some((host) => host !== "cursor");
-  const targets = [...owned].filter(
-    (target) =>
-      (target === path.join(base, ".uncamp/runtime") && !remainingHosts.length) ||
-      (target === path.join(base, MARKET) && !marketInUse) ||
-      (target === path.join(base, CURSOR_PLUGIN) && selected.includes("cursor")) ||
-      skillPaths.has(target),
-  );
-  for (const target of targets) {
-    const moved = await trash(target);
-    if (moved) actions.push(`moved uncamp-created path to Trash: ${target} -> ${moved}`);
-  }
-  const remaining = (manifest.created ?? []).filter((rel: string) => !targets.includes(path.resolve(base, rel)));
-  if (!remainingHosts.length && !remaining.length) {
-    const manifestFile = path.join(base, ".uncamp/install-manifest.json");
-    const moved = await trash(manifestFile);
-    if (moved) actions.push(`moved install manifest to Trash: ${manifestFile} -> ${moved}`);
+  const remaining = created.filter(rel => {
+    if (remainingHosts.length && !released.has(rel)) return true;
+    left.add(path.join(base, rel));
+    return false;
+  });
+  for (const file of left) await reportLeftInPlace(file, actions, dry);
+
+  if (!remainingHosts.length) {
+    const hadManifest = await exists(manifestFile);
+    if (!dry && hadManifest)
+      await writeManifest(base, { ...manifest, hosts: [], created: [], mcp_hosts: [] });
+    if (installed.length || created.length)
+      await reportLeftInPlace(manifestFile, actions, dry, dry ? " (would be emptied)" : " (now empty)");
     for (const dir of [path.join(base, ".uncamp-plugins"), path.join(base, ".uncamp")]) {
-      const gone = await trashIfEmpty(dir);
-      if (gone) actions.push(`moved empty folder to Trash: ${dir}`);
+      const entries = await readdir(dir).catch(() => undefined);
+      if (entries?.length === 0) await reportLeftInPlace(dir, actions, dry);
     }
-  } else {
-    const file = await writeManifest(base, { ...manifest, hosts: remainingHosts, created: remaining });
+  } else if (!dry && selected.length) {
+    const file = await writeManifest(base, { ...manifest, hosts: remainingHosts, created: remaining, mcp_hosts: [...mcpHosts] });
     actions.push(`updated install manifest -> ${file}`);
   }
   return actions;
@@ -547,10 +576,12 @@ export async function configureProject(project: string, agents: string[]) {
 export async function unconfigureProject(project: string) {
   const root = uncampProjectRoot(project);
   await writePreferences(root, { configured: false, agents: [] });
+  const actions = ["removed uncamp project wiring"];
   for (const rel of ["AGENTS.local.md", "CLAUDE.local.md", ".cursor/rules/uncamp.mdc"]) {
     const file = path.join(root, rel);
     const result = await editRule(file, true);
-    if (result.changed && onlyFrontmatter(await readFile(file, "utf8"))) await trash(file);
+    if (result.changed && onlyFrontmatter(await readFile(file, "utf8")))
+      actions.push(`left in place (empty rule file; move to Trash yourself or ask your agent): ${file}`);
   }
-  return ["removed uncamp project wiring"];
+  return actions;
 }
