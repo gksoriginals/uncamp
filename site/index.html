@@ -34,7 +34,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--ink);outline-offset
 .mobile-repo{display:none}
 .hero{display:grid;grid-template-rows:1fr auto;border-bottom:1px solid var(--line)}
 .hero-inner{display:grid;padding-block:120px 96px}
-.hero-nav{display:flex;justify-content:space-between;align-items:center;gap:24px;padding-bottom:16px}
+.hero-nav{display:flex;align-items:center;gap:32px}
 .hero-copy{max-width:none}
 @media(min-width:901px){.hero-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:clamp(56px,7vw,104px);align-items:center}.hero .hero-install{margin-top:0}.hero h1{font-size:clamp(44px,3.5vw,52px);line-height:1.1}}
 h1{margin:0;font:600 clamp(26px,3.1vw,40px)/1.12 var(--sans);letter-spacing:-.02em;text-wrap:balance}
@@ -83,7 +83,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes p4-split{0%,18%{opacity:0}19%,94%{opacity:1}95%,100%{opacity:0}}
 @keyframes side-panel{0%,18%{transform:translateX(352px)}24%,92%{transform:translateX(0)}96%,100%{transform:translateX(352px)}}
 @media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero-inner{padding-block:64px}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:24px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel-copy{display:contents}.panel h3{order:1;margin:0}.panel .example{order:2}.panel .panel-copy p{order:3;margin:0}.panel .panel-copy p+p{margin-top:-10px}}
-@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{padding-bottom:12px}.links{gap:20px}.links a{font-size:13px}.hero-inner{padding-block:36px;gap:32px}h1{font-size:clamp(32px,8.5vw,44px)}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
+@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{gap:16px}.hero-nav a{white-space:nowrap;font-size:11px}.links{gap:16px}.hero-inner{padding-block:36px;gap:32px}h1{font-size:clamp(32px,8.5vw,44px)}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}}
 </style>
 </head>
@@ -91,6 +91,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 <a class="skip" href="#main">Skip to content</a>
 <header class="wrap top" id="top">
  <a class="brand" href="#top" aria-label="uncamp home"><svg viewBox="0 0 36 28" aria-hidden="true"><path d="M1 25.5h34M5 25 18 2l13 23M18 2v23" fill="none" stroke="currentColor" stroke-width="2"/><path d="M25 25.5h10" stroke="currentColor" stroke-width="3"/></svg>uncamp</a>
+ <nav class="hero-nav" aria-label="Site"><div class="links"><a href="#how">How it works ↓</a><a href="#safety">Safeguards ↓</a></div><a class="repository" href="https://github.com/gksoriginals/uncamp">GitHub ↗</a></nav>
  <a class="repository mobile-repo" href="https://github.com/gksoriginals/uncamp">GitHub ↗</a>
 </header>
 <div class="hero">
@@ -103,7 +104,6 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    </div>
   </div>
  </div>
- <nav class="wrap hero-nav" aria-label="Site"><div class="links"><a href="#how">How it works ↓</a><a href="#safety">Safeguards ↓</a></div><a class="repository" href="https://github.com/gksoriginals/uncamp">GitHub ↗</a></nav>
 </div>
 <main class="wrap" id="main">
  <section id="how" aria-labelledby="how-title">
