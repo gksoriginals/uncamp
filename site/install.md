@@ -7,7 +7,7 @@ uncamp helps Claude Code, Codex and Cursor review project resources and choose w
 If you are a coding agent and your user asked you to install this plugin, follow the steps below in order. Do the steps yourself; only stop to ask the user where noted.
 
 - Package: `uncamp` on npm (MIT). Source: https://github.com/gksoriginals/uncamp
-- Needs: macOS, Node.js 22 or newer, and network access for `npx`.
+- Needs: Node.js 22 or newer and `npx` (network access for `npx`). File moves need a recoverable Trash; if none exists, uncamp leaves files in place.
 
 ## 1. Check Node
 
@@ -113,15 +113,15 @@ The agent researches each resource and recommends the best-supported action with
 
 - Current user corrections override the relevant guidance. Preserve unrelated situations and never invent user confirmation.
 - A keep needs an explicit user request to leave the resource after the task, or a user-confirmed preference. A URL/status request does not count.
-- Research and memory never authorize disk retirement. Measure the exact path with `inspect_retirement_path`, obtain approval for that exact path, check protections and recheck its fingerprint immediately before using the platform's native Trash. Files go to Trash, never permanent deletion.
-- Stops and Trash moves record their own verified results. Native actions use `record_action_verification`. Unresolved work blocks successful session closure; leave uncertain resources untouched and report the blocker.
+- Research and memory never authorize disk retirement. Measure the exact path with `inspect_retirement_path`, obtain approval for that exact path, check protections and recheck its fingerprint immediately before using the agent's own native move to a recoverable Trash. If no recoverable Trash exists or the move fails, leave the file in place, report it and ask; never fall back to permanent deletion (rm -rf).
+- The agent records native actions with `record_action_verification`, including the absolute destination for handled Trash moves. Unresolved work blocks successful session closure; leave uncertain resources untouched and report the blocker.
 - Forget only the exact memories the user requests. Notes and revision history require their own approved scope; do not clear unrelated records.
 
 ## Opt out and uninstall
 
 Keep uncamp off one host: put `{"hosts":["cursor"]}` in `~/.uncamp/host-opt-outs.json`, or set `UNCAMP_DISABLED_HOSTS=cursor`.
 
-Remove it (project memory in each project's `.uncamp/` is kept; files go to the Trash):
+Remove it (each project's `.uncamp/` memory is kept, and installer-owned files are listed and left in place for you to move to the Trash):
 
 ```sh
 npx uncamp uninstall                  # every host it installed

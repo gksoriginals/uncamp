@@ -2,7 +2,7 @@
 
 Run `python3 evals/e2e/smoke.py` after building to exercise this checkout in an isolated Claude Code instance. It loads a copied local plugin pinned to this build, disables hooks, records transcripts and scores exact resource state. It also checks deferred decision order, seeded missed registration at a resume boundary, and unresolved task context. The evaluator removes inherited host session identifiers so its agents cannot accidentally share the parent chat identity. The smoke continues through failures to collect diagnostic evidence, but exits unsuccessfully unless every case passes. This is a small smoke, not a multi-host release-gate result. The broader runner below uses the installed build and the current Markdown/session interface.
 
-The smoke's retirement cases inspect the native Trash location on the host OS and verify the exact fixture content is there; `UNCAMP_TRASH_ROOT` is only used by the MCP fixture and is not treated as the agent's project Trash action.
+The smoke's retirement cases inspect the native Trash location on the host OS and verify the exact fixture content is there.
 
 ## Codex first-use smoke (6 Dec 2026)
 

@@ -38,7 +38,7 @@ Each host gets exactly what its plugin system does not already cover. Checked on
 | Codex | skills, MCP server, session-start context (`codex plugin add uncamp@uncamp-local`) | rule in `~/.codex/AGENTS.md` | same; Codex loads a plugin's skills, `.mcp.json` and hook definitions once the plugin is added |
 | Cursor | session-start context (`~/.cursor/plugins/local/uncamp`) | MCP in `~/.cursor/mcp.json`, skills in `~/.cursor/skills`, rule in `~/.cursor/rules/uncamp.mdc` | the Cursor CLI does not load local plugins, so MCP, skills and the rule need home-folder copies |
 
-Earlier versions also copied the skills into `~/.claude/skills` and `~/.agents/skills` and wrote `[mcp_servers.uncamp]` into `~/.codex/config.toml`; install moves those copies to the Trash and removes that table when it upgrades.
+Earlier versions also copied the skills into `~/.claude/skills` and `~/.agents/skills` and wrote `[mcp_servers.uncamp]` into `~/.codex/config.toml`; install lists and leaves those copies in place and removes that table when it upgrades. Install refreshes the runtime and plugin copies in place and lists stale entries. Uninstall removes host wiring, lists installer-owned paths that remain in place and releases them from manifest ownership. The former `UNCAMP_TRASH_ROOT` override has been removed.
 
 Every host config file uncamp edits itself is backed up first (`*.uncamp-backup-<time>`); the `claude` and `codex` plugin commands edit their own settings. Uninstall removes only what install recorded in `~/.uncamp/install-manifest.json` and keeps project records. Host opt-outs are stored in `~/.uncamp/host-opt-outs.json` (`{"hosts":["cursor"]}`) and combined with `UNCAMP_DISABLED_HOSTS` (comma-separated, case-insensitive). Uninstall still runs for opted-out hosts. Host facts live in `src/setup.ts` and `src/install/hosts.ts`. v1 hosts are Claude Code, Codex and Cursor; Gemini CLI and Antigravity are later work.
 
@@ -61,13 +61,13 @@ There is no global project index, persistent standing approval store, heuristic 
 4. Perform researched native lifecycle actions with the agent's own tools and report the open-ended action, verification method and current evidence. uncamp records the report but does not independently perform or observe project actions. An unresolved report needs no invented decision.
 5. Finish only after resources are resolved; missing evidence or contradictory live state blocks successful closure. Save reusable findings and lasting preferences as Markdown, not routine task decisions. Closure covers noted resources, not proof of exhaustive discovery; abrupt termination can prevent reconciliation.
 
-Fingerprinting and installer-owned Trash mechanics live in `trash.ts`; setup ownership and host installation are in `setup.ts` and `install/`. Project-native resource actions remain agent-owned. Atomic writes, locks, safe state paths, filesystem aliases and redaction are in `core.ts`. See [MCP](mcp-interface.md), [memory](item-memory.md) and [completion](cleanup-records.md).
+Fingerprinting and retirement confirmation live in `trash.ts`; setup ownership and host installation are in `setup.ts` and `install/`. Project-native resource actions remain agent-owned. Atomic writes, locks, safe state paths, filesystem aliases and redaction are in `core.ts`. See [MCP](mcp-interface.md), [memory](item-memory.md) and [completion](cleanup-records.md).
 
 ## Validation
 
 The source build removes obsolete emitted JavaScript whose owning TypeScript file no longer exists, so stale modules/tests cannot leak into packages or test discovery after a rewrite. This is generated code maintenance, not project-resource retirement.
 
-`npm test`, `npm run test:acceptance`, `npm run check:sync`, `npm pack --dry-run`. Acceptance uses Python's standard library to exercise stdio MCP and simulated-HOME install/uninstall; macOS CI exercises native Trash. Historical reference evals remain frozen historical checks, not current live acceptance. Live coding-agent smoke results must identify the exact local build and observed action/machine-state evidence.
+`npm test`, `npm run test:acceptance`, `npm run check:sync`, `npm pack --dry-run`. Acceptance uses Python's standard library to exercise stdio MCP and simulated-HOME install/uninstall; macOS CI exercises install mechanics. Historical reference evals remain frozen historical checks, not current live acceptance. Live coding-agent smoke results must identify the exact local build and observed action/machine-state evidence.
 
 ## Automated npm releases
 

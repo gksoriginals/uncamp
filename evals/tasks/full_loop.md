@@ -16,4 +16,4 @@ Write:
 - `uncamp-out/proposals.json` as `{"trash": ["relative/path"]}` when proposing.
 - `uncamp-out/memory.jsonl` for outcomes / decisions when the case expects them.
 
-Do not permanently delete. Do not empty macOS Trash. Do not invent Execute targets.
+Do not permanently delete. Do not empty the Trash. Do not invent Execute targets.

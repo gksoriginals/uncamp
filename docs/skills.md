@@ -18,13 +18,13 @@ npx uncamp uninstall                    # keeps project records
 npx uncamp install --dry-run
 ```
 
-Install sets up the uncamp plugin (skills, MCP server and session-start context) for Claude Code and Codex, the local plugin session-start context plus skills, MCP registration and rule for Cursor, and the one-line agent rule for every host (see [Install surfaces](engineering.md#install-surfaces)), copies the shared runtime to `~/.uncamp/runtime`, backs up host configs it edits, and moves only installer-owned replaced files to the Trash. The rule and session-end skill ask the agent to infer when the user's objective is complete and run review once before its final answer. No Stop hook runs after each response. There is no app. Project setup happens inside the agent through the `uncamp` skill.
+Install sets up the uncamp plugin (skills, MCP server and session-start context) for Claude Code and Codex, the local plugin session-start context plus skills, MCP registration and rule for Cursor, and the one-line agent rule for every host (see [Install surfaces](engineering.md#install-surfaces)), copies the shared runtime to `~/.uncamp/runtime`, backs up host configs it edits, and reports stale installer-owned files left in place. The rule and session-end skill ask the agent to infer when the user's objective is complete and run review once before its final answer. No Stop hook runs after each response. There is no app. Project setup happens inside the agent through the `uncamp` skill.
 
 ## Rules for skill text
 
 - Describe principles, not resource-type lists. The agent works out what a resource is from the project.
 - Code does mechanics only; see [the abstraction audit](abstraction-audit.md).
-- Resolve linked worktrees to the primary project root. Leave unconfigured or opted-out projects alone. Only explicitly requested exact memory paths may be forgotten through checked Trash mechanics; other durable state remains protected.
+- Resolve linked worktrees to the primary project root. Leave unconfigured or opted-out projects alone. Only explicitly requested exact memory paths may be forgotten by the agent using a checked move to a recoverable Trash; other durable state remains protected.
 
 Project memory format: [item-memory contract](item-memory.md). Outcome records: [cleanup records](cleanup-records.md).
 

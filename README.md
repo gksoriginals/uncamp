@@ -20,7 +20,7 @@ Requires [Node.js](https://nodejs.org/) 22 or newer.
 npx uncamp install
 ```
 
-This installs for whichever of Claude Code, Codex and Cursor it finds on this Mac. To choose hosts, or to preview the actions without changing anything:
+This installs for whichever of Claude Code, Codex and Cursor it finds on this machine. To choose hosts, or to preview the actions without changing anything:
 
 ```sh
 npx uncamp install --host cursor
@@ -68,7 +68,7 @@ uncamp is only a plugin: skills, a one-line agent rule, session-start context, a
 - **Memory carries the decision forward.** The agent saves lasting preferences and reusable procedures as plain Markdown; routine task decisions stay in the session. Next time it reads relevant notes and checks whether they still apply.
 - **You correct by talking.** If you say "keep that running" or "don't leave it up next time", the agent revises the memory entry and records your words as its source.
 - **Never assume a keep.** A resource stays after the task only when you explicitly asked for it, or a memory entry you confirmed says so. Asking for a URL or a port is not a keep request.
-- **The agent performs project actions.** It uses native host tools to stop a project process or move an approved file to Trash, then verifies the result. Uncamp records the chosen action and verification, manages reusable memory, and supplies fingerprint and installer-owned Trash mechanics. It never permanently deletes files or empties the Trash.
+- **The agent performs project actions.** It uses native host tools to stop a project process or move an approved file to Trash, then verifies the result. Uncamp records the chosen action and verification, manages reusable memory, and checks fingerprints and confirms disk retirements. The installer lists paths it leaves in place for you or your agent to move to Trash. It never permanently deletes files or empties the Trash.
 
 ## Memory
 
@@ -84,16 +84,16 @@ The user said: “Keep postgres running, I use it across sessions.”
 Recheck that compose.yaml still defines this project's db service.
 ```
 
-Ask the agent to show, correct or forget a note. Notes have no frontmatter or event IDs. Necessary conditions and sources are ordinary prose. Updates preserve previous text and reject stale writes. Forgetting uses exact-path approval and Trash; revision history is a separate explicit scope.
+Ask the agent to show, correct or forget a note. Notes have no frontmatter or event IDs. Necessary conditions and sources are ordinary prose. Updates preserve previous text and reject stale writes. Forgetting requires exact-path approval and an agent-performed Trash move. Revision history requires separate approval.
 
 This is a breaking memory/API redesign. Old event files are left untouched and reported as unsupported; they are not automatically migrated or followed.
 
 ## Safety
 
-- uncamp works inside configured projects. It is not a Mac cleaner and does not scan the whole Mac.
+- uncamp works inside configured projects. It is not a system cleaner and does not scan the whole machine.
 - A keep needs your words: either you asked for it, or they are recorded as the source of a memory entry.
 - Before stopping a project process, the agent verifies its identity; Uncamp records the chosen action and verification.
-- Removing anything on disk needs your explicit yes for that exact path. Files go to the Trash after protected-path and fingerprint checks.
+- Removing anything on disk needs your explicit yes for that exact path. The agent moves approved paths to a recoverable Trash after protected-path and fingerprint checks.
 
 ## Opt out of a host
 
