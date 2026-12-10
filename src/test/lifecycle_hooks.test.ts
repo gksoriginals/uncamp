@@ -1,15 +1,82 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { runLifecycleHook } from "../lifecycleHooks.js";
 import { generatedFiles } from "../scripts/sync.js";
 
-test("session start provides the host conversation ID without deciding task boundaries", () => {
-  const result = runLifecycleHook("portable", { session_id: "claude-session-123" });
-  assert.match(JSON.stringify(result), /claude-session-123/);
-  assert.deepEqual(runLifecycleHook("claude", {}), {});
+test("session start provides the host conversation ID without deciding task boundaries", async () => {
+  const oldDisable = process.env.UNCAMP_DISABLE_UPDATE_CHECK;
+  process.env.UNCAMP_DISABLE_UPDATE_CHECK = "1";
+  try {
+    const result = await runLifecycleHook("portable", { session_id: "claude-session-123" });
+    assert.match(JSON.stringify(result), /claude-session-123/);
+    assert.deepEqual(await runLifecycleHook("claude", {}), {});
+  } finally {
+    oldDisable === undefined ? delete process.env.UNCAMP_DISABLE_UPDATE_CHECK : (process.env.UNCAMP_DISABLE_UPDATE_CHECK = oldDisable);
+  }
+});
+
+test("update check failure is silent and can be disabled", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-update-offline-"));
+  const oldHome = process.env.UNCAMP_HOME;
+  const oldDisable = process.env.UNCAMP_DISABLE_UPDATE_CHECK;
+  const oldFetch = globalThis.fetch;
+  process.env.UNCAMP_HOME = root;
+  let calls = 0;
+  globalThis.fetch = (async () => { calls++; throw new Error("offline"); }) as typeof fetch;
+  t.after(async () => {
+    globalThis.fetch = oldFetch;
+    oldHome === undefined ? delete process.env.UNCAMP_HOME : (process.env.UNCAMP_HOME = oldHome);
+    oldDisable === undefined ? delete process.env.UNCAMP_DISABLE_UPDATE_CHECK : (process.env.UNCAMP_DISABLE_UPDATE_CHECK = oldDisable);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const result = JSON.stringify(await runLifecycleHook("claude", { session_id: "offline" }));
+  assert.match(result, /offline/);
+  assert.doesNotMatch(result, /newer uncamp version/);
+  const cachedFailure = JSON.parse(await readFile(path.join(root, "update-check.json"), "utf8"));
+  assert.equal(cachedFailure.latest_version, undefined);
+  assert.equal(cachedFailure.checked_at > 0, true);
+  await runLifecycleHook("claude", { session_id: "offline-again" });
+  assert.equal(calls, 1, "failed registry checks are cached for a day too");
+
+  process.env.UNCAMP_DISABLE_UPDATE_CHECK = "1";
+  globalThis.fetch = (async () => { throw new Error("should not be called"); }) as typeof fetch;
+  await runLifecycleHook("cursor", { conversation_id: "disabled" });
+  assert.equal(calls, 1);
+});
+
+test("session start checks the registry once per day and only nudges about newer versions", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-update-hook-"));
+  const oldHome = process.env.UNCAMP_HOME;
+  const oldDisable = process.env.UNCAMP_DISABLE_UPDATE_CHECK;
+  const oldFetch = globalThis.fetch;
+  process.env.UNCAMP_HOME = root;
+  delete process.env.UNCAMP_DISABLE_UPDATE_CHECK;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    return new Response(JSON.stringify({ version: "99.0.0" }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  t.after(async () => {
+    globalThis.fetch = oldFetch;
+    oldHome === undefined ? delete process.env.UNCAMP_HOME : (process.env.UNCAMP_HOME = oldHome);
+    oldDisable === undefined ? delete process.env.UNCAMP_DISABLE_UPDATE_CHECK : (process.env.UNCAMP_DISABLE_UPDATE_CHECK = oldDisable);
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const first = JSON.stringify(await runLifecycleHook("claude", { session_id: "s1" }));
+  assert.match(first, /99\.0\.0/);
+  assert.match(first, /npx uncamp install/);
+  assert.equal(calls, 1);
+  const second = JSON.stringify(await runLifecycleHook("cursor", { conversation_id: "s2" }));
+  assert.match(second, /99\.0\.0/);
+  assert.equal(calls, 1, "a fresh registry check is skipped while the cache is valid");
+  const cached = JSON.parse(await readFile(path.join(root, "update-check.json"), "utf8"));
+  assert.equal(cached.latest_version, "99.0.0");
+  assert.equal(cached.checked_at > 0, true);
 });
 
 test("generated host hooks do not run on every assistant response", async () => {

@@ -8,5 +8,6 @@
   "homepage": "https://github.com/gksoriginals/uncamp#readme",
   "license": "MIT",
   "skills": "./skills/",
-  "mcpServers": "./.mcp.json"
+  "mcpServers": "./.mcp.json",
+  "hooks": "./hooks/hooks.json"
 }
