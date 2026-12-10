@@ -33,7 +33,9 @@ jobs:
       - name: End-to-end checker unit checks
         run: python3 -m unittest discover -s evals/e2e/tests -v
   macos:
-    # macos-latest currently resolves to macOS 26, which has been scarce in the queue.
+    # Keep macOS coverage on pushes and PRs. A blocked hosted macOS runner must not
+    # prevent npm releases after the change has passed PR validation.
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4

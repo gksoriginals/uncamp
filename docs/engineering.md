@@ -73,7 +73,7 @@ The source build removes obsolete emitted JavaScript whose owning TypeScript fil
 
 `.github/workflows/publish.yml` publishes after a **published, stable GitHub release**. Its tag must be exactly `v<package.json version>`, package/lockfile versions must match, and the release commit must be reachable from `main`. Drafts, prereleases, mismatched tags and ordinary pushes do not publish.
 
-The workflow reuses the complete Linux/macOS checks from `evals.yml` through `workflow_call`. Only after both pass does a clean Node 24 job install dependencies, verify generated files, build a tarball and publish that archive to the public npm registry with OIDC/provenance. The publishing job has `id-token: write`, does not restore dependency caches, and uses no npm token secret.
+The workflow reuses Linux validation from `evals.yml` through `workflow_call`. macOS install coverage still runs for pushes and pull requests, but it does not gate npm publishing; this keeps a hosted macOS runner queue from blocking a release after its PR checks pass. Only after Linux validation passes does a clean Node 24 job install dependencies, verify generated files, build a tarball and publish that archive to the public npm registry with OIDC/provenance. The publishing job has `id-token: write`, does not restore dependency caches, and uses no npm token secret.
 
 ### One-time npm connection
 
