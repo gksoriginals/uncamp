@@ -39,6 +39,7 @@ export type Resource = {
   reassesses?: { session_id: string; resource_id: string }[];
   decision?: Decision;
   result?: { status: "handled" | "unresolved"; verification_method: string; evidence: string; at: string; retired_to?: string };
+  pending_question?: { question: string; recommendation: string; reason: string; created_at: string };
 };
 export type Review = { summary: string; candidates_reconciled: true; gaps: string[] };
 type Discovery = "partial" | "agent_reported" | "not_reported";
@@ -49,6 +50,9 @@ export function discoveryCoverage(session: { review?: Review }): Discovery {
 type MemoryAccess = { name: string; hash: string; written?: true };
 export type PriorActivityAck = { id: string; mtime_ms: number };
 export type Session = { review?: Review; memory_notes?: string[]; memory_access?: MemoryAccess[]; prior_activity_seen?: PriorActivityAck[]; acknowledged_prior_activity?: PriorActivityAck[]; resources: Resource[]; ended_at?: string; next_session_id?: string };
+export function pendingQuestions(session: Session) {
+  return session.resources.flatMap((r) => r.pending_question ? [{ resource_id: r.id, name: r.name, location: r.location, ...r.pending_question }] : []);
+}
 /** Resources still missing a memory link or a reason nothing is reusable. */
 export function missingGuidance(session: Session) {
   return session.resources.filter((r) => r.decision && !r.decision.memory_name && !r.decision.no_guidance_reason).map((r) => r.name);
@@ -166,14 +170,29 @@ export async function previousSessions(root: string, currentId: string, cursor?:
     if (row.resource) saved.resources.push({ ...historicalSummary(row.resource), reassessed: row.reassessed === true });
   }
   const has_more = offset + page.length < records.length;
-  return { sessions, unsupported_files, has_more, last_reviewed_at: latestIso, acknowledged_activity: acknowledged,
+  const waitingQuestions = records.flatMap(r => r.resource?.pending_question && !r.reassessed ? [{
+    historical: true as const, session_id: r.session_id, resource_id: r.resource.id,
+    name: r.resource.name, location: r.resource.location, ...r.resource.pending_question,
+  }] : []);
+  const totals = { resources: records.filter(r => r.resource).length,
+    dispositions: { act: 0, keep: 0, leave: 0, undecided: 0 },
+    results: { handled: 0, unresolved: 0, missing: 0 },
+    waiting_on_user: waitingQuestions.length };
+  for (const row of records) if (row.resource) {
+    const disposition = row.resource.decision?.disposition;
+    totals.dispositions[disposition ?? "undecided"]++;
+    const status = row.resource.result?.status;
+    totals.results[status ?? "missing"]++;
+  }
+  return { sessions, unsupported_files, has_more, totals, pending_questions: waitingQuestions, last_reviewed_at: latestIso, acknowledged_activity: acknowledged,
     ...(has_more ? { next_cursor: Buffer.from(JSON.stringify({ snapshot, offset: offset + page.length })).toString("base64url") } : {}) };
 }
 function historicalSummary(r: Resource) {
   return { id: r.id, name: r.name, location: r.location,
     ...(r.related_resource_ids?.length ? { related_resource_ids: r.related_resource_ids } : {}),
     ...(r.decision ? { decision: { action: r.decision.action, disposition: r.decision.disposition, ...(r.decision.user_confirmation ? { user_confirmation: r.decision.user_confirmation } : {}) } } : {}),
-    ...(r.result ? { result: { status: r.result.status, ...(r.result.retired_to ? { retired_to: r.result.retired_to } : {}) } } : {}), ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}) };
+    ...(r.result ? { result: { status: r.result.status, ...(r.result.retired_to ? { retired_to: r.result.retired_to } : {}) } } : {}),
+    ...(r.pending_question ? { pending_question: r.pending_question } : {}), ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}) };
 }
 export async function historicalResource(root: string, currentId: string, historicalId: string, resourceId: string) {
   sessionId(historicalId);
@@ -317,6 +336,7 @@ export async function recordDecision(
     const same = (d?: Decision) => d && JSON.stringify([d.action, d.disposition, d.basis, d.user_confirmation, d.disk_retirement, d.approved_path, d.expected_fingerprint, d.irreversible, d.approved_identity, d.user_approval]);
     if (same(row.decision) !== same(next)) delete row.result;
     row.decision = next;
+    delete row.pending_question;
     return row;
   });
 }
@@ -372,6 +392,15 @@ export async function reportCompletion(
     return row;
   });
 }
+export async function recordPendingQuestion(root: string, id: string, resourceId: string, question: string, recommendation: string, reason: string) {
+  if (!question.trim() || !recommendation.trim() || !reason.trim()) throw new SchemaError("pending question needs a question, recommended action and reason");
+  return update(root, id, (session) => {
+    const row = resource(session, resourceId);
+    if (row.decision || row.result?.status === "handled") throw new SchemaError("a pending user question is for an undecided or unresolved resource; reconcile an existing decision or handled result");
+    row.pending_question = { question: redactText(question.trim()), recommendation: redactText(recommendation.trim()), reason: redactText(reason.trim()), created_at: new Date().toISOString() };
+    return row;
+  });
+}
 /** Mechanics only: remember which note versions this task read or wrote. */
 export async function recordMemoryAccess(root: string, id: string, name: string, hash: string, written = false) {
   noteName(name);
@@ -399,6 +428,7 @@ function closedSummary(session: Session, id: string) {
       ...(r.decision?.no_guidance_reason ? { no_guidance_reason: r.decision.no_guidance_reason } : {}),
       ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}),
       result: r.result,
+      ...(r.pending_question ? { pending_question: r.pending_question } : {}),
     })),
   };
 }
@@ -417,6 +447,7 @@ export async function finishSession(root: string, id: string, review?: Review, m
     if (!session.resources.length && !review) return { session_id: id, status: "idle", discovery: "not_reported" as const, resources: [] };
     const pending: string[] = [];
     for (const row of session.resources) {
+      if (row.pending_question) continue;
       if (row.result?.status === "unresolved") {
         pending.push(`${row.name}: unresolved`);
         continue;
@@ -427,10 +458,7 @@ export async function finishSession(root: string, id: string, review?: Review, m
       }
       if (row.result?.status !== "handled") pending.push(`${row.name}: completion evidence missing`);
     }
-    if (pending.length)
-      throw new SchemaError(
-        `Session not closed: ${pending.join("; ")}. Resolve or report the blocker; do not claim completion.`,
-      );
+    if (pending.length) throw new SchemaError(`Session not closed: ${pending.join("; ")}. Resolve or record a pending user question; do not claim completion.`);
     // Agent-reported task closure also remembers reusable handling.
     const missing = missingGuidance(session);
     if (review && missing.length) throw new SchemaError(`Session not closed: memory link missing. ${memoryPrompt(missing)}`);

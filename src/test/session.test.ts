@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   noteResource,
   recordDecision,
+  recordPendingQuestion,
   reportCompletion,
   getSession,
   activeSession,
@@ -308,6 +309,31 @@ test("review does not override unresolved candidates or claim exhaustive discove
   assert.equal((await finishSession(root, "review", review)).discovery, "agent_reported");
   assert.equal((await finishSession(root, "internal")).discovery, "not_reported");
   await assert.rejects(finishSession(root, "bad", {...review, summary: " "}), /review needs/);
+});
+
+test("pending user questions route to the parent, allow other handled work to close, and never transfer approval", async () => {
+  const root = await temp();
+  const review = { summary: "Checked project resources and task outputs", candidates_reconciled: true as const, gaps: [] };
+  const handled = (await noteResource(root, "parent-task", { name: "Build output", location: "native://build-output" })).resource;
+  await recordDecision(root, "parent-task", handled.id, { action: "retain for active release", disposition: "leave", basis: "Release still consumes it", no_guidance_reason: "One-off release" });
+  await reportCompletion(root, "parent-task", handled.id, "handled", "Release job still references the output");
+  await assert.rejects(recordPendingQuestion(root, "parent-task", handled.id, "Change this?", "Stop", "Needs user direction"), /undecided or unresolved/);
+  const waiting = (await noteResource(root, "parent-task", { name: "Old backup set", location: "native://backup-set" })).resource;
+  await recordPendingQuestion(root, "parent-task", waiting.id, "Can these backups be removed?", "Keep until migration completes", "They may be the only rollback copy; migration state needs user confirmation.");
+  const saved = await getSession(root, "parent-task");
+  assert.equal(saved.resources[1].decision, undefined);
+  assert.equal(saved.resources[1].result, undefined);
+  assert.equal((await finishSession(root, "parent-task", review)).status, "closed");
+  const next = (await finishSession(root, "parent-task", review)).next_session_id!;
+  const history = await previousSessions(root, next);
+  const oldQuestion = history.sessions[0].resources.find((r) => r.id === waiting.id)?.pending_question;
+  assert.equal(oldQuestion?.recommendation, "Keep until migration completes");
+  assert.equal(history.totals.waiting_on_user, 1);
+  const fresh = (await noteResource(root, next, { name: "Old backup set", location: "native://backup-set" })).resource;
+  await recordDecision(root, next, fresh.id, { action: "archive after migration", disposition: "act", basis: "Fresh verification found migration complete", no_guidance_reason: "Current review" });
+  assert.equal((await getSession(root, next)).resources[0].pending_question, undefined);
+  await linkHistoricalReassessment(root, next, fresh.id, "parent-task", waiting.id);
+  assert.equal((await previousSessions(root, next)).pending_questions.length, 0);
 });
 
 

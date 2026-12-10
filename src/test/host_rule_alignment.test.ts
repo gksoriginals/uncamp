@@ -41,6 +41,7 @@ test("plugin manifests carry the package version and point at the shared folders
   }
   assert.equal(codex.skills, "./skills/");
   assert.equal(codex.mcpServers, "./.mcp.json");
+  assert.equal(codex.hooks, "./hooks/hooks.json");
   assert.equal(cursor.rules, "./rules");
   assert.equal(cursor.mcpServers, "./mcp.json");
   for (const rel of ["plugin/.mcp.json", "plugin/mcp.json"])

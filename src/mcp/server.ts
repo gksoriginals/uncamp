@@ -24,6 +24,8 @@ import {
   lastReviewedAt,
   readTaskActivity,
   recordMemoryAccess,
+  recordPendingQuestion,
+  pendingQuestions,
   recordPriorActivitySeen,
   unclosedTaskActivity,
   linkMemory,
@@ -98,11 +100,11 @@ export function createServer() {
   }
   async function invoke(name: string, a: any, handler: (a: any) => Promise<any>, extra?: any) {
     const requestArguments = a;
-    const sessionTools = new Set(["review_recorded_resources", "record_resource_identity", "record_resource_action", "link_resource_guidance", "link_historical_reassessment", "record_action_verification", "finish_project_review"]);
+    const sessionTools = new Set(["review_recorded_resources", "record_resource_identity", "record_resource_action", "record_pending_question", "link_resource_guidance", "link_historical_reassessment", "record_action_verification", "finish_project_review"]);
     if (sessionTools.has(name)) {
       const root = await configuredProject(a.project_path);
       const seed = taskId(a);
-      const strict = a.session_id && ["record_resource_action", "link_resource_guidance", "link_historical_reassessment", "record_action_verification", "finish_project_review"].includes(name);
+      const strict = a.session_id && ["record_resource_action", "record_pending_question", "link_resource_guidance", "link_historical_reassessment", "record_action_verification", "finish_project_review"].includes(name);
       if (!strict) {
         a = { ...a, session_id: await currentTask(root, seed) };
       }
@@ -177,9 +179,10 @@ export function createServer() {
   tool("disable_project_tracking", "Remove project wiring; preserve memory and sessions", project, async (a) => ({
     actions: await unconfigureProject(a.project_path),
   }));
-  tool("review_recorded_resources", "Read current task records and protections plus historical project records by default. The response separates current_task from previous_sessions. Set include_previous_sessions=false only when history is intentionally unnecessary. Historical records are discovery hints; reassessed true/false indicates whether a later task linked a fresh review. History never establishes current identity or action approval", {
+  tool("review_recorded_resources", "Read compact current_task state, pending questions and a bounded page of historical project records by default. Detailed task activity is opt-in. Historical records and questions are discovery hints; reassessed true/false indicates whether a later task linked a fresh review. History never establishes current identity or action approval. Set include_previous_sessions=false only when history is intentionally unnecessary", {
     ...session,
     include_previous_sessions: z.boolean().optional().describe("Defaults to true. Set false only for an intentionally current-task-only read."),
+    include_task_activity: z.boolean().optional().describe("Defaults to false. Include detailed command/tool activity only when needed for reconciliation."),
     history_cursor: z.string().min(1).optional().describe("Continue the historical discovery page returned by the default or requested history read; restart if snapshot changed."),
     history_limit: z.number().int().min(1).max(100).optional(),
     historical_session_id: z.string().optional(),
@@ -201,10 +204,10 @@ export function createServer() {
     }
     const saved = await getSession(root, id);
     const { prior_activity_seen: _seen, acknowledged_prior_activity: _ackSelf, ...visibleSaved } = saved;
-    const activity = await readTaskActivity(root, id);
-    const historyResult = includeHistory ? await previousSessions(root, id, a.history_cursor, a.history_limit) : undefined;
+    const activity = a.include_task_activity ? await readTaskActivity(root, id) : undefined;
+    const historyResult = includeHistory ? await previousSessions(root, id, a.history_cursor, a.history_limit ?? 10) : undefined;
     const lastReviewed = historyResult ? historyResult.last_reviewed_at : await lastReviewedAt(root);
-    const prior = includeHistory ? await unclosedTaskActivity(root, id, historyResult?.acknowledged_activity) : { sessions: [], seen: [] };
+    const prior = includeHistory && a.include_task_activity ? await unclosedTaskActivity(root, id, historyResult?.acknowledged_activity) : { sessions: [], seen: [] };
     if (prior.seen.length) await recordPriorActivitySeen(root, id, prior.seen);
     const { seen: _priorSeen, ...priorPublic } = prior;
     const previous = historyResult ? (({ last_reviewed_at: _lr, acknowledged_activity: _ack, ...rest }) => rest)(historyResult) : undefined;
@@ -213,6 +216,7 @@ export function createServer() {
       project_path: root, uncamp_version: pkg.version, preferences: await loadPreferences(root),
       last_reviewed_at: lastReviewed,
       ...(enclosing ? { enclosing_project: enclosing, nesting: "Another configured uncamp project encloses this one. Record resources and guidance in the project that owns each resource; resolve ownership by passing the resource's path as project_path." } : {}),
+      pending_questions: [...pendingQuestions(saved), ...(historyResult?.pending_questions ?? [])],
       current_task: { session_id: id, ...visibleSaved, discovery: discoveryCoverage(saved), ...(activity ? { task_activity: activity } : {}) },
       coverage: "Records are not a complete project inventory or live check; empty records do not prove cleanliness. last_reviewed_at is a scoped discovery hint, never proof older resources are unchanged. For project analysis/cleanup follow uncamp-session-end using native project memory/current evidence beyond records; report inaccessible sources. A status request authorizes no cleanup.",
       ...(previous ? { previous_sessions: previous } : {}),
@@ -353,6 +357,15 @@ export function createServer() {
     },
   );
   tool(
+    "record_pending_question",
+    "Record a user decision or blocker that a subagent cannot resolve. Pass the parent's current task session_id to route the question through shared task state; it does not decide, authorize, or verify any resource action. A pending question allows the rest of a reviewed task to close, while this resource remains waiting and must be freshly reassessed later.",
+    { ...resource, question: z.string().trim().min(1), recommendation: z.string().trim().min(1), reason: z.string().trim().min(1) },
+    async (a) => {
+      const root = await configuredProject(a.project_path), row = await recordPendingQuestion(root, taskId(a), a.resource_id, a.question, a.recommendation, a.reason);
+      return { resource_id: row.id, pending_question: row.pending_question, next: "Relay this concise question and recommendation to the user at the next natural pause. The recommendation is not approval; wait for the user's answer before acting." };
+    },
+  );
+  tool(
     "link_resource_guidance",
     "Link a decided resource to the note holding reusable handling guidance (read or written this task), or give no_guidance_reason for a genuine one-off. Leaves the decision and verified result unchanged.",
     { ...resource, memory_name: z.string().optional(), no_guidance_reason: z.string().optional().describe("Only for a genuine one-off; anything the project or its tasks create again, including test fixtures, needs a note") },
@@ -395,7 +408,7 @@ export function createServer() {
   );
   tool(
     "finish_project_review",
-    "Close handled bookkeeping with an agent-reported discovery review; every decided resource needs a memory link or no_guidance_reason; unresolved resources block closure. Success explicitly returns status 'closed'; a tool error or refusal means the review remains pending. Closure never proves exhaustive discovery",
+    "Close handled bookkeeping with an agent-reported discovery review; every decided resource needs a memory link or no_guidance_reason. Unresolved resources block closure unless that resource has a structured pending user question; waiting is never treated as handled or kept. Success explicitly returns status 'closed'; a tool error or refusal means the review remains pending. Closure never proves exhaustive discovery",
     { ...session, review: z.object({
       summary: z.string().trim().min(1).describe("Brief checked project scope and evidence beyond records, including task activity and related artifacts. No transcript."),
       candidates_reconciled: z.literal(true).describe("All concrete candidates identified during the review were noted and reconciled; unknown identities are reported in gaps. Never affirm while candidates are omitted."),

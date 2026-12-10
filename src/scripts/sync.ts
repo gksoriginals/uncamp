@@ -83,7 +83,7 @@ export async function generatedFiles(base = packageRoot()): Promise<Map<string, 
   const p = (rel: string) => `${PLUGIN_DIR}/${rel}`;
 
   files.set(p(".claude-plugin/plugin.json"), json({ ...meta, repository, keywords: pkg.keywords }));
-  files.set(p(".codex-plugin/plugin.json"), json({ ...meta, skills: "./skills/", mcpServers: "./.mcp.json" }));
+  files.set(p(".codex-plugin/plugin.json"), json({ ...meta, skills: "./skills/", mcpServers: "./.mcp.json", hooks: "./hooks/hooks.json" }));
   files.set(
     p(".cursor-plugin/plugin.json"),
     json({ ...meta, displayName: "Project Resource Review", rules: "./rules", skills: "./skills/", mcpServers: "./mcp.json", hooks: "./hooks/cursor-hooks.json" }),

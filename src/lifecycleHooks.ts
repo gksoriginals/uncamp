@@ -1,6 +1,7 @@
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
@@ -11,6 +12,95 @@ const SESSION_ID_RE = /^[a-zA-Z0-9_-]{1,120}$/;
 const MAX_ACTIVITY_BYTES = 65_536;
 const SKIP_TOOLS = new Set(["Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch", "read_file", "grep_search", "find_by_name", "list_dir"]);
 const EXEC_TOOLS = new Set(["Bash", "Monitor", "Agent", "Task", "shell", "run_shell_command", "Terminal"]);
+const UPDATE_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
+const UPDATE_CHECK_TIMEOUT_MS = 1500;
+const UPDATE_REGISTRY_URL = "https://registry.npmjs.org/uncamp/latest";
+
+type VersionCheck = { checked_at: number; latest_version?: string };
+
+function validVersion(value: unknown): value is string {
+  return typeof value === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(value);
+}
+
+function newerVersion(latest: string, current: string): boolean {
+  const parse = (version: string) => {
+    const match = version.match(/^(\d+)\.(\d+)\.(\d+)(?:-([^+]+))?(?:\+.*)?$/)!;
+    return { core: match.slice(1, 4).map(Number), prerelease: match[4]?.split(".") };
+  };
+  const a = parse(latest), b = parse(current);
+  for (let i = 0; i < 3; i++) {
+    if (a.core[i] !== b.core[i]) return a.core[i] > b.core[i];
+  }
+  if (!a.prerelease && b.prerelease) return true;
+  if (a.prerelease && !b.prerelease) return false;
+  if (!a.prerelease || !b.prerelease) return false;
+  for (let i = 0; i < Math.max(a.prerelease.length, b.prerelease.length); i++) {
+    const left = a.prerelease[i], right = b.prerelease[i];
+    if (left === undefined) return false;
+    if (right === undefined) return true;
+    if (left === right) continue;
+    const leftNum = /^\d+$/.test(left), rightNum = /^\d+$/.test(right);
+    if (leftNum && rightNum) return Number(left) > Number(right);
+    if (leftNum !== rightNum) return !leftNum;
+    return left.localeCompare(right) > 0;
+  }
+  return false;
+}
+
+function readVersionCheck(file: string, now: number): VersionCheck | undefined {
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    if (!Number.isFinite(saved?.checked_at) || now - saved.checked_at < 0 || now - saved.checked_at >= UPDATE_CHECK_TTL_MS) return undefined;
+    if (saved.latest_version !== undefined && !validVersion(saved.latest_version)) return undefined;
+    return saved as VersionCheck;
+  } catch { return undefined; }
+}
+
+async function latestVersion(): Promise<string | undefined> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPDATE_CHECK_TIMEOUT_MS);
+  try {
+    const response = await fetch(UPDATE_REGISTRY_URL, { signal: controller.signal, headers: { accept: "application/json" } });
+    if (!response.ok) return undefined;
+    const payload = await response.json() as { version?: unknown };
+    return validVersion(payload.version) ? payload.version : undefined;
+  } catch { return undefined; }
+  finally { clearTimeout(timer); }
+}
+
+function currentPackageVersion(): string {
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.join(moduleDir, "..", ".claude-plugin", "plugin.json"),
+    path.join(moduleDir, "..", ".codex-plugin", "plugin.json"),
+    path.join(moduleDir, "..", ".cursor-plugin", "plugin.json"),
+    path.join(moduleDir, "..", "plugin", ".claude-plugin", "plugin.json"),
+    path.join(moduleDir, "..", "package.json"),
+  ];
+  for (const file of candidates) {
+    try {
+      const pkg = JSON.parse(readFileSync(file, "utf8"));
+      if (validVersion(pkg.version)) return pkg.version;
+    } catch { /* try the next installed or source manifest */ }
+  }
+  return "0.0.0";
+}
+
+async function updateNotice(current = currentPackageVersion()): Promise<string | undefined> {
+  if (process.env.UNCAMP_DISABLE_UPDATE_CHECK === "1") return undefined;
+  const homeDir = process.env.UNCAMP_HOME || path.join(os.homedir(), ".uncamp");
+  const file = path.join(homeDir, "update-check.json");
+  const now = Date.now();
+  let saved = readVersionCheck(file, now);
+  if (!saved) {
+    const latest = await latestVersion();
+    saved = { checked_at: now, ...(latest ? { latest_version: latest } : {}) };
+    try { mkdirSync(homeDir, { recursive: true, mode: 0o700 }); writeFileSync(file, JSON.stringify(saved) + "\n", { mode: 0o600 }); } catch { /* optional update notice */ }
+  }
+  return saved.latest_version && newerVersion(saved.latest_version, current)
+    ? `A newer uncamp version (${saved.latest_version}) is available; this plugin is ${current}. Tell the user and suggest running \`npx uncamp install\` to refresh its local runtime and host plugin copies. Do not install or edit anything automatically; an already-open session may need restarting to load refreshed plugin context.`
+    : undefined;
+}
 
 function commandHead(raw: string): string | undefined {
   const line = raw.split(/[\r\n]/, 1)[0]?.trim();
@@ -88,10 +178,15 @@ function resolveActiveSessionId(root: string, seed: string): string | undefined 
 }
 
 /** Give the agent a stable seed for its Uncamp task without guessing task boundaries. */
-export function runSessionStartHook(host: HookHost, input: Record<string, unknown>): object {
+export async function runSessionStartHook(host: HookHost, input: Record<string, unknown>): Promise<object> {
   const sessionId = input.session_id ?? input.conversation_id ?? input.thread_id;
-  if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return {};
-  const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work. You may note long-running or external resources with record_resource_identity during work; always reconcile and record project resources at task end (one call per independently addressable resource).`;
+  const notice = await updateNotice();
+  if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return notice ? contextOutput(host, notice) : {};
+  const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work. You may note long-running or external resources with record_resource_identity during work; always reconcile and record project resources at task end (one call per independently addressable resource).${notice ? `\n\n${notice}` : ""}`;
+  return contextOutput(host, text);
+}
+
+function contextOutput(host: HookHost, text: string): object {
   if (host === "cursor") return { additional_context: text };
   return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } };
 }
@@ -162,6 +257,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     process.stdin.on("end", () => resolve(data));
     process.stdin.on("error", reject);
   })); } catch { process.exit(0); }
-  try { process.stdout.write(JSON.stringify(runLifecycleHook(host, input, event)) + "\n"); }
+  try { process.stdout.write(JSON.stringify(await runLifecycleHook(host, input, event)) + "\n"); }
   catch { process.stdout.write("{}\n"); }
 }

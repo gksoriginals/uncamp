@@ -192,7 +192,7 @@ class MCPServerTests(unittest.TestCase):
         self.assertEqual({t["name"] for t in tools}, {
             "enable_project_tracking", "disable_project_tracking", "review_recorded_resources", "protect_project_paths",
             "list_resource_guidance", "read_resource_guidance", "save_resource_guidance", "record_resource_identity",
-            "record_resource_action", "record_action_verification", "inspect_retirement_path",
+            "record_resource_action", "record_pending_question", "record_action_verification", "inspect_retirement_path",
             "finish_project_review", "link_resource_guidance", "link_historical_reassessment"})
         review_tool = next(t for t in tools if t["name"] == "review_recorded_resources")
         self.assertIn("by default", review_tool["description"])
@@ -211,6 +211,23 @@ class MCPServerTests(unittest.TestCase):
         self.refuses("save_resource_guidance", name="database.md", markdown=text, expected_hash=first["hash"])
         self.assertEqual((self.root / ".uncamp/memory/.history/database.md" / (first["hash"] + ".md")).read_text(), text)
         self.assertFalse((self.base / "global/index.md").exists())
+    def test_pending_question_is_shared_with_parent_and_status_is_bounded(self):
+        row = self.ok("record_resource_identity", name="Old backup", location="native://backup")["resource"]
+        result = self.ok("record_pending_question", resource_id=row["id"],
+                         question="Can this backup be removed?", recommendation="Keep until migration completes",
+                         reason="It may be the only rollback copy")
+        self.assertIn("wait for the user's answer", result["next"])
+        status = self.ok("review_recorded_resources", include_task_activity=False)
+        self.assertEqual(status["pending_questions"][0]["resource_id"], row["id"])
+        self.assertNotIn("task_activity", status["current_task"])
+        closed = self.ok("finish_project_review", review=REVIEW)
+        self.assertEqual(closed["resources"][0]["pending_question"]["question"], "Can this backup be removed?")
+        later = self.ok("review_recorded_resources", session_id=closed["next_session_id"])
+        self.assertEqual(later["pending_questions"][0]["resource_id"], row["id"])
+        old = later["previous_sessions"]["sessions"][0]["resources"][0]
+        self.assertEqual(old["pending_question"]["recommendation"], "Keep until migration completes")
+        self.assertEqual(later["previous_sessions"]["totals"]["waiting_on_user"], 1)
+
     def test_native_action_vocabulary_dormant_resources_and_agent_reported_verification(self):
         tools = {tool["name"] for tool in self.client.request("tools/list", {})["tools"]}
         self.assertNotIn("uncamp_stop_workload", tools)
