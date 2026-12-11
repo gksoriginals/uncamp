@@ -41,6 +41,11 @@ def profile(note_count, history_count):
                           'process':{'pid':100000+i, 'started_at':'historical', 'command':'historical-command ' * 30},
                           'decision':{'action':'keep', 'basis':'Historical research ' * 20, 'user_confirmation':'leave this resource running between tasks'},
                           'result':{'status':'handled', 'evidence':'Historical native verification ' * 20, 'at':'2026-12-01T00:00:00Z'}} for j in range(3)]
+            resources.append({'id':f'old-{i}-pending', 'name':'Waiting for user',
+                              'location':f'native://waiting/{i}',
+                              'pending_question':{'question':'Can this resource be retired?',
+                                                 'recommendation':"Wait for the user's confirmation",
+                                                 'reason':'The exact retention requirement is unknown'}})
             (sessions / f'old-{i:04}.json').write_text(json.dumps({'resources':resources, 'ended_at':'2026-12-01T00:00:00Z'}))
         client = MCP({**os.environ, 'UNCAMP_HOME':str(Path(tmp)/'global')})
         samples = []
@@ -55,6 +60,7 @@ def profile(note_count, history_count):
             return data
         try:
             schema = client.request('tools/list', {})
+            init_instructions = len(client.initialized.get('instructions', ''))
             for i in range(10):
                 call('record_resource_identity', name=f'Task resource {i}', location=f'native://task/{i}')
             call('list_resource_guidance')
@@ -63,15 +69,20 @@ def profile(note_count, history_count):
             first_page_characters = samples[-1]['emitted_result_characters']
             first_page_has_more = history.get('previous_sessions', {}).get('has_more')
             discovered = sum(len(s['resources']) for s in history['previous_sessions']['sessions'])
+            seen_questions = {(q['session_id'], q['resource_id']) for q in history['previous_sessions'].get('pending_questions', [])}
             while history.get('previous_sessions', {}).get('has_more'):
                 history = call('review_recorded_resources', include_previous_sessions=True,
                                history_cursor=history['previous_sessions']['next_cursor'])
                 discovered += sum(len(s['resources']) for s in history['previous_sessions']['sessions'])
-            assert discovered == history_count*3, (discovered, history_count)
-            return {'notes':note_count, 'historical_resources':history_count*3,
-                    'schema_characters':size(schema), 'calls':samples,
+                seen_questions.update((q['session_id'], q['resource_id']) for q in history['previous_sessions'].get('pending_questions', []))
+            assert discovered == history_count*4, (discovered, history_count)
+            discovered_questions = len(seen_questions)
+            assert discovered_questions == history_count, (discovered_questions, history_count)
+            return {'notes':note_count, 'historical_resources':history_count*4,
+                    'schema_characters':size(schema), 'mcp_initialization_characters':init_instructions, 'calls':samples,
                     'history_first_page_characters':first_page_characters,
                     'history_has_more':first_page_has_more, 'discovered_resources':discovered,
+                    'discovered_pending_questions':discovered_questions,
                     'emitted_characters':sum(s['emitted_result_characters'] for s in samples)}
         finally:
             client.close()

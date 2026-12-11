@@ -47,3 +47,15 @@ The evaluator recognizes both native session records and current public headless
 Old catalogue-on-note and automatic revision-list assertions were replaced under the approved cost plan. Safety tests were retained: explicit/history-only keeps, process identity, stop verification, exact-path approval, fingerprints, protected paths, Trash, opt-outs/worktrees, symlink refusal, stale writes, unresolved outcomes and closure. New tests cover complete multi-page discovery, full evidence retrieval, stale/invalid cursors, off-page redirected state, small registration replies and diagnostics on already necessary calls.
 
 The two functioning agent samples validate only the sampled cleanup path. Live pagination across many pages, unchanged conversational follow-ups, external memory changes, native-editor interaction and repeated multi-host reliability were not qualified by these sessions. They retain deterministic/contract coverage where described. Full release gates remain outstanding; these results are an owner-testing build, not a statistical reliability claim.
+
+## Follow-up: concise initialization and page-scoped questions — 11 December 2026
+
+Compared the pushed `c31f01b` source archive with the current working tree using the same `evals/e2e/cost_profile.py` fixture, including 50 historical pending questions among 200 historical resources. The baseline archive was initialized as a temporary Git repository only because the fixture labels its report with `git rev-parse`; no source files were changed in that archive. The fixture follows every page and counts compact serialized MCP replies including diagnostics.
+
+| Historical resources | Replies before | Replies after | Change | First history page before → after | Calls before → after |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 7,692 | 7,692 | none | 2,547 → 2,547 | 13 → 13 |
+| 4 | 9,552 | 9,058 | −5.2% | 4,305 → 3,811 | 13 → 13 |
+| 200 | 270,985 | 89,840 | −66.8% | 36,834 → 5,827 | 23 → 23 |
+
+In the 200-resource case, all 200 identities and all 50 pending questions were found across the same number of calls. The old server repeated all 50 historical questions on every history page and included them again inside each resource summary. The new server emits each question only with its containing page; the global waiting count remains. Initialization instructions decreased from 3,391 to 1,309 characters (−61.4%). Serialized tool schemas remained 17,339 characters, so this change does not claim a reduction in that surface. These are emitted-text measurements, not tokenization, host prompt assembly, billed savings, or live-agent reliability evidence.

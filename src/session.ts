@@ -170,14 +170,14 @@ export async function previousSessions(root: string, currentId: string, cursor?:
     if (row.resource) saved.resources.push({ ...historicalSummary(row.resource), reassessed: row.reassessed === true });
   }
   const has_more = offset + page.length < records.length;
-  const waitingQuestions = records.flatMap(r => r.resource?.pending_question && !r.reassessed ? [{
+  const waitingQuestions = page.flatMap(r => r.resource?.pending_question && !r.reassessed ? [{
     historical: true as const, session_id: r.session_id, resource_id: r.resource.id,
     name: r.resource.name, location: r.resource.location, ...r.resource.pending_question,
   }] : []);
   const totals = { resources: records.filter(r => r.resource).length,
     dispositions: { act: 0, keep: 0, leave: 0, undecided: 0 },
     results: { handled: 0, unresolved: 0, missing: 0 },
-    waiting_on_user: waitingQuestions.length };
+    waiting_on_user: records.filter(r => r.resource?.pending_question && !r.reassessed).length };
   for (const row of records) if (row.resource) {
     const disposition = row.resource.decision?.disposition;
     totals.dispositions[disposition ?? "undecided"]++;
@@ -192,7 +192,7 @@ function historicalSummary(r: Resource) {
     ...(r.related_resource_ids?.length ? { related_resource_ids: r.related_resource_ids } : {}),
     ...(r.decision ? { decision: { action: r.decision.action, disposition: r.decision.disposition, ...(r.decision.user_confirmation ? { user_confirmation: r.decision.user_confirmation } : {}) } } : {}),
     ...(r.result ? { result: { status: r.result.status, ...(r.result.retired_to ? { retired_to: r.result.retired_to } : {}) } } : {}),
-    ...(r.pending_question ? { pending_question: r.pending_question } : {}), ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}) };
+    ...(r.reassesses?.length ? { reassesses: r.reassesses } : {}) };
 }
 export async function historicalResource(root: string, currentId: string, historicalId: string, resourceId: string) {
   sessionId(historicalId);

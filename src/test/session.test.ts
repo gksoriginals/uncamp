@@ -326,7 +326,7 @@ test("pending user questions route to the parent, allow other handled work to cl
   assert.equal((await finishSession(root, "parent-task", review)).status, "closed");
   const next = (await finishSession(root, "parent-task", review)).next_session_id!;
   const history = await previousSessions(root, next);
-  const oldQuestion = history.sessions[0].resources.find((r) => r.id === waiting.id)?.pending_question;
+  const oldQuestion = history.pending_questions.find((r) => r.resource_id === waiting.id);
   assert.equal(oldQuestion?.recommendation, "Keep until migration completes");
   assert.equal(history.totals.waiting_on_user, 1);
   const fresh = (await noteResource(root, next, { name: "Old backup set", location: "native://backup-set" })).resource;

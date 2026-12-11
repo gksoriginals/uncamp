@@ -223,10 +223,30 @@ class MCPServerTests(unittest.TestCase):
         closed = self.ok("finish_project_review", review=REVIEW)
         self.assertEqual(closed["resources"][0]["pending_question"]["question"], "Can this backup be removed?")
         later = self.ok("review_recorded_resources", session_id=closed["next_session_id"])
-        self.assertEqual(later["pending_questions"][0]["resource_id"], row["id"])
-        old = later["previous_sessions"]["sessions"][0]["resources"][0]
-        self.assertEqual(old["pending_question"]["recommendation"], "Keep until migration completes")
+        self.assertEqual(later["pending_questions"], [])
+        old = later["previous_sessions"]["pending_questions"][0]
+        self.assertEqual(old["resource_id"], row["id"])
+        self.assertEqual(old["recommendation"], "Keep until migration completes")
         self.assertEqual(later["previous_sessions"]["totals"]["waiting_on_user"], 1)
+
+    def test_historical_pending_questions_are_scoped_to_their_history_page(self):
+        for i in range(12):
+            session_id = f"waiting-{i:02d}"
+            row = self.ok("record_resource_identity", session_id=session_id,
+                          name=f"Waiting resource {i}", location=f"native://waiting/{i}")["resource"]
+            self.ok("record_pending_question", session_id=session_id, resource_id=row["id"],
+                    question=f"Question {i}?", recommendation="Leave untouched pending user reply",
+                    reason="User decision is needed")
+        first = self.ok("review_recorded_resources")["previous_sessions"]
+        self.assertEqual(len(first["pending_questions"]), 10)
+        self.assertEqual(first["totals"]["waiting_on_user"], 12)
+        self.assertTrue(first["has_more"])
+        second = self.ok("review_recorded_resources", history_cursor=first["next_cursor"])["previous_sessions"]
+        self.assertEqual(len(second["pending_questions"]), 2)
+        self.assertEqual({q["session_id"] for q in first["pending_questions"]}.isdisjoint(
+            {q["session_id"] for q in second["pending_questions"]}), True)
+        self.assertEqual(second["totals"]["waiting_on_user"], 12)
+        self.assertFalse(second["has_more"])
 
     def test_native_action_vocabulary_dormant_resources_and_agent_reported_verification(self):
         tools = {tool["name"] for tool in self.client.request("tools/list", {})["tools"]}
@@ -350,6 +370,7 @@ class MCPServerTests(unittest.TestCase):
         last = self.ok("review_recorded_resources", history_limit=1, history_cursor=history["next_cursor"])["previous_sessions"]
         self.assertFalse(last["has_more"])
         self.assertEqual(last["sessions"][0]["resources"][0]["location"], "native://pending")
+        self.assertEqual(last["pending_questions"], [])
         self.refuses("review_recorded_resources", historical_session_id="old")
         self.refuses("review_recorded_resources", include_previous_sessions=True, historical_session_id="old", historical_resource_id=old)
         self.refuses("review_recorded_resources", include_previous_sessions=True, history_cursor="invalid")
