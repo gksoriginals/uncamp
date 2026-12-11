@@ -1,8 +1,8 @@
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 const SESSION_ID_RE = /^[a-zA-Z0-9_-]{1,120}$/;
 const MAX_ACTIVITY_BYTES = 65_536;
@@ -10,7 +10,9 @@ const SKIP_TOOLS = new Set(["Read", "Grep", "Glob", "LS", "WebSearch", "WebFetch
 const EXEC_TOOLS = new Set(["Bash", "Monitor", "Agent", "Task", "shell", "run_shell_command", "Terminal"]);
 const UPDATE_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_CHECK_TIMEOUT_MS = 1500;
+const UPDATE_INSTALL_STALE_MS = 10 * 60 * 1000;
 const UPDATE_REGISTRY_URL = "https://registry.npmjs.org/uncamp/latest";
+const MANAGED_HOSTS = ["claude", "codex", "cursor"];
 function validVersion(value) {
     return typeof value === "string" && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(value);
 }
@@ -112,9 +114,97 @@ async function updateNotice(current = currentPackageVersion()) {
         }
         catch { /* optional update notice */ }
     }
-    return saved.latest_version && newerVersion(saved.latest_version, current)
-        ? `A newer uncamp version (${saved.latest_version}) is available; this plugin is ${current}. Tell the user and suggest running \`npx uncamp install\` to refresh its local runtime and host plugin copies. Do not install or edit anything automatically; an already-open session may need restarting to load refreshed plugin context.`
-        : undefined;
+    if (!saved.latest_version || !newerVersion(saved.latest_version, current))
+        return undefined;
+    if (process.env.UNCAMP_AUTO_UPDATE !== "1" || process.env.UNCAMP_AUTO_UPDATE_IN_PROGRESS === "1")
+        return `A newer uncamp version (${saved.latest_version}) is available; this plugin is ${current}. Tell the user and suggest running \`npx uncamp install\` to refresh its local runtime and host plugin copies. Do not install or edit anything automatically; an already-open session may need restarting to load refreshed plugin context.`;
+    return autoUpdateNotice(saved.latest_version, current, homeDir);
+}
+function installedHosts() {
+    try {
+        const manifest = JSON.parse(readFileSync(path.join(os.homedir(), ".uncamp", "install-manifest.json"), "utf8"));
+        return MANAGED_HOSTS.filter((host) => Array.isArray(manifest.hosts) && manifest.hosts.includes(host));
+    }
+    catch {
+        return [];
+    }
+}
+function readUpdateInstallState(file) {
+    try {
+        const state = JSON.parse(readFileSync(file, "utf8"));
+        if (!validVersion(state?.version) || !["running", "installed", "failed"].includes(state?.status) || !Number.isFinite(state?.started_at))
+            return undefined;
+        return state;
+    }
+    catch {
+        return undefined;
+    }
+}
+function writeUpdateInstallState(file, state) {
+    try {
+        writeFileSync(file, JSON.stringify(state) + "\n", { mode: 0o600 });
+    }
+    catch { /* update status is best effort */ }
+}
+function autoUpdateNotice(version, current, homeDir) {
+    const statusFile = path.join(homeDir, "update-install.json");
+    const lockFile = path.join(homeDir, "update-install.lock");
+    const state = readUpdateInstallState(statusFile);
+    const now = Date.now();
+    if (state?.version === version && state.status === "running" && now - state.started_at < UPDATE_INSTALL_STALE_MS && existsSync(lockFile))
+        return `Uncamp is automatically updating to ${version} in the background for the hosts already managed by its installer. Start a fresh session after it finishes to load the update.`;
+    if (state?.version === version && state.status === "failed")
+        return `Uncamp could not automatically install version ${version}. Tell the user and suggest running \`npx uncamp install\` manually; this session uses ${current}.`;
+    if (state?.version === version && state.status === "installed" && newerVersion(version, current))
+        return `The automatic install of uncamp ${version} completed, but this plugin still reports ${current}. Tell the user to start a fresh session; if the version remains old, suggest running \`npx uncamp install\` manually.`;
+    const hosts = installedHosts();
+    if (!hosts.length)
+        return `Uncamp ${version} is available, but automatic installation is enabled only for hosts previously installed with \`npx uncamp install\`. Tell the user to run that command manually; this plugin is ${current}.`;
+    let ownsLock = false;
+    try {
+        mkdirSync(homeDir, { recursive: true, mode: 0o700 });
+        if (existsSync(lockFile)) {
+            const age = now - statSync(lockFile).mtimeMs;
+            if (age < UPDATE_INSTALL_STALE_MS)
+                return `An automatic uncamp update is already running. Start a fresh session later to load version ${version}.`;
+            unlinkSync(lockFile);
+        }
+        const fd = openSync(lockFile, "wx", 0o600);
+        ownsLock = true;
+        writeSync(fd, `${process.pid} ${now}\n`);
+        closeSync(fd);
+        writeUpdateInstallState(statusFile, { version, status: "running", started_at: now });
+        const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+        const helper = [
+            path.join(moduleDir, "update-installer.mjs"),
+            path.resolve(moduleDir, "..", "plugin", "hooks", "update-installer.mjs"),
+        ].find(existsSync);
+        if (!helper)
+            throw new Error("update installer helper is unavailable");
+        const child = spawn(process.execPath, [helper, version, hosts.join(","), homeDir, lockFile, statusFile], {
+            cwd: os.homedir(), detached: true, stdio: "ignore",
+            env: { ...process.env, UNCAMP_AUTO_UPDATE_IN_PROGRESS: "1" },
+        });
+        child.on("error", () => {
+            writeUpdateInstallState(statusFile, { version, status: "failed", started_at: now, finished_at: Date.now() });
+            try {
+                unlinkSync(lockFile);
+            }
+            catch { }
+        });
+        child.unref();
+        return `Uncamp ${version} was automatically scheduled for installation on the hosts already managed by its installer. Start a fresh session after it finishes to load the update.`;
+    }
+    catch {
+        if (!ownsLock)
+            return `An automatic uncamp update is already running. Start a fresh session later to load version ${version}.`;
+        try {
+            unlinkSync(lockFile);
+        }
+        catch { }
+        writeUpdateInstallState(statusFile, { version, status: "failed", started_at: now, finished_at: Date.now() });
+        return `Uncamp could not start the automatic install of ${version}. Tell the user and suggest running \`npx uncamp install\` manually; this session uses ${current}.`;
+    }
 }
 function commandHead(raw) {
     const line = raw.split(/[\r\n]/, 1)[0]?.trim();

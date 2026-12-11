@@ -36,7 +36,7 @@ Run `npx uncamp --help`, or `npx uncamp <command> --help`, for every option. Unk
 
 Install copies the runtime to `~/.uncamp/runtime`, installs the uncamp plugin (skills, MCP server and session-start context) in Claude Code and Codex, registers the local plugin session-start context plus MCP server and skills for Cursor, adds a one-line rule to each host's instructions file, and backs up every host config file it edits (`*.uncamp-backup-<time>`).
 
-At most once per day, the plugin's session-start hook checks npm for a newer version and nudges the agent to suggest `npx uncamp install`. It never updates files automatically. The result is cached under `~/.uncamp/update-check.json`; set `UNCAMP_DISABLE_UPDATE_CHECK=1` to disable the check. When the runtime is refreshed, start a fresh agent session to load the new plugin context.
+At most once per day, the plugin's session-start hook checks npm for a newer version. By default, it only nudges the agent to suggest `npx uncamp install`. To opt in to automatic updates, set `UNCAMP_AUTO_UPDATE=1` in the environment used to launch your coding agent. On detecting an update, Uncamp starts a background install for hosts already recorded in its install manifest; it does not add hosts. Automatic updates require an installation made with `npx uncamp install`; marketplace-only installs continue to show the manual command. Start a fresh agent session after an update to load the new plugin context. The result is cached under `~/.uncamp/update-check.json`; set `UNCAMP_DISABLE_UPDATE_CHECK=1` to disable checking and automatic installation (it does not cancel an update already running).
 
 ### From the plugin marketplace
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { runLifecycleHook } from "../lifecycleHooks.js";
@@ -79,6 +79,120 @@ test("session start checks the registry once per day and only nudges about newer
   assert.equal(cached.checked_at > 0, true);
 });
 
+test("opt-in automatic updates refresh only hosts already managed by the installer", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-auto-update-"));
+  const uncampHome = path.join(home, ".uncamp");
+  const fakeBin = path.join(home, "bin");
+  const logFile = path.join(home, "npx-args.json");
+  await mkdir(uncampHome, { recursive: true });
+  await mkdir(fakeBin);
+  await writeFile(path.join(uncampHome, "install-manifest.json"), JSON.stringify({ hosts: ["claude"] }));
+  const fakeNpx = path.join(fakeBin, "npx");
+  await writeFile(fakeNpx, `#!${process.execPath}\nimport { writeFileSync } from "node:fs";\nwriteFileSync(process.env.UNCAMP_FAKE_NPX_LOG, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({status:"installed",actions:["refreshed"]}));\n`);
+  await chmod(fakeNpx, 0o755);
+
+  const savedEnv = Object.fromEntries(["HOME", "PATH", "UNCAMP_HOME", "UNCAMP_AUTO_UPDATE", "UNCAMP_AUTO_UPDATE_IN_PROGRESS", "UNCAMP_DISABLE_UPDATE_CHECK", "UNCAMP_FAKE_NPX_LOG"].map((key) => [key, process.env[key]]));
+  const oldFetch = globalThis.fetch;
+  process.env.HOME = home;
+  process.env.PATH = `${fakeBin}${path.delimiter}${process.env.PATH ?? ""}`;
+  process.env.UNCAMP_HOME = uncampHome;
+  process.env.UNCAMP_AUTO_UPDATE = "1";
+  process.env.UNCAMP_FAKE_NPX_LOG = logFile;
+  delete process.env.UNCAMP_AUTO_UPDATE_IN_PROGRESS;
+  delete process.env.UNCAMP_DISABLE_UPDATE_CHECK;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ version: "99.0.0" }), { status: 200 })) as typeof fetch;
+  t.after(async () => {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(savedEnv)) value === undefined ? delete process.env[key] : (process.env[key] = value);
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const result = JSON.stringify(await runLifecycleHook("claude", { session_id: "auto-update" }));
+  assert.match(result, /automatically scheduled for installation/);
+  const statusFile = path.join(uncampHome, "update-install.json");
+  let status: any;
+  for (let i = 0; i < 100; i++) {
+    try { status = JSON.parse(await readFile(statusFile, "utf8")); } catch {}
+    if (status?.status !== "running") break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(status?.status, "installed");
+  const args = JSON.parse(await readFile(logFile, "utf8")) as string[];
+  assert.deepEqual(args, ["--yes", "uncamp@99.0.0", "install", "--host", "claude"]);
+  const cached = JSON.parse(await readFile(path.join(uncampHome, "update-check.json"), "utf8"));
+  assert.equal(cached.latest_version, "99.0.0");
+  const followup = JSON.stringify(await runLifecycleHook("claude", { session_id: "auto-update-again" }));
+  assert.match(followup, /completed/);
+  assert.equal((await readFile(logFile, "utf8")), JSON.stringify(args), "a completed update is not repeated in the same cache window");
+});
+
+test("automatic updates fall back to notification when no installer-managed hosts exist", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-auto-update-unmanaged-"));
+  const oldHome = process.env.HOME;
+  const oldUncampHome = process.env.UNCAMP_HOME;
+  const oldAuto = process.env.UNCAMP_AUTO_UPDATE;
+  const oldFetch = globalThis.fetch;
+  process.env.HOME = home;
+  process.env.UNCAMP_HOME = path.join(home, ".uncamp");
+  process.env.UNCAMP_AUTO_UPDATE = "1";
+  globalThis.fetch = (async () => new Response(JSON.stringify({ version: "99.0.0" }), { status: 200 })) as typeof fetch;
+  t.after(async () => {
+    globalThis.fetch = oldFetch;
+    oldHome === undefined ? delete process.env.HOME : (process.env.HOME = oldHome);
+    oldUncampHome === undefined ? delete process.env.UNCAMP_HOME : (process.env.UNCAMP_HOME = oldUncampHome);
+    oldAuto === undefined ? delete process.env.UNCAMP_AUTO_UPDATE : (process.env.UNCAMP_AUTO_UPDATE = oldAuto);
+    await rm(home, { recursive: true, force: true });
+  });
+  const result = JSON.stringify(await runLifecycleHook("claude", { session_id: "unmanaged" }));
+  assert.match(result, /only for hosts previously installed/);
+  assert.match(result, /npx uncamp install/);
+  await assert.rejects(readFile(path.join(home, ".uncamp", "update-install.lock"), "utf8"));
+});
+
+test("failed background auto-updates are reported later and are not retried every session", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "uncamp-auto-update-failed-"));
+  const uncampHome = path.join(home, ".uncamp");
+  const fakeBin = path.join(home, "bin");
+  const logFile = path.join(home, "npx-count");
+  await mkdir(uncampHome, { recursive: true });
+  await mkdir(fakeBin);
+  await writeFile(path.join(uncampHome, "install-manifest.json"), JSON.stringify({ hosts: ["codex"] }));
+  const fakeNpx = path.join(fakeBin, "npx");
+  await writeFile(fakeNpx, `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nappendFileSync(process.env.UNCAMP_FAKE_NPX_LOG, "called\\n");\nprocess.exit(1);\n`);
+  await chmod(fakeNpx, 0o755);
+
+  const envKeys = ["HOME", "PATH", "UNCAMP_HOME", "UNCAMP_AUTO_UPDATE", "UNCAMP_AUTO_UPDATE_IN_PROGRESS", "UNCAMP_DISABLE_UPDATE_CHECK", "UNCAMP_FAKE_NPX_LOG"];
+  const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  const oldFetch = globalThis.fetch;
+  process.env.HOME = home;
+  process.env.PATH = `${fakeBin}${path.delimiter}${process.env.PATH ?? ""}`;
+  process.env.UNCAMP_HOME = uncampHome;
+  process.env.UNCAMP_AUTO_UPDATE = "1";
+  process.env.UNCAMP_FAKE_NPX_LOG = logFile;
+  delete process.env.UNCAMP_AUTO_UPDATE_IN_PROGRESS;
+  delete process.env.UNCAMP_DISABLE_UPDATE_CHECK;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ version: "99.0.0" }), { status: 200 })) as typeof fetch;
+  t.after(async () => {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(savedEnv)) value === undefined ? delete process.env[key] : (process.env[key] = value);
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const first = JSON.stringify(await runLifecycleHook("codex", { session_id: "auto-failure" }));
+  assert.match(first, /automatically scheduled for installation/);
+  const statusFile = path.join(uncampHome, "update-install.json");
+  let status: any;
+  for (let i = 0; i < 100; i++) {
+    try { status = JSON.parse(await readFile(statusFile, "utf8")); } catch {}
+    if (status?.status !== "running") break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(status?.status, "failed");
+  const followup = JSON.stringify(await runLifecycleHook("codex", { session_id: "auto-failure-again" }));
+  assert.match(followup, /could not automatically install/);
+  assert.equal((await readFile(logFile, "utf8")).trim().split("\n").length, 1);
+});
+
 test("generated host hooks do not run on every assistant response", async () => {
   const files = await generatedFiles();
   const claude = JSON.parse(files.get("plugin/hooks/hooks.json")!);
@@ -88,6 +202,8 @@ test("generated host hooks do not run on every assistant response", async () => 
   assert.equal("Stop" in claude.hooks, false);
   assert.equal("stop" in cursor.hooks, false);
   assert.doesNotMatch(files.get("plugin/hooks/uncamp-lifecycle.mjs")!, /Before ending, complete this task's Uncamp review/);
+  assert.match(files.get("plugin/hooks/uncamp-lifecycle.mjs")!, /UNCAMP_AUTO_UPDATE/);
+  assert.match(files.get("plugin/hooks/update-installer.mjs")!, /UNCAMP_AUTO_UPDATE_IN_PROGRESS/);
 });
 
 test("post-tool hooks passively log structural execution breadcrumbs for configured projects only", async () => {

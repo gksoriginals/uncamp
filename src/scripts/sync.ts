@@ -92,6 +92,8 @@ export async function generatedFiles(base = packageRoot()): Promise<Map<string, 
   files.set(p("mcp.json"), json(mcpServers(publishedMcp(version))));
   const lifecycle = await readFile(path.join(base, "dist/lifecycleHooks.js"), "utf8");
   files.set(p("hooks/uncamp-lifecycle.mjs"), lifecycle);
+  const updateInstaller = await readFile(path.join(base, "dist/updateInstaller.js"), "utf8");
+  files.set(p("hooks/update-installer.mjs"), updateInstaller);
   files.set(p("hooks/hooks.json"), json({
     hooks: {
       SessionStart: [{ hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/uncamp-lifecycle.mjs" portable session-start', timeout: 10 }] }],
