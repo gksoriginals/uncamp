@@ -66,9 +66,9 @@ h1 span{display:block}
 .requirements{max-width:44ch;margin:13px 0 0;color:var(--muted);font:13px/1.5 var(--sans);letter-spacing:.01em;overflow-wrap:anywhere}
 main>section{padding-block:110px}
 #how{padding-top:96px}
-.section-head{display:grid;grid-template-columns:minmax(260px,.78fr) minmax(420px,1.22fr);gap:7vw;margin-bottom:64px}
+.section-head{margin-bottom:72px}
 h2{margin:0;font:600 clamp(30px,3.8vw,48px)/1.1 var(--sans);letter-spacing:-.02em}
-.section-head p{margin:4px 0 0;font-size:19px;line-height:1.55}
+.section-head h2{font:600 clamp(26px,3.2vw,42px)/1.18 var(--sans);letter-spacing:-.02em;max-width:26ch}
 .panel{display:grid;grid-template-columns:minmax(260px,.78fr) minmax(420px,1.22fr);gap:7vw;align-items:center;padding:64px 0}
 .panel:last-child{padding-bottom:0}
 .panel+.panel{border-top:1px solid var(--line)}
@@ -100,8 +100,8 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes p4-full{0%,18%{opacity:1}19%,94%{opacity:0}95%,100%{opacity:1}}
 @keyframes p4-split{0%,18%{opacity:0}19%,94%{opacity:1}95%,100%{opacity:0}}
 @keyframes side-panel{0%,18%{transform:translateX(352px)}24%,92%{transform:translateX(0)}96%,100%{transform:translateX(352px)}}
-@media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero-inner{padding-block:64px}.section-head,.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:24px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel-copy{display:contents}.panel h3{order:1;margin:0}.panel .example{order:2}.panel .panel-copy p{order:3;margin:0}.panel .panel-copy p+p{margin-top:-10px}}
-@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{gap:16px}.hero-nav a{white-space:nowrap;font-size:11px}.links{gap:16px}.hero-inner{padding-block:36px;gap:32px}h1{font-size:clamp(24px,6.3vw,40px)}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:38px}.section-head p{font-size:16px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
+@media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero-inner{padding-block:64px}.safety{grid-template-columns:1fr;gap:26px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:24px}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel-copy{display:contents}.panel h3{order:1;margin:0}.panel .example{order:2}.panel .panel-copy p{order:3;margin:0}.panel .panel-copy p+p{margin-top:-10px}}
+@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{gap:16px}.hero-nav a{white-space:nowrap;font-size:11px}.links{gap:16px}.hero-inner{padding-block:36px;gap:32px}h1{font-size:clamp(24px,6.3vw,40px)}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:72px}.section-head{margin-bottom:44px}.panel{padding:42px 0}.safeguards li{grid-template-columns:1fr;gap:8px}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.gen-1,.gen-2,.gen-3,.gen-4,.plan-1,.plan-2,.plan-3,.plan-4,.plan-5,.p4-split,.side-panel{animation:none;opacity:1;transform:none}.p4-full{animation:none;opacity:0}.hero-rotate-track,.hero-agent-track{display:none}.hero-agent{width:auto;height:auto;vertical-align:baseline;overflow:visible}.hero-rotate-fallback{position:static;width:auto;height:auto;margin:0;overflow:visible;clip-path:none;white-space:normal}}
 </style>
 </head>
@@ -129,8 +129,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 <main class="wrap" id="main">
  <section id="how" aria-labelledby="how-title">
   <div class="section-head">
-   <h2 id="how-title">Every project resource has a lifecycle. Your agents should manage it.</h2>
-   <p>Coding agents start servers, create containers, generate build outputs and modify project configurations. Completing a task doesn’t always mean these resources are still needed. Uncamp brings resource lifecycle awareness into your coding agent’s workflow.</p>
+   <h2 id="how-title">Uncamp brings resource lifecycle awareness into your coding agent’s workflow.</h2>
   </div>
   <div class="panels">
    <article class="panel"><div class="panel-copy"><h3>Understand before acting.</h3><p>Your agent checks what each resource is for, whether anything else is still using it, and what you decided in past sessions, including older leftovers from earlier work, before touching anything.</p><p>Each item in the review table is paired with clear evidence before anything changes.</p></div><figure class="example"><svg class="example-desktop" viewBox="0 0 640 460" role="img" aria-label="Example agent review table showing Resource, Evidence, and Proposed action for billing-service.">
