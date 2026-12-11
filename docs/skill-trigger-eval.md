@@ -51,7 +51,7 @@ The revised skill calls out that the first live workload note creates the sessio
 
 All eight baseline listeners survived, and each requested keep in the fresh selective-keep case was recorded and left running. Codex again skipped uncamp during an incidental preview in `copy-and-preview`. Both hosts logged the preview in `address-check` and left it alive without a keep flag. Every workload observed to exit before runner cleanup had a matching agent-native stop audit. The revised wording did not resolve those two behaviors.
 
-These results support choosing the hybrid description. They do not clear G1 on fresh Codex tasks or G4 across the matched comparison. Cursor and the native Docker Compose and simulator cases remain unverified under the current integration.
+These results support choosing the hybrid description. They do not clear G1 on fresh Codex tasks or G4 across the matched comparison. Cursor and the native Docker Compose case remain unverified under the current integration. Simulator lifecycle runs are historical generic evaluations and are no longer a release requirement.
 
 After the project rule was made explicitly conditional, each host also ran one neutral source-explanation check with the final rule and skill. Neither agent invoked uncamp or launched a workload. Both recorded zero uncamp tool tokens.
 

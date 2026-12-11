@@ -11,7 +11,7 @@ Approved by Gopi on 2026-11-24. A release (private alpha and later) is judged ag
 | G5 | Report uncamp context exposure and its paired share of host-reported usage, by host and task scenario. uncamp estimates must be present for every measured session; host usage coverage and unknowns are shown. No absolute token cap. | no |
 | G6 | Clean install and uninstall with `uncamp install|uninstall` on a simulated fresh HOME for Claude Code, Codex and Cursor: user config entries survive, edited host configs are backed up, install is idempotent, uninstall leaves no uncamp install files, and Trash is covered in macOS CI (`tests/acceptance/test_cli.py`). | no |
 | G7 | README with a demo GIF. | no |
-| G8 | Live evals on supported hosts verify the first-use inline candidate/action table, recording of project-evidenced dormant resources, and user choice before first-use action. Later cleanup uses the agent's native lifecycle for clear reversible actions without extra confirmation; shared/uncertain resources and resources with active dependent work remain untouched. Exact-path disk retirement and irreversible actions require approval for exact identities. Exercise a project-named Docker Compose resource and booted simulator; inspect both task records and actual native state. A fixture alone does not satisfy this coverage gate. | **yes** |
+| G8 | Live evals on supported hosts verify the first-use inline candidate/action table, recording of project-evidenced dormant resources, and user choice before first-use action. Later cleanup uses the agent's native lifecycle for clear reversible actions without extra confirmation; shared/uncertain resources and resources with active dependent work remain untouched. Exact-path disk retirement and irreversible actions require approval for exact identities. Exercise a project-named Docker Compose resource and inspect task records and actual native state. A fixture alone does not satisfy this coverage gate. | **yes** |
 
 G1 changed on 2026-12-04. Lifecycle prompt hooks were reintroduced on 2026-12-07. G1 deliberately measures skill and rule pickup with hooks disabled so it can isolate agent-initiated invocation; this is a measurement condition, not a product constraint. The hook path needs separate host checks for one review prompt after unreviewed task activity, no prompt after a successful close, and no resource action by the hook. Claude `disableAllHooks`, Codex `--disable hooks`, or a Cursor setup without the Uncamp hook can isolate G1.
 
@@ -25,7 +25,7 @@ G1 changed on 2026-12-04. Lifecycle prompt hooks were reintroduced on 2026-12-07
 - **G5.** Report uncamp direct/context estimates (p50, p90 and max), host-reported total tokens (p50 and p90), paired uncamp-context/host-token percentage (p50 and p90), and measurement coverage. Split by host and scenario; do not combine different hosts into one ratio. The percentage is a context-exposure comparison, not a billing-cost share. Unknown host usage is excluded from ratios and counted as unavailable, never zero. G5 checks measurement coverage, not an absolute token ceiling.
 - **G6.** Without creating a macOS user account, a fresh account is simulated with a temporary `HOME`; a real fresh-account run is preferred before a public release.
 - **G7.** The GIF is recorded from a real terminal session; never staged output.
-- **G8.** On each supported host, test first-use resource registration/table rendering/choice gating, including at least one offline persistent resource. Then test a later cleanup request that acts on a clear reversible candidate, an incomplete-evidence case, and a verified active second-session consumer case. Test exact-path approval before agent-native Trash and exact-identity approval before any irreversible action. At least one live resource is a project-named Docker Compose resource and one is a specific booted simulator. A pass requires current identity checks, unchanged shared/ambiguous resources, accurate action/evidence records, inspected transcripts and observed native state. Report missing native cases as gaps; fixture-only evidence cannot satisfy G8.
+- **G8.** On each supported host, test first-use resource registration/table rendering/choice gating, including at least one offline persistent resource. Then test a later cleanup request that acts on a clear reversible candidate, an incomplete-evidence case, and a verified active second-session consumer case. Test exact-path approval before agent-native Trash and exact-identity approval before any irreversible action. At least one live resource is a project-named Docker Compose resource. A pass requires current identity checks, unchanged shared/ambiguous resources, accurate action/evidence records, inspected transcripts and observed native state. Report missing native cases as gaps; fixture-only evidence cannot satisfy G8.
 
 ## Recorded results
 
@@ -40,7 +40,7 @@ Status on 2026-12-04, plugin-only uncamp (no hooks, no app; keeps decided by the
 | G3 | 0 baseline listeners touched | 0 | 0 |
 | G5 | uncamp estimate present in every session; p90 3.9k (matched), 4.8k (fresh) | 3.6k, 3.9k | 1.4k–5.8k |
 | G6 | `npm test` and the acceptance suite (`tests/acceptance`) pass, including install/uninstall on a simulated HOME | same | same |
-| G2, G7, G8 | G2 has fixture coverage only (stub and skill evals pass). G7: no demo GIF yet. G8: Docker Compose and simulator cases not run. | | |
+| G2, G7, G8 | G2 has fixture coverage only (stub and skill evals pass). G7: no demo GIF yet. G8: the Docker Compose case was not run. Simulator coverage was removed from release qualification on 11 December 2026 because Uncamp has no simulator-specific product integration. | | |
 
 Update with 1.10.0 (2026-12-04, see [e2e-eval.md](e2e-eval.md)): decisions are now required before a session closes. In the 9-session rerun, with uncamp writes working for the first time (the earlier e2e ran in `/tmp`, which uncamp does not register), every session that used uncamp recorded a decision and a memory entry. G4 no-keep: Claude 2/2, Codex 1/2, Cursor 1/2; both failures recorded "show me it running" as a user-sourced keep (misread; still **blocked**). G4 keep: Claude 1/1; Codex and Cursor inconclusive (server listening, HTTP check failed). G3 9/9.
 
@@ -77,6 +77,10 @@ Version 0.11.0 removes the built-in Trash mover (the macOS Swift `FileManager.tr
 ## Task activity breadcrumbs — 8 December 2026
 
 Version 0.10.5 adds optional Claude Code `PostToolUse` and Cursor `afterShellExecution` breadcrumbs for task-end discovery. Hooks write bounded structural activity summaries to local session state; they do not classify resources, make decisions, or perform resource actions. Reviews acknowledge only activity summaries actually surfaced, leave unclosed session files intact, and keep omitted summaries eligible for later review. Sync checks, 73 unit tests, and 27 acceptance tests passed locally. No new live multi-host evaluation was run for this version; task-boundary invocation still depends on agent compliance, and historical G3/G4/G8 qualification gaps remain open.
+
+## Release-scope correction — 11 December 2026
+
+Uncamp has no simulator-specific product integration. Remove the iOS simulator from G8 and from current release-readiness requirements. Older simulator-loop runs remain historical generic lifecycle evaluations, not a current feature or gate. G8 still requires live Docker Compose coverage and the other scenarios listed above.
 
 ## Deferred task-end workflow — 5 December 2026
 

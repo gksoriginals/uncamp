@@ -64,7 +64,7 @@ The user explicitly waived backward compatibility on 5 December 2026. Old tools,
 
 Preserve safety, keep semantics, install ownership and concurrent-write contracts while replacing tests tied to obsolete serialization and APIs. Check unit/integration tests, black-box stdio and installation acceptance, generated surfaces and package contents. Live coding-agent tests must inspect calls and actual resource state; unit checks and fixture replays do not establish live reliability.
 
-Measure unprompted invocation, handled leftovers, wrong actions, missed/assumed keeps and context exposure per host. Token cost is measured, never capped. [Release gates](release-gates.md) remain authoritative for broader release qualification; a local smoke is not a release-wide pass. Docker Compose, simulator and multi-host repeated checks remain necessary wherever those gates require them. Local dogfood precedes a wider release.
+Measure unprompted invocation, handled leftovers, wrong actions, missed/assumed keeps and context exposure per host. Token cost is measured, never capped. [Release gates](release-gates.md) remain authoritative for broader release qualification; a local smoke is not a release-wide pass. Docker Compose and multi-host repeated checks remain necessary wherever those gates require them. Uncamp has no simulator-specific product integration. Local dogfood precedes a wider release.
 
 ## Harness-native presentation
 
