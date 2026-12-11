@@ -1,14 +1,18 @@
 # uncamp
 
-Helps coding agents take the right action on project resources once they are no longer needed, keeping your system tidy and in good shape.
+**Resource lifecycle management for coding agents.**
 
 [![npm](https://img.shields.io/npm/v/uncamp.svg)](https://www.npmjs.com/package/uncamp)
 [![CI](https://github.com/gksoriginals/uncamp/actions/workflows/evals.yml/badge.svg)](https://github.com/gksoriginals/uncamp/actions/workflows/evals.yml)
 [![License: MIT](https://img.shields.io/github/license/gksoriginals/uncamp.svg)](LICENSE)
 
-<!-- demo: add a short GIF of an agent starting a preview, then stopping it when the task ends -->
+Coding agents create and modify resources while completing tasks. Some resources should persist, some should stop, and others should be restored or removed.
 
-A plugin for [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) and [Cursor](https://cursor.com). Session-start context supplies the host conversation ID; the agent judges when the user's objective is complete and runs the review once before its final answer.
+uncamp helps agents make these decisions using project context, active dependencies, user preferences and persistent memory, including older leftovers from previous sessions, other agents or manual work.
+
+Rather than blindly cleaning up after every session, uncamp gives coding agents a context-aware workflow for managing resources when they have served their purpose.
+
+A lightweight, open-source plugin for [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) and [Cursor](https://cursor.com). No background daemon. No separate application. No blanket cleanup rules. Session-start context supplies the host conversation ID; the agent judges when the user's objective is complete and runs the review once before its final answer.
 
 [Install](#install) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Memory](#memory) · [Safety](#safety) · [Opt out](#opt-out-of-a-host) · [Uninstall](#uninstall) · [Development](#development)
 
@@ -59,7 +63,7 @@ codex plugin marketplace add gksoriginals/uncamp && codex plugin add uncamp@unca
 
 ## How uncamp is different
 
-- **More than a cleanup script.** uncamp doesn’t blindly wipe caches or kill processes on a timer. When a resource is out of use, the agent picks the action your project actually calls for (stopping a finished server, moving an approved build directory to Trash, restoring a config change, or leaving a shared database alone) so your machine stays tidy without breaking active work.
+- **Resource lifecycle management, not a cleanup script.** uncamp doesn’t blindly wipe caches or kill processes on a timer. When a resource has served its purpose, the agent picks the action your project actually calls for (keeping a shared database running, stopping a finished server, restoring a temporary config change, or moving an approved build directory to Trash) so your project stays in the state you want without breaking active work.
 - **Agent judgment over hardcoded rules.** The agent uses project configuration, live consumers, task context and plain Markdown guidance to choose a resource's lifecycle. It uses conversation context to identify task completion; Uncamp has no per-response Stop hook that repeats a review prompt or acts on resources.
 
 ## How it works
@@ -95,7 +99,7 @@ This is a breaking memory/API redesign. Old event files are left untouched and r
 - uncamp works inside configured projects. It is not a system cleaner and does not scan the whole machine.
 - A keep needs your words: either you asked for it, or they are recorded as the source of a memory entry.
 - Before stopping a project process, the agent verifies its identity; Uncamp records the chosen action and verification.
-- Removing anything on disk needs your explicit yes for that exact path. The agent moves approved paths to a recoverable Trash after protected-path and fingerprint checks.
+- Removing anything on disk needs your explicit yes for that exact path. The agent moves approved paths to a recoverable Trash after protected-path and fingerprint checks. Irreversible native removals (such as container volumes or images) require explicit approval naming the exact resource identity.
 
 ## Opt out of a host
 
