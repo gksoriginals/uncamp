@@ -414,7 +414,7 @@ class MCPServerTests(unittest.TestCase):
         self.assertIn("authorizes no cleanup", status["coverage"])
         self.assertFalse(sessions.exists())
         setup = self.ok("enable_project_tracking", agent="claude")
-        for phrase in ("native harness memories", "first use", "persistent resources", "active or dormant", "best-supported action", "specific proposal for every row", "Never write 'Your choice'", "accept, correct or explicitly say to leave", "Wait for the user's response", "fresh agent session", "🏕️"):
+        for phrase in ("native harness memories", "first use", "persistent resources", "active or dormant", "best-supported action", "specific proposal for every row", "independent record-worthiness", "Ordinary branch refs need individual records only when", "summarize routine/homogeneous candidates", "Never write 'Your choice'", "accept, correct or explicitly say to leave", "Wait for the user's response", "fresh agent session", "🏕️"):
             self.assertIn(phrase, setup["next"])
         self.assertFalse(sessions.exists())
         instruction = self.client.initialized.get("instructions", "")
