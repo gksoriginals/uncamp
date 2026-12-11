@@ -58,7 +58,6 @@ h1 span{display:block}
 @keyframes hero-agent{0%{opacity:0;transform:translateY(6px)}5%,28%{opacity:1;transform:translateY(0)}33%,100%{opacity:0;transform:translateY(-6px)}}
 .hero-install{margin-top:32px}
 .bottom-cta{margin-top:32px;display:flex;flex-wrap:wrap;align-items:center;gap:18px 24px}
-.proof-link{display:inline-flex;align-items:center;margin-top:10px;font-size:14px;color:var(--accent)}
 .command{display:flex;align-items:center;width:fit-content;max-width:100%;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink)}
 .command code{min-width:0;padding:14px 20px 14px 0;white-space:nowrap;overflow-x:auto;background:transparent;color:var(--accent);font:15px/1.4 var(--mono)}
 .prompt{color:var(--accent);margin-right:12px;user-select:none}
@@ -329,7 +328,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
   <ul class="safeguards">
    <li><strong>Judgment over rigid rules.</strong><p>Decisions are based on your project’s actual context, not arbitrary timers, hardcoded port lists or blanket cleanup scripts. All notes stay local in <code>.uncamp/memory/</code>.</p></li>
    <li><strong>Respect active work.</strong><p>Shared, protected and uncertain resources stay untouched. Your agent checks whether anything else is using a resource and never assumes something should stay without your say-so.</p></li>
-   <li><strong>Explicit approval for removal.</strong><p>Files move to your OS Trash (never <code>rm -rf</code>) only after you approve the exact path and uncamp checks that the file hasn’t changed and isn’t protected. Actions that can’t be undone, like removing a container volume, require you to approve the exact target. <a class="proof-link" href="https://github.com/gksoriginals/uncamp/blob/main/src/trash.ts">Inspect the safety checks and tests on GitHub ↗</a></p></li>
+   <li><strong>Explicit approval for removal.</strong><p>Files move to your OS Trash (never <code>rm -rf</code>) only after you approve the exact path and uncamp checks that the file hasn’t changed and isn’t protected. Actions that can’t be undone, like removing a container volume, require you to approve the exact target.</p></li>
   </ul>
  </section>
 </main>
