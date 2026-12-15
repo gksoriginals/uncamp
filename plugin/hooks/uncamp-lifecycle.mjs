@@ -309,7 +309,7 @@ export async function runSessionStartHook(host, input) {
     const notice = await updateNotice();
     if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId))
         return notice ? contextOutput(host, notice) : {};
-    const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work. You may note long-running or external resources with record_resource_identity during work; always reconcile and record project resources at task end (one call per independently addressable resource).${notice ? `\n\n${notice}` : ""}`;
+    const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work.${notice ? `\n\n${notice}` : ""}`;
     return contextOutput(host, text);
 }
 function contextOutput(host, text) {
