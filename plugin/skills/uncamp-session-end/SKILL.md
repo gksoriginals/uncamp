@@ -15,7 +15,7 @@ A merged request can lead to a billable preview. Follow that lead to the preview
 
 For project installation or review/cleanup, check for `.uncamp/` before setup. If absent, start a short 🏕️ update and use the first-use procedure below.
 
-- Call `review_recorded_resources`. Follow `previous_sessions.next_cursor` through `has_more: false`, including historical pending questions. Records, reassessment flags, old PIDs and `last_reviewed_at` are leads only. Honor unsuperseded explicit keeps. Recheck identity and consumers. Prior approvals never transfer.
+- Call `review_recorded_resources` with `compact_history: true` and `history_limit: 100` on each page when supported. This folds identical linked observations. Omit compact mode for a full audit. Follow `previous_sessions.next_cursor` through `has_more: false`, including historical pending questions. Records, reassessment flags, old PIDs and `last_reviewed_at` are leads only. Honor unsuperseded explicit keeps. Recheck identity and consumers. Prior approvals never transfer.
 - Reconcile task commands, `task_activity` and related outputs with project configuration, docs, relevant native harness memories and scoped native inventories. Include manual work, other agents and persistent resources currently stopped or disconnected. Follow [discovery examples](discovery.md). No whole-machine scans or direct reads of .uncamp files.
 - Call `list_resource_guidance` once and `read_resource_guidance` for relevant notes. Check conditions against fresh evidence.
 
@@ -23,7 +23,9 @@ For project installation or review/cleanup, check for `.uncamp/` before setup. I
 
 Research ownership, purpose, lifecycle, consumers, dependencies, pending work and data or recreation risk. Record a candidate only when its identity matters to a task-specific lifecycle decision, verification, approval or reusable guidance. Summarize routine groups and exclusions with reasons. Report unknown identities as gaps. Record material uncertain cases with known identities as unresolved.
 
-Use `record_resource_identity` once per independent resource, never bundled. You may do this during work for long-running or external resources. Skip cleanly exited jobs without leftovers unless verification is uncertain or guidance useful. Use the owning `project_path` for enclosing projects. Reuse the returned session ID. For historical candidates link the fresh record with `link_historical_reassessment`, preserving old receipts.
+Use `record_resource_identity` once per independent resource, never bundled. You may do this during work for long-running or external resources. Skip cleanly exited jobs without leftovers unless verification is uncertain or guidance useful. Use the owning `project_path` for enclosing projects. Reuse the returned session ID. For historical candidates link the fresh record with `link_historical_reassessment` unless already linked by the observation below. Preserve old receipts.
+
+**Verified and unchanged.** For a new record that you verified should be left in place, pass `observation` to `record_resource_identity` when supported. Include `basis`, `verification_method`, `evidence`, applicable `memory_name` or one-off reason, and both `historical_session_id` and `historical_resource_id` when reassessing. Confirm the returned leave decision and handled result, then proceed to guidance. Use the separate steps below for actions, explicit keeps, uncertainty, pending decisions and already noted identities.
 
 **First use:** recommend the best-supported action with concise evidence in an inline Markdown table with one row per independent candidate. Never use “Your choice” or leave an action unspecified. The user can accept, correct or explicitly say to leave an item as it is. Wait for the user's response before acting on first-use proposals. Assessment alone ends at proposals.
 
@@ -42,6 +44,6 @@ Keep outcomes in task state. Follow memory-writer after verification. Use `save_
 
 If only a user decision is missing, call `record_pending_question` with the exact resource, question, recommendation and reason. Subagents use the parent's `session_id`. Surface the question at the next natural pause. Waiting permits closure without implying handling, approval or a keep. Reassess when encountered again.
 
-Call `finish_project_review` even for zero records. Include `review.summary` with scope and evidence beyond records, `gaps` for unchecked sources or attribution, and `candidates_reconciled: true` only after accounting for every material candidate or explicitly reporting the gap.
+Before closing, compare the original task outputs and scoped inventory against handled, excluded and missing effects. A successful tool call cannot detect an omitted resource. Call `finish_project_review` even for zero records. Include `review.summary` with scope and evidence beyond records, `gaps` for unchecked sources or attribution, and `candidates_reconciled: true` only after accounting for every material candidate or explicitly reporting the gap.
 
 Only `status: closed` confirms closure. Use `next_session_id` for later work. On refusal, interruption or unavailable MCP, report pending work and why. Never substitute another store or open an empty successor to bypass failure. Report gaps even after closure. Avoid promises of automatic cleanup or claims of exhaustive coverage. Follow [presentation guidance](../uncamp/presentation.md).

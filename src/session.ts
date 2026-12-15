@@ -96,7 +96,7 @@ export async function activeSession(root: string, seed: string): Promise<string>
   }
 }
 /** Read-only historical summaries. The cursor binds to the complete current snapshot. */
-export async function previousSessions(root: string, currentId: string, cursor?: string, limit = 20) {
+export async function previousSessions(root: string, currentId: string, cursor?: string, limit = 20, compact = false) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new SchemaError("history_limit must be 1..100");
   const dir = await statePath(root, "sessions");
   let entries: Dirent[];
@@ -150,17 +150,41 @@ export async function previousSessions(root: string, currentId: string, cursor?:
     if (!saved.resources.length) records.push(base);
     for (const r of saved.resources) records.push({ ...base, resource: r, reassessed: reassessed.has(`${id}/${r.id}`) });
   }
-  const snapshot = createHash("sha256").update(JSON.stringify([root, currentId, records])).digest("hex");
+  // Fold only explicitly linked, identical settled observations. Never infer identity
+  // from a reused location. The full snapshot still binds cursors and totals.
+  const folded = new Set<Entry>();
+  if (compact) {
+    const candidates = new Map<string, Entry>();
+    const referenced = new Set(records.flatMap(row =>
+      (row.resource?.related_resource_ids ?? []).map(id => `${row.session_id}/${id}`)));
+    for (const row of records) {
+      const r = row.resource;
+      if (row.ended_at && row.review?.gaps?.length === 0 && r?.decision?.disposition === "leave"
+          && r.result?.status === "handled" && !r.pending_question && !r.related_resource_ids?.length
+          && !referenced.has(`${row.session_id}/${r.id}`))
+        candidates.set(`${row.session_id}/${r.id}`, row);
+    }
+    const content = ({ resource: r, review }: Entry) =>
+      JSON.stringify([review, r?.name, r?.location, r?.decision, { ...r?.result, at: undefined }]);
+    for (const row of candidates.values()) {
+      for (const link of row.resource?.reassesses ?? []) {
+        const prior = candidates.get(`${link.session_id}/${link.resource_id}`);
+        if (prior && prior.ended_at! < row.ended_at! && content(prior) === content(row)) folded.add(prior);
+      }
+    }
+  }
+  const visible = compact ? records.filter(row => !folded.has(row)) : records;
+  const snapshot = createHash("sha256").update(JSON.stringify([root, currentId, records, compact])).digest("hex");
   let offset = 0;
   if (cursor) {
     try {
       const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString());
       if (parsed.snapshot !== snapshot) throw new Error();
       offset = parsed.offset;
-      if (!Number.isSafeInteger(offset) || offset < 0 || offset >= records.length) throw new Error();
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset >= visible.length) throw new Error();
     } catch { throw new SchemaError("history changed or invalid cursor; restart discovery"); }
   }
-  const page = records.slice(offset, offset + limit);
+  const page = visible.slice(offset, offset + limit);
   const sessions: { discovery?: Discovery; review?: Review; session_id: string; ended_at?: string; resources: (ReturnType<typeof historicalSummary> & { reassessed?: boolean })[] }[] = [];
   const unsupported_files: string[] = [];
   for (const row of page) {
@@ -169,7 +193,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
     if (!saved) { saved = { session_id: row.session_id, discovery: row.discovery, ...(row.review ? { review: row.review } : {}), ...(row.ended_at ? { ended_at: row.ended_at } : {}), resources: [] }; sessions.push(saved); }
     if (row.resource) saved.resources.push({ ...historicalSummary(row.resource), reassessed: row.reassessed === true });
   }
-  const has_more = offset + page.length < records.length;
+  const has_more = offset + page.length < visible.length;
   const waitingQuestions = page.flatMap(r => r.resource?.pending_question && !r.reassessed ? [{
     historical: true as const, session_id: r.session_id, resource_id: r.resource.id,
     name: r.resource.name, location: r.resource.location, ...r.resource.pending_question,
@@ -184,7 +208,7 @@ export async function previousSessions(root: string, currentId: string, cursor?:
     const status = row.resource.result?.status;
     totals.results[status ?? "missing"]++;
   }
-  return { sessions, unsupported_files, has_more, totals, pending_questions: waitingQuestions, last_reviewed_at: latestIso, acknowledged_activity: acknowledged,
+  return { sessions, unsupported_files, has_more, totals, ...(compact ? { folded_observations: folded.size } : {}), pending_questions: waitingQuestions, last_reviewed_at: latestIso, acknowledged_activity: acknowledged,
     ...(has_more ? { next_cursor: Buffer.from(JSON.stringify({ snapshot, offset: offset + page.length })).toString("base64url") } : {}) };
 }
 function historicalSummary(r: Resource) {
@@ -219,18 +243,29 @@ function resource(session: Session, id: string) {
   if (session.ended_at) throw new SchemaError("task is closed; use the returned next_session_id for new work");
   return row;
 }
+type Observation = {
+  basis: string;
+  evidence: string;
+  verification_method: string;
+  memory_name?: string;
+  no_guidance_reason?: string;
+  historical_session_id?: string;
+  historical_resource_id?: string;
+};
+
 export async function noteResource(
   root: string,
   id: string,
-  a: { name: string; location: string; related_resource_ids?: string[] },
+  a: { name: string; location: string; related_resource_ids?: string[]; observation?: Observation },
 ) {
   if (!a.name.trim()) throw new SchemaError("name is required");
   if (!a.location.trim()) throw new SchemaError("location is required: give the exact native identity of the resource");
   for (;;) {
-    id = await activeSession(root, id);
-    const row = await update(root, id, (session) => {
+    if (!a.observation) id = await activeSession(root, id);
+    const row = await update(root, id, async (session) => {
       // Another request may close the task after resolution but before this lock.
       // Nothing has been registered or acted on yet: advance without rewriting history.
+      if (session.ended_at && a.observation) throw new SchemaError("task is closed; verify again in the current task");
       if (session.ended_at) return undefined;
       const existing = session.resources.find((r) => r.location === a.location);
       const relatedIds = [...new Set(a.related_resource_ids ?? [])];
@@ -238,6 +273,7 @@ export async function noteResource(
       if (relatedIds.length && relatedIds.some((relatedId) => !session.resources.some((resource) => resource.id === relatedId)))
         throw new SchemaError("every related_resource_id must identify a resource already noted in this task");
       if (existing) {
+        if (a.observation) throw new SchemaError("resource already noted; use its existing decision and verification workflow");
         if (relatedIds.length) existing.related_resource_ids = [...new Set([...(existing.related_resource_ids ?? []), ...relatedIds])];
         return existing;
       }
@@ -247,6 +283,19 @@ export async function noteResource(
         location: a.location,
         ...(relatedIds.length ? { related_resource_ids: relatedIds } : {}),
       };
+      const obs = a.observation;
+      if (obs) {
+        const { historical_session_id: prior, historical_resource_id: ref } = obs;
+        if (prior !== undefined || ref !== undefined) {
+          if (!prior || !ref) throw new SchemaError("historical reassessment requires both IDs");
+          next.reassesses = [await historicalLink(root, id, prior, ref)];
+        }
+        await applyDecision(root, session, next, {
+          disposition: "leave", action: "Leave in place", basis: obs.basis,
+          memory_name: obs.memory_name, no_guidance_reason: obs.no_guidance_reason,
+        });
+        await applyCompletion(next, "handled", obs.evidence, obs.verification_method);
+      }
       session.resources.push(next);
       return next;
     });
@@ -255,18 +304,22 @@ export async function noteResource(
 }
 /** Link a current-task resource to the immutable historical record it reassesses. */
 export async function linkHistoricalReassessment(root: string, id: string, resourceId: string, historicalId: string, historicalResourceId: string) {
-  sessionId(historicalId);
-  if (historicalId === id) throw new SchemaError("a reassessment must refer to an earlier task");
-  const saved = await getSession(root, historicalId);
-  if (!saved.resources.some(r => r.id === historicalResourceId)) throw new SchemaError("historical resource not found");
+  const link = await historicalLink(root, id, historicalId, historicalResourceId);
   return update(root, id, (session) => {
     const row = resource(session, resourceId);
-    const link = { session_id: historicalId, resource_id: historicalResourceId };
     row.reassesses ??= [];
     if (!row.reassesses.some(r => r.session_id === historicalId && r.resource_id === historicalResourceId)) row.reassesses.push(link);
     return row;
   });
 }
+async function historicalLink(root: string, id: string, historicalId: string, historicalResourceId: string) {
+  sessionId(historicalId);
+  if (historicalId === id) throw new SchemaError("a reassessment must refer to an earlier task");
+  const saved = await getSession(root, historicalId);
+  if (!saved.resources.some(r => r.id === historicalResourceId)) throw new SchemaError("historical resource not found");
+  return { session_id: historicalId, resource_id: historicalResourceId };
+}
+
 export async function recordDecision(
   root: string,
   id: string,
@@ -274,6 +327,10 @@ export async function recordDecision(
   decision: DecisionInput,
   memoryName?: string,
 ) {
+  return update(root, id, session => applyDecision(root, session, resource(session, resourceId), decision, memoryName));
+}
+
+async function applyDecision(root: string, session: Session, row: Resource, decision: DecisionInput, memoryName?: string) {
   const disposition = decision.disposition ?? (decision.action.trim().toLowerCase() === "keep" ? "keep" : "act");
   if (!decision.basis.trim()) throw new SchemaError("explain the decision basis");
   if (!decision.action.trim()) throw new SchemaError("name the chosen native lifecycle action");
@@ -298,47 +355,44 @@ export async function recordDecision(
     if (disposition === "keep" && !note.markdown.includes(decision.user_confirmation!))
       throw new SchemaError("the quoted user confirmation is not in this memory note; read it and reconcile");
   }
-  return update(root, id, async (session) => {
-    const row = resource(session, resourceId);
-    if (decision.disk_retirement) {
-      if (disposition !== "act" || !decision.approved_path?.trim() || !path.isAbsolute(decision.approved_path) || !decision.expected_fingerprint || !decision.user_approval?.trim())
-        throw new SchemaError("disk retirement needs an approval marker, the exact absolute path, and its measured fingerprint");
-      if (path.resolve(decision.approved_path) !== path.resolve(row.location))
-        throw new SchemaError("approved disk path does not match this resource's exact identity");
-      const currentFingerprint = await fingerprint(row.location);
-      if (currentFingerprint === "missing" || currentFingerprint !== decision.expected_fingerprint)
-        throw new SchemaError("disk fingerprint changed; inspect the exact path again before deciding");
-    }
-    if (decision.irreversible && decision.approved_identity !== row.location)
-      throw new SchemaError("irreversible-action approval must bind to this resource's exact identity");
-    if (name && !(session.memory_access ?? []).some((m) => m.name === name && m.hash === note!.hash))
-      throw new SchemaError(`read ${name} in this task (read_resource_guidance) and verify its conditions still apply before citing it`);
-    const next: Decision = {
-      action: redactText(decision.action.trim()),
-      disposition,
-      basis: redactText(decision.basis),
-      ...(decision.user_confirmation ? { user_confirmation: redactText(decision.user_confirmation) } : {}),
-      ...(decision.disk_retirement ? {
-        disk_retirement: true as const,
-        approved_path: decision.approved_path,
-        expected_fingerprint: decision.expected_fingerprint,
-        user_approval: redactText(decision.user_approval!),
-      } : {}),
-      ...(decision.irreversible ? {
-        irreversible: true as const,
-        approved_identity: decision.approved_identity,
-        user_approval: redactText(decision.user_approval!),
-      } : {}),
-      ...(name ? { memory_name: name, memory_hash: note!.hash } : {}),
-      ...(decision.no_guidance_reason?.trim() ? { no_guidance_reason: redactText(decision.no_guidance_reason.trim()) } : {}),
-    };
-    // Linking guidance after acting must not discard the verified result of the same decision.
-    const same = (d?: Decision) => d && JSON.stringify([d.action, d.disposition, d.basis, d.user_confirmation, d.disk_retirement, d.approved_path, d.expected_fingerprint, d.irreversible, d.approved_identity, d.user_approval]);
-    if (same(row.decision) !== same(next)) delete row.result;
-    row.decision = next;
-    delete row.pending_question;
-    return row;
-  });
+  if (decision.disk_retirement) {
+    if (disposition !== "act" || !decision.approved_path?.trim() || !path.isAbsolute(decision.approved_path) || !decision.expected_fingerprint || !decision.user_approval?.trim())
+      throw new SchemaError("disk retirement needs an approval marker, the exact absolute path, and its measured fingerprint");
+    if (path.resolve(decision.approved_path) !== path.resolve(row.location))
+      throw new SchemaError("approved disk path does not match this resource's exact identity");
+    const currentFingerprint = await fingerprint(row.location);
+    if (currentFingerprint === "missing" || currentFingerprint !== decision.expected_fingerprint)
+      throw new SchemaError("disk fingerprint changed; inspect the exact path again before deciding");
+  }
+  if (decision.irreversible && decision.approved_identity !== row.location)
+    throw new SchemaError("irreversible-action approval must bind to this resource's exact identity");
+  if (name && !(session.memory_access ?? []).some((m) => m.name === name && m.hash === note!.hash))
+    throw new SchemaError(`read ${name} in this task (read_resource_guidance) and verify its conditions still apply before citing it`);
+  const next: Decision = {
+    action: redactText(decision.action.trim()),
+    disposition,
+    basis: redactText(decision.basis),
+    ...(decision.user_confirmation ? { user_confirmation: redactText(decision.user_confirmation) } : {}),
+    ...(decision.disk_retirement ? {
+      disk_retirement: true as const,
+      approved_path: decision.approved_path,
+      expected_fingerprint: decision.expected_fingerprint,
+      user_approval: redactText(decision.user_approval!),
+    } : {}),
+    ...(decision.irreversible ? {
+      irreversible: true as const,
+      approved_identity: decision.approved_identity,
+      user_approval: redactText(decision.user_approval!),
+    } : {}),
+    ...(name ? { memory_name: name, memory_hash: note!.hash } : {}),
+    ...(decision.no_guidance_reason?.trim() ? { no_guidance_reason: redactText(decision.no_guidance_reason.trim()) } : {}),
+  };
+  // Linking guidance after acting must not discard the verified result of the same decision.
+  const same = (d?: Decision) => d && JSON.stringify([d.action, d.disposition, d.basis, d.user_confirmation, d.disk_retirement, d.approved_path, d.expected_fingerprint, d.irreversible, d.approved_identity, d.user_approval]);
+  if (same(row.decision) !== same(next)) delete row.result;
+  row.decision = next;
+  delete row.pending_question;
+  return row;
 }
 /** Link reusable guidance to an already decided resource without changing its decision or verified result. */
 export async function linkMemory(root: string, id: string, resourceId: string, link: { memory_name?: string; no_guidance_reason?: string }) {
@@ -372,25 +426,26 @@ export async function reportCompletion(
   verificationMethod = "Agent-reported native state verification",
   retiredTo?: string,
 ) {
+  return update(root, id, session => applyCompletion(resource(session, resourceId), status, evidence, verificationMethod, retiredTo));
+}
+
+async function applyCompletion(row: Resource, status: "handled" | "unresolved", evidence: string, verificationMethod: string, retiredTo?: string) {
   if (!verificationMethod.trim()) throw new SchemaError("report how the current state was verified");
   if (!evidence.trim()) throw new SchemaError("report current verification evidence");
-  return update(root, id, async (session) => {
-    const row = resource(session, resourceId);
-    if (status === "handled" && !row.decision) throw new SchemaError("record the decision first");
-    let destination: string | undefined;
-    if (status === "handled" && row.decision?.disk_retirement) {
-      if (!retiredTo) throw new SchemaError("handled disk retirement requires retired_to");
-      try {
-        await confirmRetired(row.decision.approved_path!, retiredTo);
-      } catch (error) {
-        throw new SchemaError(error instanceof Error ? error.message : "disk retirement could not be verified");
-      }
-      destination = redactText(retiredTo);
+  if (status === "handled" && !row.decision) throw new SchemaError("record the decision first");
+  let destination: string | undefined;
+  if (status === "handled" && row.decision?.disk_retirement) {
+    if (!retiredTo) throw new SchemaError("handled disk retirement requires retired_to");
+    try {
+      await confirmRetired(row.decision.approved_path!, retiredTo);
+    } catch (error) {
+      throw new SchemaError(error instanceof Error ? error.message : "disk retirement could not be verified");
     }
-    row.result = { status, verification_method: redactText(verificationMethod), evidence: redactText(evidence),
-      at: new Date().toISOString(), ...(destination ? { retired_to: destination } : {}) };
-    return row;
-  });
+    destination = redactText(retiredTo);
+  }
+  row.result = { status, verification_method: redactText(verificationMethod), evidence: redactText(evidence),
+    at: new Date().toISOString(), ...(destination ? { retired_to: destination } : {}) };
+  return row;
 }
 export async function recordPendingQuestion(root: string, id: string, resourceId: string, question: string, recommendation: string, reason: string) {
   if (!question.trim() || !recommendation.trim() || !reason.trim()) throw new SchemaError("pending question needs a question, recommended action and reason");
