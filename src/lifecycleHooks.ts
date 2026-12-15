@@ -15,7 +15,7 @@ const EXEC_TOOLS = new Set(["Bash", "Monitor", "Agent", "Task", "shell", "run_sh
 const UPDATE_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_CHECK_TIMEOUT_MS = 1500;
 const UPDATE_INSTALL_STALE_MS = 10 * 60 * 1000;
-const UPDATE_REGISTRY_URL = "https://registry.npmjs.org/uncamp/latest";
+const UPDATE_REGISTRY_URL = "https://registry.npmjs.org/uncamp/";
 const MANAGED_HOSTS = ["claude", "codex", "cursor"] as const;
 
 type VersionCheck = { checked_at: number; latest_version?: string };
@@ -58,11 +58,11 @@ function readVersionCheck(file: string, now: number): VersionCheck | undefined {
   } catch { return undefined; }
 }
 
-async function latestVersion(): Promise<string | undefined> {
+async function latestVersion(nightly: boolean): Promise<string | undefined> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPDATE_CHECK_TIMEOUT_MS);
   try {
-    const response = await fetch(UPDATE_REGISTRY_URL, { signal: controller.signal, headers: { accept: "application/json" } });
+    const response = await fetch(UPDATE_REGISTRY_URL + (nightly ? "nightly" : "latest"), { signal: controller.signal, headers: { accept: "application/json" } });
     if (!response.ok) return undefined;
     const payload = await response.json() as { version?: unknown };
     return validVersion(payload.version) ? payload.version : undefined;
@@ -90,24 +90,28 @@ function currentPackageVersion(): string {
 
 async function updateNotice(current = currentPackageVersion()): Promise<string | undefined> {
   if (process.env.UNCAMP_DISABLE_UPDATE_CHECK === "1") return undefined;
-  const homeDir = process.env.UNCAMP_HOME || path.join(os.homedir(), ".uncamp");
+  const nightly = current.includes("-nightly.");
+  const homeDir = path.join(process.env.UNCAMP_HOME || path.join(os.homedir(), ".uncamp"), nightly ? "nightly" : "");
+  const hosts = installedHosts(nightly);
+  const command = `npx uncamp${nightly ? "@nightly" : ""} install${hosts.length ? " --host " + hosts.join(",") : ""}`;
   const file = path.join(homeDir, "update-check.json");
   const now = Date.now();
   let saved = readVersionCheck(file, now);
   if (!saved) {
-    const latest = await latestVersion();
+    const latest = await latestVersion(nightly);
     saved = { checked_at: now, ...(latest ? { latest_version: latest } : {}) };
     try { mkdirSync(homeDir, { recursive: true, mode: 0o700 }); writeFileSync(file, JSON.stringify(saved) + "\n", { mode: 0o600 }); } catch { /* optional update notice */ }
   }
   if (!saved.latest_version || !newerVersion(saved.latest_version, current)) return undefined;
+  if (nightly ? !/^\d+\.\d+\.\d+-nightly(?:\.\d+)+$/.test(saved.latest_version) : saved.latest_version.includes("-")) return undefined;
   if (process.env.UNCAMP_AUTO_UPDATE !== "1" || process.env.UNCAMP_AUTO_UPDATE_IN_PROGRESS === "1")
-    return `A newer uncamp version (${saved.latest_version}) is available; this plugin is ${current}. Tell the user and suggest running \`npx uncamp install\` to refresh its local runtime and host plugin copies. Do not install or edit anything automatically; an already-open session may need restarting to load refreshed plugin context.`;
-  return autoUpdateNotice(saved.latest_version, current, homeDir);
+    return `A newer uncamp version (${saved.latest_version}) is available; this plugin is ${current}. Tell the user and suggest running \`${command}\` to refresh its local runtime and host plugin copies. Do not install or edit anything automatically; an already-open session may need restarting to load refreshed plugin context.`;
+  return autoUpdateNotice(saved.latest_version, current, homeDir, hosts, command);
 }
 
-function installedHosts(): string[] {
+function installedHosts(nightly: boolean): string[] {
   try {
-    const manifest = JSON.parse(readFileSync(path.join(os.homedir(), ".uncamp", "install-manifest.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(path.join(os.homedir(), ".uncamp", nightly ? "nightly" : "", "install-manifest.json"), "utf8"));
     return MANAGED_HOSTS.filter((host) => Array.isArray(manifest.hosts) && manifest.hosts.includes(host));
   } catch { return []; }
 }
@@ -126,7 +130,7 @@ function writeUpdateInstallState(file: string, state: UpdateInstallState) {
   try { writeFileSync(file, JSON.stringify(state) + "\n", { mode: 0o600 }); } catch { /* update status is best effort */ }
 }
 
-function autoUpdateNotice(version: string, current: string, homeDir: string): string {
+function autoUpdateNotice(version: string, current: string, homeDir: string, hosts: string[], command: string): string {
   const statusFile = path.join(homeDir, "update-install.json");
   const lockFile = path.join(homeDir, "update-install.lock");
   const state = readUpdateInstallState(statusFile);
@@ -134,13 +138,12 @@ function autoUpdateNotice(version: string, current: string, homeDir: string): st
   if (state?.version === version && state.status === "running" && now - state.started_at < UPDATE_INSTALL_STALE_MS && existsSync(lockFile))
     return `Uncamp is automatically updating to ${version} in the background for the hosts already managed by its installer. Start a fresh session after it finishes to load the update.`;
   if (state?.version === version && state.status === "failed")
-    return `Uncamp could not automatically install version ${version}. Tell the user and suggest running \`npx uncamp install\` manually; this session uses ${current}.`;
+    return `Uncamp could not automatically install version ${version}. Tell the user and suggest running \`${command}\` manually; this session uses ${current}.`;
   if (state?.version === version && state.status === "installed" && newerVersion(version, current))
-    return `The automatic install of uncamp ${version} completed, but this plugin still reports ${current}. Tell the user to start a fresh session; if the version remains old, suggest running \`npx uncamp install\` manually.`;
+    return `The automatic install of uncamp ${version} completed, but this plugin still reports ${current}. Tell the user to start a fresh session; if the version remains old, suggest running \`${command}\` manually.`;
 
-  const hosts = installedHosts();
   if (!hosts.length)
-    return `Uncamp ${version} is available, but automatic installation is enabled only for hosts previously installed with \`npx uncamp install\`. Tell the user to run that command manually; this plugin is ${current}.`;
+    return `Uncamp ${version} is available, but automatic installation is enabled only for hosts previously installed with \`${command}\`. Tell the user to run that command manually; this plugin is ${current}.`;
 
   let ownsLock = false;
   try {
@@ -176,7 +179,7 @@ function autoUpdateNotice(version: string, current: string, homeDir: string): st
     if (!ownsLock) return `An automatic uncamp update is already running. Start a fresh session later to load version ${version}.`;
     try { unlinkSync(lockFile); } catch {}
     writeUpdateInstallState(statusFile, { version, status: "failed", started_at: now, finished_at: Date.now() });
-    return `Uncamp could not start the automatic install of ${version}. Tell the user and suggest running \`npx uncamp install\` manually; this session uses ${current}.`;
+    return `Uncamp could not start the automatic install of ${version}. Tell the user and suggest running \`${command}\` manually; this session uses ${current}.`;
   }
 }
 

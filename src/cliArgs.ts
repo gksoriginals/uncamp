@@ -17,7 +17,7 @@ export const COMMANDS: Record<string, Command> = {
     flags: [HOST, DRY],
     details: [
       "Without --host, installs for each of Claude Code, Codex and Cursor whose folder",
-      "(~/.claude, ~/.codex, ~/.cursor) exists. Copies the runtime to ~/.uncamp/runtime,",
+      "(~/.claude, ~/.codex, ~/.cursor) exists. Copies a channel-specific runtime,",
       "registers the MCP server, plugin and skills, and backs up every host config it edits.",
     ],
   },
@@ -26,7 +26,7 @@ export const COMMANDS: Record<string, Command> = {
     summary: "remove the agent integration (project records are kept)",
     positionals: [],
     flags: [HOST, DRY],
-    details: ["Without --host, removes every host recorded in ~/.uncamp/install-manifest.json. Installer-owned files are listed and left in place; move them to the Trash yourself or ask your agent."],
+    details: ["Without --host, removes every host managed by this channel. Installer-owned files are listed and left in place; move them to the Trash yourself or ask your agent."],
   },
   mcp: {
     usage: "uncamp mcp",
@@ -34,9 +34,18 @@ export const COMMANDS: Record<string, Command> = {
     positionals: [],
     flags: [],
   },
+  rollback: {
+    usage: "uncamp rollback [--host codex,claude,cursor] [--dry-run]",
+    summary: "switch nightly hosts back to the installed stable runtime or fetch latest",
+    positionals: [], flags: [HOST, DRY],
+  },
+  report: {
+    usage: "uncamp report", summary: "print local channel versions, hosts and update status",
+    positionals: [], flags: [],
+  },
 };
 
-const GROUPS = ["install", "uninstall", "mcp"];
+const GROUPS = Object.keys(COMMANDS);
 
 export function topLevelHelp(): string {
   const width = Math.max(...GROUPS.map((name) => name.length)) + 2;

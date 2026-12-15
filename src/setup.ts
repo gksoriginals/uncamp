@@ -30,7 +30,11 @@ import { validateHosts } from "./install/hosts.js";
 // - Cursor: the local plugin supplies the rule; MCP (~/.cursor/mcp.json), skills
 //   (~/.cursor/skills) and the rule copy (~/.cursor/rules/uncamp.mdc) remain in the home folder for the CLI.
 const hosts = ["codex", "claude", "cursor"];
-const MARKET = ".uncamp-plugins/marketplace";
+const marketplace = (nightly: boolean) => nightly ? ".uncamp-plugins/nightly" : ".uncamp-plugins/marketplace";
+const runtimeDir = (nightly: boolean) => nightly ? ".uncamp/nightly/runtime" : ".uncamp/runtime";
+async function isNightly(source: string) {
+  return /-nightly\./.test(JSON.parse(await readFile(path.join(source, "package.json"), "utf8")).version);
+}
 const MARKET_NAME = "uncamp-local";
 const PLUGIN_ID = `uncamp@${MARKET_NAME}`;
 const CURSOR_PLUGIN = ".cursor/plugins/local/uncamp";
@@ -74,12 +78,12 @@ function onlyFrontmatter(text: string): boolean {
   return !text.replace(/^---\n[\s\S]*?\n---\n?/, "").trim();
 }
 
-async function editRule(file: string, remove = false) {
+async function editRule(file: string, remove = false, source = root()) {
   let old = "";
   try {
     old = await readFile(file, "utf8");
   } catch {}
-  const block = ruleBlock(await canonicalRule(root()));
+  const block = ruleBlock(await canonicalRule(source));
   let next = remove
     ? old.replace(new RegExp(RULE_RE.source + "\\n?", "g"), "").trimEnd() + "\n"
     : RULE_RE.test(old)
@@ -95,8 +99,8 @@ async function editRule(file: string, remove = false) {
   }
   return { changed: false, backup: undefined };
 }
-async function applyRule(file: string, actions: string[], remove = false) {
-  const result = await editRule(file, remove);
+async function applyRule(file: string, actions: string[], remove = false, source = root()) {
+  const result = await editRule(file, remove, source);
   if (result.changed) actions.push(`edited ${file}${result.backup ? `; backup: ${result.backup}` : ""}`);
 }
 /**
@@ -335,7 +339,7 @@ async function cleanCodexConfig(base: string, cli: string, ownsMcp: boolean, act
   if (text.trim() !== (await readFile(file, "utf8")).trim()) await configEdit(file, text, actions);
 }
 
-export async function runInstall(requested?: string[], dry = false) {
+export async function runInstall(requested?: string[], dry = false, source = root()) {
   const base = home();
   const selectedHosts = validateHosts(requested ?? hosts.filter((host) => existsSync(path.join(base, `.${host}`))));
   const stateRoot = process.env.UNCAMP_HOME || path.join(base, ".uncamp");
@@ -349,10 +353,10 @@ export async function runInstall(requested?: string[], dry = false) {
   for (const host of (process.env.UNCAMP_DISABLED_HOSTS ?? "").split(","))
     if (host.trim()) optOuts.add(host.trim().toLowerCase());
   const selected = selectedHosts.filter((host) => !optOuts.has(host));
-  const source = root();
-  const runtime = path.join(base, ".uncamp/runtime");
+  const nightly = await isNightly(source);
+  const runtime = path.join(base, runtimeDir(nightly));
   const cli = path.join(runtime, "dist/cli.js");
-  const market = path.join(base, MARKET);
+  const market = path.join(base, marketplace(nightly));
   const actions: string[] = selectedHosts
     .filter((host) => optOuts.has(host))
     .map((host) => `skipped ${host}: ~/.uncamp/host-opt-outs.json disables this host`);
@@ -375,10 +379,20 @@ export async function runInstall(requested?: string[], dry = false) {
     }
     return actions;
   }
-  const previous = await readManifest(base);
+  const previous = await readManifest(base, nightly);
+  const other = await readManifest(base, !nightly);
+  const switching = selected.filter(host => other.hosts?.includes(host));
+  if (switching.length && process.env.UNCAMP_AUTO_UPDATE_IN_PROGRESS === "1")
+    throw new Error("host channel changed during update; retry from a fresh session");
   const previousHosts = new Set<string>(Array.isArray(previous.hosts) ? previous.hosts : []);
   const previouslyCreated = new Set<string>(Array.isArray(previous.created) ? previous.created : []);
   const mcpHosts = new Set<string>(Array.isArray(previous.mcp_hosts) ? previous.mcp_hosts : []);
+  if (switching.includes("cursor")) {
+    for (const skill of SKILLS) {
+      const relative = path.join(CURSOR_SKILLS, skill);
+      if (other.created?.includes(relative)) previouslyCreated.add(relative);
+    }
+  }
   // Codex: remove the legacy direct uncamp MCP entry only when it is ours.
   if (selected.includes("codex")) {
     const text = await readFile(path.join(base, ".codex/config.toml"), "utf8").catch(() => "");
@@ -391,10 +405,10 @@ export async function runInstall(requested?: string[], dry = false) {
     )
       throw new Error("uncamp MCP server is already in use by another configuration");
   }
-  await installRuntime(source, runtime, actions);
+  if (source !== runtime) await installRuntime(source, runtime, actions);
   if (selected.some((host) => host !== "cursor")) {
     await writeLocalMarketplace(source, market, cli, actions);
-    created.add(MARKET);
+    created.add(marketplace(nightly));
   }
   for (const host of selected) {
     const legacyRoot = LEGACY_SKILL_ROOTS[host];
@@ -409,7 +423,7 @@ export async function runInstall(requested?: string[], dry = false) {
     if (host === "codex") {
       await cleanCodexConfig(base, cli, mcpHosts.has(host), actions);
       mcpHosts.delete(host);
-      if (previousHosts.has(host)) pluginSteps("codex", undefined, actions, true);
+      if (previousHosts.has(host) || switching.includes(host)) pluginSteps("codex", undefined, actions, true);
       pluginSteps("codex", market, actions);
       actions.push(`installed Codex plugin ${PLUGIN_ID} from ${market}`);
     } else if (host === "claude") {
@@ -422,7 +436,7 @@ export async function runInstall(requested?: string[], dry = false) {
         await writeJson(legacyFile, legacy);
         actions.push(`edited ${legacyFile}${backup ? `; backup: ${backup}` : ""}`);
       }
-      if (previousHosts.has(host)) pluginSteps("claude", undefined, actions, true);
+      if (previousHosts.has(host) || switching.includes(host)) pluginSteps("claude", undefined, actions, true);
       pluginSteps("claude", market, actions);
       actions.push(`installed Claude Code plugin ${PLUGIN_ID} from ${market}`);
     } else {
@@ -434,7 +448,10 @@ export async function runInstall(requested?: string[], dry = false) {
       const old = data.mcpServers[MCP_SERVER_NAME];
       const expected = mcpConfig(cli);
       const matches = old?.command === expected.command && JSON.stringify(old.args) === JSON.stringify(expected.args);
-      if (old && !matches && !isLegacyMcp(old) && !(old.args ?? []).includes(cli)) {
+      const priorCli = path.join(base, runtimeDir(!nightly), "dist/cli.js");
+      const channelSwitch = switching.includes(host) && other.mcp_hosts?.includes(host)
+        && JSON.stringify(old?.args) === JSON.stringify([priorCli, "mcp"]);
+      if (old && !matches && !channelSwitch && !isLegacyMcp(old) && !(old.args ?? []).includes(cli)) {
         throw new Error(`${MCP_SERVER_NAME} MCP server is already in use by another configuration`);
       }
       const previousMatches = previous?.command === expected.command && JSON.stringify(previous.args) === JSON.stringify(expected.args);
@@ -453,27 +470,39 @@ export async function runInstall(requested?: string[], dry = false) {
       actions.push(`copied Cursor plugin -> ${plugin}`);
       await copySkills(source, path.join(base, CURSOR_SKILLS), created, previouslyCreated, actions, host);
     }
-    await applyRule(path.join(base, RULE_FILES[host]), actions);
+    await applyRule(path.join(base, RULE_FILES[host]), actions, false, source);
     actions.push(`installed ${host}`);
   }
-  created.add(".uncamp/runtime");
+  created.add(runtimeDir(nightly));
   const manifest = {
     hosts: [...new Set([...previousHosts, ...selected])].sort(),
     mcp_hosts: [...mcpHosts],
     created: [...new Set([...previouslyCreated, ...created])],
     installed_at: new Date().toISOString(),
   };
-  const manifestPath = await writeManifest(base, manifest);
+  const manifestPath = await writeManifest(base, manifest, nightly);
+  if (switching.length) {
+    const moved = new Set<string>(switching);
+    const remaining = (list: string[] = []) => list.filter(host => !moved.has(host));
+    await writeManifest(base, {
+      ...other, hosts: remaining(other.hosts), mcp_hosts: remaining(other.mcp_hosts),
+      created: (other.created ?? []).filter((rel: string) => !created.has(rel)),
+    }, !nightly);
+  }
   actions.push(`wrote install manifest -> ${manifestPath}`);
   return actions;
 }
 
 export async function runUninstall(requested?: string[], dry = false) {
   const base = home();
-  const manifest: any = await readManifest(base);
-  const manifestFile = path.join(base, ".uncamp/install-manifest.json");
+  const nightly = await isNightly(root());
+  const manifest: any = await readManifest(base, nightly);
+  const manifestFile = path.join(base, ".uncamp", nightly ? "nightly" : "", "install-manifest.json");
   const installed: string[] = manifest.hosts ?? [];
   const selected = validateHosts(requested ?? installed);
+  const other = await readManifest(base, !nightly);
+  if (selected.some(host => other.hosts?.includes(host)))
+    throw new Error("selected host belongs to the other channel; use its uninstall command");
   const mcpHosts = new Set<string>(Array.isArray(manifest.mcp_hosts) ? manifest.mcp_hosts : []);
   const remainingHosts = installed.filter(host => !selected.some(removed => removed === host));
   const actions: string[] = [];
@@ -483,7 +512,7 @@ export async function runUninstall(requested?: string[], dry = false) {
   const skillRoots = selected.map(host => host === "cursor" ? CURSOR_SKILLS : LEGACY_SKILL_ROOTS[host]);
   const released = new Set(skillRoots.flatMap(dir => SKILLS.map(skill => path.join(dir, skill))));
   if (selected.includes("cursor")) released.add(CURSOR_PLUGIN);
-  if (!remainingHosts.some(host => host !== "cursor")) released.add(MARKET);
+  if (!remainingHosts.some(host => host !== "cursor")) released.add(marketplace(nightly));
 
   const left = new Set<string>();
   for (const host of selected) {
@@ -542,7 +571,7 @@ export async function runUninstall(requested?: string[], dry = false) {
   if (!remainingHosts.length) {
     const hadManifest = await exists(manifestFile);
     if (!dry && hadManifest)
-      await writeManifest(base, { ...manifest, hosts: [], created: [], mcp_hosts: [] });
+      await writeManifest(base, { ...manifest, hosts: [], created: [], mcp_hosts: [] }, nightly);
     if (installed.length || created.length)
       await reportLeftInPlace(manifestFile, actions, dry, dry ? " (would be emptied)" : " (now empty)");
     for (const dir of [path.join(base, ".uncamp-plugins"), path.join(base, ".uncamp")]) {
@@ -550,7 +579,7 @@ export async function runUninstall(requested?: string[], dry = false) {
       if (entries?.length === 0) await reportLeftInPlace(dir, actions, dry);
     }
   } else if (!dry && selected.length) {
-    const file = await writeManifest(base, { ...manifest, hosts: remainingHosts, created: remaining, mcp_hosts: [...mcpHosts] });
+    const file = await writeManifest(base, { ...manifest, hosts: remainingHosts, created: remaining, mcp_hosts: [...mcpHosts] }, nightly);
     actions.push(`updated install manifest -> ${file}`);
   }
   return actions;
@@ -584,4 +613,43 @@ export async function unconfigureProject(project: string) {
       actions.push(`left in place (empty rule file; move to Trash yourself or ask your agent): ${file}`);
   }
   return actions;
+}
+
+export async function runRollback(requested?: string[], dry = false) {
+  const base = home();
+  const installed = (await readManifest(base, true)).hosts ?? [];
+  const selected = validateHosts(requested ?? installed);
+  if (!selected.length || selected.some(host => !installed.includes(host)))
+    throw new Error("select a host managed by nightly");
+  let source = path.join(base, runtimeDir(false));
+  if (!(await exists(path.join(source, "package.json")))) {
+    if (dry) return [`would fetch uncamp@latest and switch ${selected.join(",")} to stable`];
+    const prefix = path.join(base, ".uncamp/nightly/stable-package");
+    await mkdir(prefix, { recursive: true });
+    const result = spawnSync("npm", ["install", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund", "uncamp@latest"], {
+      cwd: base, encoding: "utf8", timeout: 120_000,
+    });
+    if (result.status !== 0) throw new Error("could not fetch stable uncamp; nightly remains installed");
+    source = path.join(prefix, "node_modules/uncamp");
+  }
+  const pkg = JSON.parse(await readFile(path.join(source, "package.json"), "utf8"));
+  if (pkg.name !== "uncamp" || !/^\d+\.\d+\.\d+$/.test(pkg.version)) throw new Error("invalid stable package");
+  return runInstall(selected, dry, source);
+}
+
+/** Allowlist fields and values. Never include paths, project records, config text or errors. */
+export async function channelReport() {
+  async function report(nightly: boolean) {
+    const base = home();
+    const managed = await readManifest(base, nightly);
+    const dir = path.join(base, runtimeDir(nightly));
+    const pkg = await readJson(path.join(dir, "package.json")).catch(() => ({}));
+    const update = await readJson(path.join(dir, "..", "update-install.json")).catch(() => ({}));
+    return {
+      hosts: hosts.filter(host => Array.isArray(managed.hosts) && managed.hosts.includes(host)).sort(),
+      version: typeof pkg.version === "string" && /^\d+\.\d+\.\d+(?:-nightly(?:\.\d+)+)?$/.test(pkg.version) ? pkg.version : null,
+      last_update: ["running", "installed", "failed"].includes(update.status) ? update.status : null,
+    };
+  }
+  return { node: process.versions.node, stable: await report(false), nightly: await report(true) };
 }

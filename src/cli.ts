@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { UsageError, parseArgs } from "./cliArgs.js";
-import { runInstall, runUninstall } from "./setup.js";
+import { channelReport, runRollback, runInstall, runUninstall } from "./setup.js";
 
 try {
   const parsed = parseArgs(process.argv.slice(2));
@@ -10,6 +10,11 @@ try {
     console.log(pkg.version);
   } else if (parsed.kind === "help") {
     console.log(parsed.text);
+  } else if (parsed.command === "report") {
+    console.log(JSON.stringify(await channelReport(), null, 2));
+  } else if (parsed.command === "rollback") {
+    const actions = await runRollback(parsed.host?.split(","), parsed.dry);
+    console.log(JSON.stringify({ status: parsed.dry ? "dry-run" : "rollback", actions }, null, 2));
   } else if (parsed.command === "install" || parsed.command === "uninstall") {
     const hosts = parsed.host?.split(",");
     const result =

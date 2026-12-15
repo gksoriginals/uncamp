@@ -16,6 +16,30 @@ A lightweight, open-source plugin for [Claude Code](https://claude.com/claude-co
 
 [Install](#install) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Memory](#memory) · [Safety](#safety) · [Opt out](#opt-out-of-a-host) · [Uninstall](#uninstall) · [Development](#development)
 
+## Test the nightly
+
+Use Node.js 22 or newer. Start with one host and a disposable project. Replace `cursor` with `codex` or `claude` as needed.
+
+```sh
+npx uncamp@nightly install --host cursor --dry-run
+npx uncamp@nightly install --host cursor
+npx uncamp@nightly report
+```
+
+Check the installer output for failed host commands. Start a fresh session and ask which Uncamp MCP version is loaded. Compare that with the report. The report shows local installer state only. It prints Node and runtime versions, managed host names and update status. Review it before sharing. It sends no report.
+
+Try a normal task, a temporary preview, and a task with nothing to clean up. Tell us which host you used, what you expected, what happened and whether anything was missed, unnecessary or unsafe. Include the MCP text estimate if shown. Avoid sharing logs, paths, resource names or private prompts.
+
+To return that host to the locally installed stable runtime, or fetch stable if absent, run this and start a fresh session.
+
+```sh
+npx uncamp@nightly rollback --host cursor
+```
+
+Stable and nightly use independent runtime and marketplace directories. Hosts on the same channel share its runtime. Project records and notes remain shared. Use separate projects for independent comparisons. Use explicit hosts in mixed installations. Older stable installers do not understand nightly ownership. Use the rollback command before reinstalling stable on a nightly host.
+
+Nightly builds are published manually. Re-run the nightly install command to update. To reproduce one build, replace `@nightly` with the exact version and disable auto-update in your host. The update check follows the installed channel.
+
 ## Install
 
 Requires [Node.js](https://nodejs.org/) 22 or newer.
