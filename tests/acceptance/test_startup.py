@@ -85,3 +85,12 @@ class Startup(unittest.TestCase):
         self.assertNotIn("pool.md", self.start("cursor", cwd=None, workspace_roots=[str(self.root), "/tmp"]))
         (self.root / ".uncamp/preferences.json").write_text('{"configured":false}')
         self.assertNotIn("pool.md", self.start())
+
+    def test_hook_runs_through_a_symlinked_plugin_directory(self):
+        plugin = self.f.base / "linked-plugin"
+        plugin.symlink_to(mcp.REPO / "plugin", target_is_directory=True)
+        output = subprocess.check_output(
+            ["node", plugin / "hooks/uncamp-lifecycle.mjs", "portable", "session-start"],
+            cwd=self.root, text=True, input=json.dumps({"session_id": "alias-test", "cwd": str(self.root)}),
+            env={**self.f.env, "UNCAMP_DISABLE_UPDATE_CHECK": "1"})
+        self.assertIn("alias-test", output)

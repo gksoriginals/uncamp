@@ -394,7 +394,14 @@ export function runLifecycleHook(host: HookHost, input: Record<string, unknown>,
   return runSessionStartHook(host, input);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+function invokedAsScript(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try { return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(entry); }
+  catch { return false; }
+}
+
+if (invokedAsScript()) {
   const host = process.argv[2] as HookHost;
   const event = process.argv[3] as HookEvent;
   if (!["claude", "codex", "cursor", "portable"].includes(host) || !["session-start", "post-tool", "after-shell"].includes(event)) process.exit(0);
