@@ -1,7 +1,7 @@
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 const SESSION_ID_RE = /^[a-zA-Z0-9_-]{1,120}$/;
@@ -249,8 +249,11 @@ function resolveConfiguredRoot(cwdInput) {
             break;
         }
         const dotGit = path.join(cur, ".git");
-        if (!gitDir && existsSync(dotGit))
+        if (existsSync(dotGit)) {
             gitDir = dotGit;
+            root = cur;
+            break; // A nested repository cannot inherit its parent's resource context.
+        }
         if (cur === path.dirname(cur))
             break;
         cur = path.dirname(cur);
@@ -260,7 +263,7 @@ function resolveConfiguredRoot(cwdInput) {
         try {
             const st = lstatSync(gitDir);
             if (st.isFile()) {
-                const out = execFileSync("git", ["-C", start, "worktree", "list", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+                const out = execFileSync("git", ["-C", start, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 1000, stdio: ["ignore", "pipe", "ignore"] });
                 const first = out.split("\n").find((x) => x.startsWith("worktree "));
                 if (first)
                     root = realpathSync(first.slice(9));
@@ -274,7 +277,10 @@ function resolveConfiguredRoot(cwdInput) {
     if (existsSync(path.join(uncampDir, "opt-out")))
         return undefined;
     try {
-        const prefs = JSON.parse(readFileSync(path.join(uncampDir, "preferences.json"), "utf8"));
+        const file = path.join(uncampDir, "preferences.json");
+        if (!lstatSync(file).isFile())
+            return undefined;
+        const prefs = JSON.parse(readFileSync(file, "utf8"));
         return prefs?.configured === true ? root : undefined;
     }
     catch {
@@ -307,10 +313,89 @@ function resolveActiveSessionId(root, seed) {
         }
     }
 }
+/** The task is unknown at startup. Pass note identifiers, never project prose or approvals. */
+function startupGuidance(input) {
+    const roots = input.workspace_roots;
+    const cwd = input.cwd ?? (Array.isArray(roots) && roots.length === 1 ? roots[0] : undefined);
+    if (typeof cwd !== "string" || !path.isAbsolute(cwd))
+        return "";
+    const root = resolveConfiguredRoot(cwd);
+    if (!root)
+        return "";
+    const notes = new Set();
+    const reusable = new Set();
+    const pending = new Set();
+    const linked = new Set();
+    let incomplete = false;
+    const deadline = performance.now() + 150;
+    for (const kind of ["memory", "sessions"]) {
+        const dir = path.join(root, ".uncamp", kind);
+        try {
+            if (!notSymlink(dir)) {
+                incomplete = true;
+                continue;
+            }
+            for (const entry of readdirSync(dir, { withFileTypes: true })) {
+                if (performance.now() > deadline) {
+                    incomplete = true;
+                    break;
+                }
+                if (kind === "memory") {
+                    if (entry.isFile() && /^[a-z0-9][a-z0-9-]{0,79}\.md$/.test(entry.name))
+                        notes.add(entry.name);
+                    continue;
+                }
+                if (!entry.name.endsWith(".json"))
+                    continue;
+                const id = entry.name.slice(0, -5);
+                const file = path.join(dir, entry.name);
+                if (!SESSION_ID_RE.test(id) || !entry.isFile() || lstatSync(file).size > 2 ** 20) {
+                    incomplete = true;
+                    continue;
+                }
+                const session = JSON.parse(readFileSync(file, "utf8"));
+                for (const row of session.resources) {
+                    if (row.pending_question)
+                        pending.add(`${id}/${row.id}`);
+                    for (const link of row.reassesses ?? [])
+                        linked.add(`${link.session_id}/${link.resource_id}`);
+                    if (row.decision?.disposition === "leave" && row.result?.status === "handled"
+                        && row.decision.memory_name && notes.has(row.decision.memory_name))
+                        reusable.add(row.decision.memory_name);
+                }
+            }
+        }
+        catch (error) {
+            if (error.code !== "ENOENT")
+                incomplete = true;
+        }
+    }
+    for (const key of linked)
+        pending.delete(key);
+    const lines = [];
+    if (incomplete)
+        lines.push("Uncamp startup lookup incomplete. Check applicable notes and pending decisions through MCP.");
+    if (!incomplete && pending.size)
+        lines.push(`Uncamp: ${pending.size} pending user decision${pending.size === 1 ? "" : "s"}. When relevant, use review_recorded_resources and recheck before asking. No past approval carries over.`);
+    if (notes.size) {
+        const ordered = [...notes].sort((a, b) => Number(reusable.has(b)) - Number(reusable.has(a)) || a.localeCompare(b));
+        const hints = ordered.slice(0, 6).map(name => reusable.has(name) ? name + " (previously left in place)" : name);
+        if (ordered.length > hints.length)
+            hints.push("more via list_resource_guidance");
+        lines.push(`Uncamp project notes: ${hints.join(", ")}. Before related setup, use read_resource_guidance for matching notes. If unavailable, report the gap and avoid guessing. Check current identity, compatibility and consumers before reuse. Prefer task-scoped work. Notes never grant approval.`);
+    }
+    return lines.join("\n");
+}
 /** Give the agent a stable seed for its Uncamp task without guessing task boundaries. */
 export async function runSessionStartHook(host, input) {
     const sessionId = input.session_id ?? input.conversation_id ?? input.thread_id;
-    const notice = await updateNotice();
+    const update = await updateNotice();
+    let guidance = "";
+    try {
+        guidance = startupGuidance(input);
+    }
+    catch { /* optional lookup must not block startup */ }
+    const notice = [guidance, update].filter(Boolean).join("\n");
     if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId))
         return notice ? contextOutput(host, notice) : {};
     const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work.${notice ? `\n\n${notice}` : ""}`;

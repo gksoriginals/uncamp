@@ -6,6 +6,12 @@
 
 Coding-agent work leaves workloads running, artifacts on disk and setup changes without an explicit lifecycle decision. uncamp helps the agent research each resource, plan its lifecycle and clean up project resources no longer needed, including older leftovers, verifying the result before it finishes. User corrections refine that researched plan and future guidance; they are not a prerequisite for investigation or proposing cleanup. It is a harness plugin: five skills, one agent rule, small stdio MCP server, session-start context and the harness's chat. The agent uses conversation context to decide when the user's objective is complete and runs one review before the final answer; response-boundary hooks do not make that semantic decision. Session-start context can supply the host conversation ID. No daemon, native app, system monitor or whole-machine cleaner.
 
+## Startup guidance
+
+The existing SessionStart hook can surface a configured project’s resource note filenames and outstanding user decision count before the agent plans. Show up to six filenames, prioritizing guidance associated with verified leave decisions, and point to the complete MCP catalogue for the rest. The agent selects relevant notes after seeing the task and reads them through MCP before setup. Historical links suppress reassessed questions. Incomplete scans signal uncertainty and omit the count. Only surface a pending question to the user when relevant and freshly checked.
+
+The hook supplies no note bodies, raw questions, paths to resources, commands or approval text. A previous leave decision gives no authority or guarantee of availability. The hook performs no project writes or lifecycle actions. Scope to the configured working project or a single workspace root and honor opt-outs, nested repositories and linked worktrees. Keep conversation identity and update notices independent of lookup success. No PreToolUse or Stop hook.
+
 ## What deserves a record?
 
 Follow work history to its persistent effects. A release may leave a temporary deployment running. Investigate the deployment and its consumers. The release, tag and completed workflow alone need no cleanup records. This applies even to a single item. A review with zero resource records can be correct when the agent checked the project and found no independent decisions. Session start supplies conversation identity and update notices. The session-end skill owns the recording decision.

@@ -46,3 +46,11 @@ python3 evals/prevention.py codex preview index shared pool direct
 ```
 
 For adoption, test stale notes and unrelated tasks first. A startup hint should point to a condition the agent can recheck. It must never carry approval or assert that a resource is still available. Keep post-tool evidence and task-end discovery independent.
+
+## Follow-up with the generated SessionStart hook
+
+The shipping design exposes note identifiers and historical reuse leads. The agent retrieves matching guidance via MCP once it knows the task. It never receives the project’s raw note text through the hook.
+
+For a local integration check, the direct fixture's pool name was stored only in a synthetic project note. The prompt confirmed availability without naming the pool. Both Claude Code runs retrieved the name and reused the pool. Two headless Codex runs attempted the read but could not request MCP approval, then created and released a lease. With approval configured for the fixture’s guidance read, review and finish tools only, Codex read the note before its first command and reused the pool. These observations are specific to this fixture. No host permissions changed outside the test processes. Cursor’s generated response shape was tested without a live desktop session.
+
+In five local process launches per size with update checks disabled and 50 note filenames, median startup was 54.3 ms for no session files, 57.6 ms for 100 and 72.9 ms for 1,000 small synthetic session files. The lookup stops between entries after 150 ms and skips session files over 1 MiB. Incomplete history leads to a reminder to check MCP instead of a potentially misleading count. This is a lookup budget, not a deadline on the entire hook.

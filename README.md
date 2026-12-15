@@ -38,6 +38,8 @@ npx uncamp@nightly rollback --host cursor
 
 Stable and nightly use independent runtime and marketplace directories. Hosts on the same channel share its runtime. Project records and notes remain shared. Use separate projects for independent comparisons. Use explicit hosts in mixed installations. Older stable installers do not understand nightly ownership. Use the rollback command before reinstalling stable on a nightly host.
 
+In a configured project, a fresh session can show the agent a short list of resource notes and a count of pending decisions. Before a related setup task, the agent reads the matching note through MCP and checks whether reuse is still safe. Allow the relevant MCP read if your host asks. A previous decision never authorizes cleanup.
+
 Nightly builds are published manually. Re-run the nightly install command to update. To reproduce one build, replace `@nightly` with the exact version and disable auto-update in your host. The update check follows the installed channel.
 
 ## Install
