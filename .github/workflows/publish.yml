@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to npm after validating the existing stable GitHub release
+        description: Publish after validation (unchecked means dry run)
         type: boolean
         required: true
         default: false
       release_tag:
-        description: Exact release tag to validate (for example v0.10.5)
+        description: Stable release tag or nightly on codex/cleanup-scope
         type: string
         required: false
 
@@ -27,6 +27,7 @@ jobs:
     uses: ./.github/workflows/evals.yml
 
   publish:
+    if: github.event_name != 'workflow_dispatch' || inputs.release_tag != 'nightly'
     needs: validate
     runs-on: ubuntu-latest
     permissions:
@@ -79,3 +80,37 @@ jobs:
         env:
           PACKAGE_TARBALL: ${{ steps.package.outputs.tarball }}
         run: npm publish "$PACKAGE_TARBALL" --access public --provenance
+
+  nightly:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag == 'nightly'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm ci
+      - name: Prepare versioned nightly package
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          node scripts/prepare-nightly.mjs
+          npm run check:sync
+          npm pack --pack-destination "$RUNNER_TEMP" --json > "$RUNNER_TEMP/nightly.json"
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const [pkg] = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/nightly.json'));
+          if (pkg.name !== 'uncamp' || !/^\d+\.\d+\.\d+-nightly\.\d{8}\.\d+\.\d+$/.test(pkg.version)
+              || pkg.filename !== 'uncamp-' + pkg.version + '.tgz'
+              || pkg.files.some(f => f.path.startsWith('dist/test/'))) throw Error('Invalid nightly package');
+          appendFileSync(process.env.GITHUB_ENV, 'TARBALL=' + process.env.RUNNER_TEMP + '/' + pkg.filename + '\n');
+          NODE
+      - run: npm publish "$TARBALL" --tag nightly --access public --dry-run
+      - if: inputs.publish
+        run: npm publish "$TARBALL" --tag nightly --access public --provenance

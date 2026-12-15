@@ -73,8 +73,8 @@ test("unknown flags, missing values and stray arguments are rejected", () => {
   for (const argv of bad) assert.throws(() => run(...argv), UsageError, argv.join(" "));
 });
 
-test("only install, uninstall and mcp are commands", () => {
-  assert.deepEqual(Object.keys(COMMANDS), ["install", "uninstall", "mcp"]);
+test("only supported host and runtime commands are available", () => {
+  assert.deepEqual(Object.keys(COMMANDS), ["install", "uninstall", "mcp", "rollback", "report"]);
   for (const sub of ["setup", "register", "remove"]) assert.throws(() => run("project", sub, "/p"), UsageError);
   assert.deepEqual(run("mcp"), { kind: "run", command: "mcp", positionals: [], host: undefined, dry: false });
 });

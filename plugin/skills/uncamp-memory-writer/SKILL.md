@@ -5,7 +5,7 @@ description: Save reusable handling guidance for a project resource (any outcome
 
 # Write useful resource memory
 
-Shared `.uncamp/memory/` is the cross-agent source of resource guidance. Task state already records this task's decision and outcome; memory records what the next agent should know to handle the same resource. Write it whenever you research and handle a resource, whether you kept, stopped, removed or otherwise handled it. It does not depend on a user correction or a keep.
+Shared `.uncamp/memory/` is the cross-agent source of resource guidance. Task state already records this task's decision and outcome; memory records what the next agent should know to handle the same resource. Link unchanged guidance without rewriting it. One procedure can cover several independently recorded resources when their conditions and verification match. Write only when the reusable advice changes or is missing. It does not depend on a user correction or a keep.
 
 **One note per resource.** List the catalogue first (`list_resource_guidance`; creation is refused without a current listing). If a note already covers the resource, read it and add or revise a `## Situation` with its hash instead of creating another file. Name new notes after the resource, such as `postgres.md` or `docker-build-cache.md`.
 

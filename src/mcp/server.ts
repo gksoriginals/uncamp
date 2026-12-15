@@ -104,7 +104,7 @@ export function createServer() {
     if (sessionTools.has(name)) {
       const root = await configuredProject(a.project_path);
       const seed = taskId(a);
-      const strict = a.session_id && ["record_resource_action", "record_pending_question", "link_resource_guidance", "link_historical_reassessment", "record_action_verification", "finish_project_review"].includes(name);
+      const strict = a.session_id && (a.observation || ["record_resource_action", "record_pending_question", "link_resource_guidance", "link_historical_reassessment", "record_action_verification", "finish_project_review"].includes(name));
       if (!strict) {
         a = { ...a, session_id: await currentTask(root, seed) };
       }
@@ -184,6 +184,7 @@ export function createServer() {
     include_previous_sessions: z.boolean().optional().describe("Defaults to true. Set false only for an intentionally current-task-only read."),
     include_task_activity: z.boolean().optional().describe("Defaults to false. Include detailed command/tool activity only when needed for reconciliation."),
     history_cursor: z.string().min(1).optional().describe("Continue the historical discovery page returned by the default or requested history read; restart if snapshot changed."),
+    compact_history: z.boolean().optional().describe("Fold identical linked closed leave observations. Keep this option on every page. Omit for full history."),
     history_limit: z.number().int().min(1).max(100).optional(),
     historical_session_id: z.string().optional(),
     historical_resource_id: z.string().optional().describe("Together with historical_session_id, fetch one full historical record instead of status."),
@@ -191,21 +192,21 @@ export function createServer() {
     const root = await configuredProject(a.project_path), id = taskId(a);
     const detail = a.historical_session_id !== undefined || a.historical_resource_id !== undefined;
     if (detail) {
-      if (!a.historical_session_id || !a.historical_resource_id || a.include_previous_sessions || a.history_cursor || a.history_limit)
+      if (!a.historical_session_id || !a.historical_resource_id || a.include_previous_sessions || a.history_cursor || a.history_limit || a.compact_history)
         throw new SchemaError("historical detail needs both IDs and no discovery options");
       return historicalResource(root, id, a.historical_session_id, a.historical_resource_id);
     }
     const includeHistory = a.include_previous_sessions !== false;
-    if (!includeHistory && (a.history_cursor !== undefined || a.history_limit !== undefined))
+    if (!includeHistory && (a.history_cursor !== undefined || a.history_limit !== undefined || a.compact_history))
       throw new SchemaError("history options require include_previous_sessions");
     if (a.history_cursor !== undefined) {
-      const { last_reviewed_at: _lr, acknowledged_activity: _ack, ...page } = await previousSessions(root, id, a.history_cursor, a.history_limit);
+      const { last_reviewed_at: _lr, acknowledged_activity: _ack, ...page } = await previousSessions(root, id, a.history_cursor, a.history_limit, a.compact_history);
       return { previous_sessions: page };
     }
     const saved = await getSession(root, id);
     const { prior_activity_seen: _seen, acknowledged_prior_activity: _ackSelf, ...visibleSaved } = saved;
     const activity = a.include_task_activity ? await readTaskActivity(root, id) : undefined;
-    const historyResult = includeHistory ? await previousSessions(root, id, a.history_cursor, a.history_limit ?? 10) : undefined;
+    const historyResult = includeHistory ? await previousSessions(root, id, a.history_cursor, a.history_limit ?? 10, a.compact_history) : undefined;
     const lastReviewed = historyResult ? historyResult.last_reviewed_at : await lastReviewedAt(root);
     const prior = includeHistory && a.include_task_activity ? await unclosedTaskActivity(root, id, historyResult?.acknowledged_activity) : { sessions: [], seen: [] };
     if (prior.seen.length) await recordPriorActivitySeen(root, id, prior.seen);
@@ -319,6 +320,15 @@ export function createServer() {
       ...session,
       name: z.string().min(1),
       location: z.string().min(1).describe("The exact native identity or location of one resource, such as an absolute path, process identity, container/image ID, device UDID, cloud resource ID or URL. Include resources evidenced by the project even when currently stopped. If multiple resources can be addressed separately, make one call per resource; do not combine identities in this field."),
+      observation: z.strictObject({
+        basis: z.string().trim().min(1),
+        verification_method: z.string().trim().min(1),
+        evidence: z.string().trim().min(1),
+        memory_name: z.string().min(1).optional(),
+        no_guidance_reason: z.string().trim().min(1).optional(),
+        historical_session_id: z.string().min(1).optional(),
+        historical_resource_id: z.string().min(1).optional(),
+      }).optional().describe("New identity only. Record verified leave-in-place evidence and optional historical link atomically. Never for actions, keeps, pending questions or uncertainty."),
       related_resource_ids: z.array(z.string().min(1)).optional().describe("Optional links to resources already recorded in this task that this resource monitors, belongs to, or depends on. These are resource IDs, not names or locations; each linked resource remains a separate record."),
     },
     async (a) => noteResource(await configuredProject(a.project_path), taskId(a), a),

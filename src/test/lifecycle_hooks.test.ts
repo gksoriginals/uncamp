@@ -12,6 +12,8 @@ test("session start provides the host conversation ID without deciding task boun
   try {
     const result = await runLifecycleHook("portable", { session_id: "claude-session-123" });
     assert.match(JSON.stringify(result), /claude-session-123/);
+    // Startup binds the conversation. The review skill decides what merits a record.
+    assert.doesNotMatch(JSON.stringify(result), /always reconcile and record|one call per independently addressable/i);
     assert.deepEqual(await runLifecycleHook("claude", {}), {});
   } finally {
     oldDisable === undefined ? delete process.env.UNCAMP_DISABLE_UPDATE_CHECK : (process.env.UNCAMP_DISABLE_UPDATE_CHECK = oldDisable);

@@ -1,7 +1,8 @@
+import type { Session } from "./session.js";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 
@@ -15,7 +16,7 @@ const EXEC_TOOLS = new Set(["Bash", "Monitor", "Agent", "Task", "shell", "run_sh
 const UPDATE_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 const UPDATE_CHECK_TIMEOUT_MS = 1500;
 const UPDATE_INSTALL_STALE_MS = 10 * 60 * 1000;
-const UPDATE_REGISTRY_URL = "https://registry.npmjs.org/uncamp/latest";
+const UPDATE_REGISTRY_URL = "https://registry.npmjs.org/uncamp/";
 const MANAGED_HOSTS = ["claude", "codex", "cursor"] as const;
 
 type VersionCheck = { checked_at: number; latest_version?: string };
@@ -58,11 +59,11 @@ function readVersionCheck(file: string, now: number): VersionCheck | undefined {
   } catch { return undefined; }
 }
 
-async function latestVersion(): Promise<string | undefined> {
+async function latestVersion(nightly: boolean): Promise<string | undefined> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPDATE_CHECK_TIMEOUT_MS);
   try {
-    const response = await fetch(UPDATE_REGISTRY_URL, { signal: controller.signal, headers: { accept: "application/json" } });
+    const response = await fetch(UPDATE_REGISTRY_URL + (nightly ? "nightly" : "latest"), { signal: controller.signal, headers: { accept: "application/json" } });
     if (!response.ok) return undefined;
     const payload = await response.json() as { version?: unknown };
     return validVersion(payload.version) ? payload.version : undefined;
@@ -90,24 +91,28 @@ function currentPackageVersion(): string {
 
 async function updateNotice(current = currentPackageVersion()): Promise<string | undefined> {
   if (process.env.UNCAMP_DISABLE_UPDATE_CHECK === "1") return undefined;
-  const homeDir = process.env.UNCAMP_HOME || path.join(os.homedir(), ".uncamp");
+  const nightly = current.includes("-nightly.");
+  const homeDir = path.join(process.env.UNCAMP_HOME || path.join(os.homedir(), ".uncamp"), nightly ? "nightly" : "");
+  const hosts = installedHosts(nightly);
+  const command = `npx uncamp${nightly ? "@nightly" : ""} install${hosts.length ? " --host " + hosts.join(",") : ""}`;
   const file = path.join(homeDir, "update-check.json");
   const now = Date.now();
   let saved = readVersionCheck(file, now);
   if (!saved) {
-    const latest = await latestVersion();
+    const latest = await latestVersion(nightly);
     saved = { checked_at: now, ...(latest ? { latest_version: latest } : {}) };
     try { mkdirSync(homeDir, { recursive: true, mode: 0o700 }); writeFileSync(file, JSON.stringify(saved) + "\n", { mode: 0o600 }); } catch { /* optional update notice */ }
   }
   if (!saved.latest_version || !newerVersion(saved.latest_version, current)) return undefined;
+  if (nightly ? !/^\d+\.\d+\.\d+-nightly(?:\.\d+)+$/.test(saved.latest_version) : saved.latest_version.includes("-")) return undefined;
   if (process.env.UNCAMP_AUTO_UPDATE !== "1" || process.env.UNCAMP_AUTO_UPDATE_IN_PROGRESS === "1")
-    return `A newer uncamp version (${saved.latest_version}) is available; this plugin is ${current}. Tell the user and suggest running \`npx uncamp install\` to refresh its local runtime and host plugin copies. Do not install or edit anything automatically; an already-open session may need restarting to load refreshed plugin context.`;
-  return autoUpdateNotice(saved.latest_version, current, homeDir);
+    return `A newer uncamp version (${saved.latest_version}) is available; this plugin is ${current}. Tell the user and suggest running \`${command}\` to refresh its local runtime and host plugin copies. Do not install or edit anything automatically; an already-open session may need restarting to load refreshed plugin context.`;
+  return autoUpdateNotice(saved.latest_version, current, homeDir, hosts, command);
 }
 
-function installedHosts(): string[] {
+function installedHosts(nightly: boolean): string[] {
   try {
-    const manifest = JSON.parse(readFileSync(path.join(os.homedir(), ".uncamp", "install-manifest.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(path.join(os.homedir(), ".uncamp", nightly ? "nightly" : "", "install-manifest.json"), "utf8"));
     return MANAGED_HOSTS.filter((host) => Array.isArray(manifest.hosts) && manifest.hosts.includes(host));
   } catch { return []; }
 }
@@ -126,7 +131,7 @@ function writeUpdateInstallState(file: string, state: UpdateInstallState) {
   try { writeFileSync(file, JSON.stringify(state) + "\n", { mode: 0o600 }); } catch { /* update status is best effort */ }
 }
 
-function autoUpdateNotice(version: string, current: string, homeDir: string): string {
+function autoUpdateNotice(version: string, current: string, homeDir: string, hosts: string[], command: string): string {
   const statusFile = path.join(homeDir, "update-install.json");
   const lockFile = path.join(homeDir, "update-install.lock");
   const state = readUpdateInstallState(statusFile);
@@ -134,13 +139,12 @@ function autoUpdateNotice(version: string, current: string, homeDir: string): st
   if (state?.version === version && state.status === "running" && now - state.started_at < UPDATE_INSTALL_STALE_MS && existsSync(lockFile))
     return `Uncamp is automatically updating to ${version} in the background for the hosts already managed by its installer. Start a fresh session after it finishes to load the update.`;
   if (state?.version === version && state.status === "failed")
-    return `Uncamp could not automatically install version ${version}. Tell the user and suggest running \`npx uncamp install\` manually; this session uses ${current}.`;
+    return `Uncamp could not automatically install version ${version}. Tell the user and suggest running \`${command}\` manually; this session uses ${current}.`;
   if (state?.version === version && state.status === "installed" && newerVersion(version, current))
-    return `The automatic install of uncamp ${version} completed, but this plugin still reports ${current}. Tell the user to start a fresh session; if the version remains old, suggest running \`npx uncamp install\` manually.`;
+    return `The automatic install of uncamp ${version} completed, but this plugin still reports ${current}. Tell the user to start a fresh session; if the version remains old, suggest running \`${command}\` manually.`;
 
-  const hosts = installedHosts();
   if (!hosts.length)
-    return `Uncamp ${version} is available, but automatic installation is enabled only for hosts previously installed with \`npx uncamp install\`. Tell the user to run that command manually; this plugin is ${current}.`;
+    return `Uncamp ${version} is available, but automatic installation is enabled only for hosts previously installed with \`${command}\`. Tell the user to run that command manually; this plugin is ${current}.`;
 
   let ownsLock = false;
   try {
@@ -176,7 +180,7 @@ function autoUpdateNotice(version: string, current: string, homeDir: string): st
     if (!ownsLock) return `An automatic uncamp update is already running. Start a fresh session later to load version ${version}.`;
     try { unlinkSync(lockFile); } catch {}
     writeUpdateInstallState(statusFile, { version, status: "failed", started_at: now, finished_at: Date.now() });
-    return `Uncamp could not start the automatic install of ${version}. Tell the user and suggest running \`npx uncamp install\` manually; this session uses ${current}.`;
+    return `Uncamp could not start the automatic install of ${version}. Tell the user and suggest running \`${command}\` manually; this session uses ${current}.`;
   }
 }
 
@@ -209,7 +213,11 @@ function resolveConfiguredRoot(cwdInput: unknown): string | undefined {
       break;
     }
     const dotGit = path.join(cur, ".git");
-    if (!gitDir && existsSync(dotGit)) gitDir = dotGit;
+    if (existsSync(dotGit)) {
+      gitDir = dotGit;
+      root = cur;
+      break; // A nested repository cannot inherit its parent's resource context.
+    }
     if (cur === path.dirname(cur)) break;
     cur = path.dirname(cur);
   }
@@ -218,7 +226,7 @@ function resolveConfiguredRoot(cwdInput: unknown): string | undefined {
     try {
       const st = lstatSync(gitDir);
       if (st.isFile()) {
-        const out = execFileSync("git", ["-C", start, "worktree", "list", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+        const out = execFileSync("git", ["-C", start, "worktree", "list", "--porcelain"], { encoding: "utf8", timeout: 1000, stdio: ["ignore", "pipe", "ignore"] });
         const first = out.split("\n").find((x) => x.startsWith("worktree "));
         if (first) root = realpathSync(first.slice(9));
       }
@@ -228,7 +236,9 @@ function resolveConfiguredRoot(cwdInput: unknown): string | undefined {
   if (!notSymlink(uncampDir) || !notSymlink(path.join(uncampDir, "opt-out")) || !notSymlink(path.join(uncampDir, "preferences.json"))) return undefined;
   if (existsSync(path.join(uncampDir, "opt-out"))) return undefined;
   try {
-    const prefs = JSON.parse(readFileSync(path.join(uncampDir, "preferences.json"), "utf8"));
+    const file = path.join(uncampDir, "preferences.json");
+    if (!lstatSync(file).isFile()) return undefined;
+    const prefs = JSON.parse(readFileSync(file, "utf8"));
     return prefs?.configured === true ? root : undefined;
   } catch { return undefined; }
 }
@@ -255,12 +265,73 @@ function resolveActiveSessionId(root: string, seed: string): string | undefined 
   }
 }
 
+/** The task is unknown at startup. Pass note identifiers, never project prose or approvals. */
+function startupGuidance(input: Record<string, unknown>): string {
+  const roots = input.workspace_roots;
+  const cwd = input.cwd ?? (Array.isArray(roots) && roots.length === 1 ? roots[0] : undefined);
+  if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return "";
+  const root = resolveConfiguredRoot(cwd);
+  if (!root) return "";
+
+  const notes = new Set<string>();
+  const reusable = new Set<string>();
+  const pending = new Set<string>();
+  const linked = new Set<string>();
+  let incomplete = false;
+  const deadline = performance.now() + 150;
+  for (const kind of ["memory", "sessions"]) {
+    const dir = path.join(root, ".uncamp", kind);
+    try {
+      if (!notSymlink(dir)) { incomplete = true; continue; }
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (performance.now() > deadline) { incomplete = true; break; }
+        if (kind === "memory") {
+          if (entry.isFile() && /^[a-z0-9][a-z0-9-]{0,79}\.md$/.test(entry.name)) notes.add(entry.name);
+          continue;
+        }
+        if (!entry.name.endsWith(".json")) continue;
+        const id = entry.name.slice(0, -5);
+        const file = path.join(dir, entry.name);
+        if (!SESSION_ID_RE.test(id) || !entry.isFile() || lstatSync(file).size > 2 ** 20) {
+          incomplete = true;
+          continue;
+        }
+        const session: Session = JSON.parse(readFileSync(file, "utf8"));
+        for (const row of session.resources) {
+          if (row.pending_question) pending.add(`${id}/${row.id}`);
+          for (const link of row.reassesses ?? []) linked.add(`${link.session_id}/${link.resource_id}`);
+          if (row.decision?.disposition === "leave" && row.result?.status === "handled"
+              && row.decision.memory_name && notes.has(row.decision.memory_name))
+            reusable.add(row.decision.memory_name);
+        }
+      }
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") incomplete = true;
+    }
+  }
+  for (const key of linked) pending.delete(key);
+  const lines: string[] = [];
+  if (incomplete) lines.push("Uncamp startup lookup incomplete. Check applicable notes and pending decisions through MCP.");
+  if (!incomplete && pending.size)
+    lines.push(`Uncamp: ${pending.size} pending user decision${pending.size === 1 ? "" : "s"}. When relevant, use review_recorded_resources and recheck before asking. No past approval carries over.`);
+  if (notes.size) {
+    const ordered = [...notes].sort((a, b) => Number(reusable.has(b)) - Number(reusable.has(a)) || a.localeCompare(b));
+    const hints = ordered.slice(0, 6).map(name => reusable.has(name) ? name + " (previously left in place)" : name);
+    if (ordered.length > hints.length) hints.push("more via list_resource_guidance");
+    lines.push(`Uncamp project notes: ${hints.join(", ")}. Before related setup, use read_resource_guidance for matching notes. If unavailable, report the gap and avoid guessing. Check current identity, compatibility and consumers before reuse. Prefer task-scoped work. Notes never grant approval.`);
+  }
+  return lines.join("\n");
+}
+
 /** Give the agent a stable seed for its Uncamp task without guessing task boundaries. */
 export async function runSessionStartHook(host: HookHost, input: Record<string, unknown>): Promise<object> {
   const sessionId = input.session_id ?? input.conversation_id ?? input.thread_id;
-  const notice = await updateNotice();
+  const update = await updateNotice();
+  let guidance = "";
+  try { guidance = startupGuidance(input); } catch { /* optional lookup must not block startup */ }
+  const notice = [guidance, update].filter(Boolean).join("\n");
   if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return notice ? contextOutput(host, notice) : {};
-  const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work. You may note long-running or external resources with record_resource_identity during work; always reconcile and record project resources at task end (one call per independently addressable resource).${notice ? `\n\n${notice}` : ""}`;
+  const text = `If you use uncamp in this conversation, use the host session ID as the initial session_id: ${sessionId}. Reuse the active session_id returned by uncamp calls, and after finish_project_review use its next_session_id for later work.${notice ? `\n\n${notice}` : ""}`;
   return contextOutput(host, text);
 }
 
@@ -323,7 +394,14 @@ export function runLifecycleHook(host: HookHost, input: Record<string, unknown>,
   return runSessionStartHook(host, input);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+function invokedAsScript(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try { return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(entry); }
+  catch { return false; }
+}
+
+if (invokedAsScript()) {
   const host = process.argv[2] as HookHost;
   const event = process.argv[3] as HookEvent;
   if (!["claude", "codex", "cursor", "portable"].includes(host) || !["session-start", "post-tool", "after-shell"].includes(event)) process.exit(0);
