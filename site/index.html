@@ -338,7 +338,6 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <path d="M-9-6q0-7 9-7t9 7" fill="none"/>
     </g>
    </g>
-   <path id="thought-line" stroke="#8ccb88" stroke-width="1.2" stroke-dasharray="2 3" opacity="0"/>
   </svg>
   <div class="camp-thought" id="camp-thought" aria-hidden="true"></div>
   </div>
@@ -762,7 +761,7 @@ function animateCamp() {
     const overlay = document.getElementById('camp-thought');
     const stage = overlay.parentElement;
     let overlayText = '';
-    function showLabel(text, op, anchorX, anchorY, headX, headY, aboveHead = false) {
+    function showLabel(text, op, anchorX, anchorY, aboveHead = false) {
       if (text !== overlayText) { overlayText = text; overlay.textContent = text; }
       const sr = stage.getBoundingClientRect();
       const ctm = scene.getScreenCTM();
@@ -779,7 +778,6 @@ function animateCamp() {
       if (overlay.style.whiteSpace !== ws) overlay.style.whiteSpace = ws;
       const lw = overlay.offsetWidth, lh = overlay.offsetHeight;
       const [ax, ay] = toScreen(anchorX, anchorY);
-      const [hx, hy] = toScreen(headX, headY);
       let left, top;
       if (aboveHead) {
         // Phone keep label: one short line centred over the bot, sitting above its head.
@@ -797,33 +795,18 @@ function animateCamp() {
       }
       overlay.style.transform = 'translate(' + left.toFixed(1) + 'px,' + top.toFixed(1) + 'px)';
       overlay.style.opacity = (op * 0.96).toFixed(2);
-      // dashed trace ends at the label's near lower corner (screen -> SVG units)
-      const inv = ctm.inverse();
-      const nearRight = hx > left + lw / 2;
-      if (aboveHead) {
-        // trace rises from the top of the head to the middle of the label's bottom edge
-        pt.x = sr.left + Math.max(left + 8, Math.min(hx, left + lw - 8));
-        pt.y = sr.top + top + lh + 3;
-      } else {
-        pt.x = sr.left + (nearRight ? left + lw + 6 : left - 6);
-        pt.y = sr.top + top + lh * 0.8;
-      }
-      const end = pt.matrixTransform(inv);
-      set('thought-line', 'd', 'M' + headX.toFixed(1) + ' ' + headY.toFixed(1) + 'L' + end.x.toFixed(1) + ' ' + end.y.toFixed(1));
-      set('thought-line', 'opacity', (op * 0.55).toFixed(2));
     }
     function hideLabel() {
       overlay.style.opacity = 0;
-      set('thought-line', 'opacity', 0);
     }
     if (inIntro && elapsed < 1.08) {
       const op = ramp(elapsed, 0.08, 0.28) - ramp(elapsed, 0.86, 1.08);
       const ty = 74 + Math.sin(elapsed * 2.2) * 2.5 + (1 - op) * 5;
-      showLabel('Finished your session?', op, 582, ty, 542, 106);
+      showLabel('Finished your session?', op, 582, ty);
     } else if (inIntro && elapsed >= 1.16 && elapsed < introDur) {
       const op = ramp(elapsed, 1.16, 1.36) - ramp(elapsed, 1.98, introDur);
       const ty = 88 + Math.sin(elapsed * 2.2) * 2.5 + (1 - op) * 5;
-      showLabel('Let\u2019s see what\u2019s left\u2026', op, 536, ty, 514, 114);
+      showLabel('Let\u2019s see what\u2019s left\u2026', op, 536, ty);
     } else {
       const activeThought = !inIntro && !inOutro && thoughts.find(([a, b]) => time >= a && time <= b);
       if (activeThought) {
@@ -831,7 +814,7 @@ function animateCamp() {
         const op = ramp(time, a, a + 0.35) - ramp(time, b - 0.35, b);
         const ty = 92 + botY * 0.4 + Math.sin(time * 2.2) * 2.5 + (1 - op) * 5;
         const phoneKeep = mobileCam.matches && a === 0.1;
-        showLabel(phoneKeep ? 'Keep the database, you asked' : label, op, x + 78, ty, visX + 56, phoneKeep ? visX : 116 + botY * 0.4, phoneKeep);
+        showLabel(phoneKeep ? 'Keep the database, you asked' : label, op, x + 78, ty, phoneKeep);
       } else {
         hideLabel();
       }
