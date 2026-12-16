@@ -50,8 +50,7 @@ h1 span{display:block}
 .hero-rotate-track span:nth-child(2){--phase:3.3s}
 .hero-rotate-track span:nth-child(3){--phase:7.3s}
 .hero-rotate-track span:nth-child(4){--phase:11.3s}
-.hero-rotate-track span:nth-child(5){--phase:15.3s}
-@keyframes hero-word{0%{opacity:0;transform:translateY(8px)}2%,20%{opacity:1;transform:translateY(0)}22%,100%{opacity:0;transform:translateY(-8px)}}
+@keyframes hero-word{0%{opacity:0;transform:translateY(8px)}2.5%,25%{opacity:1;transform:translateY(0)}27.5%,100%{opacity:0;transform:translateY(-8px)}}
 .hero-agent{display:inline-block;vertical-align:baseline}
 .hero-agent-track{display:inline-grid;vertical-align:baseline;overflow:hidden}
 .hero-agent-track span{grid-area:1/1;white-space:nowrap;text-align:center;opacity:0;animation:hero-agent 24s ease-in-out infinite}
@@ -186,7 +185,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 }
 
 /* The headline and the caretaker share a clock, in the same order. */
-.hero {--cycle:20s}
+.hero {--cycle:16s}
 .camp {display:block;width:100%;max-width:540px;justify-self:center;overflow:visible}
 @media(min-width:901px){
  .hero-inner{grid-template-columns:57% 43%;align-items:center}
@@ -213,7 +212,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
  <div class="wrap hero-inner">
   <div class="hero-copy">
    <div>
-    <h1>Your <span class="hero-agent"><span class="hero-rotate-fallback">coding agent</span><span class="hero-agent-track" aria-hidden="true"><span>Claude</span><span>Codex</span><span>Cursor</span></span></span> will<span class="hero-rotate"><span class="hero-rotate-fallback">manage project resources.</span><span class="hero-rotate-track" aria-hidden="true"><span>keep your local database.</span><span>stop a finished server.</span><span>clear an unused cache.</span><span>remove a one-off container.</span><span>trash a finished worktree.</span></span></span></h1>
+    <h1>Your <span class="hero-agent"><span class="hero-rotate-fallback">coding agent</span><span class="hero-agent-track" aria-hidden="true"><span>Claude</span><span>Codex</span><span>Cursor</span></span></span> will<span class="hero-rotate"><span class="hero-rotate-fallback">manage project resources.</span><span class="hero-rotate-track" aria-hidden="true"><span>keep your local database.</span><span>stop a finished server.</span><span>archive old build files.</span><span>trash a finished worktree.</span></span></span></h1>
     <p class="section-lead" style="max-width:52ch;margin:18px 0 0;color:var(--muted);font-size:18px;line-height:1.5">A plugin that helps coding agents decide what to keep, stop or remove using project context and persistent memory.</p>
     <div class="hero-install">
      <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
@@ -231,12 +230,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      <path d="M0-77v64m-12-18 12 10 14-13M-6-52l6 6 8-9"/>
     </g>
     <path id="spark" d="M0-5Q0 0 5 0Q0 0 0 5Q0 0-5 0Q0 0 0-5" fill="#b2e0ac"/>
-    <g id="chip" stroke="#92bc94" stroke-width="1.5" fill="#29392d">
-     <path d="M0-10 10-5V6L0 11-10 6V-5Z M-10-5 0 0 10-5M0 0v11"/>
-    </g>
     <g id="shoe" stroke="#bdcbbd" stroke-width="2" fill="url(#shell)">
      <rect x="-9" y="-35" width="18" height="28" rx="7" fill="#151e19"/>
-     <path d="M-17 0v-5q0-12 17-12t17 12v5Z"/><path d="M-16-5h32" stroke="#76927b"/>
+     <path d="M-17 0v-5q0-12 17-12t17 12v5Z"/>
     </g>
    </defs>
    <ellipse cx="274" cy="212" rx="273" ry="206" fill="url(#mist)"/>
@@ -279,42 +275,49 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    <g id="bot" transform="translate(230 0)" stroke-width="2.5" stroke="#c4d4c5">
     <use id="left-foot" href="#shoe" x="-22" y="323"/><use id="right-foot" href="#shoe" x="22" y="323"/>
     <g id="body">
-     <rect x="-51" y="232" width="100" height="53" rx="12" fill="#26352a" stroke="#85a88a"/>
-     <rect x="-37" y="220" width="74" height="72" rx="22" fill="url(#shell)"/>
-     <path d="M-17 270h34m-30 0 13-23 13 23M0 248v22" stroke="#b2e0ac"/>
-     <g id="head">
-      <path d="M0 145v-24" stroke="#a0bea5"/>
-      <circle cy="119" r="6" fill="#a7e89e" stroke="#a7e89e"/>
-      <rect x="-73" y="169" width="146" height="34" rx="11" fill="#314838" stroke="#87b68c"/>
-      <rect x="-63" y="139" width="126" height="89" rx="33" fill="url(#shell)"/>
-      <rect x="-53" y="151" width="106" height="65" rx="26" fill="#111a15" stroke="#829d86" stroke-width="1.6"/>
-      <g id="eyes" fill="#b3f5ac" stroke="none">
-       <rect x="-28" y="170" width="12" height="24" rx="6"/><rect x="16" y="170" width="12" height="24" rx="6"/>
+     <rect x="-38" y="228" width="76" height="64" rx="24" fill="url(#shell)"/>
+     <g transform="translate(0 10)">
+      <g id="head">
+       <path d="M0 145v-24" stroke="#a0bea5"/>
+       <circle cy="119" r="6" fill="#a7e89e" stroke="#a7e89e"/>
+       <rect x="-63" y="139" width="126" height="89" rx="33" fill="url(#shell)"/>
+       <rect x="-53" y="151" width="106" height="65" rx="26" fill="#111a15" stroke="#829d86" stroke-width="1.6"/>
+       <g id="eyes" fill="#b3f5ac" stroke="none">
+        <rect x="-28" y="170" width="12" height="24" rx="6"/><rect x="16" y="170" width="12" height="24" rx="6"/>
+       </g>
+       <path d="M-6 196q6 6 12 0" stroke="#9cd79c"/>
       </g>
-      <path d="M-6 196q6 6 12 0" stroke="#9cd79c"/>
      </g>
     </g>
    </g>
    <g transform="translate(427 346)" stroke="#8ba68f" stroke-width="2">
     <path fill="#111812" d="M-54-4l13-21h82L54-4 0 7Z"/>
    </g>
-   <g id="cache"><use href="#chip" x="293" y="355"/><use href="#chip" x="315" y="355"/><use href="#chip" x="304" y="337"/></g>
-   <g id="box" transform="translate(210 352)" stroke="#bbd2bd" stroke-width="2" fill="#283c2d">
-    <path d="M0-23 24-11V14L0 26-24 14V-11Z M-24-11 0 1 24-11M0 1v25M-12-17l24 12V6"/>
+   <g id="folder" transform="translate(235 362)" stroke-width="2" stroke="#a4cba7">
+    <path d="M-30 17v-34q0-4 4-4h16l7 7h28q4 0 4 4v27Z" fill="#24372a"/>
+    <g id="papers" stroke="#c9d9c9" fill="#334339">
+     <rect x="-19" y="-26" width="30" height="35" rx="2" transform="rotate(-10)"/>
+     <g transform="rotate(7)">
+      <path d="M-9 8v-36h22l8 8V8Z"/>
+      <path d="M13-28v8h8M-3-20h9M-3-14h16" stroke-width="1.6"/>
+     </g>
+    </g>
+    <path d="M-30 17l-3-21q0-3 3-3h60q4 0 3 4l-4 20q-1 4-5 4h-49q-4 0-5-4Z" fill="#304935"/>
+    <path d="M-22 1h12" stroke="#b2e0ac"/>
    </g>
    <g id="branch" transform="translate(146 355)" stroke="#9dce9e" stroke-width="3" fill="#202e25">
     <path d="M-12-15v30c0-17 26-5 26-28"/><circle cx="-12" cy="-16" r="5"/><circle cx="-12" cy="16" r="5"/><circle cx="14" cy="-13" r="5"/>
    </g>
    <g transform="translate(427 346)" stroke="#a5bca7" stroke-width="2" fill="#25332a">
     <path d="M-50 0h100l-6 37h-88Z"/><rect x="-54" y="-5" width="108" height="10" rx="3" fill="#34493a"/>
-    <path d="M-11 25h22M-8 25l8-14 8 14M0 12v13" stroke="#a4d6a1"/>
+    <rect x="-12" y="15" width="24" height="6" rx="3" fill="#111812" stroke="#809887" stroke-width="1.5"/>
    </g>
    <g stroke-linecap="round" stroke="#97ad9c" stroke-width="16">
     <path id="left-arm" d="M189 249Q158 250 167 284" />
     <path id="right-arm" d="M271 249Q302 250 293 284" />
     <use href="#left-arm" stroke="#2e3b31" stroke-width="12"/><use href="#right-arm" stroke="#2e3b31" stroke-width="12"/>
-    <g fill="url(#shell)" stroke="#d0dcd1" stroke-width="2.3">
-     <circle id="left-hand" cx="167" cy="284" r="12"/><circle id="right-hand" cx="293" cy="284" r="12"/>
+    <g fill="#304035" stroke="#c4d4c5" stroke-width="2">
+     <circle id="left-hand" cx="167" cy="284" r="10"/><circle id="right-hand" cx="293" cy="284" r="10"/>
     </g>
    </g>
   </svg>
@@ -575,10 +578,10 @@ function animateCamp() {
     return u*u*(3-2*u);
   }
   // Seconds, world x position. Walk between tasks, stopping to handle each item.
-  const route = [[0,345],[.85,222],[3,222],[4.8,314],[7,314],[8.6,239],[11,239],
-    [12.5,154],[13.5,154],[15.3,345],[15.9,345],[17.35,84],[18,84],[19.5,345],[20,345]];
+  const route = [[0,345],[.85,222],[3,222],[4.8,314],[7,314],[8.55,165],[9.5,165],
+    [11.3,345],[11.9,345],[13.35,84],[14,84],[15.5,345],[16,345]];
   function render() {
-    const time = reducedMotion.matches ? 1.6 : clock.effect.getComputedTiming().progress * 20 % 20;
+    const time = reducedMotion.matches ? 1.6 : clock.effect.getComputedTiming().progress * 16 % 16;
     const i = route.findIndex(([end]) => time < end);
     const [start, from] = route[i-1];
     const [end, to] = route[i];
@@ -588,50 +591,45 @@ function animateCamp() {
     const reach = (a,b,c,d) => ramp(time,a,b)-ramp(time,c,d);
     const pat = reach(.83,1.4,2.4,3);
     const press = reach(4.8,5.6,6.1,6.7);
-    const sweep = reach(8.7,9.3,10.2,10.8);
-    const bend = sweep*24 + 24*(reach(12.4,13,13.2,13.65)+reach(17.2,17.55,17.7,18.1));
+    const bend = 24*(reach(8.55,9,9.2,9.65)+reach(13.2,13.55,13.7,14.1));
     const y = bend - Math.abs(stride)*4 + 1.6*Math.sin(time*3);
     move('bot',x,0);
     set('shadow','cx',x);
     move('body',0,y);
     move('left-foot',stride*8,-Math.max(0,stride)*9);
     move('right-foot',-stride*8,Math.min(0,stride)*9);
-    const look = time < 3 || (time >= 15.8 && time < 17.25) ? -1 : 1;
-    set('head','transform','rotate(' + (look*(pat*8+press*4+sweep*7+bend*.2)) + ' 0 216)');
+    const look = time < 3 || (time >= 7 && time < 8.45) || (time >= 11.8 && time < 13.25) ? -1 : 1;
+    set('head','transform','rotate(' + (look*(pat*8+press*4+bend*.2)) + ' 0 216)');
     move('eyes',look*5,Math.min(5,bend/4+pat*3));
     const blink = Math.abs((time+1)%3.83-2) < .075;
     if (blink) move('eyes',look*5,165,'scale(1 .1)');
     let left = [mix(x-61,121,pat),mix(282+y+stride*8,235+Math.sin(time*13)*4,pat)];
     let right = [mix(x+61,398,press),mix(282+y-stride*8,252,press)];
-    if (sweep) right = [mix(right[0],272+71*ramp(time,9.25,10.2),sweep),mix(right[1],337,sweep)];
-    set('leds','opacity',1-.92*reach(5.6,5.75,19.55,19.95));
+    set('leds','opacity',1-.92*reach(5.6,5.75,15.55,15.95));
     set('db-light','opacity',.15+.85*pat);
-    [...parts.cache.children].forEach((chip,n) => {
-      const progress=ramp(time,9.35+n*.13,9.95+n*.13);
-      chip.setAttribute('opacity',1-progress+ramp(time,19.65,20));
-      chip.setAttribute('transform','translate(' + 25*progress*(1-ramp(time,19.65,20)) + ' 0)');
-    });
+    // Settle the papers into the folder as the caretaker picks it up.
+    move('papers',0,6*reach(8.65,9.05,15.7,15.85));
 
-    function carry(id, origin, grab, lift, drop, finish) {
+    function carry(id, origin, grab, lift, drop, finish, groundY) {
       const before = time < grab;
       const lifted = ramp(time,grab,lift);
       const travel = ramp(time,lift,drop);
       const lower = ramp(time,drop,finish);
-      const depth = 1-ramp(time,finish-.14,finish)+ramp(time,19.85,20);
+      const depth = 1-ramp(time,finish-.14,finish)+ramp(time,15.85,16);
       const px = mix(origin,427,travel);
-      const py = 352-lifted*89+Math.sin(travel*Math.PI)*-9+lower*93;
+      const py = mix(groundY,263,lifted)+Math.sin(travel*Math.PI)*-9+lower*93;
       const reset = time >= finish;
-      move(id,reset?origin:px,reset?352:py);
+      move(id,reset?origin:px,reset?groundY:py);
       set(id,'opacity',depth);
       if (time < grab-.4 || time > finish+.24) return;
       const grip = before ? ramp(time,grab-.4,grab) : 1-ramp(time,finish-.17,finish+.24);
-      const target = [px, Math.min(328,py-22)];
+      const target = [px, Math.min(groundY,py)-22];
       right = right.map((v,k)=>mix(v,target[k],grip));
     }
-    carry('box',210,13.05,13.55,15.25,15.65);
-    carry('branch',146,17.55,18,19.45,19.82);
+    carry('folder',235,9.05,9.55,11.25,11.65,362);
+    carry('branch',146,13.55,14,15.45,15.82,352);
     function arm(name, side, [hx,hy]) {
-      const sx=x+side*42;
+      const sx=x+side*37;
       set(name+'-arm','d','M'+sx+' '+(249+y)+' Q'+(sx+side*30)+' '+(253+y)+' '+hx+' '+hy);
       set(name+'-hand','cx',hx);
       set(name+'-hand','cy',hy);
