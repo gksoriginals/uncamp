@@ -762,7 +762,7 @@ function animateCamp() {
     const overlay = document.getElementById('camp-thought');
     const stage = overlay.parentElement;
     let overlayText = '';
-    function showLabel(text, op, anchorX, anchorY, headX, headY) {
+    function showLabel(text, op, anchorX, anchorY, headX, headY, aboveHead = false) {
       if (text !== overlayText) { overlayText = text; overlay.textContent = text; }
       const sr = stage.getBoundingClientRect();
       const ctm = scene.getScreenCTM();
@@ -773,25 +773,41 @@ function animateCamp() {
       const minY = svgRect.top - sr.top + 6;
       // wrap long labels when the scene is narrow (only when the limit changes,
       // so a text change is never measured against a stale width)
-      const maxW = Math.round(Math.max(120, (maxX - minX) * 0.72)) + 'px';
+      const maxW = aboveHead ? 'none' : Math.round(Math.max(120, (maxX - minX) * 0.72)) + 'px';
       if (overlay.style.maxWidth !== maxW) overlay.style.maxWidth = maxW;
+      const ws = aboveHead ? 'nowrap' : '';
+      if (overlay.style.whiteSpace !== ws) overlay.style.whiteSpace = ws;
       const lw = overlay.offsetWidth, lh = overlay.offsetHeight;
       const [ax, ay] = toScreen(anchorX, anchorY);
       const [hx, hy] = toScreen(headX, headY);
-      let left;
-      // Keep the original anchor, but clamp inside the visible scene instead of
-      // flipping sides, so the label never jumps across the bot mid-beat.
-      left = Math.max(minX, Math.min(ax, maxX - lw));
-      // anchorY is the original text baseline; sit the HTML line box on it
-      let top = ay - lh * 0.8;
-      top = Math.max(minY, top);
+      let left, top;
+      if (aboveHead) {
+        // Phone keep label: one short line centred over the bot, sitting above its head.
+        const hr = parts.head.getBoundingClientRect();
+        const headTop = hr.top - sr.top;
+        const headCx = (hr.left + hr.right) / 2 - sr.left;
+        left = Math.max(minX, Math.min(headCx - lw / 2, maxX - lw));
+        top = Math.max(minY, headTop - 12 - lh);
+      } else {
+        // Keep the original anchor, but clamp inside the visible scene instead of
+        // flipping sides, so the label never jumps across the bot mid-beat.
+        left = Math.max(minX, Math.min(ax, maxX - lw));
+        // anchorY is the original text baseline; sit the HTML line box on it
+        top = Math.max(minY, ay - lh * 0.8);
+      }
       overlay.style.transform = 'translate(' + left.toFixed(1) + 'px,' + top.toFixed(1) + 'px)';
       overlay.style.opacity = (op * 0.96).toFixed(2);
       // dashed trace ends at the label's near lower corner (screen -> SVG units)
       const inv = ctm.inverse();
       const nearRight = hx > left + lw / 2;
-      pt.x = sr.left + (nearRight ? left + lw + 6 : left - 6);
-      pt.y = sr.top + top + lh * 0.8;
+      if (aboveHead) {
+        // trace rises from the top of the head to the middle of the label's bottom edge
+        pt.x = sr.left + Math.max(left + 8, Math.min(hx, left + lw - 8));
+        pt.y = sr.top + top + lh + 3;
+      } else {
+        pt.x = sr.left + (nearRight ? left + lw + 6 : left - 6);
+        pt.y = sr.top + top + lh * 0.8;
+      }
       const end = pt.matrixTransform(inv);
       set('thought-line', 'd', 'M' + headX.toFixed(1) + ' ' + headY.toFixed(1) + 'L' + end.x.toFixed(1) + ' ' + end.y.toFixed(1));
       set('thought-line', 'opacity', (op * 0.55).toFixed(2));
@@ -814,7 +830,8 @@ function animateCamp() {
         const [a, b, label] = activeThought;
         const op = ramp(time, a, a + 0.35) - ramp(time, b - 0.35, b);
         const ty = 92 + botY * 0.4 + Math.sin(time * 2.2) * 2.5 + (1 - op) * 5;
-        showLabel(label, op, x + 78, ty, visX + 56, 116 + botY * 0.4);
+        const phoneKeep = mobileCam.matches && a === 0.1;
+        showLabel(phoneKeep ? 'Keep the database, you asked' : label, op, x + 78, ty, visX + 56, phoneKeep ? visX : 116 + botY * 0.4, phoneKeep);
       } else {
         hideLabel();
       }
