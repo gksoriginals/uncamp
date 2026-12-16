@@ -321,7 +321,8 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
         <path d="M0 226C-40 226-62 218-60 198C-76 186-74 152-46 148C-44 122-14 118 0 130C14 118 44 122 46 148C74 152 76 186 60 198C62 218 40 226 0 226Z" fill="url(#shell)"/>
         <rect x="-46" y="154" width="92" height="56" rx="16" fill="url(#visor)" stroke="#68826f" stroke-width="1.3"/>
         <g id="eyes" fill="none" stroke="#b3f5ac" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
-         <path d="M-28 189a10 11 0 0 1 20 0M8 189a10 11 0 0 1 20 0"/>
+         <path id="eye-paths" d="M-28 185Q-18 169 -8 185M8 185Q18 169 28 185"/>
+         <path id="eyes-effort" display="none" stroke-width="4.8" d="M-26 174l12 7-12 7M26 174l-12 7 12 7"/>
         </g>
        </g>
       </g>
@@ -710,9 +711,28 @@ function animateCamp() {
     const glance = inIntro && elapsed >= 1.6 ? (elapsed < 1.95 ? -1 : 1) : 0;
     const look = inIntro ? glance : (time < 3.0 || (time >= 6.6 && time < 8.4) || (time >= 12.2 && time < 14.9) || time >= 19.1 ? -1 : 1);
     set('head','transform','rotate(' + (look*(push*8+press*4+bend*.2+(glance?4:0))) + ' 0 216)');
-    move('eyes',look*5,Math.min(5,bend/4+push*3));
-    const blink = Math.abs((time+1)%3.83-2) < .075;
-    if (blink) move('eyes',look*5,165,'scale(1 .1)');
+    const eyeY = Math.min(5, bend/4+push*3);
+    const bt = (time + 1) % 3.83;
+    const blinkU = bt < 0.18 ? bt / 0.18 : -1;
+    const effort = !inIntro && !inOutro && ((time >= 8.5 && time < 9.3) || (time >= 14.9 && time < 15.6));
+    parts['eye-paths'].setAttribute('display', effort ? 'none' : '');
+    parts['eyes-effort'].setAttribute('display', effort ? '' : 'none');
+    if (!effort) {
+      let c = 16;
+      if (inIntro && elapsed >= 2.6) c = 0;
+      else if (!inIntro && !inOutro) {
+        const focus = reach(5.6, 5.8, 6.2, 6.5);
+        const relax = reach(11.5, 11.7, 12.1, 12.4) + reach(18.2, 18.4, 18.9, 19.2);
+        c = Math.max(-13, Math.min(16, 16 - 16 * focus - 29 * relax));
+      }
+      if (blinkU >= 0) {
+        const k = blinkU < 0.45 ? blinkU / 0.45 : 1 - (blinkU - 0.45) / 0.55;
+        c = c * (1 - k);
+      }
+      const cy = (185 - c).toFixed(1);
+      set('eye-paths', 'd', 'M-28 185Q-18 ' + cy + ' -8 185M8 185Q18 ' + cy + ' 28 185');
+    }
+    set('eyes', 'transform', 'translate(' + (look*5) + ' ' + eyeY.toFixed(1) + ')');
     const left = [mix(x-44,dbX+42,push),mix(290+y+botY+rx*0.5,236,push)];
     let right = [mix(x+44,656,press),mix(290+y+botY+lx*0.5,214,press)];
     set('leds','opacity',1-.92*reach(5.3,5.45,18.4,18.8));
