@@ -85,7 +85,7 @@ h2{margin:0;font:600 clamp(30px,3.8vw,48px)/1.1 var(--sans);letter-spacing:-.02e
 .js-reveal .panel .example{transition-delay:.16s}
 .js-reveal .panel.is-visible .panel-copy>*,.js-reveal .panel.is-visible .example{opacity:1;transform:none}
 code{padding:1px 4px;background:var(--canvas-light);font:.86em/1.5 var(--mono);overflow-wrap:anywhere}
-.example{position:relative;margin:0}.example:before{content:"";position:absolute;inset:10px -10px -10px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);pointer-events:none}.example svg{position:relative;display:block;width:100%;height:auto;border:1px solid var(--mock-line);background:var(--mock)}.example .example-mobile{display:none}.example-mobile .m-mono{font-size:9px}
+.example{position:relative;margin:0}.example svg{position:relative;display:block;width:100%;height:auto;border:1px solid var(--mock-line);background:var(--mock)}.example .example-mobile{display:none}.example-mobile .m-mono{font-size:9px}
 .example .m-action,.result{fill:var(--accent);color:var(--accent);font-weight:600}
 .user-message{width:fit-content;margin-left:auto;padding:6px 14px;border-radius:14px;background:rgba(215,219,226,.08);font:14px/16px var(--sans)}
 .agent-message{font:14px/1.5 var(--sans);color:var(--ink)}
@@ -602,10 +602,10 @@ function animateCamp() {
     const u = Math.max(0, Math.min(1, (t-start)/(end-start)));
     return u*u*(3-2*u);
   }
-  // Seconds, world x position. Starts & ends at center (460) for a natural patrol.
+  // Seconds, world x position. Starts at center (460), ends at #trash (695) before stepping diagonally forward.
   const route = [[0,460],[1.2,264],[3.0,264],[4.8,595],[6.6,595],[8.5,244],[9.3,244],
-    [11.7,695],[12.2,695],[15.0,140],[15.6,140],[18.4,695],[19.1,695],[20.4,460]];
-  const introDur = 3.8, patrolDur = 20.4, outroDur = 0.8, totalDur = introDur + patrolDur + outroDur;
+    [11.7,695],[12.2,695],[15.0,140],[15.6,140],[18.4,695],[19.1,695]];
+  const introDur = 3.8, patrolDur = 19.1, outroDur = 1.4, totalDur = introDur + patrolDur + outroDur;
   let startMs = null;
   function render(now) {
     if (startMs === null) startMs = now;
@@ -619,7 +619,7 @@ function animateCamp() {
     if (inIntro || inOutro) {
       const w = inIntro ? ramp(elapsed, 1.5, 2.6) : 1 - ramp(elapsed, introDur + patrolDur, totalDur);
       introScale = mix(1.55, 1.0, w);
-      x = 460;
+      x = inIntro ? 460 : mix(460, 695, w);
       const bgOp = mix(0.28, 1, w).toFixed(2);
       const bgBlur = w < 0.99 ? 'blur(' + (4 * (1 - w)).toFixed(1) + 'px)' : 'none';
       const bgScale = mix(1.06, 1.0, w).toFixed(3);
@@ -631,13 +631,14 @@ function animateCamp() {
       parts['trash-front'].style.filter = bgBlur;
       set('trash-front', 'transform', (w < 0.99 ? bgTx + ' ' : '') + 'translate(775 268)');
       set('actor', 'transform', 'translate(460 157) scale(' + introScale.toFixed(3) + ') translate(-460 -157)');
-      from = 460; to = 460;
+      from = inIntro ? 460 : 695;
+      to = 460;
       if (inIntro && elapsed >= 1.5 && elapsed < 2.6) {
         u = (elapsed - 1.5) / 1.1;
         walkDist = 110;
       } else if (inOutro) {
         u = (elapsed - introDur - patrolDur) / outroDur;
-        walkDist = 90;
+        walkDist = 235;
       } else {
         u = 0;
       }
@@ -684,14 +685,15 @@ function animateCamp() {
     const botY = 22 * front;
     const y = bend + stepBob + 1.4*Math.sin(time*3);
     move('bot',x,botY);
+    const visX = inOutro ? 460 + (x - 460) * introScale : x;
     if (mobileCam.matches) {
-      const vx = Math.max(20, Math.min(420, x - 210));
+      const vx = Math.max(20, Math.min(420, visX - 210));
       scene.setAttribute('viewBox', vx.toFixed(1) + ' 10 520 340');
     } else {
       scene.setAttribute('viewBox', '0 0 960 360');
     }
     parts.bot.style.filter = 'drop-shadow(0 0 ' + (3+5*front).toFixed(1) + 'px rgba(140,203,136,' + (.1+.16*front).toFixed(2) + '))';
-    set('shadow','cx',x);
+    set('shadow','cx',visX.toFixed(1));
     set('shadow','cy',(274+botY+(introScale-1)*113).toFixed(1));
     set('shadow','rx',(54*introScale).toFixed(1));
     move('body',0,y);
