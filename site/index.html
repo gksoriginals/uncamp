@@ -114,7 +114,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 @keyframes side-panel{0%,18%{transform:translateX(352px)}24%,100%{transform:translateX(0)}}
 @media(min-width:901px){#how{padding-block:0}.panel{padding:72px 0}.panel+.panel{border-top:0}.panel:first-child{padding-top:96px}.panel:last-child{padding-bottom:96px}}
 @media(max-width:900px){.wrap{width:min(100% - 40px,720px)}.hero-inner{padding-block:64px}.panel,.panel:nth-child(even){grid-template-columns:1fr;gap:24px}.panel+.panel{border-top:1px solid var(--line)}.panel:nth-child(even) .panel-copy,.panel:nth-child(even) .example{grid-column:auto;grid-row:auto}.panel-copy{display:contents}.panel .panel-copy .panel-title{order:1;margin:0 0 -10px}.panel .panel-copy p{order:1;margin:0}.panel .example{order:2}}
-@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{gap:16px}.hero-nav a{white-space:nowrap;font-size:13px}.links{gap:16px}.hero-inner{padding-block:48px;gap:32px}h1{font-size:clamp(22px,7vw,40px)}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:60px}#how{padding-top:60px}.section-head{margin-bottom:44px}.panel{padding:42px 0}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
+@media(max-width:640px){.wrap{width:calc(100% - 32px)}.top{min-height:56px}.mobile-repo{display:inline-flex}.hero-nav .repository{display:none}.hero-nav{gap:16px}.hero-nav a{white-space:nowrap;font-size:13px}.links{gap:16px}.hero-inner{padding-block:24px 36px;gap:20px}h1{font-size:clamp(22px,7vw,40px)}.camp #thought{font-size:20px !important}.example .example-desktop{display:none}.example .example-mobile{display:block}main>section{padding-block:60px}#how{padding-top:60px}.section-head{margin-bottom:44px}.panel{padding:42px 0}footer .wrap{align-items:flex-start;flex-direction:column;gap:0}}
 @media(max-width:640px){
  .example-mobile .m-cell,.example-mobile .m-action,.example-mobile .m-muted{font-size:14px}
  .example-mobile .m-body{font-size:14.5px}
@@ -592,6 +592,7 @@ setupWalkthrough();
 function animateCamp() {
   const scene = document.querySelector('.camp');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const mobileCam = matchMedia('(max-width: 640px)');
 
   const parts = Object.fromEntries([...scene.querySelectorAll('[id]')].map(el => [el.id, el]));
   const set = (id, attr, value) => parts[id].setAttribute(attr, value);
@@ -683,6 +684,12 @@ function animateCamp() {
     const botY = 22 * front;
     const y = bend + stepBob + 1.4*Math.sin(time*3);
     move('bot',x,botY);
+    if (mobileCam.matches) {
+      const vx = Math.max(20, Math.min(420, x - 210));
+      scene.setAttribute('viewBox', vx.toFixed(1) + ' 10 520 340');
+    } else {
+      scene.setAttribute('viewBox', '0 0 960 360');
+    }
     parts.bot.style.filter = 'drop-shadow(0 0 ' + (3+5*front).toFixed(1) + 'px rgba(140,203,136,' + (.1+.16*front).toFixed(2) + '))';
     set('shadow','cx',x);
     set('shadow','cy',(274+botY+(introScale-1)*113).toFixed(1));
@@ -737,7 +744,7 @@ function animateCamp() {
       [1.1, 2.9, 'Keep local database'],
       [4.8, 6.5, 'Let’s stop dev server'],
       [8.6, 11.7, 'Trash stale build files'],
-      [15.0, 18.4, 'Now prune worktree']
+      [15.0, 18.4, 'Now prune worktrees']
     ];
     if (inIntro && elapsed < 1.85) {
       const op = ramp(elapsed, 0.2, 0.55) - ramp(elapsed, 1.35, 1.85);
