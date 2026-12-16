@@ -206,6 +206,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
   stroke:color-mix(in srgb, #94b59e, var(--accent-strong) var(--focus, 0%));
   filter:drop-shadow(0 0 6px #8ccb8838);
 }
+.camp-stage{position:relative;overflow:clip}
+.camp-thought{position:absolute;left:0;top:0;z-index:2;pointer-events:none;opacity:0;width:max-content;color:#d7f4d2;font:500 19px/1.25 var(--sans);letter-spacing:.01em;text-shadow:0 0 8px rgba(140,203,136,.65),0 0 3px rgba(140,203,136,.45);will-change:transform}
+@media(max-width:640px){.camp-thought{font-size:15.5px}}
 .camp #eyes {filter:drop-shadow(0 0 4px #99fa9e66)}
 .camp #leds {filter:drop-shadow(0 0 1.5px #8ccb8840)}
 </style>
@@ -219,6 +222,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
 </header></div>
 <div class="hero">
  <div class="wrap hero-inner">
+  <div class="camp-stage">
   <svg class="camp" viewBox="0 0 960 360" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
    <defs>
     <radialGradient id="mist"><stop stop-color="#81da91" stop-opacity=".16"/><stop offset="1" stop-color="#81da91" stop-opacity="0"/></radialGradient>
@@ -335,11 +339,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     </g>
    </g>
    <path id="thought-line" stroke="#8ccb88" stroke-width="1.2" stroke-dasharray="2 3" opacity="0"/>
-   <g id="thought" opacity="0">
-    <rect id="thought-chip" rx="13" fill="#1e2721" stroke="#6f9a78" stroke-width="1.6"/>
-    <text id="thought-text" fill="#edf0e8" style="font:600 22px/1 var(--sans);letter-spacing:.005em"></text>
-   </g>
   </svg>
+  <div class="camp-thought" id="camp-thought" aria-hidden="true"></div>
+  </div>
   <div class="hero-bottom">
    <div class="hero-copy">
     <h1>Pack up what your agent spun up.</h1>
@@ -610,8 +612,9 @@ function animateCamp() {
   // Seconds, world x position. Starts at center (460), ends at #trash (695) before stepping diagonally forward.
   const route = [[0,460],[1.2,264],[3.0,264],[4.8,595],[6.6,595],[8.5,244],[9.3,244],
     [11.7,695],[12.2,695],[15.0,140],[15.6,140],[18.4,695],[19.1,695]];
-  // Short rack-focus intro: a decision is on screen within ~1.5s of load.
-  const introDur = 0.5, patrolDur = 19.1, outroDur = 1.4, totalDur = introDur + patrolDur + outroDur;
+  // Brisk rack-focus intro (~2.2s): both intro lines get about 1s each,
+  // and the first decision is fully visible by ~2.8s.
+  const introDur = 2.2, patrolDur = 19.1, outroDur = 1.4, totalDur = introDur + patrolDur + outroDur;
   let startMs = null;
   function render(now) {
     if (startMs === null) startMs = now;
@@ -623,7 +626,7 @@ function animateCamp() {
 
     let x, u, start, from, end, to, introScale = 1, walkDist = 0;
     if (inIntro || inOutro) {
-      const w = inIntro ? ramp(elapsed, 0, introDur) : 1 - ramp(elapsed, introDur + patrolDur, totalDur);
+      const w = inIntro ? ramp(elapsed, 0.85, 1.6) : 1 - ramp(elapsed, introDur + patrolDur, totalDur);
       introScale = mix(1.55, 1.0, w);
       x = inIntro ? 460 : mix(460, 695, w);
       const bgOp = mix(0.28, 1, w).toFixed(2);
@@ -639,7 +642,10 @@ function animateCamp() {
       set('actor', 'transform', 'translate(460 157) scale(' + introScale.toFixed(3) + ') translate(-460 -157)');
       from = inIntro ? 460 : 695;
       to = 460;
-      if (inOutro) {
+      if (inIntro && elapsed >= 0.85 && elapsed < 1.6) {
+        u = (elapsed - 0.85) / 0.75;
+        walkDist = 110;
+      } else if (inOutro) {
         u = (elapsed - introDur - patrolDur) / outroDur;
         walkDist = 235;
       } else {
@@ -702,7 +708,7 @@ function animateCamp() {
     move('body',0,y);
     move('left-foot',lx,ly);
     move('right-foot',rx,ry);
-    const glance = inIntro && elapsed >= 2.6 ? (elapsed < 3.2 ? -1 : 1) : 0;
+    const glance = inIntro && elapsed >= 1.6 ? (elapsed < 1.95 ? -1 : 1) : 0;
     const look = inIntro ? glance : (time < 3.0 || (time >= 6.6 && time < 8.4) || (time >= 12.2 && time < 14.9) || time >= 19.1 ? -1 : 1);
     set('head','transform','rotate(' + (look*(push*8+press*4+bend*.2+(glance?4:0))) + ' 0 216)');
     move('eyes',look*5,Math.min(5,bend/4+push*3));
@@ -746,73 +752,72 @@ function animateCamp() {
     arm('left',-1,left);
     arm('right',1,right);
     const thoughts = [
-      [0.1, 2.9, ['Keep the local database,', 'you asked last time']],
-      [4.8, 6.5, ['Stop the dev server']],
-      [8.6, 11.7, ['Trash stale build files']],
-      [15.0, 18.4, ['Prune the merged worktree']]
+      [0.1, 2.9, 'Keep the local database, you asked last time'],
+      [4.8, 6.5, 'Stop the dev server'],
+      [8.6, 11.7, 'Trash stale build files'],
+      [15.0, 18.4, 'Prune the merged worktree']
     ];
-    // Thought label as a solid chip, kept inside the visible camera window.
-    let thoughtKey = '';
-    function showThought(lines, op, headX, headY) {
-      const vb = scene.viewBox.baseVal;
-      const fontSize = mobileCam.matches ? 26 : 22;
-      const key = lines.join('|') + fontSize;
-      const label = parts['thought-text'];
-      if (key !== thoughtKey) {
-        thoughtKey = key;
-        label.style.font = '600 ' + fontSize + 'px/1 var(--sans)';
-        label.replaceChildren(...lines.map((line, i) => {
-          const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-          span.textContent = line;
-          span.setAttribute('x', 0);
-          if (i) span.setAttribute('dy', '1.22em');
-          return span;
-        }));
-      }
-      // Lay out from font metrics, not getBBox(): a tspan dy shifts the measured box
-      // depending on the current y, which made the label jump every other frame.
-      const lineH = fontSize * 1.22, ascent = fontSize * 0.76, descent = fontSize * 0.22;
-      const textW = Math.max(...[...label.children].map(span => span.getComputedTextLength()));
-      const textH = ascent + descent + lineH * (lines.length - 1);
-      const padX = fontSize * 0.62, padY = fontSize * 0.42;
-      const cw = textW + padX * 2, ch = textH + padY * 2;
-      const margin = 12;
-      const minX = vb.x + margin, maxX = vb.x + vb.width - margin;
-      const minY = vb.y + margin;
-      const gap = 80;
-      let cx = headX + gap;
-      if (cx + cw > maxX) {
-        const flipped = headX - gap - cw;
-        cx = flipped >= minX ? flipped : maxX - cw;
-      }
-      cx = Math.max(minX, Math.min(cx, maxX - cw));
-      let cy = headY - ch - 22 + (1 - op) * 5;
-      cy = Math.max(minY, cy);
-      const chip = parts['thought-chip'];
-      chip.setAttribute('x', cx.toFixed(1));
-      chip.setAttribute('y', cy.toFixed(1));
-      chip.setAttribute('width', cw.toFixed(1));
-      chip.setAttribute('height', ch.toFixed(1));
-      chip.setAttribute('rx', (fontSize * 0.58).toFixed(1));
-      label.setAttribute('x', (cx + padX).toFixed(1));
-      const lx = label.getAttribute('x');
-      for (const span of label.children) span.setAttribute('x', lx);
-      label.setAttribute('y', (cy + padY + ascent).toFixed(1));
-      set('thought', 'opacity', (op * 0.98).toFixed(2));
-      // Dashed trace from the head to the nearest point on the chip's lower edge.
-      const tx = Math.max(cx + 10, Math.min(headX, cx + cw - 10));
-      set('thought-line', 'd', 'M' + headX.toFixed(1) + ' ' + headY.toFixed(1) + 'L' + tx.toFixed(1) + ' ' + (cy + ch).toFixed(1));
+    // Labels are an HTML overlay in CSS px, so their on-screen size does not
+    // shrink with the SVG viewBox. Placement and clamping happen in screen px.
+    const overlay = document.getElementById('camp-thought');
+    const stage = overlay.parentElement;
+    let overlayText = '';
+    function showLabel(text, op, anchorX, anchorY, headX, headY) {
+      if (text !== overlayText) { overlayText = text; overlay.textContent = text; }
+      const sr = stage.getBoundingClientRect();
+      const ctm = scene.getScreenCTM();
+      const pt = scene.createSVGPoint();
+      const toScreen = (x, y) => { pt.x = x; pt.y = y; const q = pt.matrixTransform(ctm); return [q.x - sr.left, q.y - sr.top]; };
+      const svgRect = scene.getBoundingClientRect();
+      const minX = svgRect.left - sr.left + 8, maxX = svgRect.right - sr.left - 8;
+      const minY = svgRect.top - sr.top + 6;
+      // wrap long labels when the scene is narrow (only when the limit changes,
+      // so a text change is never measured against a stale width)
+      const maxW = Math.round(Math.max(120, (maxX - minX) * 0.72)) + 'px';
+      if (overlay.style.maxWidth !== maxW) overlay.style.maxWidth = maxW;
+      const lw = overlay.offsetWidth, lh = overlay.offsetHeight;
+      const [ax, ay] = toScreen(anchorX, anchorY);
+      const [hx, hy] = toScreen(headX, headY);
+      let left;
+      // Keep the original anchor, but clamp inside the visible scene instead of
+      // flipping sides, so the label never jumps across the bot mid-beat.
+      left = Math.max(minX, Math.min(ax, maxX - lw));
+      // anchorY is the original text baseline; sit the HTML line box on it
+      let top = ay - lh * 0.8;
+      top = Math.max(minY, top);
+      overlay.style.transform = 'translate(' + left.toFixed(1) + 'px,' + top.toFixed(1) + 'px)';
+      overlay.style.opacity = (op * 0.96).toFixed(2);
+      // dashed trace ends at the label's near lower corner (screen -> SVG units)
+      const inv = ctm.inverse();
+      const nearRight = hx > left + lw / 2;
+      pt.x = sr.left + (nearRight ? left + lw + 6 : left - 6);
+      pt.y = sr.top + top + lh * 0.8;
+      const end = pt.matrixTransform(inv);
+      set('thought-line', 'd', 'M' + headX.toFixed(1) + ' ' + headY.toFixed(1) + 'L' + end.x.toFixed(1) + ' ' + end.y.toFixed(1));
       set('thought-line', 'opacity', (op * 0.55).toFixed(2));
     }
-    const activeThought = !inIntro && !inOutro && thoughts.find(([a, b]) => time >= a && time <= b);
-    if (activeThought) {
-      const [a, b, lines] = activeThought;
-      const op = ramp(time, a, a + 0.3) - ramp(time, b - 0.35, b);
-      const float = Math.sin(time * 2.2) * 2.5;
-      showThought(lines, op, visX + 56, 116 + botY * 0.4 + float);
-    } else {
-      set('thought', 'opacity', 0);
+    function hideLabel() {
+      overlay.style.opacity = 0;
       set('thought-line', 'opacity', 0);
+    }
+    if (inIntro && elapsed < 1.08) {
+      const op = ramp(elapsed, 0.08, 0.28) - ramp(elapsed, 0.86, 1.08);
+      const ty = 74 + Math.sin(elapsed * 2.2) * 2.5 + (1 - op) * 5;
+      showLabel('Finished your session?', op, 582, ty, 542, 106);
+    } else if (inIntro && elapsed >= 1.16 && elapsed < introDur) {
+      const op = ramp(elapsed, 1.16, 1.36) - ramp(elapsed, 1.98, introDur);
+      const ty = 88 + Math.sin(elapsed * 2.2) * 2.5 + (1 - op) * 5;
+      showLabel('Let\u2019s see what\u2019s left\u2026', op, 536, ty, 514, 114);
+    } else {
+      const activeThought = !inIntro && !inOutro && thoughts.find(([a, b]) => time >= a && time <= b);
+      if (activeThought) {
+        const [a, b, label] = activeThought;
+        const op = ramp(time, a, a + 0.35) - ramp(time, b - 0.35, b);
+        const ty = 92 + botY * 0.4 + Math.sin(time * 2.2) * 2.5 + (1 - op) * 5;
+        showLabel(label, op, x + 78, ty, visX + 56, 116 + botY * 0.4);
+      } else {
+        hideLabel();
+      }
     }
   }
   let frame;
@@ -833,6 +838,8 @@ function animateCamp() {
     }).observe(scene);
   }
   document.addEventListener('visibilitychange', update);
+  window.addEventListener('resize', () => { if (reducedMotion.matches || document.hidden || !visible) render(performance.now()); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (reducedMotion.matches) render(0); });
   reducedMotion.addEventListener('change',update);
   update();
 }
