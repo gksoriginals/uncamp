@@ -197,6 +197,10 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
  .camp{width:min(100%,410px)}
  .hero-inner{gap:20px;padding-bottom:32px}
 }
+.camp .resource {
+  stroke:#779681;
+  stroke:color-mix(in srgb, #779681, var(--accent-strong) var(--focus, 0%));
+}
 .camp #eyes {filter:drop-shadow(0 0 4px #99fa9e66)}
 .camp #leds {filter:drop-shadow(0 0 3px #99fa9e99)}
 </style>
@@ -224,13 +228,16 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    <defs>
     <radialGradient id="mist"><stop stop-color="#81da91" stop-opacity=".16"/><stop offset="1" stop-color="#81da91" stop-opacity="0"/></radialGradient>
     <linearGradient id="shell" x2="0" y2="1"><stop stop-color="#435449"/><stop offset="1" stop-color="#222d26"/></linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+     <stop stop-color="#c4d4c5"/><stop offset="1" stop-color="#819d88"/>
+    </linearGradient>
     <pattern id="specks" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r=".8" fill="#79957e"/></pattern>
-    <g id="pine" stroke="#526957" stroke-width="1.6" fill="#1a211c">
+    <g id="pine" stroke="#405347" stroke-width="1.6" fill="#1a211c">
      <path d="M0 0v-24M0-105l-16 36h8l-17 29h12l-20 31h66L13-40h12L8-69h8Z"/>
      <path d="M0-77v64m-12-18 12 10 14-13M-6-52l6 6 8-9"/>
     </g>
     <path id="spark" d="M0-5Q0 0 5 0Q0 0 0 5Q0 0-5 0Q0 0 0-5" fill="#b2e0ac"/>
-    <g id="shoe" stroke="#bdcbbd" stroke-width="2" fill="url(#shell)">
+    <g id="shoe" stroke="#839b89" stroke-width="1.6" fill="url(#shell)">
      <rect x="-9" y="-35" width="18" height="28" rx="7" fill="#151e19"/>
      <path d="M-17 0v-5q0-12 17-12t17 12v5Z"/>
     </g>
@@ -238,41 +245,41 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    <ellipse cx="274" cy="212" rx="273" ry="206" fill="url(#mist)"/>
    <path fill="url(#specks)" opacity=".32" d="M88 100H450V287H88z"/>
    <!-- A quiet skyline behind the work area. -->
-   <g stroke="#415347" stroke-width="1.5">
+   <g stroke="#344339" stroke-width="1.5">
     <path d="m27 215 90-100 37 33 65-84 62 72 43-40 47 55 28-26 107 99"/>
     <path d="m92 143 25-28 37 33-27 37m56-75 20-10 14 13 11-19 19 4m5 65 72-67 47 55 26 32m-98-63 22 5 7-9 17 6"/>
     <path d="M40 266h441M68 282h405M157 312h206" stroke-dasharray="18 5 3 14"/>
    </g>
-   <g stroke="#91b498" stroke-width="1.7"><path d="M385 43a21 21 0 1 0 24 29 23 23 0 0 1-24-29Z"/></g>
+   <g stroke="#73937b" stroke-width="1.7"><path d="M385 43a21 21 0 1 0 24 29 23 23 0 0 1-24-29Z"/></g>
    <use href="#spark" x="137" y="62"/><use href="#spark" x="303" y="43"/><use href="#spark" x="442" y="112"/>
    <use href="#spark" x="72" y="116"/><use href="#spark" x="349" y="72"/>
    <use href="#pine" transform="translate(61 267) scale(.83)"/>
    <use href="#pine" transform="translate(459 260) scale(1.25)"/>
    <use href="#pine" transform="translate(495 272) scale(.7)"/>
-   <g stroke="#6d9275" stroke-width="1.8">
+   <g stroke="#506b56" stroke-width="1.8">
     <path fill="#223127" d="m74 257 67-105h91l64 105Z"/>
     <path fill="#1a211d" d="m74 257 67-105 65 105Z"/>
     <path d="m105 257 36-64 37 64m-45-116 76 120m-60-120L71 261m67-103-80 91m170-92 84 93"/>
     <path d="M141 193v62m41-77h60" opacity=".6"/>
    </g>
-   <g stroke="#52695a" stroke-width="1.5">
+   <g stroke="#415449" stroke-width="1.5">
     <path d="M24 315h126m-96 8h16m284-18h145m-28 14h44M36 361h62m-25 24h58m12 8h47m82-14h37m20 13h102m-12-12h60M39 315l-8-12m12 11 2-19m3 19 7-9m434 0 5-17m0 17 7-8"/>
    </g>
    <!-- Persistent project resources. -->
-   <g transform="translate(104 258)" stroke="#adbfaf" stroke-width="2" fill="url(#shell)">
+   <g transform="translate(126 258)" class="resource" id="database" stroke-width="1.7" fill="url(#shell)">
     <ellipse id="db-light" rx="85" ry="86" fill="url(#mist)" stroke="none"/>
     <path d="M-34 0v46a34 11 0 0 0 68 0V0"/>
     <ellipse rx="34" ry="11" fill="#324637"/>
     <path d="M-34 15a34 11 0 0 0 68 0M-34 31a34 11 0 0 0 68 0"/>
     <path d="M20 17h3m-3 16h3m-3 15h3" stroke="#aff9ab" stroke-width="3.5"/>
    </g>
-   <g transform="translate(386 213)" stroke="#a1b5a3" stroke-width="2" fill="url(#shell)">
+   <g transform="translate(386 213)" class="resource" id="server" stroke-width="1.7" fill="url(#shell)">
     <rect width="70" height="78" rx="8"/>
-    <path d="M1 26h68M1 52h68M37 12h20M37 39h20M37 65h20" stroke="#778e7c"/>
+    <path d="M1 26h68M1 52h68M37 12h20M37 39h20M37 65h20" stroke="#627968"/>
     <g id="leds" fill="#aff3a8" stroke="none"><circle cx="13" cy="13" r="3"/><circle cx="13" cy="39" r="3"/><circle cx="13" cy="65" r="3"/></g>
    </g>
    <ellipse id="shadow" cx="230" cy="325" rx="78" ry="8" fill="#101411"/>
-   <g id="bot" transform="translate(230 0)" stroke-width="2.5" stroke="#c4d4c5">
+   <g id="bot" transform="translate(230 0)" stroke-width="2" stroke="url(#rim)">
     <use id="left-foot" href="#shoe" x="-22" y="323"/><use id="right-foot" href="#shoe" x="22" y="323"/>
     <g id="body">
      <rect x="-38" y="228" width="76" height="64" rx="24" fill="url(#shell)"/>
@@ -281,7 +288,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
        <path d="M0 145v-24" stroke="#a0bea5"/>
        <circle cy="119" r="6" fill="#a7e89e" stroke="#a7e89e"/>
        <rect x="-63" y="139" width="126" height="89" rx="33" fill="url(#shell)"/>
-       <rect x="-53" y="151" width="106" height="65" rx="26" fill="#111a15" stroke="#829d86" stroke-width="1.6"/>
+       <rect x="-53" y="151" width="106" height="65" rx="26" fill="#111a15" stroke="#68826f" stroke-width="1.3"/>
        <g id="eyes" fill="#b3f5ac" stroke="none">
         <rect x="-28" y="170" width="12" height="24" rx="6"/><rect x="16" y="170" width="12" height="24" rx="6"/>
        </g>
@@ -290,12 +297,11 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
      </g>
     </g>
    </g>
-   <g transform="translate(427 346)" stroke="#8ba68f" stroke-width="2">
-    <path fill="#111812" d="M-54-4l13-21h82L54-4 0 7Z"/>
-   </g>
-   <g id="folder" transform="translate(235 362)" stroke-width="2" stroke="#a4cba7">
+   <ellipse cx="427" cy="388" rx="38" ry="5" fill="#101411"/>
+   <ellipse cx="427" cy="327" rx="37" ry="10" fill="#101612" stroke="#779681" stroke-width="1.7"/>
+   <g id="folder" transform="translate(235 362)" class="resource" stroke-width="1.7">
     <path d="M-30 17v-34q0-4 4-4h16l7 7h28q4 0 4 4v27Z" fill="#24372a"/>
-    <g id="papers" stroke="#c9d9c9" fill="#334339">
+    <g id="papers" stroke-width="1.5" fill="#334339">
      <rect x="-19" y="-26" width="30" height="35" rx="2" transform="rotate(-10)"/>
      <g transform="rotate(7)">
       <path d="M-9 8v-36h22l8 8V8Z"/>
@@ -305,18 +311,23 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <path d="M-30 17l-3-21q0-3 3-3h60q4 0 3 4l-4 20q-1 4-5 4h-49q-4 0-5-4Z" fill="#304935"/>
     <path d="M-22 1h12" stroke="#b2e0ac"/>
    </g>
-   <g id="branch" transform="translate(146 355)" stroke="#9dce9e" stroke-width="3" fill="#202e25">
+   <g id="branch" transform="translate(146 355)" class="resource" stroke-width="2.4" fill="#202e25">
     <path d="M-12-15v30c0-17 26-5 26-28"/><circle cx="-12" cy="-16" r="5"/><circle cx="-12" cy="16" r="5"/><circle cx="14" cy="-13" r="5"/>
    </g>
-   <g transform="translate(427 346)" stroke="#a5bca7" stroke-width="2" fill="#25332a">
-    <path d="M-50 0h100l-6 37h-88Z"/><rect x="-54" y="-5" width="108" height="10" rx="3" fill="#34493a"/>
-    <rect x="-12" y="15" width="24" height="6" rx="3" fill="#111812" stroke="#809887" stroke-width="1.5"/>
+   <g transform="translate(427 327)" stroke="#779681" stroke-width="1.7" fill="url(#shell)">
+    <path d="M-37 0a37 10 0 0 0 74 0l-9 51a28 8 0 0 1-56 0Z"/>
+    <path d="M-16 19l2.5 27M0 20v28M16 19l-2.5 27" stroke="#71917c" stroke-width="1.8" stroke-linecap="round"/>
+    <g id="lid">
+     <path d="M-39-5v5a39 11 0 0 0 78 0v-5"/>
+     <ellipse cy="-5" rx="39" ry="11" fill="#324637"/>
+     <path d="M-9-6q0-7 9-7t9 7" fill="none"/>
+    </g>
    </g>
-   <g stroke-linecap="round" stroke="#97ad9c" stroke-width="16">
+   <g stroke-linecap="round" stroke="#7b9581" stroke-width="15">
     <path id="left-arm" d="M189 249Q158 250 167 284" />
     <path id="right-arm" d="M271 249Q302 250 293 284" />
     <use href="#left-arm" stroke="#2e3b31" stroke-width="12"/><use href="#right-arm" stroke="#2e3b31" stroke-width="12"/>
-    <g fill="#304035" stroke="#c4d4c5" stroke-width="2">
+    <g fill="#304035" stroke="#92af98" stroke-width="1.6">
      <circle id="left-hand" cx="167" cy="284" r="10"/><circle id="right-hand" cx="293" cy="284" r="10"/>
     </g>
    </g>
@@ -578,7 +589,7 @@ function animateCamp() {
     return u*u*(3-2*u);
   }
   // Seconds, world x position. Walk between tasks, stopping to handle each item.
-  const route = [[0,345],[.85,222],[3,222],[4.8,314],[7,314],[8.55,165],[9.5,165],
+  const route = [[0,345],[.85,245],[1.2,245],[2.35,201],[3,201],[4.8,314],[7,314],[8.55,165],[9.5,165],
     [11.3,345],[11.9,345],[13.35,84],[14,84],[15.5,345],[16,345]];
   function render() {
     const time = reducedMotion.matches ? 1.6 : clock.effect.getComputedTiming().progress * 16 % 16;
@@ -589,8 +600,15 @@ function animateCamp() {
     const x = mix(from, to, u);
     const stride = Math.sin(u * Math.PI * 2 * Math.round((to-from)/44));
     const reach = (a,b,c,d) => ramp(time,a,b)-ramp(time,c,d);
-    const pat = reach(.83,1.4,2.4,3);
+    const push = reach(.85,1.2,2.45,2.95);
+    // Move in step with the hand. Reset behind the robot during the Git pickup.
+    const dbX = 126 - 44*reach(1.2,2.35,13.35,14);
+    move('database',dbX,258);
     const press = reach(4.8,5.6,6.1,6.7);
+    // Fade the sage highlight in and out with the hand movement.
+    const highlight = (id, amount) => parts[id].style.setProperty('--focus', Math.round(amount*100)+'%');
+    highlight('database',push);
+    highlight('server',press);
     const bend = 24*(reach(8.55,9,9.2,9.65)+reach(13.2,13.55,13.7,14.1));
     const y = bend - Math.abs(stride)*4 + 1.6*Math.sin(time*3);
     move('bot',x,0);
@@ -599,22 +617,28 @@ function animateCamp() {
     move('left-foot',stride*8,-Math.max(0,stride)*9);
     move('right-foot',-stride*8,Math.min(0,stride)*9);
     const look = time < 3 || (time >= 7 && time < 8.45) || (time >= 11.8 && time < 13.25) ? -1 : 1;
-    set('head','transform','rotate(' + (look*(pat*8+press*4+bend*.2)) + ' 0 216)');
-    move('eyes',look*5,Math.min(5,bend/4+pat*3));
+    set('head','transform','rotate(' + (look*(push*8+press*4+bend*.2)) + ' 0 216)');
+    move('eyes',look*5,Math.min(5,bend/4+push*3));
     const blink = Math.abs((time+1)%3.83-2) < .075;
     if (blink) move('eyes',look*5,165,'scale(1 .1)');
-    let left = [mix(x-61,121,pat),mix(282+y+stride*8,235+Math.sin(time*13)*4,pat)];
+    const left = [mix(x-61,dbX+44,push),mix(282+y+stride*8,279,push)];
     let right = [mix(x+61,398,press),mix(282+y-stride*8,252,press)];
     set('leds','opacity',1-.92*reach(5.6,5.75,15.55,15.95));
-    set('db-light','opacity',.15+.85*pat);
+    set('db-light','opacity',.15+.85*push);
     // Settle the papers into the folder as the caretaker picks it up.
     move('papers',0,6*reach(8.65,9.05,15.7,15.85));
+
+    // Both items pass behind the rim. Hold the lid open until the hand clears it.
+    const openLid = reach(9.55,10.15,11.76,12.3)
+      + ramp(time,14,14.45) + (1-ramp(time,0,.52));
+    set('lid','transform','rotate(' + 112*openLid + ' 38 0)');
 
     function carry(id, origin, grab, lift, drop, finish, groundY) {
       const before = time < grab;
       const lifted = ramp(time,grab,lift);
       const travel = ramp(time,lift,drop);
       const lower = ramp(time,drop,finish);
+      highlight(id,reach(grab-.4,grab,drop,finish));
       const depth = 1-ramp(time,finish-.14,finish)+ramp(time,15.85,16);
       const px = mix(origin,427,travel);
       const py = mix(groundY,263,lifted)+Math.sin(travel*Math.PI)*-9+lower*93;
@@ -623,7 +647,7 @@ function animateCamp() {
       set(id,'opacity',depth);
       if (time < grab-.4 || time > finish+.24) return;
       const grip = before ? ramp(time,grab-.4,grab) : 1-ramp(time,finish-.17,finish+.24);
-      const target = [px, Math.min(groundY,py)-22];
+      const target = [px, (lower > 0 ? Math.min(py,320) : py)-22];
       right = right.map((v,k)=>mix(v,target[k],grip));
     }
     carry('folder',235,9.05,9.55,11.25,11.65,362);
