@@ -50,14 +50,14 @@ h1 span{display:block}
 .hero-rotate-track span:nth-child(2){--phase:3.3s}
 .hero-rotate-track span:nth-child(3){--phase:7.3s}
 .hero-rotate-track span:nth-child(4){--phase:11.3s}
-@keyframes hero-word{0%{opacity:0;transform:translateY(8px)}2.5%,25%{opacity:1;transform:translateY(0)}27.5%,100%{opacity:0;transform:translateY(-8px)}}
+@keyframes hero-word{0%{opacity:0;transform:translateY(8px)}2.5%,22.5%{opacity:1;transform:translateY(0)}24.5%,100%{opacity:0;transform:translateY(-8px)}}
 .hero-agent{display:inline-block;vertical-align:baseline}
 .hero-agent-track{display:inline-grid;vertical-align:baseline;overflow:hidden}
 .hero-agent-track span{grid-area:1/1;white-space:nowrap;text-align:center;opacity:0;animation:hero-agent 24s ease-in-out infinite}
 .hero-agent-track span:nth-child(1){animation-delay:-.7s}
 .hero-agent-track span:nth-child(2){animation-delay:7.3s}
 .hero-agent-track span:nth-child(3){animation-delay:15.3s}
-@keyframes hero-agent{0%{opacity:0;transform:translateY(6px)}2%,33.333%{opacity:1;transform:translateY(0)}35.333%,100%{opacity:0;transform:translateY(-6px)}}
+@keyframes hero-agent{0%{opacity:0;transform:translateY(6px)}2%,31%{opacity:1;transform:translateY(0)}33%,100%{opacity:0;transform:translateY(-6px)}}
 .hero-install{margin-top:32px}
 .bottom-cta{margin-top:32px;display:flex;flex-wrap:wrap;align-items:center;gap:18px 24px}
 .command{display:flex;align-items:center;width:fit-content;max-width:100%;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink)}
@@ -216,7 +216,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
  <div class="wrap hero-inner">
   <div class="hero-copy">
    <div>
-    <h1>Your <span class="hero-agent"><span class="hero-rotate-fallback">coding agent</span><span class="hero-agent-track" aria-hidden="true"><span>Claude</span><span>Codex</span><span>Cursor</span></span></span> will<span class="hero-rotate"><span class="hero-rotate-fallback">manage project resources.</span><span class="hero-rotate-track" aria-hidden="true"><span>keep your local database.</span><span>stop a finished server.</span><span>archive old build files.</span><span>trash a finished worktree.</span></span></span></h1>
+    <h1><span class="hero-agent"><span class="hero-rotate-fallback">Your coding agent</span><span class="hero-agent-track" aria-hidden="true"><span>Claude</span><span>Codex</span><span>Cursor</span></span></span> will<span class="hero-rotate"><span class="hero-rotate-fallback">manage project resources.</span><span class="hero-rotate-track" aria-hidden="true"><span>keep your local database.</span><span>stop a finished server.</span><span>archive old build files.</span><span>trash a finished worktree.</span></span></span></h1>
     <p class="section-lead" style="max-width:52ch;margin:18px 0 0;color:var(--muted);font-size:18px;line-height:1.5">A plugin that helps coding agents decide what to keep, stop or remove using project context and persistent memory.</p>
     <div class="hero-install">
      <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
@@ -248,7 +248,6 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
    <g stroke="#344339" stroke-width="1.5">
     <path d="m27 215 90-100 37 33 65-84 62 72 43-40 47 55 28-26 107 99"/>
     <path d="m92 143 25-28 37 33-27 37m56-75 20-10 14 13 11-19 19 4m5 65 72-67 47 55 26 32m-98-63 22 5 7-9 17 6"/>
-    <path d="M40 266h441M68 282h405M157 312h206" stroke-dasharray="18 5 3 14"/>
    </g>
    <g stroke="#73937b" stroke-width="1.7"><path d="M385 43a21 21 0 1 0 24 29 23 23 0 0 1-24-29Z"/></g>
    <use href="#spark" x="137" y="62"/><use href="#spark" x="303" y="43"/><use href="#spark" x="442" y="112"/>
@@ -263,7 +262,8 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <path d="M141 193v62m41-77h60" opacity=".6"/>
    </g>
    <g stroke="#415449" stroke-width="1.5">
-    <path d="M24 315h126m-96 8h16m284-18h145m-28 14h44M36 361h62m-25 24h58m12 8h47m82-14h37m20 13h102m-12-12h60M39 315l-8-12m12 11 2-19m3 19 7-9m434 0 5-17m0 17 7-8"/>
+    <path opacity=".6" d="M24 315h96M54 323h18M372 302h48M442 312h36M39 315l-8-12m12 11 2-19m3 19 7-9m434 0 5-17m0 17 7-8"/>
+    <path d="M64 373h58M143 393h47M272 379h37M329 392h86"/>
    </g>
    <!-- Persistent project resources. -->
    <g transform="translate(126 258)" class="resource" id="database" stroke-width="1.7" fill="url(#shell)">
@@ -592,7 +592,7 @@ function animateCamp() {
   const route = [[0,345],[.85,245],[1.2,245],[2.35,201],[3,201],[4.8,314],[7,314],[8.55,165],[9.5,165],
     [11.3,345],[11.9,345],[13.35,84],[14,84],[15.5,345],[16,345]];
   function render() {
-    const time = reducedMotion.matches ? 1.6 : clock.effect.getComputedTiming().progress * 16 % 16;
+    const time = reducedMotion.matches ? 1.6 : (clock.effect.getComputedTiming().progress ?? 0) * 16 % 16;
     const i = route.findIndex(([end]) => time < end);
     const [start, from] = route[i-1];
     const [end, to] = route[i];
@@ -629,8 +629,8 @@ function animateCamp() {
     move('papers',0,6*reach(8.65,9.05,15.7,15.85));
 
     // Both items pass behind the rim. Hold the lid open until the hand clears it.
-    const openLid = reach(9.55,10.15,11.76,12.3)
-      + ramp(time,14,14.45) + (1-ramp(time,0,.52));
+    const openLid = reach(9.55,10.05,11.55,11.95)
+      + reach(14,14.4,15.55,15.95);
     set('lid','transform','rotate(' + 112*openLid + ' 38 0)');
 
     function carry(id, origin, grab, lift, drop, finish, groundY) {
