@@ -335,7 +335,10 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     </g>
    </g>
    <path id="thought-line" stroke="#8ccb88" stroke-width="1.2" stroke-dasharray="2 3" opacity="0"/>
-   <text id="thought" style="fill:#d7f4d2;font:500 16px/1 var(--sans);letter-spacing:.01em;filter:drop-shadow(0 0 8px rgba(140,203,136,.65))" opacity="0"></text>
+   <g id="thought" opacity="0">
+    <rect id="thought-chip" rx="13" fill="#1e2721" stroke="#6f9a78" stroke-width="1.6"/>
+    <text id="thought-text" fill="#edf0e8" style="font:600 22px/1 var(--sans);letter-spacing:.005em"></text>
+   </g>
   </svg>
   <div class="hero-bottom">
    <div class="hero-copy">
@@ -607,7 +610,8 @@ function animateCamp() {
   // Seconds, world x position. Starts at center (460), ends at #trash (695) before stepping diagonally forward.
   const route = [[0,460],[1.2,264],[3.0,264],[4.8,595],[6.6,595],[8.5,244],[9.3,244],
     [11.7,695],[12.2,695],[15.0,140],[15.6,140],[18.4,695],[19.1,695]];
-  const introDur = 3.8, patrolDur = 19.1, outroDur = 1.4, totalDur = introDur + patrolDur + outroDur;
+  // Short rack-focus intro: a decision is on screen within ~1.5s of load.
+  const introDur = 0.5, patrolDur = 19.1, outroDur = 1.4, totalDur = introDur + patrolDur + outroDur;
   let startMs = null;
   function render(now) {
     if (startMs === null) startMs = now;
@@ -619,7 +623,7 @@ function animateCamp() {
 
     let x, u, start, from, end, to, introScale = 1, walkDist = 0;
     if (inIntro || inOutro) {
-      const w = inIntro ? ramp(elapsed, 1.5, 2.6) : 1 - ramp(elapsed, introDur + patrolDur, totalDur);
+      const w = inIntro ? ramp(elapsed, 0, introDur) : 1 - ramp(elapsed, introDur + patrolDur, totalDur);
       introScale = mix(1.55, 1.0, w);
       x = inIntro ? 460 : mix(460, 695, w);
       const bgOp = mix(0.28, 1, w).toFixed(2);
@@ -635,10 +639,7 @@ function animateCamp() {
       set('actor', 'transform', 'translate(460 157) scale(' + introScale.toFixed(3) + ') translate(-460 -157)');
       from = inIntro ? 460 : 695;
       to = 460;
-      if (inIntro && elapsed >= 1.5 && elapsed < 2.6) {
-        u = (elapsed - 1.5) / 1.1;
-        walkDist = 110;
-      } else if (inOutro) {
+      if (inOutro) {
         u = (elapsed - introDur - patrolDur) / outroDur;
         walkDist = 235;
       } else {
@@ -745,48 +746,73 @@ function animateCamp() {
     arm('left',-1,left);
     arm('right',1,right);
     const thoughts = [
-      [1.1, 2.9, 'Keep local database'],
-      [4.8, 6.5, 'Let’s stop dev server'],
-      [8.6, 11.7, 'Trash stale build files'],
-      [15.0, 18.4, 'Now prune worktrees']
+      [0.1, 2.9, ['Keep the local database,', 'you asked last time']],
+      [4.8, 6.5, ['Stop the dev server']],
+      [8.6, 11.7, ['Trash stale build files']],
+      [15.0, 18.4, ['Prune the merged worktree']]
     ];
-    if (inIntro && elapsed < 1.85) {
-      const op = ramp(elapsed, 0.2, 0.55) - ramp(elapsed, 1.35, 1.85);
-      const tx = 582;
-      const ty = 74 + Math.sin(elapsed * 2.2) * 2.5 + (1 - op) * 5;
-      parts.thought.textContent = 'Finished your session?';
-      set('thought', 'x', tx);
-      set('thought', 'y', ty.toFixed(1));
-      set('thought', 'opacity', (op * 0.96).toFixed(2));
-      set('thought-line', 'd', 'M542 106L' + (tx - 6) + ' ' + (ty - 4).toFixed(1));
-      set('thought-line', 'opacity', (op * 0.55).toFixed(2));
-    } else if (inIntro && elapsed >= 2.55) {
-      const op = ramp(elapsed, 2.55, 2.85) - ramp(elapsed, 3.5, 3.8);
-      const tx = 536;
-      const ty = 88 + Math.sin(elapsed * 2.2) * 2.5 + (1 - op) * 5;
-      parts.thought.textContent = 'Let’s see what’s left…';
-      set('thought', 'x', tx);
-      set('thought', 'y', ty.toFixed(1));
-      set('thought', 'opacity', (op * 0.96).toFixed(2));
-      set('thought-line', 'd', 'M514 114L' + (tx - 6) + ' ' + (ty - 4).toFixed(1));
-      set('thought-line', 'opacity', (op * 0.55).toFixed(2));
-    } else {
-      const activeThought = !inIntro && !inOutro && thoughts.find(([a, b]) => time >= a && time <= b);
-      if (activeThought) {
-        const [a, b, label] = activeThought;
-        const op = reach(a, a + 0.35, b - 0.35, b);
-        const tx = Math.min(725, x + 78);
-        const ty = 92 + botY * 0.4 + Math.sin(time * 2.2) * 2.5 + (1 - op) * 5;
-        parts.thought.textContent = label;
-        set('thought', 'x', tx);
-        set('thought', 'y', ty.toFixed(1));
-        set('thought', 'opacity', (op * 0.96).toFixed(2));
-        set('thought-line', 'd', 'M' + (x + 56) + ' ' + (116 + botY * 0.4).toFixed(1) + 'L' + (tx - 6) + ' ' + (ty - 4).toFixed(1));
-        set('thought-line', 'opacity', (op * 0.55).toFixed(2));
-      } else {
-        set('thought', 'opacity', 0);
-        set('thought-line', 'opacity', 0);
+    // Thought label as a solid chip, kept inside the visible camera window.
+    let thoughtKey = '';
+    function showThought(lines, op, headX, headY) {
+      const vb = scene.viewBox.baseVal;
+      const fontSize = mobileCam.matches ? 26 : 22;
+      const key = lines.join('|') + fontSize;
+      const label = parts['thought-text'];
+      if (key !== thoughtKey) {
+        thoughtKey = key;
+        label.style.font = '600 ' + fontSize + 'px/1 var(--sans)';
+        label.replaceChildren(...lines.map((line, i) => {
+          const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+          span.textContent = line;
+          span.setAttribute('x', 0);
+          if (i) span.setAttribute('dy', '1.22em');
+          return span;
+        }));
       }
+      // Lay out from font metrics, not getBBox(): a tspan dy shifts the measured box
+      // depending on the current y, which made the label jump every other frame.
+      const lineH = fontSize * 1.22, ascent = fontSize * 0.76, descent = fontSize * 0.22;
+      const textW = Math.max(...[...label.children].map(span => span.getComputedTextLength()));
+      const textH = ascent + descent + lineH * (lines.length - 1);
+      const padX = fontSize * 0.62, padY = fontSize * 0.42;
+      const cw = textW + padX * 2, ch = textH + padY * 2;
+      const margin = 12;
+      const minX = vb.x + margin, maxX = vb.x + vb.width - margin;
+      const minY = vb.y + margin;
+      const gap = 80;
+      let cx = headX + gap;
+      if (cx + cw > maxX) {
+        const flipped = headX - gap - cw;
+        cx = flipped >= minX ? flipped : maxX - cw;
+      }
+      cx = Math.max(minX, Math.min(cx, maxX - cw));
+      let cy = headY - ch - 22 + (1 - op) * 5;
+      cy = Math.max(minY, cy);
+      const chip = parts['thought-chip'];
+      chip.setAttribute('x', cx.toFixed(1));
+      chip.setAttribute('y', cy.toFixed(1));
+      chip.setAttribute('width', cw.toFixed(1));
+      chip.setAttribute('height', ch.toFixed(1));
+      chip.setAttribute('rx', (fontSize * 0.58).toFixed(1));
+      label.setAttribute('x', (cx + padX).toFixed(1));
+      const lx = label.getAttribute('x');
+      for (const span of label.children) span.setAttribute('x', lx);
+      label.setAttribute('y', (cy + padY + ascent).toFixed(1));
+      set('thought', 'opacity', (op * 0.98).toFixed(2));
+      // Dashed trace from the head to the nearest point on the chip's lower edge.
+      const tx = Math.max(cx + 10, Math.min(headX, cx + cw - 10));
+      set('thought-line', 'd', 'M' + headX.toFixed(1) + ' ' + headY.toFixed(1) + 'L' + tx.toFixed(1) + ' ' + (cy + ch).toFixed(1));
+      set('thought-line', 'opacity', (op * 0.55).toFixed(2));
+    }
+    const activeThought = !inIntro && !inOutro && thoughts.find(([a, b]) => time >= a && time <= b);
+    if (activeThought) {
+      const [a, b, lines] = activeThought;
+      const op = ramp(time, a, a + 0.3) - ramp(time, b - 0.35, b);
+      const float = Math.sin(time * 2.2) * 2.5;
+      showThought(lines, op, visX + 56, 116 + botY * 0.4 + float);
+    } else {
+      set('thought', 'opacity', 0);
+      set('thought-line', 'opacity', 0);
     }
   }
   let frame;
