@@ -43,12 +43,12 @@ h1 span{display:block}
 .hero-rotate{display:block;position:relative;height:1.28em;overflow:hidden;color:var(--accent)}
 .hero-rotate-fallback{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .hero-rotate-track{display:block;position:relative;height:100%}
-.hero-rotate-track span{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;animation:hero-word 20s ease-in-out infinite}
-.hero-rotate-track span:nth-child(1){animation-delay:-.7s}
-.hero-rotate-track span:nth-child(2){animation-delay:3.3s}
-.hero-rotate-track span:nth-child(3){animation-delay:7.3s}
-.hero-rotate-track span:nth-child(4){animation-delay:11.3s}
-.hero-rotate-track span:nth-child(5){animation-delay:15.3s}
+.hero-rotate-track span{position:absolute;left:0;top:0;white-space:nowrap;opacity:0;animation:hero-word var(--cycle) ease-in-out var(--phase) infinite}
+.hero-rotate-track span:nth-child(1){--phase:-.7s}
+.hero-rotate-track span:nth-child(2){--phase:3.3s}
+.hero-rotate-track span:nth-child(3){--phase:7.3s}
+.hero-rotate-track span:nth-child(4){--phase:11.3s}
+.hero-rotate-track span:nth-child(5){--phase:15.3s}
 @keyframes hero-word{0%{opacity:0;transform:translateY(8px)}2%,20%{opacity:1;transform:translateY(0)}22%,100%{opacity:0;transform:translateY(-8px)}}
 .hero-agent{display:inline-block;vertical-align:baseline}
 .hero-agent-track{display:inline-grid;vertical-align:baseline;overflow:hidden}
@@ -85,14 +85,20 @@ h2{margin:0;font:600 clamp(30px,3.8vw,48px)/1.1 var(--sans);letter-spacing:-.02e
 .js-reveal .panel.is-visible .panel-copy>*,.js-reveal .panel.is-visible .example{opacity:1;transform:none}
 code{padding:1px 4px;background:var(--canvas-light);font:.86em/1.5 var(--mono);overflow-wrap:anywhere}
 .example{position:relative;margin:0}.example:before{content:"";position:absolute;inset:10px -10px -10px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);pointer-events:none}.example svg{position:relative;display:block;width:100%;height:auto;border:1px solid var(--mock-line);background:var(--mock)}.example .example-mobile{display:none}.example-mobile .m-mono{font-size:9px}
-.example .m-action,.result{fill:var(--accent);font-weight:600}
+.example .m-action,.result{fill:var(--accent);color:var(--accent);font-weight:600}
+.user-message{width:fit-content;margin-left:auto;padding:6px 14px;border-radius:14px;background:rgba(215,219,226,.08);font:14px/16px var(--sans)}
+.agent-message{font:14px/1.5 var(--sans);color:var(--ink)}
+.example-mobile .agent-message{font-size:14.5px}
+.agent-message .plan-1,.agent-message .plan-5{display:block}
+.agent-message .plan-1{padding-top:16px;margin-bottom:12px}
+.agent-message .plan-5{margin-top:12px}
 .m-title{fill:var(--ink);font:600 14px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}.m-body{fill:var(--ink);font:400 14px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}.m-muted{fill:var(--muted);font:400 13px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}.m-mono{fill:var(--muted);font:400 10.5px/1.3 "SF Mono","SFMono-Regular",Menlo,monospace}.m-cell{fill:var(--ink);font:400 13px/1.3 "SF Mono","SFMono-Regular",Menlo,monospace}.m-action{fill:var(--ink);font:600 13px/1.3 "SF Mono","SFMono-Regular",Menlo,monospace}.m-link{fill:var(--ink);font:400 13px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}.m-h1{fill:var(--ink);font:700 18px/1.15 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}.m-h2{fill:var(--ink);font:600 14px/1.25 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif}.m-bubble{fill:rgba(215,219,226,.08)}.m-hair{fill:none;stroke:rgba(215,219,226,.16);stroke-width:1}.m-ico{fill:none;stroke:var(--muted);stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
 .gen-1{animation:gen-1 6s ease-in-out both}.gen-2{animation:gen-2 6s ease-in-out both}.gen-3{animation:gen-3 6s ease-in-out both}.gen-4{animation:gen-4 6s ease-in-out both}
 .plan-1{animation:plan-1 6s ease-in-out both}.plan-2{animation:plan-2 6s ease-in-out both}.plan-3{animation:plan-3 6s ease-in-out both}.plan-4{animation:plan-4 6s ease-in-out both}.plan-5{animation:plan-5 6s ease-in-out both}
 .p4-full{animation:p4-full 6s steps(1,end) both}.p4-split{animation:p4-split 6s steps(1,end) both}.side-panel{animation:side-panel 6s ease-in-out both}
 footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);font:13px/1.45 var(--sans)}footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px}footer nav{display:flex;gap:24px}footer a{min-height:44px;display:inline-flex;align-items:center}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.js-reveal .panel:not(.is-visible) .example g{animation-play-state:paused}
+.js-reveal .panel:not(.is-visible) .example :is(g,.agent-message span){animation-play-state:paused}
 @keyframes gen-1{0%,6%{opacity:0}14%,100%{opacity:1}}
 @keyframes gen-2{0%,16%{opacity:0}26%,100%{opacity:1}}
 @keyframes gen-3{0%,28%{opacity:0}38%,100%{opacity:1}}
@@ -173,9 +179,25 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     transition:opacity .32s ease;
   }
   .walkthrough .panel.active .example {opacity:1;pointer-events:auto}
-  .walkthrough .panel:not(.is-visible) .example g {animation-play-state:paused}
-  .walkthrough .example g {animation-duration:3.2s}
+  .walkthrough .panel:not(.is-visible) .example :is(g,.agent-message span) {animation-play-state:paused}
+  .walkthrough .example :is(g,.agent-message span) {animation-duration:3.2s}
 }
+
+/* The headline and the caretaker share a clock, in the same order. */
+.hero {--cycle:20s}
+.camp {display:block;width:100%;max-width:540px;justify-self:center;overflow:visible}
+@media(min-width:901px){
+ .hero-inner{grid-template-columns:57% 43%;align-items:center}
+ .hero-copy{min-width:0}
+ .hero h1{font-size:min(4.1vw,54px)}
+ .section-lead{width:92%}
+}
+@media(max-width:900px){
+ .camp{width:min(100%,410px)}
+ .hero-inner{gap:20px;padding-bottom:32px}
+}
+.camp #eyes {filter:drop-shadow(0 0 4px #99fa9e66)}
+.camp #leds {filter:drop-shadow(0 0 3px #99fa9e99)}
 </style>
 </head>
 <body>
@@ -190,13 +212,110 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
   <div class="hero-copy">
    <div>
     <h1>Your <span class="hero-agent"><span class="hero-rotate-fallback">coding agent</span><span class="hero-agent-track" aria-hidden="true"><span>Claude</span><span>Codex</span><span>Cursor</span></span></span> will<span class="hero-rotate"><span class="hero-rotate-fallback">manage project resources.</span><span class="hero-rotate-track" aria-hidden="true"><span>keep your local database.</span><span>stop a finished server.</span><span>clear an unused cache.</span><span>remove a one-off container.</span><span>trash a finished worktree.</span></span></span></h1>
-    <p class="section-lead" style="max-width:52ch;margin:18px 0 0;color:var(--muted);font-size:18px;line-height:1.5">A plugin that helps coding agents decide what to keep, stop, clear or remove using project context and persistent memory.</p>
+    <p class="section-lead" style="max-width:52ch;margin:18px 0 0;color:var(--muted);font-size:18px;line-height:1.5">A plugin that helps coding agents decide what to keep, stop or remove using project context and persistent memory.</p>
     <div class="hero-install">
      <div class="command" id="install" role="group" aria-label="Install command"><code><span class="prompt" aria-hidden="true">$</span>npx uncamp install</code><button class="copy" type="button" data-copy="npx uncamp install" aria-label="Copy install command"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2H3.5A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div>
      <p class="requirements">Or ask your coding agent to install and set up uncamp by sharing this page’s URL.</p>
     </div>
    </div>
   </div>
+  <svg class="camp" viewBox="0 0 540 430" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+   <defs>
+    <radialGradient id="mist"><stop stop-color="#81da91" stop-opacity=".16"/><stop offset="1" stop-color="#81da91" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shell" x2="0" y2="1"><stop stop-color="#435449"/><stop offset="1" stop-color="#222d26"/></linearGradient>
+    <pattern id="specks" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r=".8" fill="#79957e"/></pattern>
+    <g id="pine" stroke="#526957" stroke-width="1.6" fill="#1a211c">
+     <path d="M0 0v-24M0-105l-16 36h8l-17 29h12l-20 31h66L13-40h12L8-69h8Z"/>
+     <path d="M0-77v64m-12-18 12 10 14-13M-6-52l6 6 8-9"/>
+    </g>
+    <path id="spark" d="M0-5Q0 0 5 0Q0 0 0 5Q0 0-5 0Q0 0 0-5" fill="#b2e0ac"/>
+    <g id="chip" stroke="#92bc94" stroke-width="1.5" fill="#29392d">
+     <path d="M0-10 10-5V6L0 11-10 6V-5Z M-10-5 0 0 10-5M0 0v11"/>
+    </g>
+    <g id="shoe" stroke="#bdcbbd" stroke-width="2" fill="url(#shell)">
+     <rect x="-9" y="-35" width="18" height="28" rx="7" fill="#151e19"/>
+     <path d="M-17 0v-5q0-12 17-12t17 12v5Z"/><path d="M-16-5h32" stroke="#76927b"/>
+    </g>
+   </defs>
+   <ellipse cx="274" cy="212" rx="273" ry="206" fill="url(#mist)"/>
+   <path fill="url(#specks)" opacity=".32" d="M88 100H450V287H88z"/>
+   <!-- A quiet skyline behind the work area. -->
+   <g stroke="#415347" stroke-width="1.5">
+    <path d="m27 215 90-100 37 33 65-84 62 72 43-40 47 55 28-26 107 99"/>
+    <path d="m92 143 25-28 37 33-27 37m56-75 20-10 14 13 11-19 19 4m5 65 72-67 47 55 26 32m-98-63 22 5 7-9 17 6"/>
+    <path d="M40 266h441M68 282h405M157 312h206" stroke-dasharray="18 5 3 14"/>
+   </g>
+   <g stroke="#91b498" stroke-width="1.7"><path d="M385 43a21 21 0 1 0 24 29 23 23 0 0 1-24-29Z"/></g>
+   <use href="#spark" x="137" y="62"/><use href="#spark" x="303" y="43"/><use href="#spark" x="442" y="112"/>
+   <use href="#spark" x="72" y="116"/><use href="#spark" x="349" y="72"/>
+   <use href="#pine" transform="translate(61 267) scale(.83)"/>
+   <use href="#pine" transform="translate(459 260) scale(1.25)"/>
+   <use href="#pine" transform="translate(495 272) scale(.7)"/>
+   <g stroke="#6d9275" stroke-width="1.8">
+    <path fill="#223127" d="m74 257 67-105h91l64 105Z"/>
+    <path fill="#1a211d" d="m74 257 67-105 65 105Z"/>
+    <path d="m105 257 36-64 37 64m-45-116 76 120m-60-120L71 261m67-103-80 91m170-92 84 93"/>
+    <path d="M141 193v62m41-77h60" opacity=".6"/>
+   </g>
+   <g stroke="#52695a" stroke-width="1.5">
+    <path d="M24 315h126m-96 8h16m284-18h145m-28 14h44M36 361h62m-25 24h58m12 8h47m82-14h37m20 13h102m-12-12h60M39 315l-8-12m12 11 2-19m3 19 7-9m434 0 5-17m0 17 7-8"/>
+   </g>
+   <!-- Persistent project resources. -->
+   <g transform="translate(104 258)" stroke="#adbfaf" stroke-width="2" fill="url(#shell)">
+    <ellipse id="db-light" rx="85" ry="86" fill="url(#mist)" stroke="none"/>
+    <path d="M-34 0v46a34 11 0 0 0 68 0V0"/>
+    <ellipse rx="34" ry="11" fill="#324637"/>
+    <path d="M-34 15a34 11 0 0 0 68 0M-34 31a34 11 0 0 0 68 0"/>
+    <path d="M20 17h3m-3 16h3m-3 15h3" stroke="#aff9ab" stroke-width="3.5"/>
+   </g>
+   <g transform="translate(386 213)" stroke="#a1b5a3" stroke-width="2" fill="url(#shell)">
+    <rect width="70" height="78" rx="8"/>
+    <path d="M1 26h68M1 52h68M37 12h20M37 39h20M37 65h20" stroke="#778e7c"/>
+    <g id="leds" fill="#aff3a8" stroke="none"><circle cx="13" cy="13" r="3"/><circle cx="13" cy="39" r="3"/><circle cx="13" cy="65" r="3"/></g>
+   </g>
+   <ellipse id="shadow" cx="230" cy="325" rx="78" ry="8" fill="#101411"/>
+   <g id="bot" transform="translate(230 0)" stroke-width="2.5" stroke="#c4d4c5">
+    <use id="left-foot" href="#shoe" x="-22" y="323"/><use id="right-foot" href="#shoe" x="22" y="323"/>
+    <g id="body">
+     <rect x="-51" y="232" width="100" height="53" rx="12" fill="#26352a" stroke="#85a88a"/>
+     <rect x="-37" y="220" width="74" height="72" rx="22" fill="url(#shell)"/>
+     <path d="M-17 270h34m-30 0 13-23 13 23M0 248v22" stroke="#b2e0ac"/>
+     <g id="head">
+      <path d="M0 145v-24" stroke="#a0bea5"/>
+      <circle cy="119" r="6" fill="#a7e89e" stroke="#a7e89e"/>
+      <rect x="-73" y="169" width="146" height="34" rx="11" fill="#314838" stroke="#87b68c"/>
+      <rect x="-63" y="139" width="126" height="89" rx="33" fill="url(#shell)"/>
+      <rect x="-53" y="151" width="106" height="65" rx="26" fill="#111a15" stroke="#829d86" stroke-width="1.6"/>
+      <g id="eyes" fill="#b3f5ac" stroke="none">
+       <rect x="-28" y="170" width="12" height="24" rx="6"/><rect x="16" y="170" width="12" height="24" rx="6"/>
+      </g>
+      <path d="M-6 196q6 6 12 0" stroke="#9cd79c"/>
+     </g>
+    </g>
+   </g>
+   <g transform="translate(427 346)" stroke="#8ba68f" stroke-width="2">
+    <path fill="#111812" d="M-54-4l13-21h82L54-4 0 7Z"/>
+   </g>
+   <g id="cache"><use href="#chip" x="293" y="355"/><use href="#chip" x="315" y="355"/><use href="#chip" x="304" y="337"/></g>
+   <g id="box" transform="translate(210 352)" stroke="#bbd2bd" stroke-width="2" fill="#283c2d">
+    <path d="M0-23 24-11V14L0 26-24 14V-11Z M-24-11 0 1 24-11M0 1v25M-12-17l24 12V6"/>
+   </g>
+   <g id="branch" transform="translate(146 355)" stroke="#9dce9e" stroke-width="3" fill="#202e25">
+    <path d="M-12-15v30c0-17 26-5 26-28"/><circle cx="-12" cy="-16" r="5"/><circle cx="-12" cy="16" r="5"/><circle cx="14" cy="-13" r="5"/>
+   </g>
+   <g transform="translate(427 346)" stroke="#a5bca7" stroke-width="2" fill="#25332a">
+    <path d="M-50 0h100l-6 37h-88Z"/><rect x="-54" y="-5" width="108" height="10" rx="3" fill="#34493a"/>
+    <path d="M-11 25h22M-8 25l8-14 8 14M0 12v13" stroke="#a4d6a1"/>
+   </g>
+   <g stroke-linecap="round" stroke="#97ad9c" stroke-width="16">
+    <path id="left-arm" d="M189 249Q158 250 167 284" />
+    <path id="right-arm" d="M271 249Q302 250 293 284" />
+    <use href="#left-arm" stroke="#2e3b31" stroke-width="12"/><use href="#right-arm" stroke="#2e3b31" stroke-width="12"/>
+    <g fill="url(#shell)" stroke="#d0dcd1" stroke-width="2.3">
+     <circle id="left-hand" cx="167" cy="284" r="12"/><circle id="right-hand" cx="293" cy="284" r="12"/>
+    </g>
+   </g>
+  </svg>
  </div>
 </div>
 <main class="wrap" id="main">
@@ -210,8 +329,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
     <path class="m-hair" d="M0 44h640"/>
     <g class="gen-1">
-     <text class="m-body" x="26" y="70">🏕️ I checked billing-service for leftovers.</text>
-     <text class="m-body" x="26" y="90">Here’s my plan. Nothing has changed yet.</text>
+     <foreignObject x="26" y="56" width="588" height="48">
+      <div class="agent-message">🏕️ I checked billing-service for leftovers. Here’s my plan. Nothing has changed yet.</div>
+     </foreignObject>
     </g>
     <g class="gen-2">
      <text class="m-muted" x="26" y="122">Resource</text><text class="m-muted" x="218" y="122">Evidence</text><text class="m-muted" x="412" y="122">Proposed action</text>
@@ -239,8 +359,9 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <text class="m-title" x="62" y="24">Fix webhook 429 retry</text>
     <path class="m-hair" d="M0 40h360"/>
     <g class="gen-1">
-     <text class="m-body" x="18" y="64">🏕️ I checked billing-service for leftovers.</text>
-     <text class="m-body" x="18" y="83">Here’s my plan. Nothing has changed yet.</text>
+     <foreignObject x="18" y="50" width="324" height="48">
+      <div class="agent-message">🏕️ I checked billing-service for leftovers. Here’s my plan. Nothing has changed yet.</div>
+     </foreignObject>
     </g>
     <path class="m-hair" d="M18 102h324"/>
     <g class="gen-2">
@@ -273,17 +394,15 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <text class="m-title" x="122" y="26">Fix webhook 429 retry</text><path class="m-ico" d="M294 20l3.5 3.5L301 20"/>
     <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
     <path class="m-hair" d="M0 44h640"/>
-    <g class="plan-1">
-     <text class="m-body" x="26" y="70">🏕️ Cleanup verified for billing-service.</text>
-    </g>
-    <g class="plan-2"><circle cx="34" cy="102" r="2" fill="var(--ink)"/><text class="m-body" x="44" y="106"><tspan class="result">Stopped</tspan> Redis and the test worker.</text></g>
-    <g class="plan-3"><circle cx="34" cy="132" r="2" fill="var(--ink)"/><text class="m-body" x="44" y="136"><tspan class="result">Restored</tspan> the original .env.test settings.</text></g>
-    <g class="plan-4"><circle cx="34" cy="162" r="2" fill="var(--ink)"/><text class="m-body" x="44" y="166"><tspan class="result">Moved to Trash</tspan> apps/api/dist (184 MB, approved).</text></g>
-    <g class="plan-5">
-     <circle cx="34" cy="192" r="2" fill="var(--ink)"/><text class="m-body" x="44" y="196"><tspan class="result">Kept</tspan></text>
-     <circle cx="54" cy="218" r="2" fill="none" stroke="var(--ink)" stroke-width="1"/><text class="m-body" x="64" y="222">Retry worktree with uncommitted changes</text>
-     <circle cx="54" cy="242" r="2" fill="none" stroke="var(--ink)" stroke-width="1"/><text class="m-body" x="64" y="246">Postgres and its data volume</text>
-    </g>
+    <foreignObject x="26" y="56" width="588" height="320">
+     <div class="agent-message">
+      <span class="plan-1">🏕️ Cleanup verified for billing-service.</span>
+      <span class="plan-2">I <strong class="result">stopped</strong> Redis and the test worker,</span>
+      <span class="plan-3"><strong class="result">restored</strong> the original .env.test settings,</span>
+      <span class="plan-4">and <strong class="result">moved</strong> apps/api/dist (184 MB) <strong class="result">to Trash</strong> with your approval.</span>
+      <span class="plan-5">I <strong class="result">kept</strong> the retry worktree (uncommitted changes), Postgres and its data volume.</span>
+     </div>
+    </foreignObject>
     <g transform="translate(0 62)">
     <rect class="m-hair" x="24" y="328" width="592" height="34" rx="17"/>
     <path class="m-ico" d="M40 345h10m-5-5v10"/><text class="m-muted" x="60" y="349">Type / for commands</text>
@@ -296,18 +415,15 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <circle cx="18" cy="20" r="4" fill="#eb5757"/><circle cx="31" cy="20" r="4" fill="#f2b94b"/><circle cx="44" cy="20" r="4" fill="#35b856"/>
     <text class="m-title" x="62" y="24">Fix webhook 429 retry</text>
     <path class="m-hair" d="M0 40h360"/>
-    <g class="plan-1">
-     <text class="m-body" x="18" y="64">🏕️ Cleanup verified</text>
-     <text class="m-body" x="18" y="83">for billing-service.</text>
-    </g>
-    <g class="plan-2"><circle cx="24" cy="112" r="2" fill="var(--ink)"/><text class="m-body" x="34" y="116"><tspan class="result">Stopped</tspan> Redis and the test worker.</text></g>
-    <g class="plan-3"><circle cx="24" cy="140" r="2" fill="var(--ink)"/><text class="m-body" x="34" y="144"><tspan class="result">Restored</tspan> the original .env.test settings.</text></g>
-    <g class="plan-4"><circle cx="24" cy="168" r="2" fill="var(--ink)"/><text class="m-body" x="34" y="172"><tspan class="result">Moved to Trash</tspan> apps/api/dist (approved).</text></g>
-    <g class="plan-5">
-     <circle cx="24" cy="196" r="2" fill="var(--ink)"/><text class="m-body" x="34" y="200"><tspan class="result">Kept</tspan></text>
-     <circle cx="42" cy="222" r="2" fill="none" stroke="var(--ink)" stroke-width="1"/><text class="m-body" x="52" y="226">retry worktree (uncommitted changes)</text>
-     <circle cx="42" cy="246" r="2" fill="none" stroke="var(--ink)" stroke-width="1"/><text class="m-body" x="52" y="250">Postgres and its data volume</text>
-    </g>
+    <foreignObject x="18" y="50" width="324" height="285">
+     <div class="agent-message">
+      <span class="plan-1">🏕️ Cleanup verified for billing-service.</span>
+      <span class="plan-2">I <strong class="result">stopped</strong> Redis and the test worker,</span>
+      <span class="plan-3"><strong class="result">restored</strong> the original .env.test settings,</span>
+      <span class="plan-4">and <strong class="result">moved</strong> apps/api/dist (184 MB) <strong class="result">to Trash</strong> with your approval.</span>
+      <span class="plan-5">I <strong class="result">kept</strong> the retry worktree (uncommitted changes), Postgres and its data volume.</span>
+     </div>
+    </foreignObject>
     <rect class="m-hair" x="18" y="352" width="324" height="34" rx="17"/>
     <path class="m-ico" d="M34 369h10m-5-5v10"/><text class="m-muted" x="54" y="373">Type / for commands</text>
     <rect class="m-ico" x="321" y="362" width="5" height="9" rx="2.5"/><path class="m-ico" d="M319 369a4.5 4.5 0 0 0 9 0m-4.5 4.5v2.5"/>
@@ -321,7 +437,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     <path class="m-hair" d="M0 44h640"/>
     <g class="p4-full">
      <path class="m-ico" d="M562 20v7h10v-7M567 24v-9m-3 3 3-3 3 3M584 18h12m-12 4h12m-12 4h12"/><rect class="m-ico" x="606" y="15" width="14" height="13" rx="2"/><path class="m-ico" d="M615 15v13"/>
-     <rect class="m-bubble" x="322" y="60" width="294" height="30" rx="15"/><text class="m-body" x="338" y="79">Keep Postgres running between tasks.</text>
+     <foreignObject x="0" y="60" width="626" height="48"><div class="user-message">Keep Postgres running between tasks.</div></foreignObject>
      <text class="m-body" x="26" y="146">🏕️ Saved the rule in postgres.md.</text>
     <g transform="translate(0 44)">
      <rect class="m-hair" x="24" y="346" width="592" height="34" rx="17"/>
@@ -331,8 +447,7 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--muted);fo
     </g>
     </g>
     <g class="p4-split">
-     <rect class="m-bubble" x="40" y="54" width="200" height="44" rx="14"/><text class="m-body" x="54" y="72">Keep Postgres running</text>
-     <text class="m-body" x="54" y="88">between tasks.</text>
+     <foreignObject x="0" y="54" width="274" height="48"><div class="user-message">Keep Postgres running<br>between tasks.</div></foreignObject>
      <text class="m-body" x="24" y="146">🏕️ Saved the rule in postgres.md.</text>
      <text class="m-body" x="24" y="170">You can edit this rule</text>
      <text class="m-body" x="24" y="188">in the Markdown file.</text>
@@ -440,6 +555,113 @@ function setupWalkthrough() {
 desktop.addEventListener('change', setupWalkthrough);
 reduced.addEventListener('change', setupWalkthrough);
 setupWalkthrough();
+
+// Sample the first headline's clock so tab suspension and resizing cannot
+// drift the caretaker away from the resource named in the headline.
+function animateCamp() {
+  const scene = document.querySelector('.camp');
+  const headline = document.querySelector('.hero-rotate-track span');
+  let clock = headline.getAnimations()[0];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  const parts = Object.fromEntries([...scene.querySelectorAll('[id]')].map(el => [el.id, el]));
+  const set = (id, attr, value) => parts[id].setAttribute(attr, value);
+  const move = (id, x, y, extra = '') => set(id, 'transform', 'translate(' + x + ' ' + y + ') ' + extra);
+  const mix = (a, b, u) => a + (b - a) * u;
+  function ramp(t, start, end) {
+    const u = Math.max(0, Math.min(1, (t-start)/(end-start)));
+    return u*u*(3-2*u);
+  }
+  // Seconds, world x position. Walk between tasks, stopping to handle each item.
+  const route = [[0,345],[.85,222],[3,222],[4.8,314],[7,314],[8.6,239],[11,239],
+    [12.5,154],[13.5,154],[15.3,345],[15.9,345],[17.35,84],[18,84],[19.5,345],[20,345]];
+  function render() {
+    const time = reducedMotion.matches ? 1.6 : clock.effect.getComputedTiming().progress * 20 % 20;
+    const i = route.findIndex(([end]) => time < end);
+    const [start, from] = route[i-1];
+    const [end, to] = route[i];
+    const u = ramp(time, start, end);
+    const x = mix(from, to, u);
+    const stride = Math.sin(u * Math.PI * 2 * Math.round((to-from)/44));
+    const reach = (a,b,c,d) => ramp(time,a,b)-ramp(time,c,d);
+    const pat = reach(.83,1.4,2.4,3);
+    const press = reach(4.8,5.6,6.1,6.7);
+    const sweep = reach(8.7,9.3,10.2,10.8);
+    const bend = sweep*24 + 24*(reach(12.4,13,13.2,13.65)+reach(17.2,17.55,17.7,18.1));
+    const y = bend - Math.abs(stride)*4 + 1.6*Math.sin(time*3);
+    move('bot',x,0);
+    set('shadow','cx',x);
+    move('body',0,y);
+    move('left-foot',stride*8,-Math.max(0,stride)*9);
+    move('right-foot',-stride*8,Math.min(0,stride)*9);
+    const look = time < 3 || (time >= 15.8 && time < 17.25) ? -1 : 1;
+    set('head','transform','rotate(' + (look*(pat*8+press*4+sweep*7+bend*.2)) + ' 0 216)');
+    move('eyes',look*5,Math.min(5,bend/4+pat*3));
+    const blink = Math.abs((time+1)%3.83-2) < .075;
+    if (blink) move('eyes',look*5,165,'scale(1 .1)');
+    let left = [mix(x-61,121,pat),mix(282+y+stride*8,235+Math.sin(time*13)*4,pat)];
+    let right = [mix(x+61,398,press),mix(282+y-stride*8,252,press)];
+    if (sweep) right = [mix(right[0],272+71*ramp(time,9.25,10.2),sweep),mix(right[1],337,sweep)];
+    set('leds','opacity',1-.92*reach(5.6,5.75,19.55,19.95));
+    set('db-light','opacity',.15+.85*pat);
+    [...parts.cache.children].forEach((chip,n) => {
+      const progress=ramp(time,9.35+n*.13,9.95+n*.13);
+      chip.setAttribute('opacity',1-progress+ramp(time,19.65,20));
+      chip.setAttribute('transform','translate(' + 25*progress*(1-ramp(time,19.65,20)) + ' 0)');
+    });
+
+    function carry(id, origin, grab, lift, drop, finish) {
+      const before = time < grab;
+      const lifted = ramp(time,grab,lift);
+      const travel = ramp(time,lift,drop);
+      const lower = ramp(time,drop,finish);
+      const depth = 1-ramp(time,finish-.14,finish)+ramp(time,19.85,20);
+      const px = mix(origin,427,travel);
+      const py = 352-lifted*89+Math.sin(travel*Math.PI)*-9+lower*93;
+      const reset = time >= finish;
+      move(id,reset?origin:px,reset?352:py);
+      set(id,'opacity',depth);
+      if (time < grab-.4 || time > finish+.24) return;
+      const grip = before ? ramp(time,grab-.4,grab) : 1-ramp(time,finish-.17,finish+.24);
+      const target = [px, Math.min(328,py-22)];
+      right = right.map((v,k)=>mix(v,target[k],grip));
+    }
+    carry('box',210,13.05,13.55,15.25,15.65);
+    carry('branch',146,17.55,18,19.45,19.82);
+    function arm(name, side, [hx,hy]) {
+      const sx=x+side*42;
+      set(name+'-arm','d','M'+sx+' '+(249+y)+' Q'+(sx+side*30)+' '+(253+y)+' '+hx+' '+hy);
+      set(name+'-hand','cx',hx);
+      set(name+'-hand','cy',hy);
+    }
+    arm('left',-1,left);
+    arm('right',1,right);
+  }
+  let frame;
+  function tick() {
+    render();
+    frame = requestAnimationFrame(tick);
+  }
+  function update() {
+    cancelAnimationFrame(frame);
+    if (reducedMotion.matches) render();
+    else if (!document.hidden && visible) {
+      clock = headline.getAnimations()[0];
+      if (clock) tick();
+    }
+  }
+  let visible = true;
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      update();
+    }).observe(scene);
+  }
+  document.addEventListener('visibilitychange', update);
+  reducedMotion.addEventListener('change',update);
+  update();
+}
+animateCamp();
 })();
 </script>
 </body>
