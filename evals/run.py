@@ -11,7 +11,7 @@ well would hide a grader bug.
 Each invocation is one agent×model cell. Pass --agent and --model. The
 report gives that cell's pass rate, its variance, and its usage, then a
 best-value pick across the cells in the report. One cell cannot crown a
-cheaper model. See docs/evals.md.
+cheaper model.
 
 This is not a CI gate.
 """

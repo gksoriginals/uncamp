@@ -1,6 +1,6 @@
 # Coverage matrix
 
-Every behaviour uncamp requires, and what checks it. **Unit** = `npm test` (`src/test/`). **Acceptance** = black-box stdio MCP and install tests (`npm run test:acceptance`). **Live** = fresh agent sessions on this local build, scored from machine state and task state (`python3 evals/e2e/loop_eval.py`, plus `smoke.py` and `project_cleanup_smoke.py`). Mechanics passing never stands in for a live loop result. Live results for each release are recorded in [task-end validation](task-end-validation.md).
+Every behaviour uncamp requires, and what checks it. **Unit** = `npm test` (`src/test/`). **Acceptance** = black-box stdio MCP and install tests (`npm run test:acceptance`). **Live** = fresh agent sessions on this local build, scored from machine state and task state (`python3 evals/e2e/loop_eval.py`, plus `smoke.py` and `project_cleanup_smoke.py`). Mechanics passing never stands in for a live loop result.
 
 The required product loop is: discovery → research → decision → safe action → verified outcome → reusable memory → later reuse.
 

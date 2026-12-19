@@ -127,6 +127,6 @@ Run `python3 evals/e2e/project_cleanup_smoke.py` after building. Four isolated C
 
 ## Cost and limited cross-host checks
 
-`python3 evals/e2e/cost_profile.py --output build/token-cost-candidate.json` measures actual emitted text and complete paginated discovery without model calls. Reports are not billed-token measurements. See `docs/token-cost-validation.md`.
+`python3 evals/e2e/cost_profile.py --output build/token-cost-candidate.json` measures actual emitted text and complete paginated discovery without model calls. Reports are not billed-token measurements.
 
 The project cleanup runner accepts `--host claude|grok --case explicit-cleanup` for one paid fixture instead of the full suite. Grok uses project-local MCP, an explicit workflow path, `--trust` and a non-model connectivity preflight; no global installation is modified. These invocations are paid: run only within the user's authorized session budget. The current task used one Claude run, one untrusted blocked Grok run and one trusted Grok run; do not automatically retry.

@@ -1,6 +1,6 @@
 # uncamp PRD v11
 
-**Owner:** Gopi · **Date:** 11 December 2026 (IST) · **Status:** User-approved project resource cleanup. See [project cleanup plan](project-cleanup-plan.md). See [workflow plan](task-end-plan.md) and the preceding [simplification plan](simplification-plan.md).
+**Owner:** Gopi · **Date:** 11 December 2026 (IST) · **Status:** User-approved project resource cleanup.
 
 ## Problem and goal
 
@@ -66,7 +66,7 @@ The agent notes the exact path and records the approved decision before moving i
 
 ## Nightly testing
 
-Manual dispatch of `publish.yml` on `codex/cleanup-scope` with `release_tag=nightly` prepares an isolated prerelease after validation. Publishing requires `publish=true`. The nightly job only targets the npm nightly tag. Stable release validation remains separate. The branch version stays unchanged.
+Manual dispatch of `publish.yml` on `main` with `release_tag=nightly` prepares an isolated prerelease after validation. Publishing requires `publish=true`. The nightly job only targets the npm nightly tag. Stable release validation remains separate. The committed version stays unchanged.
 
 Nightly installs use `~/.uncamp/nightly/` for the runtime, manifest and update state, and `~/.uncamp-plugins/nightly` for marketplace files. Each host is assigned to one channel. Hosts on a channel share its runtime. Both channels use the same project data. Check the matching registry tag daily and update only managed hosts for that channel on opt-in. Use `npx uncamp@nightly rollback --host cursor` to restore the installed stable runtime, fetching stable when absent. Reopen the host session. Rollback preserves project state. `report` prints allowlisted local installer metadata without uploading it. Host loading needs independent verification.
 
@@ -100,7 +100,7 @@ Where a host requests MCP progress, milestone requests emit 🏕️ progress not
 
 ## Context cost
 
-Routine success replies are compact; workflow instructions live in skills. MCP initialization carries a short activation/safety summary, and historical pending questions are scoped to their page rather than repeated across the full history. The always-on trigger is short, editing instructions load only for edits, and native task context is reused rather than recorded again. Temporary diagnostics piggyback on successful calls; no status/finish call exists solely to obtain the footer. Exact measurement scope and deterministic comparison are documented in [token-cost plan](token-cost-plan.md). No token cap.
+Routine success replies are compact; workflow instructions live in skills. MCP initialization carries a short activation/safety summary, and historical pending questions are scoped to their page rather than repeated across the full history. The always-on trigger is short, editing instructions load only for edits, and native task context is reused rather than recorded again. Temporary diagnostics piggyback on successful calls; no status/finish call exists solely to obtain the footer. No token cap.
 
 ## Discovery guidance
 

@@ -1,6 +1,6 @@
 # Abstraction audit
 
-Updated 7 December 2026 after reviewing the current implementation. The agent judges; code supplies mechanics. Backward compatibility was explicitly waived. [PRD](prd.md) defines behavior; [plan](simplification-plan.md) defines the work and test replacements.
+Updated 7 December 2026 after reviewing the current implementation. The agent judges; code supplies mechanics. Backward compatibility was explicitly waived. [PRD](prd.md) defines behavior.
 
 | Module | Responsibility |
 | --- | --- |
