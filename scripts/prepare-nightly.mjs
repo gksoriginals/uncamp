@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const env = process.env;
-if (env.GITHUB_EVENT_NAME !== "workflow_dispatch" || env.GITHUB_REF !== "refs/heads/codex/cleanup-scope"
+if (env.GITHUB_EVENT_NAME !== "workflow_dispatch" || env.GITHUB_REF !== "refs/heads/main"
     || env.GITHUB_REPOSITORY !== "gksoriginals/uncamp" || env.RELEASE_TAG !== "nightly"
     || ![env.GITHUB_RUN_NUMBER, env.GITHUB_RUN_ATTEMPT].every(v => /^[1-9]\d*$/.test(v ?? "")))
-  throw new Error("Nightly requires a manual dispatch on the experimental branch");
+  throw new Error("Nightly requires a manual dispatch on main");
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 if (pkg.name !== "uncamp" || !/^\d+\.\d+\.\d+$/.test(pkg.version))
   throw new Error("Expected the uncamp development package");
