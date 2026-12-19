@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "uncamp@0.12.0",
+        "uncamp@0.12.1",
         "mcp"
       ]
     }
