@@ -98,3 +98,56 @@ export async function prepareMemoryEdit(root: string, name: string, includeRevis
     return { ...note, baseline_revision: note.hash };
   });
 }
+
+/** Published guidance is an explicit copy. Local memory and its revision history never move. */
+export async function listSharedMemory(root: string) {
+  const dir = await statePath(root, "shared");
+  let entries;
+  try { entries = await readdir(dir, { withFileTypes: true }); }
+  catch (e: any) { if (e.code === "ENOENT") return { notes: [], unsupported_files: [] }; throw e; }
+  const notes = [], unsupported_files = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isFile() || !/^[a-z0-9][a-z0-9-]{0,79}\.md$/.test(entry.name)) {
+      unsupported_files.push(entry.name);
+      continue;
+    }
+    const file = await statePath(root, "shared", entry.name);
+    const markdown = await readFile(file, "utf8");
+    if (markdown.startsWith("---")) { unsupported_files.push(entry.name); continue; }
+    notes.push({ name: entry.name, title: markdown.match(/^# (.+)$/m)?.[1] ?? entry.name, situations: headings(markdown) });
+  }
+  return { notes, unsupported_files };
+}
+
+export async function readSharedMemory(root: string, name: string) {
+  noteName(name);
+  const file = await statePath(root, "shared", name);
+  const markdown = await readFile(file, "utf8");
+  if (markdown.startsWith("---")) throw new SchemaError("unsupported shared guidance; original left untouched");
+  return { name, path: file, hash: contentHash(markdown), markdown };
+}
+
+export async function publishSharedMemory(root: string, name: string, markdown: string, sourceHash: string, expectedHash?: string) {
+  noteName(name);
+  if (!/^[a-f0-9]{64}$/.test(sourceHash)) throw new SchemaError("invalid source hash");
+  const source = await readMemory(root, name);
+  if (source.hash !== sourceHash) throw new SchemaError("local guidance changed; review the current note again");
+  const text = markdown.trim() + "\n";
+  if (!/^# .+/m.test(text) || !headings(text).length || text.startsWith("---"))
+    throw new SchemaError("shared guidance needs plain Markdown with a resource title and situation heading");
+  if (redactText(text) !== text) throw new SchemaError("shared guidance contains a recognizable secret; remove it before publishing");
+  if (/(?:\/Users\/[^\s/]+|\/home\/[^\s/]+|[A-Za-z]:\\Users\\[^\s\\]+)/.test(text))
+    throw new SchemaError("shared guidance contains a user-specific home path; replace it with a portable instruction");
+  return withMemoryLock(root, async () => {
+    if ((await readMemory(root, name)).hash !== sourceHash)
+      throw new SchemaError("local guidance changed; review the current note again");
+    const file = await statePath(root, "shared", name);
+    let old: string | null = null;
+    try { old = await readFile(file, "utf8"); }
+    catch (e: any) { if (e.code !== "ENOENT") throw e; }
+    if (old === null && expectedHash !== undefined) throw new SchemaError("shared note does not exist; omit expected_hash");
+    if (old !== null && contentHash(old) !== expectedHash) throw new SchemaError("shared guidance changed; read and reconcile first");
+    if (old !== text) await atomicWriteText(file, text);
+    return { name, path: file, hash: contentHash(text), source_hash: sourceHash };
+  });
+}

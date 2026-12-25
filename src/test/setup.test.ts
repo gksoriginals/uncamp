@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile, access, realpath, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, access, realpath, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { runInstall, runUninstall, configureProject, unconfigureProject } from "../setup.js";
 
 test("dry run leaves the home unchanged and rejects removed hosts", async (t) => {
@@ -93,6 +94,34 @@ test("project configure and unconfigure retain user text and maintain opt-out", 
   assert.doesNotMatch(await readFile(file, "utf8"), /uncamp-rule:start/);
   const preferences = JSON.parse(await readFile(path.join(root, ".uncamp", "preferences.json"), "utf8"));
   assert.equal(preferences.configured, false);
+});
+
+test("project setup ignores local state without untracking previously published files", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-setup-git-"));
+  execFileSync("git", ["init", "-q", root]);
+  await writeFile(path.join(root, ".gitignore"), "node_modules/\n");
+  const first = await configureProject(root, ["codex"]);
+  assert.ok(first.some(line => line.includes("ignored .uncamp/")));
+  await configureProject(root, ["codex"]);
+  assert.equal((await readFile(path.join(root, ".gitignore"), "utf8")).match(/^\.uncamp\/$/gm)?.length, 1);
+  assert.equal(execFileSync("git", ["-C", root, "check-ignore", ".uncamp/preferences.json"], { encoding: "utf8" }).trim(), ".uncamp/preferences.json");
+  const shared = path.join(root, ".uncamp/shared/postgres.md");
+  await mkdir(path.dirname(shared), { recursive: true });
+  await writeFile(shared, "# Postgres\n## Review\nCheck consumers.\n");
+  execFileSync("git", ["-C", root, "add", "-f", ".uncamp/shared/postgres.md"]);
+  const third = await configureProject(root, ["codex"]);
+  assert.ok(third.some(line => line.includes("already tracked .uncamp files remain tracked")));
+  assert.equal(execFileSync("git", ["-C", root, "ls-files", ".uncamp"], { encoding: "utf8" }).trim(), ".uncamp/shared/postgres.md");
+});
+
+test("project setup refuses a symlinked Git ignore file", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "uncamp-setup-git-"));
+  execFileSync("git", ["init", "-q", root]);
+  const outside = path.join(root, "outside-ignore");
+  await writeFile(outside, "user rules\n");
+  await symlink(outside, path.join(root, ".gitignore"));
+  await assert.rejects(configureProject(root, ["codex"]), /symlinked project \.gitignore/);
+  assert.equal(await readFile(outside, "utf8"), "user rules\n");
 });
 
 test("install owns only its skill folders, refreshes rule blocks, and backs up changed configs only", async (t) => {

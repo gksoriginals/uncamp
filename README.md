@@ -92,6 +92,8 @@ Recheck that compose.yaml still defines this project's db service.
 
 Ask the agent to show, correct or forget a note. Notes have no frontmatter or event IDs. Necessary conditions and sources are ordinary prose. Updates preserve previous text and reject stale writes. Forgetting requires exact-path approval and an agent-performed Trash move. Revision history requires separate approval.
 
+Project setup adds `.uncamp/` to `.gitignore` for local records. If a note could help other contributors, the agent can show a cleaned, machine-independent copy and ask whether to publish it. An approved copy lives in `.uncamp/shared/`; the local note and task history stay where they are. Publication also adds a short conditional invitation to the repo's agent instructions, so a new contributor is only asked about Uncamp when shared notes exist. The agent stages the exact shared file and instruction changes for Git review. A newer Uncamp can read shared notes from a clone before project setup; older installations continue reading their existing `.uncamp/memory/` notes and need an update to use published notes.
+
 This is a breaking memory/API redesign. Old event files are left untouched and reported as unsupported; they are not automatically migrated or followed.
 
 ## Safety

@@ -57,6 +57,15 @@ class Startup(unittest.TestCase):
         (state / "opt-out").touch()
         self.assertNotIn("pool.md", self.start())
 
+    def test_published_note_is_a_separate_lead(self):
+        shared = self.root / ".uncamp/shared"
+        shared.mkdir()
+        (shared / "pool.md").write_text("# Pool\n## Review\nCheck consumers.\n")
+        text = self.start()
+        self.assertIn("Uncamp published project notes: pool.md", text)
+        self.assertIn("read_shared_guidance", text)
+        self.assertNotIn("read_resource_guidance for matching notes", text)
+
     def test_incomplete_history_does_not_claim_a_count(self):
         sessions = self.root / ".uncamp/sessions"
         sessions.mkdir(exist_ok=True)

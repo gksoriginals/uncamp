@@ -1,8 +1,8 @@
-import { cp, mkdir, readFile, readdir, writeFile, copyFile, access } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, writeFile, copyFile, access, lstat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { spawnSync } from "node:child_process";
+import { spawnSync, execFileSync } from "node:child_process";
 import { writePreferences } from "./preferences.js";
 import {
   CURSOR_FRONTMATTER,
@@ -21,6 +21,7 @@ import { projectRoot, uncampProjectRoot } from "./projectRoot.js";
 import { backupBeforeEdit } from "./install/config.js";
 import { readManifest, writeManifest } from "./install/manifest.js";
 import { validateHosts } from "./install/hosts.js";
+import { atomicWriteText, SchemaError } from "./core.js";
 
 // How each host gets uncamp (verified host by host; see docs/engineering.md, "Install surfaces"):
 // - Claude Code: the uncamp plugin (skills + MCP + session-start context) from a local marketplace, plus the
@@ -592,6 +593,23 @@ export async function configureProject(project: string, agents: string[]) {
   const prefs = await import("./preferences.js");
   const old = await prefs.loadPreferences(root);
   const merged = [...new Set([...(old.agents ?? []), ...agents])].sort();
+  // Project records stay local by default. Published notes are added to Git by exact path.
+  let ignoreNotice = "";
+  let top: string | undefined;
+  try { top = execFileSync("git", ["-C", root, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); }
+  catch { /* A project need not be a Git repository. */ }
+  if (top && path.resolve(top) === root) {
+      const ignoreFile = path.join(root, ".gitignore");
+      try { if ((await lstat(ignoreFile)).isSymbolicLink()) throw new SchemaError(`symlinked project .gitignore: ${ignoreFile}`); }
+      catch (e: any) { if (e.code !== "ENOENT") throw e; }
+      const previous = await readFile(ignoreFile, "utf8").catch((e: any) => { if (e.code === "ENOENT") return ""; throw e; });
+      if (!previous.split(/\r?\n/).some(line => line.trim() === ".uncamp/")) {
+        await atomicWriteText(ignoreFile, `${previous}${previous && !previous.endsWith("\n") ? "\n" : ""}.uncamp/\n`);
+        ignoreNotice = "ignored .uncamp/ in project .gitignore";
+      }
+      const tracked = execFileSync("git", ["-C", root, "ls-files", ".uncamp"], { encoding: "utf8" }).trim();
+      if (tracked) ignoreNotice += `${ignoreNotice ? "; " : ""}already tracked .uncamp files remain tracked; review them before publishing`;
+  }
   await writePreferences(root, { configured: true, agents: merged });
   const rulePath = agents.includes("cursor")
     ? ".cursor/rules/uncamp.mdc"
@@ -600,7 +618,7 @@ export async function configureProject(project: string, agents: string[]) {
       : "AGENTS.local.md";
   const rule = path.join(root, rulePath);
   await editRule(rule);
-  return [`configured ${agents.join(", ")}`];
+  return [`configured ${agents.join(", ")}`, ...(ignoreNotice ? [ignoreNotice] : [])];
 }
 export async function unconfigureProject(project: string) {
   const root = uncampProjectRoot(project);

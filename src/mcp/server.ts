@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { configuredProject, projectRoot } from "../projectRoot.js";
 import { isProjectUncampDir } from "../projectRoot.js";
 import { loadPreferences, writePreferences } from "../preferences.js";
-import { listMemory, readMemory, writeMemory, prepareMemoryEdit } from "../memory.js";
+import { listMemory, readMemory, writeMemory, prepareMemoryEdit, listSharedMemory, readSharedMemory, publishSharedMemory } from "../memory.js";
 import {
   sessionId,
   activeSession,
@@ -36,6 +36,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fingerprint } from "../trash.js";
 import { configureProject, unconfigureProject } from "../setup.js";
+import { ensureSharedOnboarding } from "../sharedOnboarding.js";
 import { SchemaError } from "../core.js";
 
 import { TextDiagnostics } from "../presentation.js";
@@ -169,10 +170,13 @@ export function createServer() {
     "Configure this project for the current harness",
     { ...project, agent: z.enum(["codex", "claude", "cursor"]) },
     async (a) => {
+      const root = await projectRoot(a.project_path);
+      const first_use = !existsSync(path.join(root, ".uncamp", "preferences.json"));
       return {
-        project_path: await projectRoot(a.project_path),
+        project_path: root,
+        first_use,
         actions: await configureProject(a.project_path, [a.agent]),
-      next: "🏕️ Review this project now. If its .uncamp directory was absent before setup, treat this as first use: run uncamp-session-end even when records are empty. Consult relevant native harness memories where supported; if unavailable or not helpful, research project configuration, documentation, task context and scoped native inventories for persistent resources, active or dormant. Screen researched candidates for independent record-worthiness: record only when exact identity matters to a distinct lifecycle decision, verification, approval or reusable guidance; summarize routine/homogeneous candidates. Ordinary branch refs need individual records only when they carry distinct work, instructions, consumers, risk or a branch-specific action/approval. For candidates that warrant records, determine the best-supported action and evidence and show an inline table with a specific proposal for every row that warrants an independent record. Never write 'Your choice' or leave a proposal without a recommendation. The user can accept, correct or explicitly say to leave an item as it is. Wait for the user's response before acting on first-use proposals. Native memory is a discovery lead, not current identity or approval. On later cleanup requests, perform clear, evidence-backed reversible project actions without another confirmation; exact-path disk-retirement and exact-identity irreversible approvals still apply. Start a fresh agent session if newly installed tools/rules are not loaded; never claim this chat adopted them.",
+      next: "🏕️ Review this project now. If first_use is true, treat this as first use even if .uncamp contains only published guidance: run uncamp-session-end even when records are empty. Consult relevant native harness memories where supported; if unavailable or not helpful, research project configuration, documentation, task context and scoped native inventories for persistent resources, active or dormant. Screen researched candidates for independent record-worthiness: record only when exact identity matters to a distinct lifecycle decision, verification, approval or reusable guidance; summarize routine/homogeneous candidates. Ordinary branch refs need individual records only when they carry distinct work, instructions, consumers, risk or a branch-specific action/approval. For candidates that warrant records, determine the best-supported action and evidence and show an inline table with a specific proposal for every row that warrants an independent record. Never write 'Your choice' or leave a proposal without a recommendation. The user can accept, correct or explicitly say to leave an item as it is. Wait for the user's response before acting on first-use proposals. Native memory is a discovery lead, not current identity or approval. On later cleanup requests, perform clear, evidence-backed reversible project actions without another confirmation; exact-path disk-retirement and exact-identity irreversible approvals still apply. Start a fresh agent session if newly installed tools/rules are not loaded; never claim this chat adopted them.",
       };
     },
   );
@@ -249,7 +253,31 @@ export function createServer() {
       const root = await configuredProject(a.project_path);
       const listed = await listMemory(root);
       listedCatalogue.set(JSON.stringify([root, await currentTask(root, taskId(a))]), catalogueHash(listed.notes));
-      return listed;
+      return { ...listed, shared: await listSharedMemory(root) };
+    },
+  );
+  tool(
+    "list_shared_guidance",
+    "List deliberately published project guidance, including in a clone that has not enabled Uncamp",
+    project,
+    async (a) => listSharedMemory(await projectRoot(a.project_path)),
+  );
+  tool(
+    "read_shared_guidance",
+    "Read one published project note; it is guidance, never a current identity or approval",
+    { ...project, name: z.string() },
+    async (a) => readSharedMemory(await projectRoot(a.project_path), a.name),
+  );
+  tool(
+    "publish_shared_guidance",
+    "After showing the exact proposed Markdown and conditional onboarding instruction to the user and receiving approval, copy a reviewed local note into .uncamp/shared and add a conditional instruction for Codex, Claude Code and Cursor. This does not stage, commit or push. Never publish raw sessions, preferences, local paths, approvals or private details.",
+    { ...project, name: z.string(), markdown: z.string(), source_hash: z.string().regex(/^[a-f0-9]{64}$/), expected_hash: z.string().regex(/^[a-f0-9]{64}$/).optional(), user_approval: z.string().trim().min(1) },
+    async (a) => {
+      const root = await configuredProject(a.project_path);
+      const note = await publishSharedMemory(root, a.name, a.markdown, a.source_hash, a.expected_hash);
+      const changed_onboarding_files = await ensureSharedOnboarding(root);
+      const onboarding_files = ["AGENTS.md", "CLAUDE.md", ".cursor/rules/uncamp-shared.mdc"].map(file => path.join(root, file));
+      return { ...note, onboarding_files, changed_onboarding_files };
     },
   );
   tool(

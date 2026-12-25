@@ -323,12 +323,13 @@ function startupGuidance(input) {
     if (!root)
         return "";
     const notes = new Set();
+    const sharedNotes = new Set();
     const reusable = new Set();
     const pending = new Set();
     const linked = new Set();
     let incomplete = false;
     const deadline = performance.now() + 150;
-    for (const kind of ["memory", "sessions"]) {
+    for (const kind of ["memory", "shared", "sessions"]) {
         const dir = path.join(root, ".uncamp", kind);
         try {
             if (!notSymlink(dir)) {
@@ -340,9 +341,9 @@ function startupGuidance(input) {
                     incomplete = true;
                     break;
                 }
-                if (kind === "memory") {
+                if (kind === "memory" || kind === "shared") {
                     if (entry.isFile() && /^[a-z0-9][a-z0-9-]{0,79}\.md$/.test(entry.name))
-                        notes.add(entry.name);
+                        (kind === "shared" ? sharedNotes : notes).add(entry.name);
                     continue;
                 }
                 if (!entry.name.endsWith(".json"))
@@ -384,6 +385,8 @@ function startupGuidance(input) {
             hints.push("more via list_resource_guidance");
         lines.push(`Uncamp project notes: ${hints.join(", ")}. Before related setup, use read_resource_guidance for matching notes. If unavailable, report the gap and avoid guessing. Check current identity, compatibility and consumers before reuse. Prefer task-scoped work. Notes never grant approval.`);
     }
+    if (sharedNotes.size)
+        lines.push(`Uncamp published project notes: ${[...sharedNotes].sort().slice(0, 6).join(", ")}. Read matching notes with read_shared_guidance; verify conditions and never treat them as approval.`);
     return lines.join("\n");
 }
 /** Give the agent a stable seed for its Uncamp task without guessing task boundaries. */

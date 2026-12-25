@@ -86,6 +86,51 @@ class MCPServerTests(unittest.TestCase):
         return self.ok("finish_project_review", **args)
     def refuses(self, name, /, **args):
         success, data = self.call(name, **args); self.assertFalse(success, data); return data
+    def test_publish_shared_guidance_keeps_legacy_state_local_and_requires_approval(self):
+        (self.root / ".gitignore").write_text(".uncamp/\n")
+        self.ok("list_resource_guidance")
+        local = self.ok("save_resource_guidance", name="fixture.md",
+                        markdown="# Fixture\n\n## Review\nUse this machine's /tmp/private path.\n")
+        shared = "# Fixture\n\n## Review\nFind the project fixture and verify current consumers.\n"
+        self.refuses("publish_shared_guidance", name="fixture.md", markdown=shared, source_hash=local["hash"])
+        result = self.ok("publish_shared_guidance", name="fixture.md", markdown=shared,
+                         source_hash=local["hash"], user_approval="Approved exact shared note")
+        self.assertEqual((self.root / ".uncamp/shared/fixture.md").read_text(), shared)
+        self.assertEqual(len(result["onboarding_files"]), 3)
+        for instruction in (self.root / "AGENTS.md", self.root / "CLAUDE.md", self.root / ".cursor/rules/uncamp-shared.mdc"):
+            self.assertIn("Would you like me to install Uncamp", instruction.read_text())
+        self.assertIn("/tmp/private", (self.root / ".uncamp/memory/fixture.md").read_text())
+        listed = self.ok("list_shared_guidance")
+        self.assertEqual([n["name"] for n in listed["notes"]], ["fixture.md"])
+        self.assertEqual(self.ok("read_shared_guidance", name="fixture.md")["hash"], result["hash"])
+        ignored = subprocess.run(["git", "-C", str(self.root), "check-ignore", "-q", ".uncamp/shared/fixture.md"])
+        self.assertEqual(ignored.returncode, 0)
+        self.assertEqual(subprocess.check_output(["git", "-C", str(self.root), "ls-files", ".uncamp"], text=True), "")
+        subprocess.run(["git", "-C", str(self.root), "add", "-f", ".uncamp/shared/fixture.md"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "add", ".gitignore", "AGENTS.md", "CLAUDE.md", ".cursor/rules/uncamp-shared.mdc"], check=True)
+        staged = subprocess.check_output(["git", "-C", str(self.root), "diff", "--cached", "--name-only"], text=True).splitlines()
+        self.assertEqual(staged, [".cursor/rules/uncamp-shared.mdc", ".gitignore", ".uncamp/shared/fixture.md", "AGENTS.md", "CLAUDE.md"])
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "publish reviewed guidance"], check=True)
+        clone = self.base / "clone"
+        subprocess.run(["git", "clone", "-q", str(self.root), str(clone)], check=True)
+        self.assertFalse((clone / ".uncamp/memory").exists())
+        self.assertFalse((clone / ".uncamp/sessions").exists())
+        self.assertFalse((clone / ".uncamp/preferences.json").exists())
+        ok, note = self.client.call("read_shared_guidance", project_path=str(clone), name="fixture.md")
+        self.assertTrue(ok, note)
+        self.assertEqual(note["markdown"], shared)
+        ok, _ = self.client.call("read_resource_guidance", project_path=str(clone), name="fixture.md")
+        self.assertFalse(ok)
+        ok, setup = self.client.call("enable_project_tracking", project_path=str(clone), agent="codex")
+        self.assertTrue(ok, setup)
+        self.assertTrue(setup["first_use"])
+        self.assertIn("only published guidance", setup["next"])
+        ok, _ = self.client.call("disable_project_tracking", project_path=str(clone))
+        self.assertTrue(ok)
+        ok, resumed = self.client.call("enable_project_tracking", project_path=str(clone), agent="codex")
+        self.assertTrue(ok, resumed)
+        self.assertFalse(resumed["first_use"])
     def test_learn_without_correction_then_reuse_in_fresh_connection(self):
         # Requirement (5 Dec 2026): reusable handling is remembered for any outcome without a user
         # correction, and a later session finds, verifies (reads) and cites it. Task state keeps this
@@ -191,7 +236,7 @@ class MCPServerTests(unittest.TestCase):
         tools = self.client.request("tools/list", {})["tools"]
         self.assertEqual({t["name"] for t in tools}, {
             "enable_project_tracking", "disable_project_tracking", "review_recorded_resources", "protect_project_paths",
-            "list_resource_guidance", "read_resource_guidance", "save_resource_guidance", "record_resource_identity",
+            "list_resource_guidance", "read_resource_guidance", "save_resource_guidance", "list_shared_guidance", "read_shared_guidance", "publish_shared_guidance", "record_resource_identity",
             "record_resource_action", "record_pending_question", "record_action_verification", "inspect_retirement_path",
             "finish_project_review", "link_resource_guidance", "link_historical_reassessment"})
         review_tool = next(t for t in tools if t["name"] == "review_recorded_resources")

@@ -1,6 +1,6 @@
 # uncamp MCP interface
 
-The local stdio server (`uncamp mcp`) exposes 15 tools. Their action-oriented names omit the product prefix because plugin hosts already show the plugin context; the bundled server key is `project_resources`. Skills explain when to use the tools. The agent judges resource identity, guidance relevance and native lifecycle actions. uncamp records the action and agent-reported verification; it does not perform project lifecycle actions. Memory never grants retirement approval.
+The local stdio server (`uncamp mcp`) exposes 18 tools. Their action-oriented names omit the product prefix because plugin hosts already show the plugin context; the bundled server key is `project_resources`. Skills explain when to use the tools. The agent judges resource identity, guidance relevance and native lifecycle actions. uncamp records the action and agent-reported verification; it does not perform project lifecycle actions. Memory never grants retirement approval.
 
 | Tool | Purpose |
 | --- | --- |
@@ -11,6 +11,9 @@ The local stdio server (`uncamp mcp`) exposes 15 tools. Their action-oriented na
 | `list_resource_guidance` | Note filenames, titles and situation headings |
 | `read_resource_guidance` | Markdown, exact path and content hash; opt-in revisions |
 | `save_resource_guidance` | Create with no expected hash, or atomically revise using the current hash |
+| `list_shared_guidance` | List intentionally published guidance, including in an unconfigured clone |
+| `read_shared_guidance` | Read one published note without treating it as current identity or approval |
+| `publish_shared_guidance` | After approval of exact text and conditional onboarding, copy a current local note into `.uncamp/shared/` and add scoped project instructions; Git publication remains agent-native |
 | `record_resource_identity` | Note a task-created resource or researched project cleanup candidate with its current exact identity |
 | `record_resource_action` | Record an open-ended native action or leave/keep disposition and its basis |
 | `record_action_verification` | Record the agent's verification method and evidence for a native action, or an unresolved blocker |

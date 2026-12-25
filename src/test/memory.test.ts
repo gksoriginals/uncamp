@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, mkdir, writeFile, symlink, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { contentHash, listMemory, readMemory, writeMemory } from "../memory.js";
+import { contentHash, listMemory, readMemory, writeMemory, listSharedMemory, readSharedMemory, publishSharedMemory } from "../memory.js";
 
 const temp = () => mkdtemp(path.join(os.tmpdir(), "uncamp-memory-"));
 const note =
@@ -82,4 +82,33 @@ test("secrets are redacted in stored prose and revision snapshots", async () => 
     await readFile(path.join(root, ".uncamp/memory/.history/x.md", first.hash + ".md"), "utf8"),
     /sk-secret-token/,
   );
+});
+
+test("publishing copies reviewed guidance without moving or rewriting old memory", async () => {
+  const root = await temp();
+  const local = await writeMemory(root, "postgres.md", note);
+  const proposed = "# Postgres\n\n## When a task needs the database\nCheck the project's compose file and current consumers before deciding whether to start it.\n";
+  const published = await publishSharedMemory(root, "postgres.md", proposed, local.hash);
+  assert.equal((await readSharedMemory(root, "postgres.md")).markdown, proposed);
+  assert.equal((await readMemory(root, "postgres.md")).markdown, note);
+  assert.equal((await listSharedMemory(root)).notes[0].name, "postgres.md");
+  assert.equal((await listMemory(root)).notes[0].name, "postgres.md");
+  assert.equal(published.path, path.join(root, ".uncamp/shared/postgres.md"));
+  await assert.rejects(publishSharedMemory(root, "postgres.md", proposed + "Update", local.hash), /read and reconcile/);
+  const changed = await writeMemory(root, "postgres.md", note + "Update", local.hash);
+  await assert.rejects(publishSharedMemory(root, "postgres.md", proposed, local.hash, published.hash), /local guidance changed/);
+  assert.notEqual(changed.hash, local.hash);
+});
+
+test("shared guidance requires a local source and rejects recognizable secrets and symlink targets", async () => {
+  const root = await temp();
+  const local = await writeMemory(root, "postgres.md", note);
+  await assert.rejects(publishSharedMemory(root, "missing.md", note, local.hash), /ENOENT/);
+  await assert.rejects(publishSharedMemory(root, "postgres.md", "# X\n## Use\nsk-secret-token", local.hash), /recognizable secret/);
+  await assert.rejects(publishSharedMemory(root, "postgres.md", "# X\n## Use\nRead /Users/alice/private.db", local.hash), /user-specific home path/);
+  const shared = path.join(root, ".uncamp/shared");
+  const outside = await temp();
+  await symlink(outside, shared);
+  await assert.rejects(publishSharedMemory(root, "postgres.md", note, local.hash), /symlink/);
+  assert.deepEqual(await readdir(outside), []);
 });

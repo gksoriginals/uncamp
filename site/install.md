@@ -111,6 +111,8 @@ In a project (a git repository), ask:
 
 The agent researches each resource and recommends the best-supported action with evidence. On first use, it presents that proposal for each row and waits for the user to accept, correct or explicitly leave it as-is before acting. Save supported reusable findings with `save_resource_guidance`: a filename such as `preview.md`, a resource title and situation headings followed by natural-language recommendations. Omit `expected_hash` when creating a note; use its current read hash when revising it. No frontmatter or event metadata is required.
 
+Project setup ignores `.uncamp/` in Git, so local sessions and memory stay local. If a note would help contributors on other machines, the agent can show you a cleaned copy and conditional onboarding instruction for approval. An approved copy is written to `.uncamp/shared/` without moving the original. The agent stages only that exact shared note and the onboarding files after reviewing the Git diff. Existing tracked `.uncamp/` files remain tracked until deliberately handled.
+
 - Current user corrections override the relevant guidance. Preserve unrelated situations and never invent user confirmation.
 - A keep needs an explicit user request to leave the resource after the task, or a user-confirmed preference. A URL/status request does not count.
 - Research and memory never authorize disk retirement. Measure the exact path with `inspect_retirement_path`, obtain approval for that exact path, check protections and recheck its fingerprint immediately before using the agent's own native move to a recoverable Trash. If no recoverable Trash exists or the move fails, leave the file in place, report it and ask; never fall back to permanent deletion (rm -rf).

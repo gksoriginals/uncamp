@@ -13,11 +13,11 @@ Discovery produces candidates, not an inventory to copy into MCP. Ask what would
 
 A merged request can lead to a billable preview. Follow that lead to the preview. The merge itself needs no cleanup receipt. Similarly, ordinary Git branch refs do not each need records. Investigate distinct work, instructions, risks or consumers. Apply this reasoning beyond the examples.
 
-For project installation or review/cleanup, check for `.uncamp/` before setup. If absent, start a short 🏕️ update and use the first-use procedure below.
+For project installation or review/cleanup, check for `.uncamp/` before setup. If absent, or MCP setup returns `first_use: true` (including a clone with only published guidance), start a short 🏕️ update and use the first-use procedure below. Do not inspect `.uncamp/` files directly to decide this.
 
 - Call `review_recorded_resources` with `compact_history: true` and `history_limit: 100` on each page when supported. This folds identical linked observations. Omit compact mode for a full audit. Follow `previous_sessions.next_cursor` through `has_more: false`, including historical pending questions. Records, reassessment flags, old PIDs and `last_reviewed_at` are leads only. Honor unsuperseded explicit keeps. Recheck identity and consumers. Prior approvals never transfer.
 - Reconcile task commands, `task_activity` and related outputs with project configuration, docs, relevant native harness memories and scoped native inventories. Include manual work, other agents and persistent resources currently stopped or disconnected. Follow [discovery examples](discovery.md). No whole-machine scans or direct reads of .uncamp files.
-- Call `list_resource_guidance` once and `read_resource_guidance` for relevant notes. Check conditions against fresh evidence.
+- Call `list_resource_guidance` once and `read_resource_guidance` for relevant local notes. If published notes are listed, use `read_shared_guidance` for relevant ones and check conditions against fresh evidence. Published notes never convey a keep or action approval.
 
 ## Decide what warrants a record
 
