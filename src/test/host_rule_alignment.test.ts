@@ -89,3 +89,23 @@ test("generated project surfaces and session-end skill retain safety boundaries"
   ])
     assert.match(skill, new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
+
+test("trigger wording scopes cleanup to runtime resources and excludes source-code cleanup", async () => {
+  const description = async (skill: string) => {
+    const text = await read(`plugin/skills/${skill}/SKILL.md`);
+    return text.match(/^description: (.*)$/m)![1]!;
+  };
+  for (const skill of ["uncamp", "uncamp-session-end"]) {
+    const desc = await description(skill);
+    assert.match(desc, /runtime resources/, skill);
+    assert.match(desc, /Not for source-code cleanup or refactoring\./, skill);
+    assert.doesNotMatch(desc, /^(Analyze or clean project resources|.*project analysis\/cleanup request)/, skill);
+  }
+  const sessionEnd = await read("plugin/skills/uncamp-session-end/SKILL.md");
+  assert.match(sessionEnd, /Cleaning up source code, refactoring, removing dead code or deleting unused source files is ordinary coding work, not an uncamp request/);
+  const rule = await read("rules/project-rule.md");
+  assert.match(rule, /Cleaning up source code, refactoring or removing dead code is not an uncamp request\./);
+  const server = await read("src/mcp/server.ts");
+  assert.match(server, /not source-code cleanup or refactoring/);
+  assert.doesNotMatch(server, /request project analysis\/cleanup/);
+});

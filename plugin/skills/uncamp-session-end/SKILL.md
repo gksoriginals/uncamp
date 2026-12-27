@@ -1,11 +1,11 @@
 ---
 name: uncamp-session-end
-description: When the user's objective is complete in an uncamp project, or on a project analysis/cleanup request, review current and older project resources, handle them safely and remember reusable handling guidance.
+description: When the user's objective is complete in an uncamp project, or on a request to review or clean leftover project runtime resources (servers, processes, containers, worktrees, artifacts, previews), review them safely and remember reusable guidance. Not for source-code cleanup or refactoring.
 ---
 
 # What still needs care?
 
-When the objective is complete, review current and older project leftovers once before answering, even if this task created nothing. Use the conversation to distinguish completion from progress updates, steering and intermediate steps. Do not run a new review just because another assistant response is ending. Reuse a completed review for unchanged follow-ups. Also review on project analysis or cleanup requests.
+When the objective is complete, review current and older project leftovers once before answering, even if this task created nothing. Use the conversation to distinguish completion from progress updates, steering and intermediate steps. Do not run a new review just because another assistant response is ending. Reuse a completed review for unchanged follow-ups. Also review when asked to analyze or clean leftover project runtime or environment resources, such as dev servers, background processes, containers, worktrees, temp or build artifacts and cloud previews. Cleaning up source code, refactoring, removing dead code or deleting unused source files is ordinary coding work, not an uncamp request; only check for leftover runtime resources afterwards if the project already tracks them.
 
 ## Find the effect
 

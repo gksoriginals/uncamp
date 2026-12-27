@@ -1,6 +1,6 @@
 ---
 name: uncamp
-description: Analyze or clean project resources, configure uncamp, show or edit Markdown guidance, or forget requested memories safely.
+description: Analyze or clean leftover project runtime resources (servers, processes, containers, worktrees, build artifacts, previews), configure uncamp, or manage its Markdown guidance. Not for source-code cleanup or refactoring.
 ---
 
 # Manage uncamp and project resources
